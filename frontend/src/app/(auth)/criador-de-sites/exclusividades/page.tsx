@@ -1,4 +1,3 @@
-import { peekTemplate, wordpressSourceId } from "@repo/site-builder";
 import { format } from "date-fns";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { ChevronRight, Crown, Eye, LayoutTemplate } from "lucide-react";
@@ -16,15 +15,18 @@ import {
   type TemplateProposal,
 } from "@/lib/db/schema";
 import { requireBuilderUser } from "@/lib/site-builder/access";
-import { templateThumb } from "@/lib/site-builder/template-thumbs";
 import { templateName } from "@/lib/template-exclusivity/names";
 import { formatBrl, saleCredit } from "@/lib/template-exclusivity/rules";
 import { renewalInvoiceFilter } from "@/lib/template-exclusivity/shared";
 import { getResaleConfig } from "@/lib/template-exclusivity/status";
 import { Frame } from "../components/Frame";
-import { TemplateThumbImage } from "../novo/components/TemplateThumbImage";
 import UseTemplateButton from "../novo/components/UseTemplateButton";
 import { MinPriceForm } from "./components/MinPriceForm";
+import {
+  type PillTone,
+  StatusPill,
+  TemplateCover,
+} from "./components/TemplateCover";
 import { PROPOSAL_STATUS_LABEL } from "./labels";
 
 export const metadata: Metadata = {
@@ -191,7 +193,11 @@ export default async function ExclusivitiesPage({
                       <div className="flex flex-1 flex-col gap-1.5 px-5 py-[18px]">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-medium text-base">{name}</span>
-                          <StatusPill dot tone={pastDue ? "err" : "ok"}>
+                          <StatusPill
+                            dot
+                            size="xs"
+                            tone={pastDue ? "err" : "ok"}
+                          >
                             {pastDue ? "Em atraso" : "Ativa"}
                           </StatusPill>
                         </div>
@@ -320,65 +326,6 @@ async function openRenewalInvoice(
   return invoice?.id ?? null;
 }
 
-/** Miniatura pré-gerada do template ou, se não houver, a cor de fundo dele. */
-function TemplateCover({
-  children,
-  className,
-  templateId,
-}: {
-  children?: ReactNode;
-  className?: string;
-  templateId: string;
-}) {
-  const image = templateThumb(wordpressSourceId(templateId));
-  const background = peekTemplate(templateId)?.site.theme.bg ?? "#1d1c1a";
-  return (
-    <div
-      className={`relative overflow-hidden ${className ?? ""}`}
-      style={{ background }}
-    >
-      {image && (
-        <TemplateThumbImage
-          alt={`Prévia do template ${templateName(templateId)}`}
-          thumb={image}
-        />
-      )}
-      {children}
-    </div>
-  );
-}
-
-const TONES = {
-  err: "bg-[color:var(--sbx-err-bg)] text-[color:var(--sbx-err-fg)]",
-  lime: "bg-[#d6f34a] text-[#1d1c1a]",
-  neutral: "bg-[color:var(--sbx-bg-alt)] text-[color:var(--sbx-mid)]",
-  ok: "bg-[color:var(--sbx-ok-bg)] text-[color:var(--sbx-ok-fg)]",
-  warn: "bg-[color:var(--sbx-warn-bg)] text-[color:var(--sbx-warn-fg)]",
-} as const;
-
-function StatusPill({
-  children,
-  className,
-  dot,
-  tone,
-}: {
-  children: ReactNode;
-  className?: string;
-  dot?: boolean;
-  tone: keyof typeof TONES;
-}) {
-  return (
-    <span
-      className={`inline-flex items-center gap-[5px] whitespace-nowrap rounded-full ${
-        dot ? "px-[9px] py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"
-      } ${TONES[tone]} ${className ?? ""}`}
-    >
-      {dot && <span className="size-1.5 rounded-full bg-current" />}
-      {children}
-    </span>
-  );
-}
-
 function TabLink({
   active,
   count,
@@ -435,7 +382,7 @@ function ProposalRow({
   const waitingMe = item.status === "open" && item.turn === side;
   const awaiting = item.status === "awaiting_payment";
 
-  let status: { label: string; tone: keyof typeof TONES };
+  let status: { label: string; tone: PillTone };
   if (waitingMe) status = { label: "Sua vez de responder", tone: "lime" };
   else if (awaiting && side === "buyer")
     status = { label: "Pagar agora", tone: "lime" };

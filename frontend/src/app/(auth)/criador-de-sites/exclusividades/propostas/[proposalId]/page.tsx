@@ -1,9 +1,10 @@
 import { format } from "date-fns";
-import { asc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Crown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { db } from "@/lib/db";
 import {
   pgInvoice,
@@ -14,19 +15,41 @@ import {
 import { requireBuilderUser } from "@/lib/site-builder/access";
 import { templateName } from "@/lib/template-exclusivity/names";
 import {
-  atlasFee,
+  EVICTION_DAYS,
   formatBrl,
   minimumOffer,
+  PAYMENT_WINDOW_HOURS,
+  PROPOSAL_TTL_DAYS,
   saleCredit,
 } from "@/lib/template-exclusivity/rules";
 import { getResaleConfig } from "@/lib/template-exclusivity/status";
 import { Frame } from "../../../components/Frame";
 import { ProposalActions } from "../../components/ProposalActions";
+import {
+  type PillTone,
+  StatusPill,
+  TemplateCover,
+} from "../../components/TemplateCover";
 import { EVENT_LABEL, PROPOSAL_STATUS_LABEL } from "../../labels";
 
 export const metadata: Metadata = {
   title: "Negociação de template - Atlas Hosting",
 };
+
+const STEPS = [
+  "Proposta enviada",
+  "Negociação",
+  `Pagamento em ${PAYMENT_WINDOW_HOURS}h`,
+  "Exclusividade transferida",
+];
+
+const STATUS_TONE: Record<string, PillTone> = {
+  awaiting_payment: "warn",
+  paid: "ok",
+};
+
+const CARD =
+  "rounded-[14px] border border-[color:var(--sbx-line-b)] bg-[color:var(--sbx-card)] p-[18px] shadow-[0_1px_2px_rgba(30,28,24,0.04)] dark:shadow-none";
 
 export default async function ProposalPage({
   params,
@@ -55,7 +78,7 @@ export default async function ProposalPage({
       .select()
       .from(pgTemplateProposalEvent)
       .where(eq(pgTemplateProposalEvent.proposalId, proposal.id))
-      .orderBy(asc(pgTemplateProposalEvent.createdAt)),
+      .orderBy(desc(pgTemplateProposalEvent.createdAt)),
     db
       .select({ minAskingPriceBrl: pgTemplateExclusivity.minAskingPriceBrl })
       .from(pgTemplateExclusivity)
@@ -74,9 +97,11 @@ export default async function ProposalPage({
       : Promise.resolve([]),
   ]);
 
+  const seller = role === "seller";
   const feePercent = proposal.feePercent ?? resale.feePercent;
   // O comprador paga o valor da fatura (= valor fechado; propostas aceitas
   // antes da mudança têm a taxa por cima). O vendedor recebe o fechado − taxa.
+  // A taxa nunca aparece na tela, nem para o vendedor: ele só vê o líquido.
   const payAmount = invoice?.amount ?? proposal.amountBrl;
   const sellerReceives = saleCredit({
     agreed: proposal.amountBrl,
@@ -89,6 +114,7 @@ export default async function ProposalPage({
     resale.minPriceBrl
   );
   const name = templateName(proposal.templateId);
+  const other = seller ? "comprador" : "dono atual";
   const who = (actor: string) =>
     actor === "system"
       ? "Sistema"
@@ -97,6 +123,34 @@ export default async function ProposalPage({
         : actor === "buyer"
           ? "Comprador"
           : "Dono atual";
+
+  const open = proposal.status === "open";
+  const myTurn =
+    open && proposal.turn === role && proposal.expiresAt.getTime() > Date.now();
+  let deadline: string | null = null;
+  if (open) {
+    const until = format(proposal.expiresAt, "dd/MM/yyyy HH:mm");
+    deadline = myTurn
+      ? `Responda até ${until} ou a proposta expira`
+      : `O ${other} tem até ${until} para responder`;
+  } else if (
+    proposal.status === "awaiting_payment" &&
+    proposal.paymentDeadline
+  ) {
+    const until = format(proposal.paymentDeadline, "dd/MM/yyyy HH:mm");
+    deadline = seller
+      ? `O comprador tem até ${until} para pagar`
+      : `Pague até ${until}`;
+  }
+
+  const step =
+    proposal.status === "paid"
+      ? 3
+      : proposal.status === "awaiting_payment"
+        ? 2
+        : 1;
+  const closedDeal =
+    proposal.status === "awaiting_payment" || proposal.status === "paid";
 
   return (
     <Frame
@@ -108,104 +162,223 @@ export default async function ProposalPage({
       ]}
       icon={<Crown className="size-[15px]" />}
     >
-      <div className="flex-1 overflow-auto px-5 pt-9 pb-20 md:px-10">
-        <div className="mx-auto flex max-w-2xl flex-col gap-6">
-          <div className="flex flex-col gap-1.5">
-            <h1 className="font-medium text-[28px] tracking-[-0.02em]">
-              {role === "buyer" ? "Sua proposta" : "Proposta recebida"} · {name}
-            </h1>
-            <p className="text-[color:var(--sbx-mute)] text-sm">
-              {role === "buyer"
-                ? "Você está negociando com o dono atual do template."
-                : "Um usuário quer comprar a exclusividade deste template."}{" "}
-              <Link
-                className="underline"
-                href={`/criador-de-sites/preview/${proposal.templateId}`}
-              >
-                Ver template
-              </Link>
-            </p>
-          </div>
-
-          <div className="grid gap-3 rounded-[14px] border border-[color:var(--sbx-line-b)] bg-[color:var(--sbx-card)] p-5 sm:grid-cols-3">
-            <Info label="Valor na mesa" value={formatBrl(proposal.amountBrl)} />
-            {role === "seller" ? (
-              <>
-                <Info
-                  label={`Taxa do Atlas (${feePercent}%)`}
-                  value={`− ${formatBrl(proposal.amountBrl - sellerReceives)}`}
-                />
-                <Info label="Você recebe" value={formatBrl(sellerReceives)} />
-              </>
-            ) : (
-              <Info label="Você paga" value={formatBrl(payAmount)} />
-            )}
-            <p className="text-[12px] text-[color:var(--sbx-mute)] sm:col-span-3">
-              {role === "seller" &&
-                proposal.amountBrl - sellerReceives > 0 &&
-                `A taxa do Atlas (${formatBrl(atlasFee(proposal.amountBrl, feePercent))}) é descontada do valor fechado. `}
-              Status: <strong>{PROPOSAL_STATUS_LABEL[proposal.status]}</strong>
-              {proposal.status === "open" &&
-                ` · responder até ${format(proposal.expiresAt, "dd/MM/yyyy HH:mm")}`}
-              {proposal.status === "awaiting_payment" &&
-                proposal.paymentDeadline &&
-                ` · pagamento até ${format(proposal.paymentDeadline, "dd/MM/yyyy HH:mm")}`}
-            </p>
-          </div>
-
-          <ProposalActions
-            checkoutUrl={
-              proposal.invoiceId ? `/checkout/${proposal.invoiceId}` : null
-            }
-            // A taxa só vai para o navegador do vendedor.
-            feePercent={role === "seller" ? feePercent : null}
-            minimum={minimum}
-            payAmount={payAmount}
-            proposal={{
-              amountBrl: proposal.amountBrl,
-              expiresAt: proposal.expiresAt,
-              id: proposal.id,
-              status: proposal.status,
-              turn: proposal.turn,
-            }}
-            role={role}
-          />
-
-          <section className="flex flex-col gap-3">
-            <h2 className="font-medium text-lg">Histórico</h2>
-            <ol className="flex flex-col gap-2">
-              {events.map(event => (
-                <li
-                  className="flex items-start justify-between gap-4 rounded-[10px] border border-[color:var(--sbx-line-soft)] bg-[color:var(--sbx-card)] px-4 py-3 text-sm"
-                  key={event.id}
+      <div className="flex-1 overflow-auto px-5 pt-9 pb-16 md:px-10">
+        <div className="mx-auto flex max-w-[900px] flex-col gap-7">
+          <div className="flex items-center gap-[18px]">
+            <TemplateCover
+              className="h-[60px] w-20 shrink-0 rounded-[10px] border border-[color:var(--sbx-line-soft)] sm:h-[72px] sm:w-24"
+              templateId={proposal.templateId}
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="font-medium text-[22px] tracking-[-0.02em] sm:text-[26px]">
+                  {seller ? "Proposta recebida" : "Sua proposta"}
+                </h1>
+                <StatusPill
+                  dot
+                  tone={
+                    myTurn
+                      ? "lime"
+                      : (STATUS_TONE[proposal.status] ?? "neutral")
+                  }
                 >
-                  <span>
-                    <strong>{who(event.actor)}</strong>{" "}
-                    {EVENT_LABEL[event.action] ?? event.action}
-                    {event.amountBrl &&
-                    (event.action === "offer" || event.action === "counter")
-                      ? ` ${formatBrl(event.amountBrl)}`
-                      : ""}
-                    {event.note ? ` — ${event.note}` : ""}
-                  </span>
-                  <span className="shrink-0 text-[12px] text-[color:var(--sbx-mute)]">
-                    {format(event.createdAt, "dd/MM HH:mm")}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
+                  {PROPOSAL_STATUS_LABEL[proposal.status]}
+                </StatusPill>
+              </div>
+              <p className="text-[color:var(--sbx-mute)] text-sm">
+                {seller
+                  ? `Um usuário quer comprar a exclusividade do template ${name}. Vocês não trocam contato: tudo acontece aqui.`
+                  : `Você está negociando o template ${name} com o dono atual.`}{" "}
+                <Link
+                  className="underline"
+                  href={`/criador-de-sites/preview/${proposal.templateId}`}
+                >
+                  Ver template
+                </Link>
+              </p>
+            </div>
+          </div>
+
+          <ol className="grid grid-cols-4 gap-2">
+            {STEPS.map((label, index) => (
+              <li className="flex flex-col gap-2" key={label}>
+                <span
+                  className={`h-1 rounded-full ${
+                    index <= step
+                      ? "bg-[#d6f34a]"
+                      : "bg-[color:var(--sbx-line-soft)]"
+                  }`}
+                />
+                <span
+                  className={`text-[11px] sm:text-[12px] ${
+                    index <= step
+                      ? "text-[color:var(--sbx-ink)]"
+                      : "text-[color:var(--sbx-mute)]"
+                  } ${index === step ? "font-medium" : ""}`}
+                >
+                  {label}
+                </span>
+              </li>
+            ))}
+          </ol>
+
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="flex min-w-0 flex-col gap-5">
+              <ProposalActions
+                checkoutUrl={
+                  proposal.invoiceId ? `/checkout/${proposal.invoiceId}` : null
+                }
+                deadline={deadline}
+                // Só o vendedor recebe a taxa, para calcular o líquido de uma
+                // contraproposta; ela não é exibida.
+                feePercent={seller ? feePercent : null}
+                minimum={minimum}
+                payAmount={payAmount}
+                proposal={{
+                  amountBrl: proposal.amountBrl,
+                  expiresAt: proposal.expiresAt,
+                  id: proposal.id,
+                  status: proposal.status,
+                  turn: proposal.turn,
+                }}
+                role={role}
+                sellerReceives={seller ? sellerReceives : null}
+              />
+
+              <section className="flex flex-col gap-3">
+                <h2 className="font-medium text-base">Histórico</h2>
+                <ol className="flex flex-col">
+                  {events.map((event, index) => {
+                    const latest = index === 0;
+                    const last = index === events.length - 1;
+                    const amount =
+                      event.amountBrl &&
+                      (event.action === "offer" || event.action === "counter")
+                        ? ` ${formatBrl(event.amountBrl)}`
+                        : "";
+                    return (
+                      <li
+                        className="grid grid-cols-[20px_minmax(0,1fr)_auto] gap-3.5"
+                        key={event.id}
+                      >
+                        <div className="flex flex-col items-center">
+                          <span
+                            className={`mt-[5px] size-2.5 shrink-0 rounded-full border-2 border-[color:var(--sbx-bg)] ${
+                              latest
+                                ? "bg-[#d6f34a] shadow-[0_0_0_1px_#a3c21a]"
+                                : "bg-[color:var(--sbx-line-strong)] shadow-[0_0_0_1px_var(--sbx-line-strong)]"
+                            }`}
+                          />
+                          {!last && (
+                            <span className="w-px flex-1 bg-[color:var(--sbx-line-soft)]" />
+                          )}
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-0.5 pb-[18px] text-sm">
+                          <span>
+                            <strong className="font-medium">
+                              {who(event.actor)}
+                            </strong>{" "}
+                            {EVENT_LABEL[event.action] ?? event.action}
+                            {amount}
+                          </span>
+                          {event.note && (
+                            <span className="text-[12px] text-[color:var(--sbx-mute)]">
+                              {event.note}
+                            </span>
+                          )}
+                        </div>
+                        <span className="pt-0.5 text-[12px] text-[color:var(--sbx-mute)]">
+                          {format(event.createdAt, "dd/MM HH:mm")}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            </div>
+
+            <aside className="flex flex-col gap-4">
+              <div className={`${CARD} flex flex-col gap-3`}>
+                <span className="font-medium text-[13px]">
+                  {closedDeal ? "Negócio fechado" : "Se fechar por este valor"}
+                </span>
+                <div className="flex flex-col gap-2 text-[13px]">
+                  {seller ? (
+                    <>
+                      <Row
+                        label="Valor acordado"
+                        value={formatBrl(proposal.amountBrl)}
+                      />
+                      <div className="h-px bg-[color:var(--sbx-line-soft)]" />
+                      <Row
+                        label="Você recebe"
+                        strong
+                        value={formatBrl(sellerReceives)}
+                      />
+                    </>
+                  ) : (
+                    <Row
+                      label="Você paga"
+                      strong
+                      value={formatBrl(payAmount)}
+                    />
+                  )}
+                </div>
+                <span className="text-[12px] text-[color:var(--sbx-mute)] leading-[1.45]">
+                  {seller
+                    ? "O valor cai na sua carteira do Atlas depois que o comprador pagar."
+                    : `Depois do aceite, você paga por PIX ou cartão em até ${PAYMENT_WINDOW_HOURS}h.`}
+                </span>
+              </div>
+
+              <div className={`${CARD} flex flex-col gap-2.5`}>
+                <span className="font-medium text-[13px]">Como funciona</span>
+                {[
+                  `Cada lado tem ${PROPOSAL_TTL_DAYS} dias para responder; sem resposta, a proposta expira.`,
+                  `Aceita a proposta, o comprador tem ${PAYMENT_WINDOW_HOURS}h para pagar o valor fechado.`,
+                  `Pago, a exclusividade passa ao comprador por 12 meses. Os sites do dono anterior saem do ar em ${EVICTION_DAYS} dias.`,
+                ].map((rule, index) => (
+                  <Rule key={rule} n={index + 1}>
+                    {rule}
+                  </Rule>
+                ))}
+              </div>
+            </aside>
+          </div>
         </div>
       </div>
     </Frame>
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+function Row({
+  label,
+  strong,
+  value,
+}: {
+  label: string;
+  strong?: boolean;
+  value: string;
+}) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[12px] text-[color:var(--sbx-mute)]">{label}</span>
-      <span className="font-medium text-lg">{value}</span>
+    <div
+      className={`flex justify-between gap-3 ${strong ? "font-medium" : ""}`}
+    >
+      <span className={strong ? "" : "text-[color:var(--sbx-mute)]"}>
+        {label}
+      </span>
+      <span>{value}</span>
+    </div>
+  );
+}
+
+function Rule({ children, n }: { children: ReactNode; n: number }) {
+  return (
+    <div className="flex gap-2.5 text-[12px] text-[color:var(--sbx-mid)] leading-[1.45]">
+      <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full border border-[color:var(--sbx-line-soft)] bg-[color:var(--sbx-fill-b)] text-[10px] text-[color:var(--sbx-ink)]">
+        {n}
+      </span>
+      <span>{children}</span>
     </div>
   );
 }
