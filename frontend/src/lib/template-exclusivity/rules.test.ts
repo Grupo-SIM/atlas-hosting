@@ -3,13 +3,14 @@ import {
   applyAnyMinPrice,
   atlasFee,
   blocksOthers,
-  buyerTotal,
   cycleEnd,
   dueReminder,
   minimumOffer,
   normalizeResaleConfig,
   proposalActionError,
   renewalInvoiceDue,
+  saleCredit,
+  sellerNet,
   templateStateFor,
   validateAskingPrice,
   validateOfferAmount,
@@ -25,12 +26,26 @@ test("mínimo: usa o valor do dono, nunca abaixo do piso", () => {
   expect(minimumOffer(150, 200)).toBe(200);
 });
 
-test("taxa por cima: comprador paga valor fechado + taxa", () => {
+test("taxa sai do vendedor: ele recebe valor fechado − taxa", () => {
   expect(atlasFee(2200, 10)).toBe(220);
-  expect(buyerTotal(2200, 10)).toBe(2420);
-  expect(buyerTotal(2500, 10)).toBe(2750);
-  expect(buyerTotal(1234.56, 7.5)).toBe(1327.15);
-  expect(buyerTotal(100, 0)).toBe(100);
+  expect(sellerNet(2200, 10)).toBe(1980);
+  expect(sellerNet(100, 20)).toBe(80);
+  expect(sellerNet(1234.56, 7.5)).toBe(1141.97);
+  expect(sellerNet(100, 0)).toBe(100);
+});
+
+test("crédito da venda: proposta nova desconta a taxa; antiga paga o fechado", () => {
+  // Fatura = valor fechado: modelo atual, a taxa sai do vendedor.
+  expect(saleCredit({ agreed: 100, feePercent: 20, invoiceAmount: 100 })).toBe(
+    80
+  );
+  // Fatura com a taxa por cima (aceita antes da mudança): recebe o fechado.
+  expect(saleCredit({ agreed: 100, feePercent: 20, invoiceAmount: 120 })).toBe(
+    100
+  );
+  expect(saleCredit({ agreed: 50, feePercent: null, invoiceAmount: 50 })).toBe(
+    50
+  );
 });
 
 test("config do admin inválida cai no padrão", () => {
@@ -269,6 +284,6 @@ test("modo de teste: qualquer valor mínimo, taxa do Atlas mantida", () => {
   expect(
     validateOfferAmount(0.5, minimumOffer(1, config.minPriceBrl))
   ).toContain("mínimo");
-  expect(buyerTotal(1, config.feePercent)).toBe(1.1);
-  expect(buyerTotal(2, config.feePercent)).toBe(2.2);
+  expect(sellerNet(1, config.feePercent)).toBe(0.9);
+  expect(sellerNet(2, config.feePercent)).toBe(1.8);
 });

@@ -10,14 +10,10 @@ import {
 } from "@/lib/db/schema";
 import { notifyUser } from "@/lib/notifications/inbox";
 import { scheduleEvictions } from "./evictions";
-import { reportPaidWithoutDelivery } from "./report";
-import { cycleEnd, formatBrl } from "./rules";
 import { templateName } from "./names";
-import {
-  exclusivityData,
-  expirePendingInvoices,
-  LOG_PREFIX,
-} from "./shared";
+import { reportPaidWithoutDelivery } from "./report";
+import { cycleEnd, formatBrl, saleCredit } from "./rules";
+import { exclusivityData, expirePendingInvoices, LOG_PREFIX } from "./shared";
 
 /** Referência idempotente do crédito do vendedor numa revenda. */
 export function saleReference(proposalId: string): string {
@@ -81,10 +77,16 @@ export async function transferExclusivity(
       templateId: old.templateId,
     });
 
+    // A taxa do Atlas sai da parte do vendedor (ver `saleCredit`).
+    const credit = saleCredit({
+      agreed: proposal.amountBrl,
+      feePercent: proposal.feePercent,
+      invoiceAmount: invoice.originalAmount ?? invoice.amount,
+    });
     await tx
       .insert(pgWalletEntry)
       .values({
-        amountBrl: proposal.amountBrl,
+        amountBrl: credit,
         description: `Venda da exclusividade do template ${templateName(old.templateId)}`,
         kind: "template_sale",
         referenceId: saleReference(proposal.id),
@@ -130,6 +132,7 @@ export async function transferExclusivity(
     }
 
     return {
+      credit,
       expiresAt,
       kind: "transferred" as const,
       others,
@@ -147,14 +150,14 @@ export async function transferExclusivity(
     return { ok: false, reason: "revenda paga sem exclusividade" };
   }
 
-  const { expiresAt, others, proposal, templateId } = outcome;
+  const { credit, expiresAt, others, proposal, templateId } = outcome;
   const name = templateName(templateId);
   console.log(
     `${LOG_PREFIX} ✓ Template ${templateId} transferido (proposta ${proposal.id}, ${formatBrl(proposal.amountBrl)})`
   );
 
   await notifyUser(proposal.sellerUserId, {
-    body: `Você vendeu a exclusividade do template "${name}" por ${formatBrl(proposal.amountBrl)}. O valor já está na sua carteira do Atlas. Seus sites com esse template saem do ar em 7 dias.`,
+    body: `Você vendeu a exclusividade do template "${name}" por ${formatBrl(proposal.amountBrl)}. ${formatBrl(credit)} já estão na sua carteira do Atlas. Seus sites com esse template saem do ar em 7 dias.`,
     email: { actionText: "Ver minha carteira", severity: "success" },
     href: "/carteira",
     kind: "template_sale_done",

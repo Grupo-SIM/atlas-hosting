@@ -9,8 +9,8 @@ import {
   type TemplateProposal,
 } from "@/lib/db/schema";
 import { notifyUser } from "@/lib/notifications/inbox";
+import { templateName } from "./names";
 import {
-  buyerTotal,
   formatBrl,
   minimumOffer,
   otherRole,
@@ -19,18 +19,18 @@ import {
   proposalActionError,
   proposalExpiry,
   round2,
+  sellerNet,
   validateAskingPrice,
   validateOfferAmount,
 } from "./rules";
-import { getResaleConfig } from "./status";
-import { transferExclusivity } from "./transfer";
-import { templateName } from "./names";
 import {
   exclusivityMetadata,
   expirePendingInvoices,
   isUniqueViolation,
   LOG_PREFIX,
 } from "./shared";
+import { getResaleConfig } from "./status";
+import { transferExclusivity } from "./transfer";
 
 type Result<T = object> = ({ ok: true } & T) | { error: string; ok: false };
 
@@ -46,7 +46,10 @@ export function proposalHref(proposalId: string): string {
   return `/criador-de-sites/exclusividades/propostas/${proposalId}`;
 }
 
-function roleOf(proposal: TemplateProposal, userId: string): ProposalRoleName | null {
+function roleOf(
+  proposal: TemplateProposal,
+  userId: string
+): ProposalRoleName | null {
   if (proposal.buyerUserId === userId) return "buyer";
   if (proposal.sellerUserId === userId) return "seller";
   return null;
@@ -205,7 +208,10 @@ export async function respondToProposal(
           const invoice = await tx.query.pgInvoice.findFirst({
             where: eq(pgInvoice.id, proposal.invoiceId),
           });
-          if (invoice && (invoice.status === "processing" || invoice.status === "paid")) {
+          if (
+            invoice &&
+            (invoice.status === "processing" || invoice.status === "paid")
+          ) {
             throw new RuleError(
               "O pagamento já está em andamento e não dá para cancelar agora."
             );
@@ -235,7 +241,10 @@ export async function respondToProposal(
       }
 
       if (response.action === "counter") {
-        const minimum = minimumOffer(exclusivity.minAskingPriceBrl, minPriceBrl);
+        const minimum = minimumOffer(
+          exclusivity.minAskingPriceBrl,
+          minPriceBrl
+        );
         const invalid = validateOfferAmount(response.amount, minimum);
         if (invalid) throw new RuleError(invalid);
         const amount = round2(response.amount);
@@ -278,20 +287,22 @@ export async function respondToProposal(
 
       const buyer = await tx.query.pgUser.findFirst({
         columns: { organizationId: true },
-        where: (table, { eq: equals }) => equals(table.id, proposal.buyerUserId),
+        where: (table, { eq: equals }) =>
+          equals(table.id, proposal.buyerUserId),
       });
       if (!buyer?.organizationId) {
         throw new RuleError("A conta do comprador não tem organização.");
       }
 
       const deadline = paymentDeadline(now);
-      const total = buyerTotal(proposal.amountBrl, feePercent);
+      // O comprador paga só o valor fechado; a taxa sai da parte do vendedor.
+      const total = round2(proposal.amountBrl);
       const [invoice] = await tx
         .insert(pgInvoice)
         .values({
           amount: total,
           currency: "BRL",
-          description: `Compra da exclusividade do template ${templateName(proposal.templateId)} (${formatBrl(proposal.amountBrl)} + taxa Atlas ${feePercent}%)`,
+          description: `Compra da exclusividade do template ${templateName(proposal.templateId)}`,
           dueDate: deadline,
           metadata: exclusivityMetadata({
             exclusivityId: proposal.exclusivityId,
@@ -327,7 +338,12 @@ export async function respondToProposal(
         amountBrl: proposal.amountBrl,
         proposalId: proposal.id,
       });
-      return { invoiceId: invoice.id, proposal: updated ?? proposal, role, total };
+      return {
+        invoiceId: invoice.id,
+        proposal: updated ?? proposal,
+        role,
+        total,
+      };
     });
   }, "Não foi possível registrar a resposta");
   if (!result.ok) return result;
@@ -372,20 +388,23 @@ export async function respondToProposal(
       };
       const checkoutUrl = `/checkout/${invoiceId}`;
       await notifyUser(proposal.buyerUserId, {
-        body: `Negócio fechado: ${formatBrl(proposal.amountBrl)} pelo template "${name}". Pague ${formatBrl(total)} (com a taxa do Atlas) até ${proposal.paymentDeadline ? format(proposal.paymentDeadline, "dd/MM/yyyy 'às' HH:mm") : "o prazo"} para receber a exclusividade.`,
+        body: `Negócio fechado: ${formatBrl(proposal.amountBrl)} pelo template "${name}". Pague ${formatBrl(total)} até ${proposal.paymentDeadline ? format(proposal.paymentDeadline, "dd/MM/yyyy 'às' HH:mm") : "o prazo"} para receber a exclusividade.`,
         email: { actionText: "Pagar agora", severity: "success" },
         href: checkoutUrl,
         kind: "template_proposal_accepted",
         title: "Proposta aceita",
       }).catch(() => {});
       await notifyUser(proposal.sellerUserId, {
-        body: `Negócio fechado: ${formatBrl(proposal.amountBrl)} pelo template "${name}". Assim que o comprador pagar, o valor cai na sua carteira do Atlas.`,
+        body: `Negócio fechado: ${formatBrl(proposal.amountBrl)} pelo template "${name}". Assim que o comprador pagar, ${formatBrl(sellerNet(proposal.amountBrl, proposal.feePercent ?? 0))} caem na sua carteira do Atlas (já descontada a taxa do Atlas de ${proposal.feePercent ?? 0}%).`,
         email: { actionText: "Ver negociação", severity: "success" },
         href,
         kind: "template_proposal_accepted",
         title: "Proposta aceita",
       }).catch(() => {});
-      return { checkoutUrl: role === "buyer" ? checkoutUrl : undefined, ok: true };
+      return {
+        checkoutUrl: role === "buyer" ? checkoutUrl : undefined,
+        ok: true,
+      };
     }
   }
 }
@@ -474,7 +493,10 @@ export async function expireStaleProposals(now = new Date()): Promise<void> {
         .from(pgTemplateProposal)
         .where(eq(pgTemplateProposal.id, proposal.id))
         .for("update");
-      if (locked?.status !== "open" || locked.expiresAt.getTime() > now.getTime()) {
+      if (
+        locked?.status !== "open" ||
+        locked.expiresAt.getTime() > now.getTime()
+      ) {
         return false;
       }
       await closeProposal(tx, locked, "expired", "expire", "system", now);
@@ -498,7 +520,10 @@ export async function expireStaleProposals(now = new Date()): Promise<void> {
     .where(eq(pgTemplateProposal.status, "awaiting_payment"))
     .limit(200);
   for (const proposal of unpaid) {
-    if (!proposal.paymentDeadline || proposal.paymentDeadline.getTime() > now.getTime()) {
+    if (
+      !proposal.paymentDeadline ||
+      proposal.paymentDeadline.getTime() > now.getTime()
+    ) {
       continue;
     }
     const invoice = proposal.invoiceId

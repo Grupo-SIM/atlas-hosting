@@ -11,8 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
   atlasFee,
-  buyerTotal,
   formatBrl,
+  sellerNet,
 } from "@/lib/template-exclusivity/rules";
 import { saveResaleSettings, saveTemplateExclusivities } from "./actions";
 
@@ -55,9 +55,9 @@ export function ResaleSettingsForm(props: {
         <div className="flex flex-col gap-1">
           <h2 className="font-semibold text-base">Revenda</h2>
           <p className="text-[13px] text-muted-foreground leading-[1.45]">
-            O comprador paga o valor fechado + a taxa do Atlas. O dono define o
-            mínimo de venda, nunca abaixo do piso. Vale para as próximas
-            faturas.
+            O comprador paga só o valor fechado e não vê a taxa: ela é
+            descontada do que o dono recebe. O dono define o mínimo de venda,
+            nunca abaixo do piso. Vale para as próximas vendas.
           </p>
           {props.anyMinPrice && (
             <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px] text-amber-700 leading-[1.45] dark:text-amber-400">
@@ -105,18 +105,17 @@ export function ResaleSettingsForm(props: {
           Simulação · venda fechada pelo piso
         </span>
         <div className="flex flex-col gap-2 text-[13px]">
-          <SimLine label="Valor acordado" value={formatBrl(min)} />
+          <SimLine label="Comprador paga" value={formatBrl(min)} />
           <SimLine
             label={`Taxa do Atlas (${String(feeNumber).replace(".", ",")}%)`}
-            value={`+ ${formatBrl(atlasFee(min, feeNumber))}`}
+            value={`− ${formatBrl(atlasFee(min, feeNumber))}`}
           />
           <div className="h-px bg-border" />
           <SimLine
-            label="Comprador paga"
+            label="Dono recebe na carteira"
             strong
-            value={formatBrl(buyerTotal(min, feeNumber))}
+            value={formatBrl(sellerNet(min, feeNumber))}
           />
-          <SimLine label="Dono recebe na carteira" value={formatBrl(min)} />
         </div>
       </div>
     </div>

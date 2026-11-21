@@ -48,7 +48,10 @@ export const pgTemplateExclusivity = pgTable(
     acquiredVia: text("acquired_via", { enum: ["purchase", "resale"] })
       .notNull()
       .default("purchase"),
-    config: json("config").$type<TemplateExclusivityConfig>().notNull().default({}),
+    config: json("config")
+      .$type<TemplateExclusivityConfig>()
+      .notNull()
+      .default({}),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     expiresAt: timestamp("expires_at", { mode: "date" }),
     graceUntil: timestamp("grace_until", { mode: "date" }),
@@ -115,7 +118,8 @@ export const OWNED_EXCLUSIVITY_STATUSES = [
 
 /**
  * Negociação de revenda entre um comprador e o dono atual. `amount_brl` é o
- * valor na mesa (sem a taxa do Atlas); `turn` diz quem precisa responder.
+ * valor na mesa, que é o que o comprador paga (o vendedor recebe esse valor
+ * menos a taxa do Atlas); `turn` diz quem precisa responder.
  */
 export const pgTemplateProposal = pgTable(
   "template_proposals",
@@ -170,7 +174,15 @@ export const pgTemplateProposalEvent = pgTable(
   "template_proposal_events",
   {
     action: text("action", {
-      enum: ["offer", "counter", "accept", "decline", "cancel", "expire", "paid"],
+      enum: [
+        "offer",
+        "counter",
+        "accept",
+        "decline",
+        "cancel",
+        "expire",
+        "paid",
+      ],
     }).notNull(),
     actor: text("actor", { enum: ["buyer", "seller", "system"] }).notNull(),
     amountBrl: doublePrecision("amount_brl"),

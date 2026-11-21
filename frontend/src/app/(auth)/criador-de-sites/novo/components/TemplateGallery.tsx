@@ -384,7 +384,6 @@ function TemplateCard({
           {state?.kind === "owned_by_other" && (
             <ProposalButton
               className="flex items-center gap-1.5 rounded-full bg-[color:var(--sbx-ink)] px-3.5 py-2 font-medium text-[13px] text-[color:var(--sbx-on-ink)]"
-              feePercent={state.feePercent}
               minOfferBrl={state.minOfferBrl}
               templateId={t.id}
               templateName={t.name}
@@ -476,7 +475,6 @@ function StatusStrip({
         </span>
         <ExclusivityRulesButton
           className={cta}
-          feePercent={state.feePercent}
           minOfferBrl={state.minOfferBrl}
         />
       </div>

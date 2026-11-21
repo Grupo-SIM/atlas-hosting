@@ -18,10 +18,7 @@ import {
   getTemplateDrafts,
   getTemplateOverrides,
 } from "@/lib/site-builder/templates";
-import {
-  getResaleConfig,
-  getTemplateExclusivityMap,
-} from "@/lib/template-exclusivity/status";
+import { getTemplateExclusivityMap } from "@/lib/template-exclusivity/status";
 import { Frame } from "../components/Frame";
 import { StaticThumb } from "../components/StaticThumb";
 import TemplateGallery, {
@@ -37,9 +34,8 @@ export default async function NewSitePage() {
   const user = await requireBuilderUser();
   // Admin master e quem ele liberou veem a chave do modo Dev (editar os templates de demonstração).
   const devAvailable = await hasAreaAccess(user, "admin_templates", "edit");
-  const [exclusivity, resale, overrides, drafts] = await Promise.all([
+  const [exclusivity, overrides, drafts] = await Promise.all([
     getTemplateExclusivityMap(user.id),
-    getResaleConfig(),
     getTemplateOverrides(),
     // Rascunhos do modo Dev só importam para quem edita templates.
     devAvailable ? getTemplateDrafts() : Promise.resolve({}),
@@ -66,9 +62,7 @@ export default async function NewSitePage() {
     const image = edited ? null : templateThumb(wordpressSourceId(meta.id));
     return [
       {
-        exclusivity: exclusivity[meta.id]
-          ? { ...exclusivity[meta.id], feePercent: resale.feePercent }
-          : undefined,
+        exclusivity: exclusivity[meta.id],
         id: meta.id,
         master: devAvailable
           ? { draft: meta.id in drafts, edited: meta.id in overrides }

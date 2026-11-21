@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import {
+  pgInvoice,
   pgTemplateExclusivity,
   pgTemplateProposal,
   pgTemplateProposalEvent,
@@ -14,9 +15,9 @@ import { requireBuilderUser } from "@/lib/site-builder/access";
 import { templateName } from "@/lib/template-exclusivity/names";
 import {
   atlasFee,
-  buyerTotal,
   formatBrl,
   minimumOffer,
+  saleCredit,
 } from "@/lib/template-exclusivity/rules";
 import { getResaleConfig } from "@/lib/template-exclusivity/status";
 import { Frame } from "../../../components/Frame";
@@ -49,7 +50,7 @@ export default async function ProposalPage({
         : null;
   if (!role) notFound();
 
-  const [events, [exclusivity], resale] = await Promise.all([
+  const [events, [exclusivity], resale, [invoice]] = await Promise.all([
     db
       .select()
       .from(pgTemplateProposalEvent)
@@ -61,9 +62,28 @@ export default async function ProposalPage({
       .where(eq(pgTemplateExclusivity.id, proposal.exclusivityId))
       .limit(1),
     getResaleConfig(),
+    proposal.invoiceId
+      ? db
+          .select({
+            amount: pgInvoice.amount,
+            originalAmount: pgInvoice.originalAmount,
+          })
+          .from(pgInvoice)
+          .where(eq(pgInvoice.id, proposal.invoiceId))
+          .limit(1)
+      : Promise.resolve([]),
   ]);
 
   const feePercent = proposal.feePercent ?? resale.feePercent;
+  // O comprador paga o valor da fatura (= valor fechado; propostas aceitas
+  // antes da mudança têm a taxa por cima). O vendedor recebe o fechado − taxa.
+  const payAmount = invoice?.amount ?? proposal.amountBrl;
+  const sellerReceives = saleCredit({
+    agreed: proposal.amountBrl,
+    feePercent,
+    invoiceAmount:
+      invoice?.originalAmount ?? invoice?.amount ?? proposal.amountBrl,
+  });
   const minimum = minimumOffer(
     exclusivity?.minAskingPriceBrl,
     resale.minPriceBrl
@@ -109,19 +129,22 @@ export default async function ProposalPage({
 
           <div className="grid gap-3 rounded-[14px] border border-[color:var(--sbx-line-b)] bg-[color:var(--sbx-card)] p-5 sm:grid-cols-3">
             <Info label="Valor na mesa" value={formatBrl(proposal.amountBrl)} />
-            <Info
-              label={role === "buyer" ? "Você paga" : "Comprador paga"}
-              value={formatBrl(buyerTotal(proposal.amountBrl, feePercent))}
-            />
-            <Info
-              label={role === "seller" ? "Você recebe" : "Dono recebe"}
-              value={formatBrl(proposal.amountBrl)}
-            />
+            {role === "seller" ? (
+              <>
+                <Info
+                  label={`Taxa do Atlas (${feePercent}%)`}
+                  value={`− ${formatBrl(proposal.amountBrl - sellerReceives)}`}
+                />
+                <Info label="Você recebe" value={formatBrl(sellerReceives)} />
+              </>
+            ) : (
+              <Info label="Você paga" value={formatBrl(payAmount)} />
+            )}
             <p className="text-[12px] text-[color:var(--sbx-mute)] sm:col-span-3">
-              Taxa do Atlas: {feePercent}% (
-              {formatBrl(atlasFee(proposal.amountBrl, feePercent))}), cobrada do
-              comprador. Status:{" "}
-              <strong>{PROPOSAL_STATUS_LABEL[proposal.status]}</strong>
+              {role === "seller" &&
+                proposal.amountBrl - sellerReceives > 0 &&
+                `A taxa do Atlas (${formatBrl(atlasFee(proposal.amountBrl, feePercent))}) é descontada do valor fechado. `}
+              Status: <strong>{PROPOSAL_STATUS_LABEL[proposal.status]}</strong>
               {proposal.status === "open" &&
                 ` · responder até ${format(proposal.expiresAt, "dd/MM/yyyy HH:mm")}`}
               {proposal.status === "awaiting_payment" &&
@@ -134,8 +157,10 @@ export default async function ProposalPage({
             checkoutUrl={
               proposal.invoiceId ? `/checkout/${proposal.invoiceId}` : null
             }
-            feePercent={feePercent}
+            // A taxa só vai para o navegador do vendedor.
+            feePercent={role === "seller" ? feePercent : null}
             minimum={minimum}
+            payAmount={payAmount}
             proposal={{
               amountBrl: proposal.amountBrl,
               expiresAt: proposal.expiresAt,

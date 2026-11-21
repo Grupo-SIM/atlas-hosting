@@ -13,10 +13,7 @@ import {
   getTemplateDrafts,
 } from "@/lib/site-builder/templates";
 import { blocksOthers } from "@/lib/template-exclusivity/rules";
-import {
-  getResaleConfig,
-  getTemplateState,
-} from "@/lib/template-exclusivity/status";
+import { getTemplateState } from "@/lib/template-exclusivity/status";
 import { ExclusivityAction } from "../../../exclusividades/components/ExclusivityControls";
 import UseTemplateButton from "../../../novo/components/UseTemplateButton";
 
@@ -40,10 +37,7 @@ export default async function TemplatePreviewPage({
     !(await canUseWordpressTemplates(user))
   )
     notFound();
-  const [state, resale] = await Promise.all([
-    getTemplateState(template.id, user.id),
-    getResaleConfig(),
-  ]);
+  const state = await getTemplateState(template.id, user.id);
   const locked = blocksOthers(state);
 
   const raw = await searchParams;
@@ -71,7 +65,7 @@ export default async function TemplatePreviewPage({
           </Button>
           <ExclusivityAction
             className="flex h-8 items-center gap-1.5 rounded-md border px-3 text-sm disabled:opacity-60"
-            state={{ ...state, feePercent: resale.feePercent }}
+            state={state}
             templateId={template.id}
             templateName={template.name}
           />

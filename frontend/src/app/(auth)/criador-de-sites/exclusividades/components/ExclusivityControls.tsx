@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
-  buyerTotal,
   EVICTION_DAYS,
   formatBrl,
   PAYMENT_WINDOW_HOURS,
@@ -26,7 +25,11 @@ import {
 } from "@/lib/template-exclusivity/rules";
 import { buyExclusivity, sendProposal } from "../actions";
 
-export type ExclusivityView = TemplateExclusivityState & { feePercent: number };
+/**
+ * Estado do template para quem está na galeria. Não leva a taxa do Atlas: o
+ * comprador só vê o valor que paga (a taxa sai da parte do vendedor).
+ */
+export type ExclusivityView = TemplateExclusivityState;
 
 /** Selo curto que fica sobre a miniatura do template. */
 export function ExclusivityBadge({ state }: { state?: ExclusivityView }) {
@@ -95,14 +98,12 @@ export function BuyExclusivityButton({
 export function ProposalButton({
   children,
   className,
-  feePercent,
   minOfferBrl,
   templateId,
   templateName,
 }: {
   children: ReactNode;
   className?: string;
-  feePercent: number;
   minOfferBrl: number;
   templateId: string;
   templateName: string;
@@ -114,7 +115,6 @@ export function ProposalButton({
         {children}
       </button>
       <OfferDialog
-        feePercent={feePercent}
         minimum={minOfferBrl}
         onClose={() => setOpen(false)}
         open={open}
@@ -128,15 +128,12 @@ export function ProposalButton({
 /** Explica como funciona a compra de um template exclusivo de outra pessoa. */
 export function ExclusivityRulesButton({
   className,
-  feePercent,
   minOfferBrl,
 }: {
   className?: string;
-  feePercent: number;
   minOfferBrl: number;
 }) {
   const [open, setOpen] = useState(false);
-  const example = minOfferBrl;
   return (
     <>
       <button className={className} onClick={() => setOpen(true)} type="button">
@@ -163,7 +160,7 @@ export function ExclusivityRulesButton({
             </li>
             <li>
               Aceita a proposta, você tem {PAYMENT_WINDOW_HOURS}h para pagar o
-              valor fechado + a taxa do Atlas de {feePercent}%.
+              valor fechado, por PIX ou cartão.
             </li>
             <li>
               Pago, a exclusividade passa a ser sua por 12 meses (renovação
@@ -171,27 +168,6 @@ export function ExclusivityRulesButton({
               dias.
             </li>
           </ol>
-          <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/40 p-3 text-sm">
-            <span className="text-muted-foreground text-xs">
-              Exemplo · fechando pelo mínimo
-            </span>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Valor acordado</span>
-              <span>{formatBrl(example)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">
-                Taxa do Atlas ({feePercent}%)
-              </span>
-              <span>
-                + {formatBrl(buyerTotal(example, feePercent) - example)}
-              </span>
-            </div>
-            <div className="flex justify-between border-t pt-1.5 font-medium">
-              <span>Você paga</span>
-              <span>{formatBrl(buyerTotal(example, feePercent))}</span>
-            </div>
-          </div>
           <DialogFooter>
             <Button onClick={() => setOpen(false)}>Entendi</Button>
           </DialogFooter>
@@ -250,7 +226,6 @@ export function ExclusivityAction({
   return (
     <ProposalButton
       className={className}
-      feePercent={state.feePercent}
       minOfferBrl={state.minOfferBrl}
       templateId={templateId}
       templateName={templateName}
@@ -262,14 +237,12 @@ export function ExclusivityAction({
 }
 
 function OfferDialog({
-  feePercent,
   minimum,
   onClose,
   open,
   templateId,
   templateName,
 }: {
-  feePercent: number;
   minimum: number;
   onClose: () => void;
   open: boolean;
@@ -322,8 +295,7 @@ function OfferDialog({
           {!tooLow && (
             <p className="text-muted-foreground text-sm">
               Se fechar por este valor, você paga{" "}
-              <strong>{formatBrl(buyerTotal(amount, feePercent))}</strong>{" "}
-              (inclui a taxa do Atlas de {feePercent}%) e ganha 12 meses de
+              <strong>{formatBrl(amount)}</strong> e ganha 12 meses de
               exclusividade.
             </p>
           )}

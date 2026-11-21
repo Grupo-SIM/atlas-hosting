@@ -205,7 +205,7 @@ export interface SiteHostingInvoiceData {
 
 /**
  * Fatura de exclusividade de template: primeira compra, renovação anual ou
- * revenda (comprador paga o valor fechado + a taxa do Atlas).
+ * revenda (comprador paga o valor fechado; a taxa do Atlas sai do vendedor).
  */
 export interface TemplateExclusivityInvoiceOptions
   extends DomainRegisterInvoiceOptions {

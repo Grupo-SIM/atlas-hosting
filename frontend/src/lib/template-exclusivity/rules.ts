@@ -81,14 +81,32 @@ export function minimumOffer(
   return round2(Math.max(ownerMin ?? floor, floor));
 }
 
-/** Taxa do Atlas sobre o valor fechado. */
+/**
+ * Taxa do Atlas sobre o valor fechado. Ela sai da parte do vendedor: o
+ * comprador paga só o valor fechado e nunca vê a taxa.
+ */
 export function atlasFee(agreed: number, feePercent: number): number {
   return round2((agreed * feePercent) / 100);
 }
 
-/** Quanto o comprador paga: valor fechado + taxa do Atlas (cobrada por cima). */
-export function buyerTotal(agreed: number, feePercent: number): number {
-  return round2(agreed + atlasFee(agreed, feePercent));
+/** Quanto o vendedor recebe na carteira: valor fechado − taxa do Atlas. */
+export function sellerNet(agreed: number, feePercent: number): number {
+  return round2(agreed - atlasFee(agreed, feePercent));
+}
+
+/**
+ * Crédito do vendedor quando a revenda é paga. Propostas aceitas antes da taxa
+ * passar a sair do vendedor têm fatura = valor fechado + taxa: nelas o vendedor
+ * recebe o valor fechado inteiro, como foi combinado na época.
+ */
+export function saleCredit(input: {
+  agreed: number;
+  feePercent: number | null | undefined;
+  invoiceAmount: number;
+}): number {
+  const feeChargedOnTop = input.invoiceAmount > round2(input.agreed) + 0.005;
+  if (feeChargedOnTop) return round2(input.agreed);
+  return sellerNet(input.agreed, input.feePercent ?? 0);
 }
 
 function isMoney(value: number): boolean {

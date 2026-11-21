@@ -25,8 +25,8 @@ export const pgSystemConfig = pgTable("system_config", {
   referrerCommission: doublePrecision("referrer_commission")
     .notNull()
     .default(0.1),
-  // Revenda de exclusividade de template: taxa do Atlas (%) cobrada por cima do
-  // valor fechado e o menor valor mínimo de venda que o dono pode definir.
+  // Revenda de exclusividade de template: taxa do Atlas (%) descontada do valor
+  // fechado (sai da parte do vendedor) e o menor valor mínimo de venda.
   templateResaleFeePercent: doublePrecision("template_resale_fee_percent")
     .notNull()
     .default(10),
