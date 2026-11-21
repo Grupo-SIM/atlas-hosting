@@ -152,6 +152,7 @@ export default async function CheckoutPage({
       initialStep={initialStep}
       invoice={invoice as Invoice}
       isAnnualVps={isAnnualVps}
+      pixEnabled={isExclusivityInvoice(invoice)}
       reference={reference}
       user={user ? { id: user.id, organization: user.organization } : null}
     />

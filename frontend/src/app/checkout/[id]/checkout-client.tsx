@@ -53,6 +53,8 @@ interface CheckoutClientProps {
   reference: string;
   initialStep?: "billing" | "payment";
   isAnnualVps?: boolean;
+  /** PIX liberado por outro motivo (ex.: exclusividade de template). */
+  pixEnabled?: boolean;
   allowBoleto?: boolean;
   /** Pedido do carrinho: itens exibidos no resumo. */
   cartItems?: CartInvoiceItemSummary[];
@@ -64,6 +66,7 @@ export default function CheckoutClient({
   reference,
   initialStep,
   isAnnualVps,
+  pixEnabled,
   allowBoleto,
   cartItems,
 }: CheckoutClientProps) {
@@ -251,6 +254,7 @@ export default function CheckoutClient({
                 onInstallmentsChange={setSelectedInstallments}
                 onPaymentMethodChange={onPaymentMethodChange}
                 onSidebarActionStateChange={onSidebarActionStateChange}
+                pixEnabled={pixEnabled}
                 ref={checkoutFormRef}
                 selectedInstallments={selectedInstallments}
               />

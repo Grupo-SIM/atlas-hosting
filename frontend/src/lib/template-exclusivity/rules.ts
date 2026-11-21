@@ -13,8 +13,8 @@ export const PROPOSAL_TTL_DAYS = 7;
 export const PAYMENT_WINDOW_HOURS = 48;
 /** Reserva do template durante o checkout da primeira compra. */
 export const RESERVATION_HOURS = 24;
-/** Lembretes de renovação, em dias antes do vencimento. */
-export const REMINDER_DAYS = [15, 7, 1] as const;
+/** Lembretes de renovação (e-mail + sino), em dias antes do vencimento. */
+export const REMINDER_DAYS = [7, 1] as const;
 /** A fatura de renovação é emitida com esta antecedência. */
 export const RENEWAL_INVOICE_LEAD_DAYS = 15;
 /** Duração de um ciclo de exclusividade. */

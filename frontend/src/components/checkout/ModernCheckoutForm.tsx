@@ -107,6 +107,8 @@ interface ModernCheckoutFormProps {
   /** Fatura VPS/VDS elegível pra PIX (24 meses por padrão, ou liberado pelo admin —
    * ver isPixEligibleForVpsConfig em actions.ts). Nome mantido por compatibilidade. */
   isAnnualVps?: boolean;
+  /** PIX liberado para esta fatura por outro motivo (ex.: exclusividade de template). */
+  pixEnabled?: boolean;
   /** Boleto liberado pra esta fatura — ver isBoletoEligibleForVpsConfig em actions.ts. */
   allowBoleto?: boolean;
   hasExistingUser?: boolean;
@@ -203,6 +205,7 @@ const ModernCheckoutForm = forwardRef<
       invoiceId,
       invoiceType,
       isAnnualVps = false,
+      pixEnabled = false,
       allowBoleto = false,
       hasExistingUser = false,
       isAuthenticated = false,
@@ -215,7 +218,7 @@ const ModernCheckoutForm = forwardRef<
     },
     ref
   ) => {
-    const allowPix = invoiceType === "domain" || isAnnualVps;
+    const allowPix = invoiceType === "domain" || isAnnualVps || pixEnabled;
     const id = useId();
     const sidebarActionCbRef = useRef(onSidebarActionStateChange);
     sidebarActionCbRef.current = onSidebarActionStateChange;
@@ -256,7 +259,8 @@ const ModernCheckoutForm = forwardRef<
     const [currentStep, setCurrentStep] = useState<CheckoutStep>(
       initialStep || "billing"
     );
-    const [savedBillingInfo, setSavedBillingInfo] = useState<Awaited<ReturnType<typeof getUserBillingInfo>>>(null);
+    const [savedBillingInfo, setSavedBillingInfo] =
+      useState<Awaited<ReturnType<typeof getUserBillingInfo>>>(null);
     const [isLoadingBilling, setIsLoadingBilling] = useState(true);
 
     // Always use the full schema for form management
@@ -328,18 +332,24 @@ const ModernCheckoutForm = forwardRef<
           if (info) {
             reset({ ...getValues(), ...info });
           }
-          setCurrentStep(billingAddressSchema.safeParse(info).success ? "payment" : "billing");
+          setCurrentStep(
+            billingAddressSchema.safeParse(info).success ? "payment" : "billing"
+          );
         } catch {
           if (active) {
             setCurrentStep("billing");
-            toast.error("Não foi possível carregar seus dados de cobrança. Preencha os dados para continuar.");
+            toast.error(
+              "Não foi possível carregar seus dados de cobrança. Preencha os dados para continuar."
+            );
           }
         } finally {
           if (active) setIsLoadingBilling(false);
         }
       };
       void loadBilling();
-      return () => { active = false; };
+      return () => {
+        active = false;
+      };
     }, [getValues, reset]);
 
     // Load saved cards only
@@ -1190,7 +1200,12 @@ const ModernCheckoutForm = forwardRef<
     // Render simplified version for existing users with domId
     if (isLoadingBilling || isLoadingCards) {
       return (
-        <div aria-busy="true" aria-label="Carregando dados de cobrança e cartões" className="space-y-4">
+        <div
+          aria-busy="true"
+          aria-label="Carregando dados de cobrança e cartões"
+          className="space-y-4"
+          role="status"
+        >
           <Skeleton className="h-52 w-full rounded-3xl" />
           <Skeleton className="h-72 w-full rounded-3xl" />
         </div>

@@ -121,14 +121,15 @@ test("lembretes: um por marco, sem repetir", () => {
     dueReminder(expires, [], new Date(expires.getTime() - 30 * DAY))
   ).toBeNull();
 
-  const at15 = dueReminder(expires, [], new Date(expires.getTime() - 14 * DAY));
-  expect(at15).toEqual({ days: 15, key: `${cycle}:15` });
+  // 15 dias antes a fatura já existe, mas o primeiro lembrete é o de 7 dias.
   expect(
-    dueReminder(
-      expires,
-      [`${cycle}:15`],
-      new Date(expires.getTime() - 14 * DAY)
-    )
+    dueReminder(expires, [], new Date(expires.getTime() - 14 * DAY))
+  ).toBeNull();
+
+  const at7 = dueReminder(expires, [], new Date(expires.getTime() - 6 * DAY));
+  expect(at7).toEqual({ days: 7, key: `${cycle}:7` });
+  expect(
+    dueReminder(expires, [`${cycle}:7`], new Date(expires.getTime() - 6 * DAY))
   ).toBeNull();
 
   // Pulou direto para a véspera (job parado): manda só o de 1 dia.
