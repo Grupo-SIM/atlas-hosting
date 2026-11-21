@@ -2,11 +2,12 @@
 
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Bell } from "lucide-react";
+import { Bell, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import {
+  dismissNotification,
   listMyNotifications,
   markNotificationsRead,
 } from "@/app/(auth)/notificacoes/actions";
@@ -62,6 +63,15 @@ export function NotificationBell() {
     if (item.href) router.push(item.href);
   };
 
+  /** Tira a notificação da lista na hora e apaga no servidor. */
+  const dismiss = (item: Notification) => {
+    if (!item.readAt) setUnread(value => Math.max(0, value - 1));
+    setItems(list => list.filter(entry => entry.id !== item.id));
+    startTransition(() => {
+      dismissNotification(item.id).catch(() => {});
+    });
+  };
+
   const readAll = () => {
     setUnread(0);
     setItems(list => list.map(entry => ({ ...entry, readAt: new Date() })));
@@ -83,7 +93,7 @@ export function NotificationBell() {
         >
           <Bell className="h-4 w-4" />
           {unread > 0 && (
-            <span className="-top-0.5 -right-0.5 absolute flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 font-semibold text-[10px] text-white">
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 font-semibold text-[10px] text-white">
               {unread > 9 ? "9+" : unread}
             </span>
           )}
@@ -118,7 +128,28 @@ export function NotificationBell() {
                 {!item.readAt && (
                   <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
                 )}
-                <span className="truncate">{item.title}</span>
+                <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                <button
+                  aria-label={`Fechar notificação: ${item.title}`}
+                  className="-my-1 -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={event => {
+                    // Não abre a notificação nem fecha o menu.
+                    event.preventDefault();
+                    event.stopPropagation();
+                    dismiss(item);
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.stopPropagation();
+                    }
+                  }}
+                  onPointerDown={event => event.stopPropagation()}
+                  onPointerUp={event => event.stopPropagation()}
+                  title="Fechar"
+                  type="button"
+                >
+                  <X className="size-3.5" />
+                </button>
               </span>
               <span className="line-clamp-2 text-muted-foreground text-xs">
                 {item.body}
@@ -133,7 +164,10 @@ export function NotificationBell() {
           ))
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild={true} className="cursor-pointer justify-center">
+        <DropdownMenuItem
+          asChild={true}
+          className="cursor-pointer justify-center"
+        >
           <Link href="/notificacoes">Ver todas</Link>
         </DropdownMenuItem>
       </DropdownMenuContent>

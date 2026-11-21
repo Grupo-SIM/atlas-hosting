@@ -28,6 +28,16 @@ export async function listMyNotifications(limit = 10): Promise<{
   return { items, unread: Number(unreadRow?.total ?? 0) };
 }
 
+/** Remove uma notificação do usuário (o "x" do sino). */
+export async function dismissNotification(id: string): Promise<{ ok: true }> {
+  const user = await getUser();
+  await db
+    .delete(pgNotification)
+    .where(and(eq(pgNotification.userId, user.id), eq(pgNotification.id, id)));
+  revalidatePath("/notificacoes");
+  return { ok: true };
+}
+
 /** Marca uma (ou, sem id, todas) como lida. */
 export async function markNotificationsRead(
   id?: string
