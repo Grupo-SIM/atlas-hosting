@@ -6,6 +6,16 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/MoneyInput";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import type { ProposalResponse } from "@/lib/template-exclusivity/proposals";
 import {
@@ -46,6 +56,15 @@ const OUTLINE =
 const DANGER =
   "flex h-10 items-center rounded-full px-3.5 text-[color:var(--sbx-err-fg)] text-sm disabled:opacity-40";
 
+/** Ação que pede confirmação no modal antes de ir para o servidor. */
+interface PendingConfirm {
+  confirmLabel: string;
+  danger?: boolean;
+  description: string;
+  response: ProposalResponse;
+  title: string;
+}
+
 /** Cartão principal da negociação: valor na mesa, prazo e as ações da vez. */
 export function ProposalActions({
   checkoutUrl,
@@ -61,6 +80,7 @@ export function ProposalActions({
   const [busy, setBusy] = useState<string | null>(null);
   const [countering, setCountering] = useState(false);
   const [amount, setAmount] = useState(Math.max(proposal.amountBrl, minimum));
+  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
 
   const can = (action: ProposalResponse["action"]) =>
     proposalActionError(
@@ -70,8 +90,7 @@ export function ProposalActions({
     ) === null;
   const net = (value: number) => formatBrl(sellerNet(value, feePercent ?? 0));
 
-  const send = async (response: ProposalResponse, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) return;
+  const send = async (response: ProposalResponse) => {
     setBusy(response.action);
     const result = await answerProposal(proposal.id, response);
     setBusy(null);
@@ -199,10 +218,14 @@ export function ProposalActions({
                 className={DANGER}
                 disabled={busy !== null}
                 onClick={() =>
-                  send(
-                    { action: "cancel" },
-                    "Desistir da compra? A fatura será cancelada."
-                  )
+                  setConfirm({
+                    confirmLabel: "Desistir da compra",
+                    danger: true,
+                    description:
+                      "A fatura será cancelada e a negociação encerrada.",
+                    response: { action: "cancel" },
+                    title: "Desistir da compra?",
+                  })
                 }
                 type="button"
               >
@@ -239,12 +262,15 @@ export function ProposalActions({
                 className={`${PILL} bg-[#d6f34a] text-[#1d1c1a]`}
                 disabled={busy !== null}
                 onClick={() =>
-                  send(
-                    { action: "accept" },
-                    role === "seller"
-                      ? `Aceitar ${value}? O comprador terá 48 horas para pagar e você recebe ${formatBrl(receives)} na carteira.`
-                      : `Aceitar ${value}? Você terá 48 horas para pagar.`
-                  )
+                  setConfirm({
+                    confirmLabel: `Aceitar ${value}`,
+                    description:
+                      role === "seller"
+                        ? `O comprador terá 48 horas para pagar. Quando ele pagar, você recebe ${formatBrl(receives)} na sua carteira.`
+                        : "Você terá 48 horas para pagar, por PIX ou cartão. Depois do pagamento, a exclusividade passa a ser sua por 12 meses.",
+                    response: { action: "accept" },
+                    title: `Aceitar ${value}?`,
+                  })
                 }
                 type="button"
               >
@@ -266,10 +292,14 @@ export function ProposalActions({
                 className={DANGER}
                 disabled={busy !== null}
                 onClick={() =>
-                  send(
-                    { action: "decline" },
-                    "Recusar e encerrar esta negociação?"
-                  )
+                  setConfirm({
+                    confirmLabel: "Recusar",
+                    danger: true,
+                    description:
+                      "A negociação será encerrada. Para voltar a negociar, será preciso uma nova proposta.",
+                    response: { action: "decline" },
+                    title: "Recusar esta proposta?",
+                  })
                 }
                 type="button"
               >
@@ -288,7 +318,14 @@ export function ProposalActions({
                 className={DANGER}
                 disabled={busy !== null}
                 onClick={() =>
-                  send({ action: "cancel" }, "Cancelar sua proposta?")
+                  setConfirm({
+                    confirmLabel: "Cancelar proposta",
+                    danger: true,
+                    description:
+                      "A negociação será encerrada e o dono será avisado.",
+                    response: { action: "cancel" },
+                    title: "Cancelar sua proposta?",
+                  })
                 }
                 type="button"
               >
@@ -301,6 +338,35 @@ export function ProposalActions({
           )}
         </div>
       )}
+
+      <AlertDialog
+        onOpenChange={open => !open && setConfirm(null)}
+        open={confirm !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirm?.title}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm?.description}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              className={
+                confirm?.danger
+                  ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  : "bg-[#d6f34a] text-[#1d1c1a] hover:bg-[#cbe83f]"
+              }
+              onClick={() => {
+                if (confirm) void send(confirm.response);
+              }}
+            >
+              {confirm?.confirmLabel}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
