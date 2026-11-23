@@ -14,6 +14,8 @@ import {
 import type { AdKey } from "../blocks/ads.js";
 import { postPath } from "../blocks/helpers.js";
 import { getBlockDefinition } from "../blocks/registry.js";
+import { type ShortFeedItem, shortFeedStale } from "../blocks/short-sources.js";
+import { isYouTubeChannelId } from "../blocks/youtube.js";
 import type { Block, Site } from "../model/index.js";
 import {
   FRAME_ZOOM_MAX,
@@ -76,6 +78,7 @@ import {
 import { startSort } from "./sort-drag.js";
 import { editorCss } from "./styles.js";
 import {
+  allRoots,
   ancestorsOf,
   type DropTarget,
   duplicateBlock,
@@ -116,6 +119,8 @@ export interface SiteEditorProps {
   onSave: (site: Site) => Promise<SaveResult>;
   /** Envia o arquivo e devolve a URL pública. Sem isso, imagens aceitam só URL. */
   onUploadImage?: (file: File) => Promise<string>;
+  /** Últimos Shorts de um canal do YouTube (bloco "Vídeos curtos" no modo automático). Sem isso, o modo não busca. */
+  onLoadShorts?: (channelId: string) => Promise<ShortFeedItem[]>;
   /** Envia um arquivo de fonte e devolve nome + URL pública. Sem isso, só as fontes da lista. */
   onUploadFont?: (file: File) => Promise<{ name: string; url: string }>;
   /** Site de origem (template) para "Restaurar original". Sem isso o botão some. */
@@ -505,6 +510,7 @@ export function SiteEditor({
   onResolveChannel,
   onSave,
   onUploadImage,
+  onLoadShorts,
   onUploadFont,
   originalSite,
   publish,
@@ -804,6 +810,56 @@ export function SiteEditor({
     }
     return false;
   }, [flash, storageKey]);
+
+  // "Vídeos curtos" ligado a um canal do YouTube: busca os últimos Shorts quando o canal muda ou o que está guardado
+  // tem mais de 6 h. Uma tentativa por bloco e canal (erro não fica repetindo).
+  const onLoadShortsRef = useRef(onLoadShorts);
+  onLoadShortsRef.current = onLoadShorts;
+  const shortsTried = useRef(new Set<string>());
+  useEffect(() => {
+    const load = onLoadShortsRef.current;
+    if (!load) return;
+    const walk = (blocks: Block[]): Block[] =>
+      blocks.flatMap(b => [b, ...walk(b.children ?? [])]);
+    for (const [, blocks] of allRoots(site)) {
+      for (const b of walk(blocks)) {
+        if (b.type !== "shortVideos" || b.props.source !== "youtube") continue;
+        const id = (b.props.channel as { id?: string } | undefined)?.id ?? "";
+        if (
+          !(isYouTubeChannelId(id) && shortFeedStale(b.props.feed as never, id))
+        )
+          continue;
+        const key = `${b.id}:${id}`;
+        if (shortsTried.current.has(key)) continue;
+        shortsTried.current.add(key);
+        load(id)
+          .then(items => {
+            if (!findBlock(siteRef.current, b.id)) return;
+            edit(
+              updateBlockProps(siteRef.current, b.id, {
+                feed: { at: new Date().toISOString(), channel: id, items },
+              }),
+              {
+                id: b.id,
+                key: `shorts-feed:${b.id}`,
+                label: "Vídeos curtos · últimos Shorts do YouTube",
+              }
+            );
+            if (items.length === 0)
+              flash(
+                "Esse canal ainda não tem vídeos: aparecem os colados no painel."
+              );
+          })
+          .catch((error: unknown) =>
+            flash(
+              error instanceof Error
+                ? error.message
+                : "Não deu para buscar os vídeos do canal."
+            )
+          );
+      }
+    }
+  }, [site, edit, flash]);
 
   // Ao abrir: se um salvamento anterior falhou, a cópia do navegador pode ser recuperada.
   useEffect(() => {

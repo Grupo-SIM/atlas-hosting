@@ -40,8 +40,23 @@ export interface FieldDef {
   options?: { label: string; value: string }[];
   /** Clicar no elemento deste campo também abre estes campos no painel (ex.: a foto do hover junto da foto). */
   related?: string[];
-  /** Só mostra o campo (dentro de um item de lista) quando o campo `key` do item vale `equals`. */
-  showWhen?: { equals: string; key: string };
+  /** Só mostra o campo quando o campo `key` (do item da lista, ou do bloco) vale `equals` (ou um dos valores da lista). */
+  showWhen?: { equals: string | string[]; key: string };
+  /** Texto de ajuda embaixo do campo. */
+  help?: string;
+  /** Select: explicação da opção escolhida, numa caixa "Como funciona" embaixo do campo. */
+  optionHelp?: Record<string, string>;
+}
+
+/** O campo aparece com estes valores? (`showWhen`) */
+export function fieldVisible(
+  field: FieldDef,
+  values: Record<string, unknown>
+): boolean {
+  if (!field.showWhen) return true;
+  const v = String(values[field.showWhen.key] ?? "");
+  const eq = field.showWhen.equals;
+  return Array.isArray(eq) ? eq.includes(v) : v === eq;
 }
 
 export type BlockGroup =

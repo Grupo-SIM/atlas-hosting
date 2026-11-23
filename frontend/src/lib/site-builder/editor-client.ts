@@ -80,3 +80,24 @@ export async function uploadEditorFile<T extends { ok: boolean }>(
   }
   return readEditorResponse<T>(res);
 }
+
+/** Últimos Shorts do canal, pela rota do editor. Lança `Error` com a mensagem para a pessoa. */
+export async function loadShorts(
+  channelId: string
+): Promise<{ image: string; title: string; video: string }[]> {
+  let res: Response;
+  try {
+    res = await fetch(
+      `/api/site-builder/shorts?channel=${encodeURIComponent(channelId)}`,
+      { credentials: "same-origin" }
+    );
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  const out = await readEditorResponse<{
+    items: { image: string; title: string; video: string }[];
+    ok: true;
+  }>(res);
+  if (!out.ok) throw new Error(out.error);
+  return out.items;
+}

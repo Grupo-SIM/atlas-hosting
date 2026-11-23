@@ -14,7 +14,7 @@ import {
 } from "../blocks/ads.js";
 import { postPath } from "../blocks/helpers.js";
 import { getBlockDefinition } from "../blocks/registry.js";
-import type { FieldDef } from "../blocks/types.js";
+import { type FieldDef, fieldVisible } from "../blocks/types.js";
 import {
   BLOCK_ANCHOR,
   type Block,
@@ -681,7 +681,7 @@ function ItemFields({
         {list.label}: item {index + 1}
       </p>
       {(list.itemFields ?? [])
-        .filter(f => !f.showWhen || item[f.showWhen.key] === f.showWhen.equals)
+        .filter(f => fieldVisible(f, item))
         .map(f => (
           <FieldInput
             field={f}
@@ -1792,6 +1792,9 @@ export function Inspector({
           <Section defaultOpen title="Conteúdo">
             {def.fields
               .filter(f => !(numberedAds && isOwnAdField(selected.type, f.key)))
+              .filter(f =>
+                fieldVisible(f, { ...def.defaults, ...selected.props })
+              )
               .map(field => (
                 <FieldInput
                   adSpec={adSpecFor(field)}

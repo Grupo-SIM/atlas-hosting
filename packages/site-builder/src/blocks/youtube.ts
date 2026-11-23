@@ -155,7 +155,8 @@ export function parseMediaSource(input: string): MediaSource | null {
     return {
       kind: "embed",
       ratio: "9/16",
-      src: `https://www.tiktok.com/embed/v2/${id}`,
+      // Player oficial recomendado pelo TikTok (o antigo `embed/v2` vai ser desativado).
+      src: `https://www.tiktok.com/player/v1/${id}`,
       title: "TikTok",
     };
   }

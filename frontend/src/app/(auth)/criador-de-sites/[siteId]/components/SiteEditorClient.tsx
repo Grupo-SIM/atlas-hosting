@@ -3,7 +3,7 @@
 import type { Site } from "@repo/site-builder";
 import { type AiConfig, SiteEditor } from "@repo/site-builder/editor";
 import { type ReactNode, useRef, useState } from "react";
-import { postEditorJson } from "@/lib/site-builder/editor-client";
+import { loadShorts, postEditorJson } from "@/lib/site-builder/editor-client";
 import { friendlyError } from "@/lib/site-builder/stale-action";
 import { resolveYoutubeChannel, type SaveSiteResult } from "../../actions";
 import {
@@ -101,6 +101,7 @@ export default function SiteEditorClient({
         basePath={`/criador-de-sites/${siteId}`}
         exitHref="/criador-de-sites"
         initialSite={initialSite}
+        onLoadShorts={loadShorts}
         onPublish={async (_site, password) => {
           try {
             return await republishSite({ password, siteId });

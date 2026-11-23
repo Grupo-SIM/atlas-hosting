@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { AdSpec } from "../blocks/ads.js";
-import type { FieldDef } from "../blocks/types.js";
+import { type FieldDef, fieldVisible } from "../blocks/types.js";
 import {
   isVideoFile,
   isYouTubeChannelId,
@@ -79,9 +79,7 @@ export function FieldInput({
           // biome-ignore lint/suspicious/noArrayIndexKey: itens da lista não têm id estável
           <div className="sbe-list-item" key={index}>
             {itemFields
-              .filter(
-                f => !f.showWhen || item[f.showWhen.key] === f.showWhen.equals
-              )
+              .filter(f => fieldVisible(f, item))
               .map(f => (
                 <FieldInput
                   adSpec={adSpec}
@@ -258,6 +256,17 @@ export function FieldInput({
           value={str}
         />
       )}
+      {field.help ? (
+        <small className="sbe-fieldhelp">{field.help}</small>
+      ) : null}
+      {field.optionHelp?.[str] ? (
+        <span className="sbe-howto">
+          <b>Como funciona</b>
+          {field.optionHelp[str].split("\n").map(line => (
+            <span key={line}>{line}</span>
+          ))}
+        </span>
+      ) : null}
     </label>
   );
 }

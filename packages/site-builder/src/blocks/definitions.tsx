@@ -65,6 +65,13 @@ import { sautBlocks } from "./saut.js";
 import { scrollTopBlocks } from "./scroll-top.js";
 import { seguidoresBlocks } from "./seguidores.js";
 import { seopackBlocks } from "./seopack.js";
+import {
+  CONNECT_SOURCES,
+  SHORT_SOURCE_HELP,
+  SHORT_SOURCE_LABELS,
+  SHORT_SOURCES,
+  type ShortSource,
+} from "./short-sources.js";
 import { simBlocks } from "./sim.js";
 import { simPageBlocks } from "./sim-pages.js";
 import { sorveteriaBlocks } from "./sorveteria.js";
@@ -76,6 +83,7 @@ import {
   isVideoFile,
   isYouTubeChannelId,
   latestVideoEmbed,
+  parseMediaSource,
   videoEmbed,
 } from "./youtube.js";
 import { zyrionBlocks } from "./zyrion.js";
@@ -2173,8 +2181,30 @@ const newsSection = defineBlock(
   }
 );
 
+/** Player do vídeo curto ao clicar: YouTube sem cookies, ou o player oficial de TikTok, Instagram, Facebook e Vimeo. */
+function shortEmbed(input: string): string {
+  const yt = videoEmbed(input);
+  if (yt) return yt;
+  const media = parseMediaSource(input);
+  return media?.kind === "embed" ? media.src : "";
+}
+
 const shortVideos = defineBlock(
   z.object({
+    /** Conta/Página da plataforma que precisa de conexão (guardada para quando a conexão for liberada). */
+    account: str(),
+    channel: z.object({ id: str(), input: str(), name: str() }).default({}),
+    count: z.coerce.number().min(1).max(12).default(8).catch(8),
+    /** Últimos vídeos buscados da plataforma (o site publicado usa estes, sem depender dela). */
+    feed: z
+      .object({
+        at: str(),
+        channel: str(),
+        items: z
+          .array(z.object({ image: str(), title: str(), video: str() }))
+          .default([]),
+      })
+      .default({}),
     items: z
       .array(
         z.object({
@@ -2190,11 +2220,44 @@ const shortVideos = defineBlock(
       .enum(["none", "side", "side2", "side3"])
       .default("none")
       .catch("none"),
+    source: z
+      .enum(SHORT_SOURCES as [ShortSource, ...ShortSource[]])
+      .default("manual")
+      .catch("manual"),
     title: str("Vídeos curtos"),
   }),
   {
     fields: [
       { key: "title", kind: "text", label: "Título" },
+      {
+        key: "source",
+        kind: "select",
+        label: "De onde vêm os vídeos",
+        optionHelp: SHORT_SOURCE_HELP,
+        options: SHORT_SOURCES.map(value => ({
+          label: SHORT_SOURCE_LABELS[value],
+          value,
+        })),
+      },
+      {
+        key: "channel",
+        kind: "youtubeChannel",
+        label: "Canal do YouTube",
+        showWhen: { equals: "youtube", key: "source" },
+      },
+      {
+        key: "count",
+        kind: "number",
+        label: "Quantos vídeos mostrar (1 a 12)",
+        showWhen: { equals: "youtube", key: "source" },
+      },
+      {
+        help: "Fica guardado para quando a conexão com a plataforma for liberada.",
+        key: "account",
+        kind: "text",
+        label: "Perfil ou Página (@usuario ou link)",
+        showWhen: { equals: CONNECT_SOURCES, key: "source" },
+      },
       {
         key: "sideAd",
         kind: "select",
@@ -2213,7 +2276,7 @@ const shortVideos = defineBlock(
             key: "video",
             kind: "media",
             label:
-              "Vídeo vertical (envie MP4/WebM, que toca no próprio cartão, ou cole um link do YouTube)",
+              "Vídeo vertical: envie o arquivo MP4/WebM (ex.: exportado do CapCut) ou cole o link do YouTube Shorts, TikTok, Instagram Reels, Facebook Reels ou Vimeo",
           },
           {
             key: "image",
@@ -2232,7 +2295,32 @@ const shortVideos = defineBlock(
     group: "media",
     label: "Vídeos curtos (carrossel vertical)",
     render: (p, ctx) => {
-      if (p.items.length === 0) return null;
+      // YouTube automático: os últimos vídeos buscados do canal; senão (ou sem nada ainda), os colados à mão.
+      const auto =
+        p.source === "youtube" &&
+        p.channel.id &&
+        p.feed.channel === p.channel.id &&
+        p.feed.items.length > 0
+          ? p.feed.items.slice(0, p.count).map(f => ({
+              duration: "",
+              image: f.image,
+              title: f.title,
+              url: f.video,
+              video: f.video,
+            }))
+          : null;
+      const items = auto ?? p.items;
+      const note =
+        ctx.mode !== "edit" || auto
+          ? ""
+          : p.source === "youtube"
+            ? p.channel.id
+              ? "Buscando os últimos Shorts do canal…"
+              : "Escolha o canal no painel: os últimos Shorts aparecem aqui sozinhos."
+            : CONNECT_SOURCES.includes(p.source)
+              ? `${SHORT_SOURCE_LABELS[p.source].split(" · ")[0]}: falta conectar a conta (veja "Como funciona" no painel). Por enquanto aparecem os vídeos colados no painel.`
+              : "";
+      if (items.length === 0 && !note) return null;
       const ad =
         p.sideAd !== "none" && adsEnabled(ctx) ? (
           <AdBox
@@ -2265,8 +2353,9 @@ const shortVideos = defineBlock(
                 </button>
               </div>
             </div>
+            {note ? <p className="sb-shorts-note">{note}</p> : null}
             <div className="sb-shorts-track">
-              {p.items.map(item => {
+              {items.map(item => {
                 // Arquivo de vídeo toca no próprio cartão (mudo, em loop); a imagem vira a capa.
                 const file =
                   isVideoFile(item.video) &&
@@ -2276,7 +2365,7 @@ const shortVideos = defineBlock(
                 return (
                   <a
                     className="sb-short"
-                    data-reel={file || (videoEmbed(item.video) ?? "")}
+                    data-reel={file || shortEmbed(item.video)}
                     data-title={item.title}
                     href={href(ctx, item.url)}
                     key={item.title + item.url}
@@ -2294,7 +2383,9 @@ const shortVideos = defineBlock(
                     ) : (
                       <Img alt="" src={item.image} />
                     )}
-                    <span className="sb-short-time">{item.duration}</span>
+                    {item.duration ? (
+                      <span className="sb-short-time">{item.duration}</span>
+                    ) : null}
                     {file ? null : (
                       <span aria-hidden="true" className="sb-short-play" />
                     )}

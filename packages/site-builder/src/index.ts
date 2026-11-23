@@ -14,6 +14,14 @@ export {
   listBlockDefinitions,
   newBlockId,
 } from "./blocks/registry.js";
+export {
+  parseYoutubeFeed,
+  SHORT_FEED_TTL_MS,
+  type ShortFeed,
+  type ShortFeedItem,
+  shortFeedStale,
+  youtubeShortsFeeds,
+} from "./blocks/short-sources.js";
 export type {
   BlockDefinition,
   BlockGroup,

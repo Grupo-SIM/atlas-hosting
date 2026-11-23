@@ -315,6 +315,9 @@ export const editorCss = `
 .sbe-scrim{position:absolute;inset:0;background:rgba(29,28,26,.28);display:flex;align-items:flex-start;justify-content:flex-end;padding:52px 12px 12px;z-index:50}
 .sbe-banner{flex-shrink:0;padding:8px 14px;background:#fdf1e0;border-bottom:1px solid #f1d3a6;color:#92550c;font-size:12px;line-height:1.45}
 .sbe-banner b{font-weight:600}
+.sbe-fieldhelp{display:block;margin-top:4px;color:var(--mute,#8a867e);font-size:11.5px;line-height:1.4}
+.sbe-howto{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding:10px 12px;border-radius:10px;background:#f4f1ea;border:1px solid #e6e0d4;color:#3d3a34;font-size:12px;line-height:1.45;font-weight:400}
+.sbe-howto b{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b665c}
 .sbe-fielderr{display:block;margin-top:4px;color:#b42318;font-size:11.5px;line-height:1.35}
 .sbe-field input[aria-invalid=true]{border-color:#e0a4a0}
 .sbe-recover{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sbe-recover span{flex:1 1 260px}.sbe-recover button{flex:none;padding:5px 12px;border-radius:999px;font-size:12px}

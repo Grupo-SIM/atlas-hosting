@@ -13,6 +13,7 @@ import { assertValidDomain } from "./caddy";
 import { getAtlasHostingConfig } from "./config";
 import { deploySite, IPV4_RE } from "./deploySite";
 import { describeError, publishLogger } from "./publishLog";
+import { withFreshShorts } from "./shorts";
 import { takeDown } from "./takedown";
 import { resolveTarget, sanitize } from "./target";
 
@@ -245,7 +246,8 @@ export async function runPublish(
   try {
     // 5) Gera o HTML estático e envia. Só o conteúdo salvo é publicado.
     const { exportSiteToStatic } = await import("@repo/site-builder/static");
-    const files = await exportSiteToStatic(site.content);
+    // Vídeos curtos ligados a um canal do YouTube: busca os últimos Shorts na hora de publicar.
+    const files = await exportSiteToStatic(await withFreshShorts(site.content));
     log.info("HTML estático gerado", { arquivos: files.length, domain });
     const deployStartedAt = Date.now();
     await deploySite({

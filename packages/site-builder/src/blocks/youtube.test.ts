@@ -69,7 +69,7 @@ describe("parseMediaSource", () => {
     ).toMatchObject({ ratio: "4/5" });
     expect(
       parseMediaSource("https://www.tiktok.com/@a/video/7123456789")
-    ).toMatchObject({ src: "https://www.tiktok.com/embed/v2/7123456789" });
+    ).toMatchObject({ src: "https://www.tiktok.com/player/v1/7123456789" });
     expect(parseMediaSource("https://x.com/a/status/123")).toMatchObject({
       title: "X",
     });

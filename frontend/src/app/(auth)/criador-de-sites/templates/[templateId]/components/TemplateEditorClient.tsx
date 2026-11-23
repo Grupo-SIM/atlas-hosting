@@ -15,7 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { postEditorJson } from "@/lib/site-builder/editor-client";
+import { loadShorts, postEditorJson } from "@/lib/site-builder/editor-client";
 import { friendlyError } from "@/lib/site-builder/stale-action";
 import { aiConfig } from "../../../[siteId]/components/SiteEditorClient";
 import { resolveYoutubeChannel } from "../../../actions";
@@ -140,6 +140,7 @@ export default function TemplateEditorClient({
         basePath={`/criador-de-sites/templates/${templateId}`}
         exitHref="/criador-de-sites/novo"
         initialSite={initialSite}
+        onLoadShorts={loadShorts}
         onResolveChannel={async input => {
           try {
             const result = await resolveYoutubeChannel(input);

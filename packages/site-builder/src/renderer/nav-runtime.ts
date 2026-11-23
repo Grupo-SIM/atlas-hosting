@@ -62,6 +62,12 @@ v.controls=true;v.autoplay=true;v.loop=true;v.playsInline=true;
 st.appendChild(v);
 var pl=v.play();
 if(pl&&pl.catch)pl.catch(function(){});
+}else if(src.indexOf("https://")===0){
+var g=document.createElement("iframe");
+g.src=src;
+g.allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write";
+g.allowFullscreen=true;
+st.appendChild(g);
 }else{
 var im=it.querySelector("img");
 if(im){var c=document.createElement("img");c.src=im.currentSrc||im.src;c.alt="";st.appendChild(c)}

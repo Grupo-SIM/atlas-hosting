@@ -302,6 +302,7 @@ export const siteCss = `
 @keyframes sbf-blink{0%,100%{opacity:1}50%{opacity:.25}}
 @keyframes sbf-bounce{0%,100%{transform:translateY(0)}40%{transform:translateY(-22px)}60%{transform:translateY(-6px)}}
 @keyframes sbf-shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.sb-shorts-note{margin:0 0 14px;padding:10px 14px;border-radius:10px;border:1px dashed currentColor;font-size:.85rem;opacity:.75}
 .sb-post-media{margin-inline:auto;max-width:100%;overflow:hidden;border-radius:12px}
 .sb-post-media>img,.sb-post-media>video,.sb-post-media>iframe{display:block;width:100%}
 .sb-post-media>img,.sb-post-media>video{height:auto}

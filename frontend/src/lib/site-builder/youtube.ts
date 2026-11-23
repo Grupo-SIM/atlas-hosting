@@ -1,4 +1,9 @@
-import { isYouTubeChannelId } from "@repo/site-builder";
+import {
+  isYouTubeChannelId,
+  parseYoutubeFeed,
+  type ShortFeedItem,
+  youtubeShortsFeeds,
+} from "@repo/site-builder";
 
 const HANDLE = /^[\w.-]{3,30}$/;
 const LEGACY_NAME = /^[\w.-]{1,100}$/;
@@ -126,4 +131,29 @@ export async function resolveYoutubeChannel(
     console.error("Erro ao buscar canal do YouTube:", error);
     throw new Error(UNAVAILABLE);
   }
+}
+
+/**
+ * Últimos Shorts do canal (feed público, sem chave): primeiro a lista só de Shorts; se vier vazia, os últimos vídeos
+ * do canal. Lança `Error` com mensagem em português.
+ */
+export async function fetchYoutubeShorts(
+  channelId: string,
+  limit = 12
+): Promise<ShortFeedItem[]> {
+  if (!isYouTubeChannelId(channelId)) throw new Error(NOT_FOUND);
+  let reached = false;
+  for (const url of youtubeShortsFeeds(channelId)) {
+    try {
+      const res = await youtubeGet(url);
+      if (!res.ok) continue;
+      reached = true;
+      const items = parseYoutubeFeed(await res.text(), limit);
+      if (items.length) return items;
+    } catch (error) {
+      console.error("Erro ao buscar Shorts do YouTube:", error);
+    }
+  }
+  if (reached) return [];
+  throw new Error(UNAVAILABLE);
 }
