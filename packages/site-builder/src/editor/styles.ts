@@ -404,6 +404,23 @@ export const editorCss = `
 .sbe .sbe-tabgrid button.on .sbe-soon{background:var(--lime);color:var(--ink)}
 .sbe-tabgrid button>span{display:inline-flex;align-items:center;gap:4px}
 .sbe-adm-kinds{display:flex;flex-direction:column;gap:6px}
+.sbe-adm-fields{display:flex;flex-direction:column;gap:14px}
+.sbe-admap{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.sbe-admap-head{height:16px;border-radius:5px;background:#dedad2}
+.sbe-admap-banner{display:flex}
+.sbe-admap-banner .sbe-admap-slot{width:100%;aspect-ratio:970/150}
+.sbe-admap-body{display:grid;grid-template-columns:1fr 32%;gap:10px;align-items:start}
+.sbe-admap-content{display:flex;flex-direction:column;gap:7px;padding-top:2px}
+.sbe-admap-content i{display:block;height:8px;border-radius:4px;background:#eceae4}
+.sbe-admap-side{display:flex;flex-direction:column;gap:6px}
+.sbe-admap-side.n1 .sbe-admap-slot{aspect-ratio:300/600}
+.sbe-admap-side.n2 .sbe-admap-slot{aspect-ratio:1/1}
+.sbe-admap-side.n3 .sbe-admap-slot{aspect-ratio:300/250}
+.sbe .sbe-admap-slot{position:relative;display:flex;align-items:center;justify-content:center;width:100%;padding:0;overflow:hidden;border:1.5px dashed #c9c4b9;border-radius:6px;background:#f4f2ed;color:var(--mute);font-size:10.5px;font-weight:500;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.sbe .sbe-admap-slot:hover{border-color:var(--violet)}
+.sbe .sbe-admap-slot.on{border:2px solid var(--violet);box-shadow:0 0 0 3px #6a5ad833}
+.sbe-admap-slot img,.sbe-admap-slot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sbe-admap-slot span{position:relative;padding:2px 6px;border-radius:999px;background:#ffffffd9}
 .sbe-adm-kinds>span{font-size:12px;color:var(--mute)}
 .sbe-adm-kinds>div{display:flex;flex-wrap:wrap;gap:6px}
 .sbe .sbe-adm-kinds button{padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:12px}

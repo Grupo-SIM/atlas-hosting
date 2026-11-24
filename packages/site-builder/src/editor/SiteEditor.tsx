@@ -5275,15 +5275,41 @@ export function SiteEditor({
                 <AdModal
                   adsOn={site.theme.ads === "on"}
                   container={centerRef.current}
-                  key={adModal.kind}
                   kind={adModal.kind}
-                  kinds={adModal.pick ? AD_KEYS : undefined}
+                  kinds={AD_KEYS}
                   onChange={patch => saveAd(adModal, patch)}
                   onClose={() => setAdModal(null)}
                   onKind={kind => setAdModal({ kind, pick: true })}
+                  onSideCount={
+                    site.theme.variant === "portal"
+                      ? n => {
+                          edit(
+                            setTheme(siteRef.current, { adsSide: String(n) }),
+                            {
+                              key: "ads-side",
+                              kind: "Tema",
+                              label: "Anúncios da lateral",
+                            }
+                          );
+                          // Editando um anúncio que deixou de existir (ex.: 3º com 1 na coluna): passa para o 1º.
+                          const at = ["side", "side2", "side3"].indexOf(
+                            adModal.kind
+                          );
+                          if (at >= n) setAdModal({ kind: "side", pick: true });
+                        }
+                      : undefined
+                  }
                   onTurnOn={() => setAds(true)}
                   onUpload={onUploadImage}
+                  previews={Object.fromEntries(
+                    AD_KEYS.map(k => [
+                      k,
+                      globalAds(site.theme)[k].items.find(i => i.src.trim())
+                        ?.src,
+                    ])
+                  )}
                   scope={block ? "block" : "global"}
+                  sideCount={sideAdCount(site.theme, 1)}
                   spec={adSpec(size, site.theme, sideAdCount(site.theme, 1))}
                   title={AD_TITLES[adModal.kind]}
                   values={values}

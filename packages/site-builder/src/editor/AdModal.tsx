@@ -29,9 +29,12 @@ export function AdModal({
   onChange,
   onClose,
   onKind,
+  onSideCount,
   onTurnOn,
   onUpload,
+  previews,
   scope,
+  sideCount,
   spec,
   title,
   values,
@@ -45,8 +48,13 @@ export function AdModal({
   onChange: (patch: Partial<AdValues>) => void;
   onClose: () => void;
   onKind?: (kind: AdKey) => void;
+  /** Quantos anúncios na lateral direita (só quando o template deixa escolher para o site inteiro). */
+  onSideCount?: (count: 1 | 2 | 3) => void;
   onTurnOn: () => void;
   onUpload?: (file: File) => Promise<string>;
+  /** Primeira mídia de cada posição, para a página de exemplo mostrar o que já está em cada espaço. */
+  previews?: Partial<Record<AdKey, string>>;
+  sideCount?: 1 | 2 | 3;
   /** "global" = o anúncio da posição (todas as páginas); "block" = mídia só deste espaço. */
   scope: "block" | "global";
   spec: AdSpec;
@@ -75,18 +83,18 @@ export function AdModal({
           </header>
           <div className="body">
             <div className="sbe-post-form">
-              {kinds && onKind ? (
+              {onSideCount && sideCount ? (
                 <div className="sbe-adm-kinds">
-                  <span>Posição</span>
+                  <span>Anúncios na lateral direita (todas as páginas)</span>
                   <div>
-                    {kinds.map(k => (
+                    {([1, 2, 3] as const).map(n => (
                       <button
-                        className={k === kind ? "on" : ""}
-                        key={k}
-                        onClick={() => onKind(k)}
+                        className={n === sideCount ? "on" : ""}
+                        key={n}
+                        onClick={() => onSideCount(n)}
                         type="button"
                       >
-                        {AD_NAMES[k]}
+                        {n === 1 ? "1 anúncio" : `${n} anúncios`}
                       </button>
                     ))}
                   </div>
@@ -102,37 +110,51 @@ export function AdModal({
                   </button>
                 </div>
               )}
-              <FieldInput
-                adSpec={spec}
-                field={{
-                  itemFields: adItemFields,
-                  key: "items",
-                  kind: "list",
-                  label: "Imagens e vídeos (passam um depois do outro)",
-                }}
-                onChange={v => onChange({ items: v as AdValues["items"] })}
-                onUpload={onUpload}
-                value={values.items}
-              />
-              <FieldInput
-                field={{ key: "link", kind: "url", label: "Link ao clicar" }}
-                onChange={v => onChange({ link: String(v ?? "") })}
-                value={values.link}
-              />
-              <FieldInput
-                field={{
-                  key: "seconds",
-                  kind: "number",
-                  label: "Segundos por imagem",
-                }}
-                onChange={v => onChange({ seconds: Number(v) || 6 })}
-                value={values.seconds}
-              />
+              <div className="sbe-adm-fields" key={kind}>
+                <FieldInput
+                  adSpec={spec}
+                  field={{
+                    itemFields: adItemFields,
+                    key: "items",
+                    kind: "list",
+                    label: "Imagens e vídeos (passam um depois do outro)",
+                  }}
+                  onChange={v => onChange({ items: v as AdValues["items"] })}
+                  onUpload={onUpload}
+                  value={values.items}
+                />
+                <FieldInput
+                  field={{ key: "link", kind: "url", label: "Link ao clicar" }}
+                  onChange={v => onChange({ link: String(v ?? "") })}
+                  value={values.link}
+                />
+                <FieldInput
+                  field={{
+                    key: "seconds",
+                    kind: "number",
+                    label: "Segundos por imagem",
+                  }}
+                  onChange={v => onChange({ seconds: Number(v) || 6 })}
+                  value={values.seconds}
+                />
+              </div>
             </div>
             <section
               aria-label="Prévia do anúncio"
               className="sbe-post-preview"
             >
+              {kinds && onKind ? (
+                <>
+                  <b>Onde ficam os anúncios · clique para escolher</b>
+                  <AdMap
+                    current={kind}
+                    kinds={kinds}
+                    onKind={onKind}
+                    previews={previews ?? {}}
+                    sideCount={sideCount ?? 1}
+                  />
+                </>
+              ) : null}
               <b>Prévia no espaço</b>
               <div
                 className="sbe-adm-slot"
@@ -169,5 +191,78 @@ export function AdModal({
         </>
       )}
     </Modal>
+  );
+}
+
+const SHORT: Record<AdKey, string> = {
+  banner: "Topo",
+  side: "Lateral 1º",
+  side2: "Lateral 2º",
+  side3: "Lateral 3º",
+};
+
+/**
+ * Página de exemplo só com os espaços de anúncio: o topo (faixa larga) e a coluna da direita com a quantidade
+ * escolhida. Cada espaço mostra a mídia que já tem e, ao clicar, passa a ser o anúncio editado no modal.
+ */
+function AdMap({
+  current,
+  kinds,
+  onKind,
+  previews,
+  sideCount,
+}: {
+  current?: AdKey;
+  kinds: readonly AdKey[];
+  onKind: (kind: AdKey) => void;
+  previews: Partial<Record<AdKey, string>>;
+  sideCount: 1 | 2 | 3;
+}) {
+  const side = (["side", "side2", "side3"] as const)
+    .slice(0, sideCount)
+    .filter(k => kinds.includes(k));
+  const slot = (k: AdKey) => {
+    const src = previews[k];
+    return (
+      <button
+        aria-label={AD_NAMES[k]}
+        aria-pressed={k === current}
+        className={k === current ? "sbe-admap-slot on" : "sbe-admap-slot"}
+        key={k}
+        onClick={() => onKind(k)}
+        title={AD_NAMES[k]}
+        type="button"
+      >
+        {src ? (
+          isVideoUrl(src) ? (
+            <video muted playsInline preload="metadata" src={`${src}#t=0.1`} />
+          ) : (
+            <img alt="" src={src} />
+          )
+        ) : null}
+        <span>{SHORT[k]}</span>
+      </button>
+    );
+  };
+  return (
+    <div className="sbe-admap">
+      <div className="sbe-admap-head" />
+      {kinds.includes("banner") ? (
+        <div className="sbe-admap-banner">{slot("banner")}</div>
+      ) : null}
+      <div className="sbe-admap-body">
+        <div className="sbe-admap-content">
+          {[92, 70, 84, 60, 88, 74, 66].map((w, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: linhas fixas de enfeite
+            <i key={i} style={{ width: `${w}%` }} />
+          ))}
+        </div>
+        {side.length ? (
+          <div className={`sbe-admap-side n${side.length}`}>
+            {side.map(slot)}
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
