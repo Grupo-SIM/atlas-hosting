@@ -15,6 +15,8 @@ export interface RenderContext {
   site: Site;
   /** Miniatura (galeria de templates, "Meus sites"): iframes saem sem player (`frameProps`). */
   thumbnail?: boolean;
+  /** Preview do editor: o CSS responde à largura da moldura do aparelho (ver `renderer/preview-css.ts`). */
+  frameQueries?: boolean;
 }
 
 export type FieldKind =

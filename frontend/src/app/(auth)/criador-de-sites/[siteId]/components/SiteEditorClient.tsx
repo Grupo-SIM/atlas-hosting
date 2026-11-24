@@ -30,12 +30,23 @@ async function streamChat(
   onEvent: Parameters<AiConfig["chat"]>[1],
   signal: AbortSignal
 ) {
-  const res = await fetch("/api/site-builder/ai/chat", {
-    body: JSON.stringify(input),
-    headers: { "content-type": "application/json" },
-    method: "POST",
-    signal,
-  });
+  const send = () =>
+    fetch("/api/site-builder/ai/chat", {
+      body: JSON.stringify(input),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+      signal,
+    });
+  // Se o pedido nem chegou (rede oscilou, servidor reiniciando), tenta de novo uma vez antes de mostrar erro.
+  let res: Response;
+  try {
+    res = await send();
+    if ([502, 503, 504].includes(res.status)) throw new Error("gateway");
+  } catch (error) {
+    if (signal.aborted) throw error;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    res = await send();
+  }
   if (!(res.ok && res.body)) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? "Falha ao falar com a Atlas IA.");

@@ -133,3 +133,43 @@ export async function* workerChat(
     }
   }
 }
+
+/** Erro de conta (reconectar, limite da assinatura): repetir não adianta. */
+const accountError = (message: string) =>
+  /reconecte|limite de uso|recusou/i.test(message);
+
+/**
+ * `workerChat` com uma segunda tentativa: se a conexão com o worker cai antes de chegar qualquer evento, ou se o
+ * primeiro evento já é uma falha ao iniciar o Claude (a primeira chamada depois de um tempo parada às vezes falha
+ * assim), tenta de novo uma vez. Depois que algo chegou, não repete: a IA já pode ter editado o site, e repetir
+ * duplicaria a resposta. Erro de conta também não repete.
+ */
+export async function* workerChatWithRetry(
+  open: () => AsyncGenerator<WorkerEvent>,
+  signal: AbortSignal,
+  waitMs = 1000
+): AsyncGenerator<WorkerEvent> {
+  let received = false;
+  let failure: unknown;
+  try {
+    for await (const event of open()) {
+      if (!received && event.type === "error" && !accountError(event.message)) {
+        failure = new Error(event.message);
+        break;
+      }
+      received = true;
+      yield event;
+    }
+    if (!failure) return;
+  } catch (error) {
+    if (received || signal.aborted) throw error;
+    failure = error;
+  }
+  console.warn(
+    "[Atlas IA] primeira tentativa falhou; tentando de novo",
+    failure
+  );
+  await new Promise(resolve => setTimeout(resolve, waitMs));
+  if (signal.aborted) throw failure;
+  yield* open();
+}

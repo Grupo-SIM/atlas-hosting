@@ -1063,6 +1063,28 @@ export function SiteEditor({
         isEmptyImage(picked))
         ? picked
         : null;
+    // Bloco selecionado inteiro (sem item de dentro): alças dos lados (largura) e de baixo (altura).
+    const wholeBlock =
+      !(media || generic) &&
+      block &&
+      !elPath &&
+      !isShape &&
+      block.dataset.blockType !== "postItem"
+        ? block
+        : null;
+    if (wholeBlock) {
+      const r = wholeBlock.getBoundingClientRect();
+      box.dataset.kind = "block";
+      box.dataset.crop = "yes";
+      box.dataset.align = anchorOf(wholeBlock);
+      box.style.display = "block";
+      box.style.left = `${r.left}px`;
+      box.style.top = `${r.top}px`;
+      box.style.width = `${r.width}px`;
+      box.style.height = `${r.height}px`;
+      box.style.borderRadius = "0";
+      return;
+    }
     const target = media ?? generic;
     if (!target) {
       box.style.display = "none";
@@ -1398,6 +1420,145 @@ export function SiteEditor({
     window.addEventListener("pointercancel", up);
   };
 
+  /**
+   * Alças do bloco inteiro. Lados: a largura vira % do espaço do bloco (acompanha a tela no celular e no tablet);
+   * bloco centralizado cresce dos dois lados e fica no meio. Alça de baixo: altura mínima. As duas encaixam nas
+   * guias e na borda do template (Alt desliga).
+   */
+  const startBlockResize = (
+    blockId: string,
+    mode: "corner" | "height" | "side",
+    corner: string
+  ) => {
+    const node = blockEl(blockId);
+    const block = findBlock(siteRef.current, blockId);
+    const start = pointerStart.current;
+    const parent = node ? layoutParent(node) : null;
+    if (!(node && block && start && parent)) return;
+    const cs = getComputedStyle(parent);
+    const maxW =
+      parent.clientWidth -
+      Number.parseFloat(cs.paddingLeft) -
+      Number.parseFloat(cs.paddingRight);
+    if (maxW <= 0) return;
+    const w0 = node.offsetWidth;
+    const h0 = node.offsetHeight;
+    const anchor = anchorOf(node);
+    const side = corner.includes("w") ? -1 : 1;
+    const factor =
+      anchor === "center"
+        ? 2 * side
+        : anchor === "left"
+          ? side === 1
+            ? 1
+            : 0
+          : side === -1
+            ? -1
+            : 0;
+    const r0 = node.getBoundingClientRect();
+    const lines = resizeLines(node, node);
+    const edges = widthEdges(r0, anchor, zoom);
+    const minW = Math.max(60, maxW * 0.1);
+    let w = w0;
+    let h = h0;
+    let moved = false;
+    // O React escreve essas propriedades no `style` do bloco: ao soltar, voltam exatamente como estavam (apagar faria
+    // sumir as que o React não reescreve por não terem mudado), e o React aplica só o que mudou.
+    const LIVE = ["width", "min-height", "margin-left", "margin-right"];
+    const before = LIVE.map(prop => ({
+      prio: node.style.getPropertyPriority(prop),
+      prop,
+      value: node.style.getPropertyValue(prop),
+    }));
+    const move = (ev: globalThis.PointerEvent) => {
+      moved = true;
+      let gx: number | undefined;
+      let gy: number | undefined;
+      if (mode === "height") {
+        h = Math.max(20, h0 + (ev.clientY - start.y) / zoom);
+        if (!ev.altKey) {
+          const sn = snapSize(h, [{ base: r0.top, slope: zoom }], lines.ys);
+          h = Math.max(20, sn.size);
+          gy = sn.guide;
+        }
+        node.style.setProperty("min-height", `${Math.round(h)}px`, "important");
+      } else {
+        w = Math.min(
+          maxW,
+          Math.max(minW, w0 + (factor * (ev.clientX - start.x)) / zoom)
+        );
+        if (!ev.altKey) {
+          const sn = snapSize(w, edges, lines.xs);
+          w = Math.min(maxW, Math.max(minW, sn.size));
+          gx = sn.guide;
+        }
+        node.style.setProperty(
+          "width",
+          `${resizeWidth(w, maxW)}%`,
+          "important"
+        );
+        if (anchor === "center") {
+          node.style.setProperty("margin-left", "auto", "important");
+          node.style.setProperty("margin-right", "auto", "important");
+        } else if (anchor === "right")
+          node.style.setProperty("margin-left", "auto", "important");
+      }
+      showGuides(gx, gy);
+      paintMedia();
+      paintSelectionBox();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      showGuides();
+      showBounds(null);
+      for (const { prio, prop, value } of before) {
+        if (value) node.style.setProperty(prop, value, prio);
+        else node.style.removeProperty(prop);
+      }
+      if (!moved) return;
+      justDragged.current = true;
+      setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      const pct = resizeWidth(w, maxW);
+      const full = pct >= 99.5;
+      // A margem automática centraliza (ou encosta à direita) só se a pessoa não escolheu uma margem própria.
+      const ownMargin =
+        block.style?.margin !== undefined &&
+        !String(block.style.margin).includes("auto");
+      const margin =
+        full || ownMargin
+          ? undefined
+          : anchor === "center"
+            ? "0 auto"
+            : anchor === "right"
+              ? "0 0 0 auto"
+              : undefined;
+      edit(
+        updateBlockStyle(
+          siteRef.current,
+          blockId,
+          mode === "height"
+            ? { height: Math.round(h) }
+            : {
+                width: full ? undefined : `${pct}%`,
+                ...(ownMargin ? {} : { margin }),
+              }
+        ),
+        {
+          id: blockId,
+          key: `block-size:${blockId}:${mode}`,
+          label: `${mode === "height" ? "Altura" : "Largura"} · ${labelOf(block.type)}`,
+        }
+      );
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
   const startMediaResize = (
     e: PointerEvent<HTMLElement>,
     mode: "corner" | "height" | "side",
@@ -1414,6 +1575,10 @@ export function SiteEditor({
     }
     if (findBlock(siteRef.current, blockId)?.place && !elPath) {
       startPlaceResize(blockId, corner, e.clientX);
+      return;
+    }
+    if (!elPath && findBlock(siteRef.current, blockId)?.type !== "postItem") {
+      startBlockResize(blockId, mode, corner);
       return;
     }
     if (findBlock(siteRef.current, blockId)?.type !== "postItem") {
@@ -4331,9 +4496,10 @@ export function SiteEditor({
           >
             <SiteRenderer
               basePath={basePath}
+              // A largura do aparelho vem da moldura (container query), como no site no ar com a tela.
+              frameQueries
               key={frameKey}
               mode="edit"
-              narrow={device !== "desktop"}
               path={path}
               site={site}
             />

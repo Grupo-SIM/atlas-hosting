@@ -11,6 +11,7 @@ import {
   callbackBaseUrl,
   isWorkerConfigured,
   workerChat,
+  workerChatWithRetry,
 } from "@/lib/site-builder/ai/worker";
 
 export const dynamic = "force-dynamic";
@@ -175,26 +176,27 @@ export async function POST(request: Request) {
         userId: user.id,
       });
       try {
-        for await (const event of workerChat(
-          {
-            callbackToken: token,
-            callbackUrl: `${callbackBaseUrl()}/api/site-builder/ai/tool/${turnId}`,
-            images: images.map(({ data, mediaType }) => ({ data, mediaType })),
-            model: "sonnet",
-            prompt: buildPrompt(messages) + imageNote(images),
-            systemPrompt: buildAiSystemPrompt({
-              currentRoot: context.currentRoot,
-              currentTitle: context.currentTitle,
-              selected: context.selected,
-              siteName: site.data.name,
-            }),
-            tools: AI_TOOLS.map(t => ({
-              description: t.description,
-              inputSchema: t.inputSchema,
-              name: t.name,
-            })),
-            userId: user.id,
-          },
+        const input = {
+          callbackToken: token,
+          callbackUrl: `${callbackBaseUrl()}/api/site-builder/ai/tool/${turnId}`,
+          images: images.map(({ data, mediaType }) => ({ data, mediaType })),
+          model: "sonnet",
+          prompt: buildPrompt(messages) + imageNote(images),
+          systemPrompt: buildAiSystemPrompt({
+            currentRoot: context.currentRoot,
+            currentTitle: context.currentTitle,
+            selected: context.selected,
+            siteName: site.data.name,
+          }),
+          tools: AI_TOOLS.map(t => ({
+            description: t.description,
+            inputSchema: t.inputSchema,
+            name: t.name,
+          })),
+          userId: user.id,
+        };
+        for await (const event of workerChatWithRetry(
+          () => workerChat(input, request.signal),
           request.signal
         )) {
           if (event.type === "tool") {

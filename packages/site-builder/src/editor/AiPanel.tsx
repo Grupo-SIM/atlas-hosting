@@ -2,8 +2,10 @@
 
 import {
   type ReactNode,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -115,6 +117,68 @@ export function AiPanel({
   const [view, setView] = useState<View>({ kind: "loading" });
   const [messages, setMessages] = useState<ChatEntry[]>([]);
   const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** Altura que a pessoa escolheu para o campo (arrastando a alça); `null` = cresce com o texto. */
+  const [inputH, setInputH] = useState<number | null>(() => {
+    try {
+      const v = Number(window.localStorage.getItem("sbe-ai-input-h"));
+      return v >= 40 ? v : null;
+    } catch {
+      return null;
+    }
+  });
+
+  // O campo cresce com o texto (até um limite) ou fica na altura escolhida; o resto rola numa barra fina.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    if (inputH) {
+      el.style.height = `${inputH}px`;
+      return;
+    }
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [draft, inputH]);
+
+  /** Alça no topo da caixa: arrastar para cima aumenta, para baixo diminui. */
+  const startInputResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const el = inputRef.current;
+    if (!el || e.button !== 0) return;
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = el.offsetHeight;
+    let h = startH;
+    const move = (ev: globalThis.PointerEvent) => {
+      h = Math.round(
+        Math.min(
+          window.innerHeight * 0.6,
+          Math.max(40, startH + startY - ev.clientY)
+        )
+      );
+      setInputH(h);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      try {
+        window.localStorage.setItem("sbe-ai-input-h", String(h));
+      } catch {
+        // sem armazenamento: só não lembra
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  const resetInputSize = () => {
+    setInputH(null);
+    try {
+      window.localStorage.removeItem("sbe-ai-input-h");
+    } catch {
+      // sem armazenamento
+    }
+  };
   const [running, setRunning] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -298,13 +362,22 @@ export function AiPanel({
         onEvent,
         controller.signal
       );
-    } catch {
+    } catch (error) {
       if (!controller.signal.aborted) {
+        // Mostra o motivo quando o servidor deu um (sessão expirada, sem permissão…); senão, a mensagem geral.
+        const reason =
+          error instanceof Error &&
+          error.message &&
+          !/fetch|network|load failed/i.test(error.message)
+            ? error.message
+            : "";
         patchLast(m => ({
           ...m,
           failed: true,
           text:
-            m.text || "Não consegui falar com a Atlas IA agora. Tente de novo.",
+            m.text ||
+            reason ||
+            "Não consegui falar com a Atlas IA agora. Tente de novo.",
         }));
       }
     } finally {
@@ -523,6 +596,13 @@ export function AiPanel({
           void send(draft);
         }}
       >
+        <div
+          aria-hidden="true"
+          className="sbe-ai-grip"
+          onDoubleClick={resetInputSize}
+          onPointerDown={startInputResize}
+          title="Arraste para aumentar ou diminuir · duplo clique volta ao automático"
+        />
         <input
           accept={IMAGE_TYPES.join(",")}
           hidden
@@ -534,15 +614,6 @@ export function AiPanel({
           ref={fileInput}
           type="file"
         />
-        <button
-          className="attach"
-          disabled={running || attachments.length >= MAX_IMAGES}
-          onClick={() => fileInput.current?.click()}
-          title="Anexar imagem (ou cole com Ctrl+V, ou arraste para cá)"
-          type="button"
-        >
-          <Icon name="upload" size={14} />
-        </button>
         <textarea
           disabled={running}
           onChange={e => setDraft(e.target.value)}
@@ -564,27 +635,43 @@ export function AiPanel({
           placeholder={
             running ? "A IA está editando…" : "Pergunte ou peça uma mudança…"
           }
-          rows={2}
+          ref={inputRef}
+          rows={1}
           value={draft}
         />
-        {running ? (
+        <div className="sbe-ai-actions">
           <button
-            className="stop"
-            onClick={() => abort.current?.abort()}
-            title="Parar"
+            className="attach"
+            disabled={running || attachments.length >= MAX_IMAGES}
+            onClick={() => fileInput.current?.click()}
+            title="Anexar imagem (ou cole com Ctrl+V, ou arraste para cá)"
             type="button"
           >
-            Parar
+            <Icon name="plus" size={16} />
           </button>
-        ) : (
-          <button
-            disabled={!draft.trim() && attachments.length === 0}
-            title="Enviar"
-            type="submit"
-          >
-            <Icon name="arrow-up" size={14} />
-          </button>
-        )}
+          <span className="sbe-ai-tip">
+            Enter envia · Shift+Enter nova linha
+          </span>
+          {running ? (
+            <button
+              className="stop"
+              onClick={() => abort.current?.abort()}
+              title="Parar"
+              type="button"
+            >
+              Parar
+            </button>
+          ) : (
+            <button
+              className="send"
+              disabled={!draft.trim() && attachments.length === 0}
+              title="Enviar"
+              type="submit"
+            >
+              <Icon name="arrow-up" size={15} />
+            </button>
+          )}
+        </div>
       </form>
     </div>
   );

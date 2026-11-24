@@ -51,6 +51,7 @@ import {
 import { isPortal, portalCss, portalVars } from "./portal.js";
 import { isPousada, pousadaCss, pousadaVars } from "./pousada.js";
 import { isPresets, presetsCss, presetsVars } from "./presets.js";
+import { previewCss } from "./preview-css.js";
 import { isRaiz, raizCss, raizVars } from "./raiz.js";
 import { isResolvit, resolvitCss, resolvitVars } from "./resolvit.js";
 import { type Route, resolveRoute } from "./routes.js";
@@ -78,6 +79,11 @@ export interface SiteRendererProps {
   skipFxRuntime?: boolean;
   /** Força o layout de tela estreita (preview de celular/tablet no editor, onde a media query não enxerga o quadro). */
   narrow?: boolean;
+  /**
+   * Preview do editor dentro de uma moldura com `container: sbf / inline-size`: as `@media` de largura viram
+   * `@container` dela (ver `preview-css.ts`), então o layout segue a largura do aparelho, como o site no ar.
+   */
+  frameQueries?: boolean;
   /** Caminho dentro do site (`/`, `/blogs/`…). */
   path: string;
   /** Miniatura reduzida (galeria, "Meus sites"): iframes de vídeo/site saem sem player. */
@@ -117,6 +123,7 @@ function cssKey(css: string): string {
 
 export function SiteRenderer({
   basePath = "",
+  frameQueries = false,
   mode = "view",
   narrow = false,
   path,
@@ -173,12 +180,14 @@ export function SiteRenderer({
   const sorveteria = isSorveteria(site.theme);
   const fundacao = isFundacao(site.theme);
 
+  const forFrame = (text: string) => (frameQueries ? previewCss(text) : text);
   const ctx: RenderContext = {
     basePath,
     current: {
       category: route.kind === "category" ? route.category : undefined,
       post: route.kind === "post" ? route.post : undefined,
     },
+    frameQueries,
     mode,
     path,
     query,
@@ -331,7 +340,7 @@ export function SiteRenderer({
           {fontFaces ? <style>{fontFaces}</style> : null}
         </>
       ) : (
-        <style>{fontFaces + siteCss + variantCss}</style>
+        <style>{forFrame(fontFaces + siteCss + variantCss)}</style>
       )}
       {fonts ? <link href={fonts} rel="stylesheet" /> : null}
       {bare ? null : renderBlocks(site.header, ctx)}
@@ -362,6 +371,7 @@ export function SiteRenderer({
 const REMOVED_BLOCK_TYPES = new Set(["atChat"]);
 
 function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
+  const css = (text: string) => (ctx.frameQueries ? previewCss(text) : text);
   return blocks.map(block => {
     if (block.hidden) return null;
     const def = getBlockDefinition(block.type);
@@ -432,15 +442,17 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
           </div>
         ))}
         {block.elStyles ? (
-          <style>{elementStylesCss(block.id, block.elStyles)}</style>
+          <style>{css(elementStylesCss(block.id, block.elStyles))}</style>
         ) : null}
-        {fxStyles ? <style>{fxStyles}</style> : null}
+        {fxStyles ? <style>{css(fxStyles)}</style> : null}
         {blockHover ? <style>{blockHover}</style> : null}
         {blockShift ? (
           <style>
-            {translateCss(
-              `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
-              blockShift
+            {css(
+              translateCss(
+                `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
+                blockShift
+              )
             )}
           </style>
         ) : null}
