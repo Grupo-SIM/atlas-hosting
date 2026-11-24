@@ -492,6 +492,10 @@ export interface Arrange {
   /** O que está selecionado faz parte de um grupo salvo. */
   grouped: boolean;
   onAlign: (to: AlignTo, scope: AlignScope) => void;
+  /** Vários itens: exclui (oculta) todos. */
+  onDelete: () => void;
+  /** Vários itens: duplica os que são itens de lista do bloco. */
+  onDuplicate: () => void;
   onGroup: () => void;
   onUngroup: () => void;
 }
@@ -545,8 +549,10 @@ function ArrangeMenu({ arrange }: { arrange: Arrange }) {
           </div>
           {count < 2 && !grouped ? (
             <p className="sbq-hint">
-              Segure <kbd>Shift</kbd> e clique em outros itens deste bloco para
-              selecionar vários e agrupar.
+              Segure <kbd>Shift</kbd> ou <kbd>Ctrl</kbd> e clique em outros
+              itens deste bloco, ou arraste a partir de um espaço vazio para
+              marcar uma área: seleciona vários para agrupar, duplicar ou
+              excluir.
             </p>
           ) : null}
           <b>Alinhar</b>
@@ -749,6 +755,24 @@ export function QuickBar({
             Agrupar
           </button>
         )}
+        <button
+          className="sbq-btn"
+          onClick={arrange.onDuplicate}
+          title="Duplicar (Ctrl+D): copia os itens de lista selecionados"
+          type="button"
+        >
+          <Icon name="copy" size={13} />
+          Duplicar
+        </button>
+        <button
+          className="sbq-btn"
+          onClick={arrange.onDelete}
+          title="Excluir (Delete): oculta os itens; Ctrl+Z desfaz"
+          type="button"
+        >
+          <Icon name="x" size={13} />
+          Excluir
+        </button>
         <ArrangeMenu arrange={arrange} />
       </div>
     );

@@ -1869,6 +1869,7 @@ const newsFront = defineBlock(
             className={
               p.leadImage ? "sb-news-lead sb-news-lead-img" : "sb-news-lead"
             }
+            data-sb-field="leadImage"
           >
             {p.leadImage ? <Img alt="" src={p.leadImage} /> : null}
             <span className="sb-news-kicker">{kicker(lead)}</span>
@@ -2355,7 +2356,7 @@ const shortVideos = defineBlock(
             </div>
             {note ? <p className="sb-shorts-note">{note}</p> : null}
             <div className="sb-shorts-track">
-              {items.map(item => {
+              {items.map((item, i) => {
                 // Arquivo de vídeo toca no próprio cartão (mudo, em loop); a imagem vira a capa.
                 const file =
                   isVideoFile(item.video) &&
@@ -2366,9 +2367,12 @@ const shortVideos = defineBlock(
                   <a
                     className="sb-short"
                     data-reel={file || shortEmbed(item.video)}
+                    // Cada cartão é o item N da lista (o editor acha o item para duplicar, excluir e editar).
+                    data-sb-field={auto ? undefined : `items.${i}`}
                     data-title={item.title}
                     href={href(ctx, item.url)}
-                    key={item.title + item.url}
+                    // biome-ignore lint/suspicious/noArrayIndexKey: com a posição, porque um cartão duplicado tem o mesmo título e link (a chave repetida confundia o React)
+                    key={`${i}:${item.title}${item.url}`}
                   >
                     {file ? (
                       <video

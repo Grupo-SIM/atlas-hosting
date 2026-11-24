@@ -45,3 +45,32 @@ export function deleteTargetFor(input: {
   }
   return { kind: "hide", path: elPath };
 }
+
+/**
+ * Copia itens de listas do bloco: cada cópia entra logo depois do original. Devolve o `props` a gravar (só as
+ * listas que mudaram). `stored` dá a lista atual (props ou o padrão do bloco).
+ */
+export function duplicateItemsPatch(
+  stored: (key: string) => unknown,
+  items: { index: number; key: string }[]
+): Record<string, unknown[]> {
+  const byKey = new Map<string, number[]>();
+  for (const { index, key } of items) {
+    const list = byKey.get(key) ?? [];
+    if (!list.includes(index)) list.push(index);
+    byKey.set(key, list);
+  }
+  const patch: Record<string, unknown[]> = {};
+  for (const [key, indexes] of byKey) {
+    const current = stored(key);
+    if (!Array.isArray(current)) continue;
+    const next = [...current];
+    // Do fim para o começo: inserir uma cópia não muda a posição dos que ainda faltam.
+    for (const i of [...indexes].sort((a, b) => b - a)) {
+      if (i < 0 || i >= next.length) continue;
+      next.splice(i + 1, 0, structuredClone(next[i]));
+    }
+    if (next.length !== current.length) patch[key] = next;
+  }
+  return patch;
+}

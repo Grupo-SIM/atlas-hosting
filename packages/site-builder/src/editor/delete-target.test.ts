@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deleteTargetFor } from "./delete-target.js";
+import { deleteTargetFor, duplicateItemsPatch } from "./delete-target.js";
 
 const socials = {
   itemFields: [{ key: "url", kind: "url", label: "Link" }],
@@ -62,5 +62,46 @@ describe("deleteTargetFor", () => {
         ],
       })
     ).toEqual({ kind: "hide", path: "1.2" });
+  });
+});
+
+describe("duplicateItemsPatch", () => {
+  const lists: Record<string, unknown> = {
+    links: [{ t: "a" }, { t: "b" }, { t: "c" }],
+    nao: "texto",
+  };
+  const stored = (k: string) => lists[k];
+
+  test("cada cópia entra logo depois do original", () => {
+    expect(
+      duplicateItemsPatch(stored, [
+        { index: 0, key: "links" },
+        { index: 2, key: "links" },
+      ])
+    ).toEqual({
+      links: [{ t: "a" }, { t: "a" }, { t: "b" }, { t: "c" }, { t: "c" }],
+    });
+  });
+
+  test("a cópia é independente do original", () => {
+    const out = duplicateItemsPatch(stored, [{ index: 1, key: "links" }]);
+    const list = out.links as { t: string }[];
+    expect(list[2]).toEqual(list[1]);
+    expect(list[2]).not.toBe(list[1]);
+  });
+
+  test("ignora o que não é lista, índice fora e repetido", () => {
+    expect(
+      duplicateItemsPatch(stored, [
+        { index: 0, key: "nao" },
+        { index: 9, key: "links" },
+      ])
+    ).toEqual({});
+    expect(
+      duplicateItemsPatch(stored, [
+        { index: 1, key: "links" },
+        { index: 1, key: "links" },
+      ]).links
+    ).toHaveLength(4);
   });
 });

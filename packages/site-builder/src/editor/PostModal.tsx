@@ -15,7 +15,8 @@ import {
 /**
  * Modal "Novo post": a página (aba) onde ele entra e o que ele mostra (título opcional, descrição, imagem ou
  * vídeo). Só depois de criar o editor vai para a página, onde o post pode ser movido para cima ou para baixo.
- * Com `container` (a coluna do meio do editor), ocupa a área inteira dela: campos de um lado, prévia do outro.
+ * Abre por cima de tudo (fundo escuro na tela toda); com `container` (a coluna do meio do editor), a janela tem o
+ * tamanho dela: campos de um lado, prévia do outro. Abre e fecha com animação.
  */
 export function PostModal({
   container,
@@ -25,7 +26,7 @@ export function PostModal({
   onUploadImage,
   site,
 }: {
-  /** Onde abrir (a coluna do meio): o modal fica do tamanho dela. Sem isso, abre no meio da janela. */
+  /** A coluna do meio: a janela fica do tamanho dela. Sem isso, abre no meio da tela. */
   container?: HTMLElement | null;
   initialPageId?: string;
   onClose: () => void;
@@ -45,14 +46,41 @@ export function PostModal({
   const firstRef = useRef<HTMLSelectElement>(null);
   const spec = POST_FORMATS.find(f => f.value === format) ?? POST_FORMATS[0];
 
+  // Fecha com animação (o modal some antes de sair da tela); sem animação para quem pediu menos movimento.
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const leave = (then: () => void) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    setTimeout(then, reduced ? 0 : 170);
+  };
+  const close = () => leave(onClose);
+
+  // A janela fica do tamanho da área do meio do editor; o fundo escuro cobre a tela toda (painéis inclusive).
+  const [area, setArea] = useState<DOMRect | null>(
+    () => container?.getBoundingClientRect() ?? null
+  );
+  useEffect(() => {
+    if (!container) return;
+    const measure = () => setArea(container.getBoundingClientRect());
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [container]);
+
   useEffect(() => firstRef.current?.focus(), []);
+  const closeRef = useRef(close);
+  closeRef.current = close;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") closeRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   const form: PostForm = { description, format, media, pageId, title };
   const error = postFormError(form, site);
@@ -60,7 +88,7 @@ export function PostModal({
   const submit = () => {
     setTried(true);
     if (error) return;
-    onCreate(form);
+    leave(() => onCreate(form));
   };
 
   const paragraphs = description
@@ -71,14 +99,30 @@ export function PostModal({
   const modal = (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicar no fundo fecha o modal
     <div
-      className={container ? "sbe-modal sbe-modal-area" : "sbe-modal"}
-      onClick={e => e.target === e.currentTarget && onClose()}
+      className={[
+        "sbe-modal",
+        area ? "sbe-modal-area" : "",
+        closing ? "closing" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      onClick={e => e.target === e.currentTarget && close()}
     >
       <div
         aria-label="Novo post"
         aria-modal="true"
         className="sbe-dialog sbe-postdialog"
         role="dialog"
+        style={
+          area
+            ? {
+                height: Math.max(420, area.height - 24),
+                left: area.left + 12,
+                top: area.top + 12,
+                width: Math.max(360, area.width - 24),
+              }
+            : undefined
+        }
       >
         <header>
           <div>
@@ -195,7 +239,7 @@ export function PostModal({
           </section>
         </div>
         <footer>
-          <button className="sbe-btn" onClick={onClose} type="button">
+          <button className="sbe-btn" onClick={close} type="button">
             Cancelar
           </button>
           <button className="sbe-btn dark" onClick={submit} type="button">
@@ -205,5 +249,8 @@ export function PostModal({
       </div>
     </div>
   );
-  return container ? createPortal(modal, container) : modal;
+  // Na página inteira (fora do editor), para ficar por cima de tudo; o `sbe` mantém as cores e fontes do editor.
+  return typeof document === "undefined"
+    ? modal
+    : createPortal(<div className="sbe sbe-layer">{modal}</div>, document.body);
 }

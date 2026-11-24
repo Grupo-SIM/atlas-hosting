@@ -34,7 +34,7 @@ import { themeVars } from "../renderer/styles.js";
 import { AiPanel } from "./AiPanel.js";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog.js";
 import { ContentPanel } from "./ContentPanel.js";
-import { deleteTargetFor } from "./delete-target.js";
+import { deleteTargetFor, duplicateItemsPatch } from "./delete-target.js";
 import { elementTree } from "./dom-tree.js";
 import { clearDraft, readDraft, saveDraft } from "./draft-backup.js";
 import { ElementsPanel } from "./ElementsPanel.js";
@@ -56,6 +56,7 @@ import {
   groupAt,
   makeGroup,
   memberAt,
+  normalizeMembers,
   toggleMember,
   ungroupAt,
   unionBox,
@@ -75,7 +76,12 @@ import {
   type QuickKind,
   type QuickMedia,
 } from "./QuickBar.js";
-import { applyMedia, mediaMode, mediaTarget } from "./quick-target.js";
+import {
+  applyMedia,
+  type MediaTarget,
+  mediaMode,
+  mediaTarget,
+} from "./quick-target.js";
 import { type PublishConfig, ReviewDialog } from "./ReviewDialog.js";
 import {
   applyReplica,
@@ -613,7 +619,7 @@ export function SiteEditor({
   const hoverRef = useRef<HTMLElement | null>(null);
   const [focusHint, setFocusHint] = useState<FocusHint>({ n: 0, value: "" });
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  /** Vídeo de um botão com popup aberto por Ctrl/Cmd + clique no canvas. */
+  /** Vídeo de um botão com popup aberto por Alt + clique no canvas. */
   const [video, setVideo] = useState<{ label: string; src: string } | null>(
     null
   );
@@ -642,6 +648,8 @@ export function SiteEditor({
       ? multi.paths
       : null;
   const membersRef = useRef<HTMLDivElement | null>(null);
+  /** Retângulo da seleção por área (arrastar a partir de um espaço vazio). */
+  const marqueeRef = useRef<HTMLDivElement | null>(null);
   /** Coluna do meio: o modal de novo post abre do tamanho dela. */
   const centerRef = useRef<HTMLDivElement | null>(null);
   /** Muda quando um arquivo entra na biblioteca por fora do painel (soltando no canvas): o painel recarrega. */
@@ -710,6 +718,9 @@ export function SiteEditor({
     const x = e.clientX;
     const start = panel.getBoundingClientRect().width;
     let last: number | undefined;
+    // Sem animação enquanto a pessoa arrasta a borda do painel.
+    const root = panel.closest<HTMLElement>(".sbe");
+    root?.classList.add("resizing");
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
     const move = (ev: globalThis.PointerEvent) => {
@@ -721,6 +732,7 @@ export function SiteEditor({
       setPanelW(p => ({ ...p, [side]: w }));
     };
     const up = () => {
+      root?.classList.remove("resizing");
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       window.removeEventListener("pointermove", move);
@@ -761,10 +773,19 @@ export function SiteEditor({
   useEffect(() => {
     const el = canvasRef.current;
     if (!(el && window.ResizeObserver)) return;
-    const ro = new ResizeObserver(() => setAvailW(el.clientWidth));
+    // Espera a largura parar de mudar (painel abrindo/fechando com animação): refazer o zoom a cada quadro
+    // redesenharia o site inteiro durante a animação.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setAvailW(el.clientWidth), 70);
+    });
     ro.observe(el);
     setAvailW(el.clientWidth);
-    return () => ro.disconnect();
+    return () => {
+      clearTimeout(timer);
+      ro.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -1984,6 +2005,101 @@ export function SiteEditor({
   };
 
   /** Arrastando um arquivo (da biblioteca ou do computador) sobre o canvas: destaca o bloco que vai receber. */
+  /**
+   * Lugar de imagem ou vídeo sob o ponteiro: uma foto, a capa de um card de post, o fundo de um destaque
+   * (`data-sb-field`). Soltar ali troca a mídia daquele lugar, como uma moldura do Canva. `null` = não há lugar
+   * (a mídia entra como item solto no bloco).
+   */
+  const slotAt = (
+    x: number,
+    y: number
+  ): {
+    blockId: string;
+    el: HTMLElement;
+    label: string;
+    target: MediaTarget;
+  } | null => {
+    const hit = document.elementFromPoint(x, y) as HTMLElement | null;
+    if (!(hit && canvasRef.current?.contains(hit))) return null;
+    if (hit.closest(".sb-free, .sb-ad")) return null;
+    const node = hit.closest<HTMLElement>("[data-block-id]");
+    const blockId = node?.dataset.blockId;
+    const block = blockId ? findBlock(siteRef.current, blockId) : undefined;
+    const def = block ? getBlockDefinition(block.type) : undefined;
+    if (!(node && blockId && block && def)) return null;
+    // Candidatos, do mais específico ao mais geral: a imagem sob o ponto, o próprio elemento e os de fora dele
+    // (um card com uma foto só vale pela foto; um elemento que o bloco marcou com o campo vale pelo campo).
+    const tries: { el: HTMLElement; hint: FocusHint }[] = [];
+    const add = (el: HTMLElement, hint?: Omit<FocusHint, "n">) =>
+      tries.push({
+        el,
+        hint: { ...(hint ?? hintOf(el, basePath, { x, y })), n: 0 },
+      });
+    const img = imageAt(node, x, y);
+    if (img) add(img);
+    for (
+      let el: HTMLElement | null = hit;
+      el && el !== node;
+      el = el.parentElement
+    ) {
+      if (el.closest("[data-block-id]") !== node) break;
+      const here: HTMLElement = el;
+      if (here.matches("img,video,iframe") || isEmptyImage(here as Element))
+        add(here);
+      else {
+        const media = here.querySelectorAll<HTMLElement>("img,video");
+        if (media.length === 1 && media[0]) add(media[0]);
+      }
+      const field = el.getAttribute("data-sb-field");
+      if (field) add(el, { field, value: "" });
+    }
+    for (const t of tries) {
+      const target = mediaTarget({
+        currentPost,
+        defaults: def.defaults,
+        fields: def.fields,
+        hint: t.hint,
+        props: block.props,
+        site: siteRef.current,
+      });
+      if (target)
+        return {
+          blockId,
+          el: t.el.matches("img,video,iframe")
+            ? (t.el.parentElement ?? t.el)
+            : t.el,
+          label: target.kind === "post" ? "capa do post" : target.field.label,
+          target,
+        };
+    }
+    return null;
+  };
+
+  /** Põe a mídia no lugar achado por `slotAt` (troca a foto, a capa do post, o fundo do destaque). */
+  const fillSlot = (
+    url: string,
+    slot: NonNullable<ReturnType<typeof slotAt>>
+  ) => {
+    const block = findBlock(siteRef.current, slot.blockId);
+    const def = block ? getBlockDefinition(block.type) : undefined;
+    if (!(block && def)) return;
+    edit(
+      applyMedia(siteRef.current, slot.blockId, slot.target, url, {
+        defaults: def.defaults,
+        props: block.props,
+      }),
+      { id: slot.blockId, label: `Mídia · ${labelOf(block.type)}` }
+    );
+    setSelectedId(slot.blockId);
+    setElPath("");
+    setMulti(null);
+    flash(
+      slot.target.kind === "post"
+        ? "Imagem trocada. É a capa do post: muda em todo lugar onde ele aparece."
+        : `Mídia colocada em: ${slot.label}.`
+    );
+  };
+
   const isMediaDrag = (e: DragEvent<HTMLDivElement>) =>
     e.dataTransfer.types.includes(MEDIA_DRAG_TYPE) ||
     e.dataTransfer.types.includes("Files");
@@ -1991,22 +2107,29 @@ export function SiteEditor({
     if (!isMediaDrag(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
-    const host = hostAt(e.clientX, e.clientY);
-    if (hoverRef.current !== host) {
-      hoverRef.current = host;
+    // Sobre uma foto ou um card: a mídia preenche aquele lugar. Com Alt (ou fora de um lugar): item solto no bloco.
+    const slot = e.altKey ? null : slotAt(e.clientX, e.clientY);
+    const host = slot ? null : hostAt(e.clientX, e.clientY);
+    const target = slot?.el ?? host;
+    if (hoverRef.current !== target) {
+      hoverRef.current = target;
       paintHover();
     }
     const label = hoverBoxRef.current?.firstElementChild;
-    if (host && label)
+    if (!label) return;
+    if (slot)
+      label.textContent = `Preencher: ${slot.label} · Alt solta como item livre`;
+    else if (host)
       label.textContent = `Soltar dentro de: ${labelOf(host.dataset.blockType ?? "")}`;
   };
   const onCanvasDrop = (e: DragEvent<HTMLDivElement>) => {
     if (!isMediaDrag(e)) return;
     e.preventDefault();
+    const slot = e.altKey ? null : slotAt(e.clientX, e.clientY);
     const host = hostAt(e.clientX, e.clientY);
     clearHover();
     const hostId = host?.dataset.blockId;
-    if (!hostId) {
+    if (!(hostId || slot)) {
       flash("Solte sobre um bloco do site.");
       return;
     }
@@ -2015,7 +2138,10 @@ export function SiteEditor({
     if (raw) {
       try {
         const { url } = JSON.parse(raw) as { url?: unknown };
-        if (typeof url === "string" && url) placeMedia(url, hostId, point);
+        if (typeof url === "string" && url) {
+          if (slot) fillSlot(url, slot);
+          else if (hostId) placeMedia(url, hostId, point);
+        }
       } catch {
         // Arrasto de outra origem com o mesmo tipo: ignora.
       }
@@ -2037,10 +2163,13 @@ export function SiteEditor({
         try {
           const item = await library.upload(file);
           setMediaVersion(v => v + 1);
-          placeMedia(item.url, hostId, {
-            x: point.x + i * 24,
-            y: point.y + i * 24,
-          });
+          // O primeiro arquivo preenche o lugar sob o ponteiro (se houver); os outros entram soltos no bloco.
+          if (slot && i === 0) fillSlot(item.url, slot);
+          else if (hostId)
+            placeMedia(item.url, hostId, {
+              x: point.x + i * 24,
+              y: point.y + i * 24,
+            });
         } catch (err) {
           flash(
             err instanceof Error
@@ -2227,7 +2356,7 @@ export function SiteEditor({
   const groupSelection = () => {
     if (!(selected && multiPaths)) {
       flash(
-        "Para agrupar, segure Shift e clique em dois ou mais itens do mesmo bloco."
+        "Para agrupar, segure Shift ou Ctrl e clique em dois ou mais itens do mesmo bloco (ou marque uma área arrastando a partir de um espaço vazio)."
       );
       return;
     }
@@ -2502,7 +2631,8 @@ export function SiteEditor({
         else groupSelection();
       } else if (mod && k === "d" && selectedId) {
         e.preventDefault();
-        blockAction("duplicate");
+        if (multiPaths) duplicateMembers();
+        else blockAction("duplicate");
       } else if ((k === "delete" || k === "backspace") && selectedId) {
         e.preventDefault();
         blockAction("delete");
@@ -2570,8 +2700,8 @@ export function SiteEditor({
     const anchor = target.closest("a");
     if (anchor) {
       e.preventDefault();
-      // Clique comum só seleciona para editar; Ctrl/Cmd + clique abre o link.
-      if (e.ctrlKey || e.metaKey) {
+      // Clique comum só seleciona para editar; Alt + clique abre o link (Ctrl/Cmd + clique soma à seleção).
+      if (e.altKey) {
         const popup = anchor.getAttribute("data-sb-video");
         if (popup) {
           setVideo({
@@ -2605,8 +2735,15 @@ export function SiteEditor({
       : null;
     const path = block && el ? pathWithin(el, block) : "";
 
-    // Shift + clique num item do mesmo bloco: soma (ou tira) da seleção, para mover, alinhar ou agrupar juntos.
-    if (e.shiftKey && block && blockId === selectedId && path && elPath) {
+    // Shift ou Ctrl/Cmd + clique num item do mesmo bloco: soma (ou tira) da seleção, para mover, alinhar, agrupar,
+    // duplicar ou excluir juntos.
+    if (
+      (e.shiftKey || e.ctrlKey || e.metaKey) &&
+      block &&
+      blockId === selectedId &&
+      path &&
+      elPath
+    ) {
       const paths = toggleMember(multiPaths ?? [elPath], path);
       selectMany(block, paths, paths.includes(path) ? path : paths[0]);
       return;
@@ -3463,9 +3600,237 @@ export function SiteEditor({
   };
 
   const onMovePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    // Arrastar a partir de um espaço vazio (fundo de card/seção, ou fora da página) marca uma área de seleção.
+    if (
+      e.button === 0 &&
+      !(e.ctrlKey || e.metaKey) &&
+      pressOnBackground(e.target as HTMLElement)
+    ) {
+      startMarquee(e);
+      return;
+    }
     // O movimento livre só existe em tela larga; no tablet e no celular o arrasto reordena (Item), como antes.
     if (dragMode === "free" && device === "desktop") startFreeMove(e);
     else startSortMove(e, (dragMode === "block") !== e.shiftKey);
+  };
+
+  /**
+   * O ponto apertado é "fundo"? Fora da página, ou um contêiner sem texto próprio (o espaço vazio de um card ou de
+   * uma seção). Texto, imagem, link, botão, forma e item solto não são fundo: arrastar neles move. O que já está
+   * selecionado também move (para arrastar um card inteiro: clique nele e arraste).
+   */
+  const pressOnBackground = (target: HTMLElement): boolean => {
+    const canvas = canvasRef.current;
+    if (!canvas?.contains(target) || target.closest(".sbe-mediabox, .sbq-bar"))
+      return false;
+    const frame = target.closest(".sbe-frame");
+    if (!frame) return true;
+    if (
+      target.closest(".sb-free, .sb-header .sb-logo, .sb-header .sb-logo-img")
+    )
+      return false;
+    const block = selectedId ? blockEl(selectedId) : null;
+    const sel = block && elPath ? elementAt(block, elPath) : block;
+    if (sel?.contains(target)) return false;
+    if (
+      multiPaths &&
+      block &&
+      memberEls(block, multiPaths).some(m => m.contains(target))
+    )
+      return false;
+    if (pickElement(target) !== target) return false;
+    if (
+      target.matches(
+        "img,video,iframe,svg,svg *,input,textarea,select,button,a,canvas,.sb-fig"
+      ) ||
+      isEmptyImage(target as Element)
+    )
+      return false;
+    if (!target.firstElementChild) return false;
+    const ownText = Array.from(target.childNodes).some(
+      n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
+    );
+    return !ownText;
+  };
+
+  /** Itens de `block` que cabem inteiros no retângulo (px de tela): os de fora de tudo (o de dentro vai junto). */
+  const itemsInside = (
+    block: HTMLElement,
+    r: { bottom: number; left: number; right: number; top: number }
+  ): string[] => {
+    const paths: string[] = [];
+    for (const el of Array.from(block.querySelectorAll<HTMLElement>("*"))) {
+      if (["STYLE", "SCRIPT", "LINK", "BR"].includes(el.tagName)) continue;
+      if (el.closest("[data-block-id]") !== block) continue;
+      const b = el.getBoundingClientRect();
+      if (b.width < 3 || b.height < 3) continue;
+      if (
+        b.left < r.left - 1 ||
+        b.right > r.right + 1 ||
+        b.top < r.top - 1 ||
+        b.bottom > r.bottom + 1
+      )
+        continue;
+      const item = pickElement(el) ?? el;
+      const path = pathWithin(item, block);
+      if (path) paths.push(path);
+    }
+    return normalizeMembers(paths);
+  };
+
+  /**
+   * Seleção por área, como no Canva: arraste a partir de um espaço vazio e solte; o que ficou inteiro dentro do
+   * retângulo é selecionado (no bloco onde o arrasto começou; fora da página, no bloco com mais itens dentro).
+   * Shift soma à seleção que já existe.
+   */
+  const startMarquee = (e: PointerEvent<HTMLDivElement>) => {
+    const box = marqueeRef.current;
+    if (!box) return;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const additive = e.shiftKey;
+    const startTarget = e.target as HTMLElement;
+    let startBlock = startTarget.closest<HTMLElement>(
+      ".sbe-frame [data-block-id]"
+    );
+    for (
+      let w = freeWrapOf(startBlock);
+      startBlock && w;
+      w = freeWrapOf(startBlock)
+    )
+      startBlock =
+        w.parentElement?.closest<HTMLElement>("[data-block-id]") ?? null;
+    let rect = { bottom: y0, left: x0, right: x0, top: y0 };
+    let started = false;
+    const move = (ev: globalThis.PointerEvent) => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+        started = true;
+        document.body.style.userSelect = "none";
+        box.style.display = "block";
+      }
+      rect = {
+        bottom: Math.max(y0, ev.clientY),
+        left: Math.min(x0, ev.clientX),
+        right: Math.max(x0, ev.clientX),
+        top: Math.min(y0, ev.clientY),
+      };
+      box.style.left = `${rect.left}px`;
+      box.style.top = `${rect.top}px`;
+      box.style.width = `${rect.right - rect.left}px`;
+      box.style.height = `${rect.bottom - rect.top}px`;
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (!started) return;
+      box.style.display = "none";
+      document.body.style.userSelect = "";
+      justDragged.current = true;
+      setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      // Bloco: o do começo do arrasto; fora da página, o que tem mais itens dentro do retângulo.
+      let block = startBlock;
+      let paths = block ? itemsInside(block, rect) : [];
+      if (!block) {
+        for (const b of Array.from(
+          canvasRef.current?.querySelectorAll<HTMLElement>(
+            ".sbe-frame [data-block-id]"
+          ) ?? []
+        )) {
+          if (freeWrapOf(b)) continue;
+          const found = itemsInside(b, rect);
+          if (found.length > paths.length) {
+            block = b;
+            paths = found;
+          }
+        }
+      }
+      const id = block?.dataset.blockId;
+      if (!(block && id)) {
+        setSelectedId(null);
+        return;
+      }
+      if (additive && multiPaths && id === selectedId)
+        paths = normalizeMembers([...multiPaths, ...paths]);
+      else if (additive && elPath && id === selectedId)
+        paths = normalizeMembers([elPath, ...paths]);
+      if (paths.length === 0) {
+        setSelectedId(null);
+        return;
+      }
+      if (paths.length === 1) {
+        const only = paths[0] as string;
+        const el = elementAt(block, only);
+        select(id);
+        setElPath(only);
+        setElName(el ? elementLabel(el, only) : "");
+        return;
+      }
+      selectMany(block, paths);
+      flash(
+        `${paths.length} itens selecionados. Arraste para mover juntos · Ctrl+G agrupa · Ctrl+D duplica · Delete exclui.`
+      );
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  /**
+   * Duplica os itens selecionados que são itens de lista do bloco (cards, links do menu, ícones…): a cópia entra
+   * logo depois de cada um. Partes fixas do modelo (um título, a foto de um destaque) não têm como ser copiadas.
+   */
+  const duplicateMembers = () => {
+    if (!(selected && multiPaths)) return;
+    const node = blockEl(selected.id);
+    const def = getBlockDefinition(selected.type);
+    if (!(node && def)) return;
+    const stored = (key: string) => selected.props[key] ?? def.defaults[key];
+    const items: { index: number; key: string }[] = [];
+    for (const path of multiPaths) {
+      const el = elementAt(node, path);
+      if (!el) continue;
+      const siblings = el.parentElement
+        ? Array.from(el.parentElement.children).filter(
+            c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
+          )
+        : [];
+      const t = deleteTargetFor({
+        elPath: path,
+        listLength: key => {
+          const v = stored(key);
+          return Array.isArray(v) ? v.length : -1;
+        },
+        matches: matchItem(def.fields, selected.props, def.defaults, {
+          ...hintOf(el, basePath),
+          n: 0,
+        }),
+        position: siblings.indexOf(el),
+        siblings: siblings.length,
+      });
+      if (t.kind === "listItem") items.push({ index: t.index, key: t.key });
+    }
+    const patch = duplicateItemsPatch(stored, items);
+    if (!Object.keys(patch).length) {
+      flash(
+        "Estes itens são partes fixas do bloco e não dá para copiar um por um. Para copiar tudo, selecione o bloco e use Ctrl+D."
+      );
+      return;
+    }
+    edit(updateBlockProps(site, selected.id, patch), {
+      id: selected.id,
+      kind: "Novo",
+      label: `Duplicou ${items.length} itens · ${labelOf(selected.type)}`,
+    });
+    setMulti(null);
+    flash(
+      items.length < multiPaths.length
+        ? `Duplicados ${items.length} de ${multiPaths.length} itens (os outros são partes fixas do bloco).`
+        : `Duplicados ${items.length} itens.`
+    );
   };
 
   /** Setas do teclado empurram o item selecionado (Shift = 10 px). */
@@ -3831,6 +4196,8 @@ export function SiteEditor({
         )
       : Boolean(savedGroup),
     onAlign: alignSelection,
+    onDelete: () => blockAction("delete"),
+    onDuplicate: duplicateMembers,
     onGroup: groupSelection,
     onUngroup: ungroupSelection,
   };
@@ -3964,198 +4331,210 @@ export function SiteEditor({
     <div className={aiBusy ? "sbe sbe-ailock" : "sbe"}>
       <style>{editorCss}</style>
 
-      {leftOpen ? (
-        <aside
-          className="sbe-panel-card sbe-left"
-          style={panelW.left ? { width: panelW.left } : undefined}
-        >
-          <div style={{ borderBottom: "1px solid var(--line2)", padding: 10 }}>
-            <div className="sbe-seg">
+      {/* Os painéis ficam montados: recolher e expandir é uma animação da largura (`.collapsed`). */}
+      <aside
+        aria-hidden={!leftOpen}
+        className={
+          leftOpen
+            ? "sbe-panel-card sbe-left"
+            : "sbe-panel-card sbe-left collapsed"
+        }
+        inert={!leftOpen}
+        style={
+          panelW.left
+            ? ({
+                "--pw": `${panelW.left}px`,
+                width: panelW.left,
+              } as CSSProperties)
+            : undefined
+        }
+      >
+        <div style={{ borderBottom: "1px solid var(--line2)", padding: 10 }}>
+          <div className="sbe-seg">
+            <button
+              className={leftTab === "camadas" ? "on" : ""}
+              onClick={() => setLeftTab("camadas")}
+              type="button"
+            >
+              <Icon name="layers" size={14} />
+              Camadas
+            </button>
+            <button
+              className={leftTab === "elementos" ? "on" : ""}
+              onClick={() => setLeftTab("elementos")}
+              type="button"
+            >
+              <Icon name="layout-template" size={14} />
+              Elementos
+            </button>
+            <button
+              className={leftTab === "midia" ? "on" : ""}
+              onClick={() => setLeftTab("midia")}
+              type="button"
+            >
+              <Icon name="image" size={14} />
+              Mídia
+            </button>
+            <button
+              className={leftTab === "paginas" ? "on" : ""}
+              onClick={() => setLeftTab("paginas")}
+              type="button"
+            >
+              <Icon name="file-text" size={14} />
+              Páginas
+            </button>
+            <button
+              className={leftTab === "chat" ? "on" : ""}
+              onClick={() => {
+                setLeftTab("chat");
+                setAiOpened(true);
+              }}
+              type="button"
+            >
+              <Icon name="sparkles" size={14} />
+              IA{ai ? null : <span className="sbe-soon">BREVE</span>}
+            </button>
+          </div>
+        </div>
+
+        {leftTab === "elementos" && (
+          <ElementsPanel onAdd={type => addBlock(type)} />
+        )}
+
+        {leftTab === "midia" && (
+          <MediaPanel
+            library={library}
+            onConfirm={setConfirm}
+            onPick={pickMedia}
+            version={mediaVersion}
+          />
+        )}
+
+        {leftTab === "camadas" && (
+          <LayersPanel
+            elementHidden={elementHidden}
+            elPath={elPath}
+            getElements={getElements}
+            onAdd={addBlock}
+            onInsert={insertAt}
+            onLayer={changeLayer}
+            onMove={moveTo}
+            onSelect={id => {
+              select(id);
+              revealInCanvas(id);
+            }}
+            onSelectElement={(id, elementPath, label) => {
+              selectElement(id, elementPath, label);
+              revealInCanvas(id, elementPath);
+            }}
+            onShowElement={showElement}
+            onToggleHidden={toggleHidden}
+            sections={layerSections}
+            selectedId={selectedId}
+          />
+        )}
+
+        {leftTab === "paginas" && (
+          <div className="sbe-scroll">
+            <ContentPanel
+              confirm={setConfirm}
+              currentPage={currentPage}
+              currentPost={currentPost}
+              edit={edit}
+              goTo={goTo}
+              onUploadImage={onUploadImage}
+              setPath={setPath}
+              site={site}
+            />
+          </div>
+        )}
+
+        {ai && aiOpened ? (
+          <div
+            style={{
+              display: leftTab === "chat" ? "flex" : "none",
+              flex: 1,
+              flexDirection: "column",
+              minHeight: 0,
+            }}
+          >
+            <AiPanel
+              ai={ai}
+              getContext={() => {
+                const current = siteRef.current;
+                const r = resolveRoute(current, path, "edit");
+                const picked = selectedId
+                  ? findBlock(current, selectedId)
+                  : undefined;
+                return {
+                  currentRoot: rootForRoute(r),
+                  currentTitle:
+                    r.kind === "page"
+                      ? r.page.title
+                      : r.kind === "post"
+                        ? r.post.title
+                        : undefined,
+                  selected: picked
+                    ? { id: picked.id, type: picked.type }
+                    : undefined,
+                };
+              }}
+              getSite={() => siteRef.current}
+              onApply={(next, change, turn) =>
+                edit(next, {
+                  key: turn,
+                  kind: "Editado",
+                  label: `IA · ${change ?? "Editou o site"}`,
+                })
+              }
+              onBusy={setAiBusy}
+              onUploadImage={onUploadImage}
+              storageKey={storageKey}
+            />
+          </div>
+        ) : null}
+
+        {!ai && leftTab === "chat" && (
+          <>
+            <div className="sbe-empty">
+              <div className="ico">
+                <Icon name="sparkles" size={20} />
+              </div>
+              <span className="tag">EM BREVE</span>
+              <h4>Editar com a IA</h4>
+              <p>
+                Em breve você poderá pedir mudanças no site conversando com a
+                Atlas IA. Por enquanto, edite pelo painel lateral.
+              </p>
               <button
-                className={leftTab === "camadas" ? "on" : ""}
+                className="sbe-btn round"
                 onClick={() => setLeftTab("camadas")}
                 type="button"
               >
-                <Icon name="layers" size={14} />
-                Camadas
-              </button>
-              <button
-                className={leftTab === "elementos" ? "on" : ""}
-                onClick={() => setLeftTab("elementos")}
-                type="button"
-              >
-                <Icon name="layout-template" size={14} />
-                Elementos
-              </button>
-              <button
-                className={leftTab === "midia" ? "on" : ""}
-                onClick={() => setLeftTab("midia")}
-                type="button"
-              >
-                <Icon name="image" size={14} />
-                Mídia
-              </button>
-              <button
-                className={leftTab === "paginas" ? "on" : ""}
-                onClick={() => setLeftTab("paginas")}
-                type="button"
-              >
-                <Icon name="file-text" size={14} />
-                Páginas
-              </button>
-              <button
-                className={leftTab === "chat" ? "on" : ""}
-                onClick={() => {
-                  setLeftTab("chat");
-                  setAiOpened(true);
-                }}
-                type="button"
-              >
-                <Icon name="sparkles" size={14} />
-                IA{ai ? null : <span className="sbe-soon">BREVE</span>}
+                Ver camadas
               </button>
             </div>
-          </div>
-
-          {leftTab === "elementos" && (
-            <ElementsPanel onAdd={type => addBlock(type)} />
-          )}
-
-          {leftTab === "midia" && (
-            <MediaPanel
-              library={library}
-              onConfirm={setConfirm}
-              onPick={pickMedia}
-              version={mediaVersion}
-            />
-          )}
-
-          {leftTab === "camadas" && (
-            <LayersPanel
-              elementHidden={elementHidden}
-              elPath={elPath}
-              getElements={getElements}
-              onAdd={addBlock}
-              onInsert={insertAt}
-              onLayer={changeLayer}
-              onMove={moveTo}
-              onSelect={id => {
-                select(id);
-                revealInCanvas(id);
-              }}
-              onSelectElement={(id, elementPath, label) => {
-                selectElement(id, elementPath, label);
-                revealInCanvas(id, elementPath);
-              }}
-              onShowElement={showElement}
-              onToggleHidden={toggleHidden}
-              sections={layerSections}
-              selectedId={selectedId}
-            />
-          )}
-
-          {leftTab === "paginas" && (
-            <div className="sbe-scroll">
-              <ContentPanel
-                confirm={setConfirm}
-                currentPage={currentPage}
-                currentPost={currentPost}
-                edit={edit}
-                goTo={goTo}
-                onUploadImage={onUploadImage}
-                setPath={setPath}
-                site={site}
-              />
+            <div className="sbe-fake-input">
+              Pergunte qualquer coisa…
+              <span>
+                <Icon name="arrow-up" size={14} />
+              </span>
             </div>
-          )}
+          </>
+        )}
 
-          {ai && aiOpened ? (
-            <div
-              style={{
-                display: leftTab === "chat" ? "flex" : "none",
-                flex: 1,
-                flexDirection: "column",
-                minHeight: 0,
-              }}
-            >
-              <AiPanel
-                ai={ai}
-                getContext={() => {
-                  const current = siteRef.current;
-                  const r = resolveRoute(current, path, "edit");
-                  const picked = selectedId
-                    ? findBlock(current, selectedId)
-                    : undefined;
-                  return {
-                    currentRoot: rootForRoute(r),
-                    currentTitle:
-                      r.kind === "page"
-                        ? r.page.title
-                        : r.kind === "post"
-                          ? r.post.title
-                          : undefined,
-                    selected: picked
-                      ? { id: picked.id, type: picked.type }
-                      : undefined,
-                  };
-                }}
-                getSite={() => siteRef.current}
-                onApply={(next, change, turn) =>
-                  edit(next, {
-                    key: turn,
-                    kind: "Editado",
-                    label: `IA · ${change ?? "Editou o site"}`,
-                  })
-                }
-                onBusy={setAiBusy}
-                onUploadImage={onUploadImage}
-                storageKey={storageKey}
-              />
-            </div>
-          ) : null}
-
-          {!ai && leftTab === "chat" && (
-            <>
-              <div className="sbe-empty">
-                <div className="ico">
-                  <Icon name="sparkles" size={20} />
-                </div>
-                <span className="tag">EM BREVE</span>
-                <h4>Editar com a IA</h4>
-                <p>
-                  Em breve você poderá pedir mudanças no site conversando com a
-                  Atlas IA. Por enquanto, edite pelo painel lateral.
-                </p>
-                <button
-                  className="sbe-btn round"
-                  onClick={() => setLeftTab("camadas")}
-                  type="button"
-                >
-                  Ver camadas
-                </button>
-              </div>
-              <div className="sbe-fake-input">
-                Pergunte qualquer coisa…
-                <span>
-                  <Icon name="arrow-up" size={14} />
-                </span>
-              </div>
-            </>
-          )}
-
-          <div className="sbe-leftfoot">
-            <button
-              className="sbe-btn round"
-              onClick={() => setNewPost(true)}
-              title="Criar um post: escolha a categoria e o que ele mostra"
-              type="button"
-            >
-              <Icon name="plus" size={14} />
-              Novo post
-            </button>
-          </div>
-        </aside>
-      ) : null}
+        <div className="sbe-leftfoot">
+          <button
+            className="sbe-btn round"
+            onClick={() => setNewPost(true)}
+            title="Criar um post: escolha a categoria e o que ele mostra"
+            type="button"
+          >
+            <Icon name="plus" size={14} />
+            Novo post
+          </button>
+        </div>
+      </aside>
 
       {leftOpen ? (
         <div
@@ -4407,6 +4786,13 @@ export function SiteEditor({
             .filter(Boolean)
             .join(" ")}
           onClickCapture={onCanvasClick}
+          // No Mac, Ctrl + clique é o clique direito (abre o menu e não dispara o clique): vale como Ctrl + clique
+          // de seleção, como no Windows.
+          onContextMenuCapture={e => {
+            if (!e.ctrlKey || e.metaKey) return;
+            e.preventDefault();
+            onCanvasClick(e);
+          }}
           onDoubleClickCapture={onCanvasDoubleClick}
           onDragLeave={e => {
             if (!e.currentTarget.contains(e.relatedTarget as Node))
@@ -4451,6 +4837,7 @@ export function SiteEditor({
           </div>
           <div className="sbe-selbox" ref={selBoxRef} />
           <div className="sbe-members" ref={membersRef} />
+          <div className="sbe-marquee" ref={marqueeRef} />
           <div className="sbe-mediabox" ref={mediaBoxRef}>
             {(["nw", "ne", "sw", "se"] as const).map(c => (
               <i
@@ -4736,9 +5123,21 @@ export function SiteEditor({
         />
       ) : null}
       <aside
-        className="sbe-panel-card sbe-right"
-        hidden={!rightOpen}
-        style={panelW.right ? { width: panelW.right } : undefined}
+        aria-hidden={!rightOpen}
+        className={
+          rightOpen
+            ? "sbe-panel-card sbe-right"
+            : "sbe-panel-card sbe-right collapsed"
+        }
+        inert={!rightOpen}
+        style={
+          panelW.right
+            ? ({
+                "--pw": `${panelW.right}px`,
+                width: panelW.right,
+              } as CSSProperties)
+            : undefined
+        }
       >
         <Inspector
           crumbs={crumbs}
