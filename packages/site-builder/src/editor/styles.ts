@@ -463,8 +463,6 @@ export const editorCss = `
 .sbe-adrow b{font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbe-adrow small{font-size:11px;color:var(--mute)}
 .sbe-adm-off{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:#fff6e5;color:#7a4b00;font-size:12.5px}
-.sbe-adm-slot{display:flex;align-items:center;justify-content:center;width:100%;max-height:420px;overflow:hidden;border-radius:10px;background:#e9e7e1;box-shadow:0 0 0 1px rgba(0,0,0,.1);color:var(--soft);font-size:13px}
-.sbe-adm-slot img,.sbe-adm-slot video{display:block;width:100%;height:100%;object-fit:cover}
 .sbe-review{width:min(520px,100%);max-height:calc(100vh - 48px)}
 .sbe-dialog.sbe-vpop-stage{width:min(900px,100%);max-height:none;border:0;border-radius:0;background:#000;overflow:visible}
 .sbe-adprev{width:760px;max-height:calc(100vh - 32px)}

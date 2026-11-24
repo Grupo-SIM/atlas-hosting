@@ -150,26 +150,13 @@ export function AdModal({
                     current={kind}
                     kinds={kinds}
                     onKind={onKind}
-                    previews={previews ?? {}}
+                    previews={
+                      kind ? { ...previews, [kind]: first } : (previews ?? {})
+                    }
                     sideCount={sideCount ?? 1}
                   />
                 </>
               ) : null}
-              <b>Prévia no espaço</b>
-              <div
-                className="sbe-adm-slot"
-                style={{ aspectRatio: `${spec.w} / ${spec.h}` }}
-              >
-                {first ? (
-                  isVideoUrl(first) ? (
-                    <video autoPlay loop muted playsInline src={first} />
-                  ) : (
-                    <img alt="" src={first} />
-                  )
-                ) : (
-                  <span>A mídia aparece aqui</span>
-                )}
-              </div>
               <Tip
                 items={[
                   `Tamanho ideal: ${spec.w} × ${spec.h} px (${ratioLabel(spec.w, spec.h)})`,
