@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { AdSpec } from "../blocks/ads.js";
 import { formatSize, UPLOAD_LIMIT_MB } from "../upload-limits.js";
 import { coverCrop, ratioLabel } from "./ad-crop.js";
+import { Modal } from "./Modal.js";
 
 const SIZE_NAMES: Record<AdSpec["size"], string> = {
   banner: "Faixa larga",
@@ -75,13 +76,6 @@ export function AdPreviewDialog({
   src: string;
 }) {
   const size = useMediaSize(src, isVideo);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const dims =
     size && size !== "erro" && size.w > 0 && size.h > 0 ? size : null;
@@ -98,7 +92,6 @@ export function AdPreviewDialog({
         src={src}
       />
     ) : (
-      // biome-ignore lint/performance/noImgElement: prévia local da mídia escolhida
       <img
         alt=""
         className={full ? "sbe-adprev-media full" : "sbe-adprev-media"}
@@ -107,143 +100,145 @@ export function AdPreviewDialog({
     );
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: clicar no fundo fecha o modal
-    <div
-      className="sbe-modal"
-      onClick={e => e.target === e.currentTarget && onClose()}
+    <Modal
+      className="sbe-adprev"
+      label="Como vai aparecer no site"
+      onClose={onClose}
     >
-      <div aria-modal="true" className="sbe-dialog sbe-adprev" role="dialog">
-        <header>
-          <div>
-            <h3>Como vai aparecer no site</h3>
-            <p>
-              {SIZE_NAMES[spec.size]} · tamanho ideal{" "}
-              <b>
-                {spec.w} × {spec.h} px
-              </b>{" "}
-              ({ratioLabel(spec.w, spec.h)}). O que passar das bordas é cortado,
-              sempre a partir do centro.
-            </p>
+      {({ close }) => (
+        <>
+          <header>
+            <div>
+              <h3>Como vai aparecer no site</h3>
+              <p>
+                {SIZE_NAMES[spec.size]} · tamanho ideal{" "}
+                <b>
+                  {spec.w} × {spec.h} px
+                </b>{" "}
+                ({ratioLabel(spec.w, spec.h)}). O que passar das bordas é
+                cortado, sempre a partir do centro.
+              </p>
+            </div>
+          </header>
+
+          <div className="sbe-adprev-body">
+            <section>
+              <h4>
+                No site ({spec.w} × {spec.h})
+              </h4>
+              <div
+                className="sbe-adprev-slot"
+                style={{
+                  aspectRatio: `${spec.w} / ${spec.h}`,
+                  maxWidth: slotWidth,
+                }}
+              >
+                {media(false)}
+              </div>
+            </section>
+            <section>
+              <h4>
+                Imagem inteira
+                {dims ? ` (${dims.w} × ${dims.h})` : ""}
+              </h4>
+              <div
+                className="sbe-adprev-whole"
+                style={{
+                  aspectRatio: dims
+                    ? `${dims.w} / ${dims.h}`
+                    : `${spec.w} / ${spec.h}`,
+                }}
+              >
+                {media(true)}
+                {dims && crop && crop.cuts !== "none" ? (
+                  <i
+                    aria-hidden="true"
+                    className="sbe-adprev-keep"
+                    style={{
+                      height: `${(crop.rect.h / dims.h) * 100}%`,
+                      left: `${(crop.rect.x / dims.w) * 100}%`,
+                      top: `${(crop.rect.y / dims.h) * 100}%`,
+                      width: `${(crop.rect.w / dims.w) * 100}%`,
+                    }}
+                  />
+                ) : null}
+              </div>
+              <small className="sbe-adprev-cap">
+                {crop && crop.cuts !== "none"
+                  ? "A área clara é a que aparece; o escuro é cortado."
+                  : "Cabe inteira, sem corte."}
+              </small>
+            </section>
           </div>
-        </header>
 
-        <div className="sbe-adprev-body">
-          <section>
-            <h4>
-              No site ({spec.w} × {spec.h})
-            </h4>
-            <div
-              className="sbe-adprev-slot"
-              style={{
-                aspectRatio: `${spec.w} / ${spec.h}`,
-                maxWidth: slotWidth,
-              }}
-            >
-              {media(false)}
-            </div>
-          </section>
-          <section>
-            <h4>
-              Imagem inteira
-              {dims ? ` (${dims.w} × ${dims.h})` : ""}
-            </h4>
-            <div
-              className="sbe-adprev-whole"
-              style={{
-                aspectRatio: dims
-                  ? `${dims.w} / ${dims.h}`
-                  : `${spec.w} / ${spec.h}`,
-              }}
-            >
-              {media(true)}
-              {dims && crop && crop.cuts !== "none" ? (
-                <i
-                  aria-hidden="true"
-                  className="sbe-adprev-keep"
-                  style={{
-                    height: `${(crop.rect.h / dims.h) * 100}%`,
-                    left: `${(crop.rect.x / dims.w) * 100}%`,
-                    top: `${(crop.rect.y / dims.h) * 100}%`,
-                    width: `${(crop.rect.w / dims.w) * 100}%`,
-                  }}
-                />
-              ) : null}
-            </div>
-            <small className="sbe-adprev-cap">
-              {crop && crop.cuts !== "none"
-                ? "A área clara é a que aparece; o escuro é cortado."
-                : "Cabe inteira, sem corte."}
-            </small>
-          </section>
-        </div>
+          <ul className="sbe-adprev-facts">
+            {size === null ? <li>Lendo a mídia…</li> : null}
+            {size === "erro" ? (
+              <li className="warn">
+                Não foi possível abrir esta mídia para calcular o corte.
+              </li>
+            ) : null}
+            {crop ? (
+              <li>
+                Aparece <b>{crop.visiblePercent}%</b> da imagem
+                {crop.cuts === "sides"
+                  ? ": corta dos lados."
+                  : crop.cuts === "top-bottom"
+                    ? ": corta em cima e embaixo."
+                    : "."}
+              </li>
+            ) : null}
+            {crop && crop.visiblePercent < 50 ? (
+              <li className="warn">
+                Boa parte da imagem será cortada. Para aparecer inteira, use uma
+                imagem na proporção {ratioLabel(spec.w, spec.h)} (por exemplo{" "}
+                {spec.w} × {spec.h} px).
+              </li>
+            ) : null}
+            {dims && dims.w < spec.w ? (
+              <li className="warn">
+                A imagem é menor que o tamanho ideal ({spec.w} px de largura) e
+                pode ficar sem nitidez. Imagens maiores, na mesma proporção,
+                ficam mais nítidas.
+              </li>
+            ) : null}
+            {spec.note ? <li>{spec.note}</li> : null}
+            {fileSize ? (
+              <li>
+                Arquivo: {formatSize(fileSize)} (limite{" "}
+                {isVideo ? UPLOAD_LIMIT_MB.video : UPLOAD_LIMIT_MB.image} MB).
+              </li>
+            ) : null}
+          </ul>
 
-        <ul className="sbe-adprev-facts">
-          {size === null ? <li>Lendo a mídia…</li> : null}
-          {size === "erro" ? (
-            <li className="warn">
-              Não foi possível abrir esta mídia para calcular o corte.
-            </li>
-          ) : null}
-          {crop ? (
-            <li>
-              Aparece <b>{crop.visiblePercent}%</b> da imagem
-              {crop.cuts === "sides"
-                ? ": corta dos lados."
-                : crop.cuts === "top-bottom"
-                  ? ": corta em cima e embaixo."
-                  : "."}
-            </li>
-          ) : null}
-          {crop && crop.visiblePercent < 50 ? (
-            <li className="warn">
-              Boa parte da imagem será cortada. Para aparecer inteira, use uma
-              imagem na proporção {ratioLabel(spec.w, spec.h)} (por exemplo{" "}
-              {spec.w} × {spec.h} px).
-            </li>
-          ) : null}
-          {dims && dims.w < spec.w ? (
-            <li className="warn">
-              A imagem é menor que o tamanho ideal ({spec.w} px de largura) e
-              pode ficar sem nitidez. Imagens maiores, na mesma proporção, ficam
-              mais nítidas.
-            </li>
-          ) : null}
-          {spec.note ? <li>{spec.note}</li> : null}
-          {fileSize ? (
-            <li>
-              Arquivo: {formatSize(fileSize)} (limite{" "}
-              {isVideo ? UPLOAD_LIMIT_MB.video : UPLOAD_LIMIT_MB.image} MB).
-            </li>
-          ) : null}
-        </ul>
-
-        <footer>
-          {mode === "confirm" ? (
-            <>
-              <button
-                className="sbe-btn"
-                disabled={busy}
-                onClick={onClose}
-                type="button"
-              >
-                Cancelar
+          <footer>
+            {mode === "confirm" ? (
+              <>
+                <button
+                  className="sbe-btn"
+                  disabled={busy}
+                  onClick={close}
+                  type="button"
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="sbe-lime"
+                  disabled={busy || size === "erro"}
+                  onClick={onConfirm}
+                  type="button"
+                >
+                  {busy ? "Enviando…" : "Usar esta mídia"}
+                </button>
+              </>
+            ) : (
+              <button className="sbe-btn" onClick={close} type="button">
+                Fechar
               </button>
-              <button
-                className="sbe-lime"
-                disabled={busy || size === "erro"}
-                onClick={onConfirm}
-                type="button"
-              >
-                {busy ? "Enviando…" : "Usar esta mídia"}
-              </button>
-            </>
-          ) : (
-            <button className="sbe-btn" onClick={onClose} type="button">
-              Fechar
-            </button>
-          )}
-        </footer>
-      </div>
-    </div>
+            )}
+          </footer>
+        </>
+      )}
+    </Modal>
   );
 }

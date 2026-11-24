@@ -6,7 +6,6 @@ import {
   AD_TITLES,
   type AdKey,
   adItemFields,
-  adSizeOfKey,
   adSpec,
   globalAds,
   SIDE_COUNT_OPTIONS,
@@ -817,6 +816,8 @@ interface Props {
   onTheme: (patch: Record<string, string>, what: string) => void;
   onResolveChannel?: ResolveChannel;
   onUploadImage?: (file: File) => Promise<string>;
+  /** Abre o modal do anúncio da posição (`kind`). */
+  onOpenAd?: (kind: AdKey) => void;
   onUploadFont?: (file: File) => Promise<{ name: string; url: string }>;
   /** Alteração neste bloco de post que pode ir para os outros posts: mostra o botão de replicar. */
   onReplicate?: { run: () => void; targets: number };
@@ -1060,53 +1061,38 @@ function SideCountField({
 }
 
 /** Anúncio global do site (topo ou lateral direita 1º/2º/3º): imagens/vídeos, link e tempo; vale para todos os anúncios da mesma posição. */
-function GlobalAdFields({
+/** Uma linha por anúncio: o nome da posição, quantas mídias tem e o botão que abre o modal do anúncio. */
+function AdButton({
   kind,
-  onTheme,
-  onUpload,
+  onOpenAd,
   site,
 }: {
   kind: AdKey;
-  onTheme: (patch: Record<string, string>, what: string) => void;
-  onUpload?: (file: File) => Promise<string>;
+  onOpenAd?: (kind: AdKey) => void;
   site: Site;
 }) {
-  const all = globalAds(site.theme);
-  const cfg = all[kind];
-  const save = (patch: Partial<typeof cfg>) =>
-    onTheme(
-      { adsConfig: JSON.stringify({ ...all, [kind]: { ...cfg, ...patch } }) },
-      "Anúncios do site"
-    );
+  const cfg = globalAds(site.theme)[kind];
+  const count = cfg.items.filter(i => i.src.trim()).length;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <h4 className="sbe-h">{AD_TITLES[kind]}</h4>
-      <FieldInput
-        adSpec={adSpec(
-          adSizeOfKey(kind),
-          site.theme,
-          sideAdCount(site.theme, 1)
-        )}
-        field={{
-          itemFields: adItemFields,
-          key: "items",
-          kind: "list",
-          label: "Imagens e vídeos",
-        }}
-        onChange={v => save({ items: v as typeof cfg.items })}
-        onUpload={onUpload}
-        value={cfg.items}
-      />
-      <FieldInput
-        field={{ key: "link", kind: "url", label: "Link" }}
-        onChange={v => save({ link: String(v ?? "") })}
-        value={cfg.link}
-      />
-      <FieldInput
-        field={{ key: "seconds", kind: "number", label: "Segundos por imagem" }}
-        onChange={v => save({ seconds: Number(v) || 6 })}
-        value={cfg.seconds}
-      />
+    <div className="sbe-adrow">
+      <span>
+        <b>{AD_TITLES[kind]}</b>
+        <small>
+          {count === 0
+            ? "Sem mídia"
+            : count === 1
+              ? "1 mídia"
+              : `${count} mídias`}
+        </small>
+      </span>
+      <button
+        className="sbe-btn"
+        disabled={!onOpenAd}
+        onClick={() => onOpenAd?.(kind)}
+        type="button"
+      >
+        Editar
+      </button>
     </div>
   );
 }
@@ -1129,10 +1115,12 @@ function VariantSettings({
       {colors.length > 0 ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <h4 className="sbe-h">Cores do modelo</h4>
-          <p className="sbe-hint">
-            Cores específicas deste template (fundos, bordas, títulos…). Deixe
-            vazio para voltar ao padrão.
-          </p>
+          <Tip
+            items={[
+              "Cores próprias deste template: fundos, bordas, títulos…",
+              "Deixe vazio para voltar ao padrão.",
+            ]}
+          />
           {colors.map(tok => {
             const value = site.theme[tok.key] ?? "";
             const shown = value || tok.fallback;
@@ -1202,6 +1190,7 @@ export function Inspector({
   onResolveChannel,
   onUploadImage,
   onUploadFont,
+  onOpenAd,
   onDuplicatePost,
   onReplicate,
   getLiveColors,
@@ -1401,9 +1390,6 @@ export function Inspector({
             <div className="name">Página inteira</div>
             <span className="sbe-chip">Tema</span>
           </div>
-          <p className="sbe-hint" style={{ marginTop: 6 }}>
-            Ajustes do site todo. Clique num bloco para editar só ele.
-          </p>
         </div>
         <div className="sbe-scroll">
           <Section defaultOpen scope="page" title="Identidade do site">
@@ -1452,11 +1438,12 @@ export function Inspector({
             ))}
           </Section>
           <Section scope="page" title="Fonte">
-            <p className="sbe-fieldhelp">
-              Vale para o site inteiro: títulos, textos, menu, botões e
-              etiquetas. Para mudar só um trecho, use “Tipografia” no bloco ou
-              no texto.
-            </p>
+            <Tip
+              items={[
+                "Vale para o site inteiro: títulos, textos, menu, botões e etiquetas.",
+                "Para mudar só um trecho, use “Tipografia” no bloco ou no texto.",
+              ]}
+            />
             {SITE_FONTS.map(f => (
               <button
                 className="sbe-btn"
@@ -1529,22 +1516,22 @@ export function Inspector({
                 <span />
               </button>
             </div>
-            <Tip label="Como funciona">
-              Liga os espaços de anúncio do template: o do <b>topo</b> (faixa
-              larga) e os da <b>lateral direita</b> (1º, 2º e 3º). Clique num
-              espaço para enviar mídia só dele, ou configure aqui: alterar um
-              muda todos os anúncios da mesma posição no site.
-            </Tip>
+            <Tip
+              items={[
+                "Liga os espaços de anúncio do template: o do topo (faixa larga) e os da lateral direita (1º, 2º e 3º).",
+                "Clique num espaço no site para editar só ele.",
+                "Configurar aqui muda todos os anúncios da mesma posição.",
+              ]}
+            />
             {site.theme.ads === "on" && site.theme.variant === "portal" ? (
               <SideCountField onTheme={onTheme} site={site} />
             ) : null}
             {site.theme.ads === "on"
               ? AD_KEYS.map(kind => (
-                  <GlobalAdFields
+                  <AdButton
                     key={kind}
                     kind={kind}
-                    onTheme={onTheme}
-                    onUpload={onUploadImage}
+                    onOpenAd={onOpenAd}
                     site={site}
                   />
                 ))
@@ -1636,9 +1623,6 @@ export function Inspector({
       <div className="sbe-scroll">
         {onReplicate ? (
           <div className="sbe-replicate">
-            <p className="sbe-hint">
-              Você alterou a aparência deste bloco neste post.
-            </p>
             <button onClick={onReplicate.run} type="button">
               <Icon name="copy" size={13} />
               Replicar nos outros posts ({onReplicate.targets})
@@ -1761,15 +1745,24 @@ export function Inspector({
               siteItem.post ||
               siteItem.category ||
               postBlockHit ? null : (
-              <p className="sbe-hint">
-                {menuHit ||
-                (elLabel === "link" &&
-                  (selected.type === "header" || selected.type === "footer"))
-                  ? "Os links do menu ficam em “Menu do site”, logo abaixo."
-                  : focusHint?.ad
-                    ? "Este espaço usa o anúncio global do site (vale para todos os anúncios da mesma posição). Edite as imagens e o link logo abaixo."
-                    : "Este item não tem texto ou imagem próprios para editar aqui. Para o conteúdo do bloco, selecione o bloco no caminho acima."}
-              </p>
+              <Tip
+                items={
+                  menuHit ||
+                  (elLabel === "link" &&
+                    (selected.type === "header" || selected.type === "footer"))
+                    ? ["Os links do menu ficam em “Menu do site”, logo abaixo."]
+                    : focusHint?.ad
+                      ? [
+                          "Este espaço usa o anúncio global do site.",
+                          "Vale para todos os anúncios da mesma posição.",
+                          "Edite as imagens e o link logo abaixo.",
+                        ]
+                      : [
+                          "Este item não tem texto ou imagem próprios para editar aqui.",
+                          "Para o conteúdo do bloco, selecione o bloco no caminho acima.",
+                        ]
+                }
+              />
             )}
             {siteItem.post || siteItem.category ? (
               <SiteItemFields
@@ -1790,10 +1783,9 @@ export function Inspector({
               <SideCountField onTheme={onTheme} site={site} />
             ) : null}
             {focusHint?.ad && focusHint.adKind && itemMatches.length === 0 ? (
-              <GlobalAdFields
+              <AdButton
                 kind={focusHint.adKind}
-                onTheme={onTheme}
-                onUpload={onUploadImage}
+                onOpenAd={onOpenAd}
                 site={site}
               />
             ) : null}
@@ -1825,11 +1817,10 @@ export function Inspector({
                   selected.props,
                   sideAdCount(site.theme, 1)
                 ).map(kind => (
-                  <GlobalAdFields
+                  <AdButton
                     key={kind}
                     kind={kind}
-                    onTheme={onTheme}
-                    onUpload={onUploadImage}
+                    onOpenAd={onOpenAd}
                     site={site}
                   />
                 ))
@@ -1858,16 +1849,16 @@ export function Inspector({
             scope={elPath ? "el" : "block"}
             title="Menu do site"
           >
-            <p className="sbe-hint">
-              Mudar aqui vale para o cabeçalho e o rodapé.
-            </p>
+            <Tip items={["Mudar aqui vale para o cabeçalho e o rodapé."]} />
             {selected.type === "footer" && elPath ? (
               <div className="sbe-list-item">
-                <p className="sbe-hint">
-                  Quer um link diferente só no rodapé, sem mexer no menu do
-                  cabeçalho? Personalize: o rodapé ganha a própria lista de
-                  links, e cada um passa a ter nome e endereço seus.
-                </p>
+                <Tip
+                  items={[
+                    "Para ter links diferentes só no rodapé, sem mexer no menu do cabeçalho, use Personalizar.",
+                    "O rodapé ganha a própria lista de links, cada um com nome e endereço seus.",
+                  ]}
+                  label="Links só do rodapé"
+                />
                 <button
                   onClick={() =>
                     onProp(
@@ -1919,14 +1910,20 @@ export function Inspector({
             resolve={resolve}
           />
           {live?.backgroundImage ? (
-            <p className="sbe-hint">
-              Este item tem imagem de fundo: a cor aparece por trás dela.
-            </p>
+            <Tip
+              items={[
+                "Este item tem imagem de fundo: a cor aparece por trás dela.",
+              ]}
+              label="Sobre esta cor"
+            />
           ) : live?.backgroundFrom === "parent" && !st.background ? (
-            <p className="sbe-hint">
-              Esta cor vem do elemento de fora. Escolher uma aqui pinta só este
-              item.
-            </p>
+            <Tip
+              items={[
+                "Esta cor vem do elemento de fora.",
+                "Escolher uma aqui pinta só este item.",
+              ]}
+              label="Sobre esta cor"
+            />
           ) : null}
           <ColorRow
             colors={TEXT_PALETTE}
@@ -1979,10 +1976,13 @@ export function Inspector({
               </div>
             );
           })}
-          <p className="sbe-hint">
-            Número = pixels; também aceita %, rem… Deixe um dos dois em auto
-            para não deformar a imagem.
-          </p>
+          <Tip
+            items={[
+              "Número = pixels; também aceita %, rem…",
+              "Deixe um dos dois em auto para não deformar a imagem.",
+              "No canvas, as alças nas bordas e nos cantos também mudam o tamanho.",
+            ]}
+          />
         </Section>
 
         <Section scope={elPath ? "el" : "block"} title="Posição">
@@ -2030,10 +2030,13 @@ export function Inspector({
               </div>
             </div>
           ) : null}
-          <p className="sbe-hint">
-            Arraste o item no canvas (Shift = um eixo só, Alt = sem encaixe) ou
-            use as setas do teclado (Shift = 10 px). Só vale em tela larga.
-          </p>
+          <Tip
+            items={[
+              "Arraste o item no canvas (Shift = um eixo só, Alt = sem encaixe).",
+              "Setas do teclado empurram 1 px (Shift = 10 px).",
+              "Só vale em tela larga; no celular e no tablet o item volta ao lugar.",
+            ]}
+          />
           {st.translate ? (
             <button
               className="sbe-btn"
@@ -2060,10 +2063,12 @@ export function Inspector({
               };
               return (
                 <>
-                  <p className="sbe-hint">
-                    Dica: dê dois cliques na imagem para arrastá-la e usar a
-                    roda do mouse para o zoom, direto no canvas.
-                  </p>
+                  <Tip
+                    items={[
+                      "Dois cliques na imagem para arrastá-la direto no canvas.",
+                      "A roda do mouse dá o zoom.",
+                    ]}
+                  />
                   <Slider
                     label="Zoom"
                     max={FRAME_ZOOM_MAX * 100}
@@ -2461,11 +2466,12 @@ export function Inspector({
               </button>
             </>
           ) : null}
-          <p className="sbe-hint">
-            Entrada, parallax, seguir o mouse e contador aparecem na prévia e no
-            site publicado; no editor o conteúdo fica parado para facilitar a
-            edição.
-          </p>
+          <Tip
+            items={[
+              "Entrada, parallax, seguir o mouse e contador aparecem na prévia e no site publicado.",
+              "No editor o conteúdo fica parado, para facilitar a edição.",
+            ]}
+          />
         </Section>
 
         <Section scope={elPath ? "el" : "block"} title="Caixa">

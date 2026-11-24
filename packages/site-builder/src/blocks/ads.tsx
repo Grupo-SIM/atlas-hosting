@@ -201,8 +201,7 @@ export function AdBox({
   const inner =
     media.length === 0 ? (
       <div className="sb-ad-ph">
-        {AD_NAMES[key]} — envie a mídia em Tema → Anúncios (vale para todos os
-        anúncios deste tipo no site)
+        {AD_NAMES[key]} — clique para escolher a imagem ou o vídeo
       </div>
     ) : (
       media.map((item, i) =>

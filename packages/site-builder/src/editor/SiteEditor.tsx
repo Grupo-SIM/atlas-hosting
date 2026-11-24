@@ -12,7 +12,14 @@ import {
   useRef,
   useState,
 } from "react";
-import type { AdKey } from "../blocks/ads.js";
+import {
+  AD_TITLES,
+  type AdKey,
+  adSizeOfKey,
+  adSpec,
+  globalAds,
+  sideAdCount,
+} from "../blocks/ads.js";
 import { postPath } from "../blocks/helpers.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import { type ShortFeedItem, shortFeedStale } from "../blocks/short-sources.js";
@@ -31,6 +38,7 @@ import { customFonts } from "../renderer/fonts.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
+import { AdModal } from "./AdModal.js";
 import { AiPanel } from "./AiPanel.js";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog.js";
 import { ContentPanel } from "./ContentPanel.js";
@@ -650,6 +658,11 @@ export function SiteEditor({
   const membersRef = useRef<HTMLDivElement | null>(null);
   /** Retângulo da seleção por área (arrastar a partir de um espaço vazio). */
   const marqueeRef = useRef<HTMLDivElement | null>(null);
+  /** Anúncio aberto no modal: a posição e, se o espaço tem mídia própria, o bloco dele. */
+  const [adModal, setAdModal] = useState<{
+    blockId?: string;
+    kind: AdKey;
+  } | null>(null);
   /** Coluna do meio: o modal de novo post abre do tamanho dela. */
   const centerRef = useRef<HTMLDivElement | null>(null);
   /** Muda quando um arquivo entra na biblioteca por fora do painel (soltando no canvas): o painel recarrega. */
@@ -1084,6 +1097,22 @@ export function SiteEditor({
         isEmptyImage(picked))
         ? picked
         : null;
+    // Qualquer outro item selecionado (card, botão, texto, caixa): alças nos 4 lados e nos 4 cantos.
+    const anyItem =
+      !(media || generic) && block && picked && !isShape ? picked : null;
+    if (anyItem) {
+      const r = anyItem.getBoundingClientRect();
+      box.dataset.kind = "box";
+      box.dataset.crop = "no";
+      box.dataset.align = anchorOf(anyItem);
+      box.style.display = "block";
+      box.style.left = `${r.left}px`;
+      box.style.top = `${r.top}px`;
+      box.style.width = `${r.width}px`;
+      box.style.height = `${r.height}px`;
+      box.style.borderRadius = radiusOf(anyItem);
+      return;
+    }
     // Bloco selecionado inteiro (sem item de dentro): alças dos lados (largura) e de baixo (altura).
     const wholeBlock =
       !(media || generic) &&
@@ -1495,7 +1524,7 @@ export function SiteEditor({
       moved = true;
       let gx: number | undefined;
       let gy: number | undefined;
-      if (mode === "height") {
+      if (mode === "height" || mode === "corner") {
         h = Math.max(20, h0 + (ev.clientY - start.y) / zoom);
         if (!ev.altKey) {
           const sn = snapSize(h, [{ base: r0.top, slope: zoom }], lines.ys);
@@ -1503,7 +1532,8 @@ export function SiteEditor({
           gy = sn.guide;
         }
         node.style.setProperty("min-height", `${Math.round(h)}px`, "important");
-      } else {
+      }
+      if (mode !== "height") {
         w = Math.min(
           maxW,
           Math.max(minW, w0 + (factor * (ev.clientX - start.x)) / zoom)
@@ -1558,16 +1588,17 @@ export function SiteEditor({
               ? "0 0 0 auto"
               : undefined;
       edit(
-        updateBlockStyle(
-          siteRef.current,
-          blockId,
-          mode === "height"
+        updateBlockStyle(siteRef.current, blockId, {
+          ...(mode === "height" || mode === "corner"
             ? { height: Math.round(h) }
+            : {}),
+          ...(mode === "height"
+            ? {}
             : {
                 width: full ? undefined : `${pct}%`,
                 ...(ownMargin ? {} : { margin }),
-              }
-        ),
+              }),
+        }),
         {
           id: blockId,
           key: `block-size:${blockId}:${mode}`,
@@ -1580,9 +1611,148 @@ export function SiteEditor({
     window.addEventListener("pointercancel", up);
   };
 
+  /**
+   * Alças de qualquer item (card, botão, texto, caixa). Lados: largura em % do espaço do item (acompanha a tela);
+   * em cima/embaixo: altura mínima (o conteúdo nunca é cortado); cantos: as duas juntas. A alça de cima cresce para
+   * cima: a base fica no lugar (com deslocamento, que vale em tela larga). Tudo encaixa nas guias (Alt desliga).
+   */
+  const startBoxResize = (
+    blockId: string,
+    mode: "corner" | "height" | "side" | "top",
+    corner: string
+  ) => {
+    const node = blockEl(blockId);
+    const el = node && elPath ? elementAt(node, elPath) : null;
+    const block = findBlock(siteRef.current, blockId);
+    const start = pointerStart.current;
+    const parent = el ? layoutParent(el) : null;
+    if (!(node && el && block && start && parent)) return;
+    const path = elPath;
+    const cs = getComputedStyle(parent);
+    const maxW =
+      parent.clientWidth -
+      Number.parseFloat(cs.paddingLeft) -
+      Number.parseFloat(cs.paddingRight);
+    if (maxW <= 0) return;
+    const w0 = el.offsetWidth;
+    const h0 = el.offsetHeight;
+    const anchor = anchorOf(el);
+    const side = corner.includes("w") ? -1 : 1;
+    const factor =
+      anchor === "center"
+        ? 2 * side
+        : anchor === "left"
+          ? side === 1
+            ? 1
+            : 0
+          : side === -1
+            ? -1
+            : 0;
+    const horizontal = mode === "side" || mode === "corner";
+    const fromTop =
+      mode === "top" || (mode === "corner" && corner.startsWith("n"));
+    const vertical = mode === "height" || mode === "top" || mode === "corner";
+    const inline = getComputedStyle(el).display === "inline";
+    const base = parseTranslate(block.elStyles?.[path]?.translate);
+    const r0 = el.getBoundingClientRect();
+    const lines = resizeLines(node, el);
+    const edges = widthEdges(r0, anchor, zoom);
+    const minW = Math.max(16, maxW * 0.04);
+    let w = w0;
+    let h = h0;
+    let moved = false;
+    // Valores do `style` de antes (alguns itens têm largura escrita pelo próprio bloco): voltam iguais ao soltar.
+    const before = ["width", "min-height", "translate", "display"].map(
+      prop => ({
+        prio: el.style.getPropertyPriority(prop),
+        prop,
+        value: el.style.getPropertyValue(prop),
+      })
+    );
+    if (inline) el.style.setProperty("display", "inline-block", "important");
+    el.dataset.liveSize = "1";
+    shapeDrag.current = true;
+    const move = (ev: globalThis.PointerEvent) => {
+      moved = true;
+      let gx: number | undefined;
+      let gy: number | undefined;
+      if (horizontal) {
+        w = Math.min(
+          maxW,
+          Math.max(minW, w0 + (factor * (ev.clientX - start.x)) / zoom)
+        );
+        if (!ev.altKey) {
+          const sn = snapSize(w, edges, lines.xs);
+          w = Math.min(maxW, Math.max(minW, sn.size));
+          gx = sn.guide;
+        }
+        el.style.setProperty("width", `${resizeWidth(w, maxW)}%`, "important");
+      }
+      if (vertical) {
+        const dy = (ev.clientY - start.y) / zoom;
+        h = Math.max(12, fromTop ? h0 - dy : h0 + dy);
+        if (!ev.altKey) {
+          // Embaixo: a base anda; em cima: o topo anda (a base fica).
+          const edge = fromTop
+            ? { base: r0.bottom, slope: -zoom }
+            : { base: r0.top, slope: zoom };
+          const sn = snapSize(h, [edge], lines.ys);
+          h = Math.max(12, sn.size);
+          gy = sn.guide;
+        }
+        el.style.setProperty("min-height", `${Math.round(h)}px`, "important");
+        if (fromTop)
+          el.style.setProperty(
+            "translate",
+            formatTranslate({ x: base.x, y: base.y - (h - h0) }),
+            "important"
+          );
+      }
+      showGuides(gx, gy);
+      paintMedia();
+      paintSelectionBox();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      shapeDrag.current = false;
+      showGuides();
+      showBounds(null);
+      for (const { prio, prop, value } of before) {
+        if (value) el.style.setProperty(prop, value, prio);
+        else el.style.removeProperty(prop);
+      }
+      el.removeAttribute("data-live-size");
+      if (!moved) return;
+      justDragged.current = true;
+      setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      const pct = resizeWidth(w, maxW);
+      const patch: Record<string, string | number | undefined> = {};
+      if (horizontal) patch.width = pct >= 99.5 ? undefined : `${pct}%`;
+      if (vertical) patch.minHeight = Math.round(h);
+      if (fromTop) {
+        const t = { x: base.x, y: Math.round(base.y - (h - h0)) };
+        patch.translate =
+          t.x === 0 && t.y === 0 ? undefined : formatTranslate(t);
+      }
+      if (inline) patch.display = "inline-block";
+      edit(updateElementStyle(siteRef.current, blockId, path, patch), {
+        id: blockId,
+        key: `box-size:${blockId}:${path}`,
+        label: `Tamanho · ${labelOf(block.type)}`,
+      });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
   const startMediaResize = (
     e: PointerEvent<HTMLElement>,
-    mode: "corner" | "height" | "side",
+    mode: "corner" | "height" | "side" | "top",
     corner = "se"
   ) => {
     if (e.button !== 0 || !selectedId) return;
@@ -1590,6 +1760,11 @@ export function SiteEditor({
     e.stopPropagation();
     const blockId = selectedId;
     pointerStart.current = { x: e.clientX, y: e.clientY };
+    if (mediaBoxRef.current?.dataset.kind === "box" && elPath) {
+      startBoxResize(blockId, mode, corner);
+      return;
+    }
+    if (mode === "top") return;
     if (findBlock(siteRef.current, blockId)?.type.startsWith("shape")) {
       startShapeResize(blockId, mode, corner);
       return;
@@ -2589,6 +2764,51 @@ export function SiteEditor({
     });
   };
 
+  /** Abre o modal do anúncio clicado: a mídia própria do espaço (se tiver) ou o anúncio da posição. */
+  const openAd = (adEl: HTMLElement) => {
+    const kind =
+      (adEl.getAttribute("data-ad-key") as AdKey | null) ??
+      (adEl.classList.contains("sb-ad-banner") ? "banner" : "side");
+    const host = adEl.closest<HTMLElement>("[data-block-id]");
+    const block = host?.dataset.blockId
+      ? findBlock(siteRef.current, host.dataset.blockId)
+      : undefined;
+    const own =
+      block?.type === "adSlot" &&
+      Array.isArray(block.props.items) &&
+      block.props.items.length > 0;
+    setAdModal({ blockId: own ? block.id : undefined, kind });
+  };
+
+  /** Grava o que mudou no modal do anúncio (no espaço, se ele tem mídia própria; senão, no anúncio da posição). */
+  const saveAd = (
+    target: { blockId?: string; kind: AdKey },
+    patch: Partial<{ items: { src: string }[]; link: string; seconds: number }>
+  ) => {
+    if (target.blockId) {
+      edit(updateBlockProps(siteRef.current, target.blockId, patch), {
+        id: target.blockId,
+        key: `ad:${target.blockId}`,
+        label: "Anúncio · mídia do espaço",
+      });
+      return;
+    }
+    const all = globalAds(siteRef.current.theme);
+    edit(
+      setTheme(siteRef.current, {
+        adsConfig: JSON.stringify({
+          ...all,
+          [target.kind]: { ...all[target.kind], ...patch },
+        }),
+      }),
+      {
+        key: `ads-config:${target.kind}`,
+        kind: "Tema",
+        label: `Anúncio · ${AD_TITLES[target.kind]}`,
+      }
+    );
+  };
+
   const toggleHidden = (id: string) => {
     const block = findBlock(site, id);
     if (!block) return;
@@ -2779,6 +2999,12 @@ export function SiteEditor({
         { x: e.clientX, y: e.clientY }
       ),
     }));
+    // Clicar num anúncio abre o modal dele (mídia, link e tempo), como o de novo post.
+    const adEl = target.closest<HTMLElement>(".sb-ad");
+    if (adEl && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) {
+      openAd(adEl);
+      return;
+    }
     // Clicar num texto já deixa escrever ali, com o cursor onde o clique caiu.
     if (block && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
       startInlineEdit(e, block, { caret: true, notify: false });
@@ -4858,7 +5084,12 @@ export function SiteEditor({
             <i
               className="h s"
               onPointerDown={e => startMediaResize(e, "height")}
-              title="Arraste para cortar a altura (o que passar da moldura some)"
+              title="Arraste para mudar a altura"
+            />
+            <i
+              className="h n"
+              onPointerDown={e => startMediaResize(e, "top")}
+              title="Arraste para mudar a altura para cima"
             />
           </div>
           <div className="sbe-guide v" ref={guideVRef} />
@@ -5007,6 +5238,40 @@ export function SiteEditor({
         {confirm ? (
           <ConfirmDialog onClose={() => setConfirm(null)} request={confirm} />
         ) : null}
+
+        {adModal
+          ? (() => {
+              const block = adModal.blockId
+                ? findBlock(site, adModal.blockId)
+                : undefined;
+              const cfg = globalAds(site.theme)[adModal.kind];
+              const values = block
+                ? {
+                    items: (block.props.items as { src: string }[]) ?? [],
+                    link: String(block.props.link ?? ""),
+                    seconds: Number(block.props.seconds) || 6,
+                  }
+                : cfg;
+              const size =
+                block && typeof block.props.size === "string"
+                  ? (block.props.size as "banner" | "side" | "square")
+                  : adSizeOfKey(adModal.kind);
+              return (
+                <AdModal
+                  adsOn={site.theme.ads === "on"}
+                  container={centerRef.current}
+                  onChange={patch => saveAd(adModal, patch)}
+                  onClose={() => setAdModal(null)}
+                  onTurnOn={() => setAds(true)}
+                  onUpload={onUploadImage}
+                  scope={block ? "block" : "global"}
+                  spec={adSpec(size, site.theme, sideAdCount(site.theme, 1))}
+                  title={AD_TITLES[adModal.kind]}
+                  values={values}
+                />
+              );
+            })()
+          : null}
 
         {newPost ? (
           <PostModal
@@ -5196,6 +5461,7 @@ export function SiteEditor({
               label: "Menu do site",
             })
           }
+          onOpenAd={kind => setAdModal({ kind })}
           onOpenPath={goTo}
           onPost={(id, patch, what) =>
             edit(updatePost(site, id, patch), {

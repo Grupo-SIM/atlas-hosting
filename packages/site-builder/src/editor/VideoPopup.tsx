@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { Modal } from "./Modal.js";
 
 /** Só players que o próprio renderer gera para `data-sb-video` (YouTube sem cookies ou Vimeo). */
 const PLAYER =
@@ -21,43 +21,33 @@ export function VideoPopup({
   onClose: () => void;
   src: string;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   if (!isPopupPlayer(src)) return null;
   const player = `${src}${src.includes("?") ? "&" : "?"}autoplay=1&playsinline=1&rel=0`;
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: clicar no fundo fecha o vídeo
-    <div
-      className="sbe-modal sbe-vpop"
-      onClick={e => e.target === e.currentTarget && onClose()}
+    <Modal
+      backdropClassName="sbe-vpop"
+      className="sbe-vpop-stage"
+      label={label}
+      onClose={onClose}
     >
-      <div
-        aria-label={label}
-        aria-modal="true"
-        className="sbe-vpop-stage"
-        role="dialog"
-      >
-        <button
-          aria-label="Fechar"
-          className="sbe-vpop-close"
-          onClick={onClose}
-          type="button"
-        >
-          ×
-        </button>
-        <iframe
-          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-          allowFullScreen
-          src={player}
-          title={label}
-        />
-      </div>
-    </div>
+      {({ close }) => (
+        <>
+          <button
+            aria-label="Fechar"
+            className="sbe-vpop-close"
+            onClick={close}
+            type="button"
+          >
+            ×
+          </button>
+          <iframe
+            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+            allowFullScreen
+            src={player}
+            title={label}
+          />
+        </>
+      )}
+    </Modal>
   );
 }

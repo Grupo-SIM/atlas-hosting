@@ -24,6 +24,7 @@ export const BLOCK_STYLE_KEYS = [
   "hoverColor",
   "margin",
   "maxWidth",
+  "minHeight",
   "objectFit",
   "opacity",
   "order",

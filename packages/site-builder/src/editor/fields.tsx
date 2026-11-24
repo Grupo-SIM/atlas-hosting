@@ -31,20 +31,48 @@ export type ResolveChannel = (
 type Values = Record<string, unknown>;
 
 /** Campo genérico do painel de propriedades, dirigido pelo `FieldDef` do bloco. */
-/** Explicação recolhida: o painel mostra só o título e o campo; quem precisa do detalhe abre. */
+/** Texto corrido → tópicos (uma frase ou uma linha por tópico). */
+export function splitTopics(text: string): string[] {
+  return text
+    .split(/\n+|(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9“"(])/)
+    .map(t => t.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Explicação recolhida atrás de um ⓘ: o painel mostra só o título e o campo; quem precisa do detalhe abre e lê
+ * em tópicos. Texto simples vira tópicos sozinho (uma frase por tópico); `items` dá os tópicos prontos.
+ */
 export function Tip({
   children,
-  label,
+  items,
+  label = "Como funciona",
   open,
 }: {
-  children: ReactNode;
-  label: string;
+  children?: ReactNode;
+  items?: ReactNode[];
+  label?: string;
   open?: boolean;
 }) {
+  const list =
+    items ?? (typeof children === "string" ? splitTopics(children) : null);
   return (
     <details className="sbe-tip" open={open}>
-      <summary>{label}</summary>
-      <div>{children}</div>
+      <summary>
+        <Icon name="info" size={13} />
+        {label}
+        <Icon className="chev" name="chevron-down" size={11} />
+      </summary>
+      {list ? (
+        <ol>
+          {list.map((t, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lista fixa de tópicos, a ordem é a do texto
+            <li key={i}>{t}</li>
+          ))}
+        </ol>
+      ) : (
+        <div>{children}</div>
+      )}
     </details>
   );
 }
@@ -256,16 +284,9 @@ export function FieldInput({
           value={str}
         />
       )}
-      {field.help ? (
-        <small className="sbe-fieldhelp">{field.help}</small>
-      ) : null}
+      {field.help ? <Tip label="Ajuda">{field.help}</Tip> : null}
       {field.optionHelp?.[str] ? (
-        <span className="sbe-howto">
-          <b>Como funciona</b>
-          {field.optionHelp[str].split("\n").map(line => (
-            <span key={line}>{line}</span>
-          ))}
-        </span>
+        <Tip items={field.optionHelp[str].split("\n").filter(Boolean)} />
       ) : null}
     </label>
   );
@@ -431,23 +452,28 @@ function ImageField({
             ref={picker}
             type="file"
           />
-          <Tip label="Tamanho e formatos" open={Boolean(adSpec)}>
-            {adSpec ? (
-              <>
-                Tamanho ideal:{" "}
-                <b>
-                  {adSpec.w} × {adSpec.h} px
-                </b>{" "}
-                ({ratioLabel(adSpec.w, adSpec.h)}).{" "}
-                {adSpec.note ? `${adSpec.note} ` : ""}O que passar das bordas é
-                cortado, a partir do centro.
-                <br />
-              </>
-            ) : null}
-            {media
-              ? `Imagens até ${UPLOAD_LIMIT_MB.image} MB (${IMAGE_FORMATS}) · vídeos até ${UPLOAD_LIMIT_MB.video} MB (${VIDEO_FORMATS}).`
-              : `Até ${UPLOAD_LIMIT_MB.image} MB · ${IMAGE_FORMATS}.`}
-          </Tip>
+          <Tip
+            items={[
+              ...(adSpec
+                ? [
+                    <>
+                      Tamanho ideal:{" "}
+                      <b>
+                        {adSpec.w} × {adSpec.h} px
+                      </b>{" "}
+                      ({ratioLabel(adSpec.w, adSpec.h)})
+                    </>,
+                    ...(adSpec.note ? [adSpec.note] : []),
+                    "O que passar das bordas é cortado, a partir do centro.",
+                  ]
+                : []),
+              `Imagens: até ${UPLOAD_LIMIT_MB.image} MB · ${IMAGE_FORMATS}`,
+              ...(media
+                ? [`Vídeos: até ${UPLOAD_LIMIT_MB.video} MB · ${VIDEO_FORMATS}`]
+                : []),
+            ]}
+            label="Tamanho e formatos"
+          />
         </>
       ) : null}
       <input
