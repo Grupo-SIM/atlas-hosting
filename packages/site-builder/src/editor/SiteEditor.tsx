@@ -2,6 +2,7 @@
 
 import {
   type CSSProperties,
+  type DragEvent,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -17,6 +18,7 @@ import { getBlockDefinition } from "../blocks/registry.js";
 import { type ShortFeedItem, shortFeedStale } from "../blocks/short-sources.js";
 import { isYouTubeChannelId } from "../blocks/youtube.js";
 import type { Block, Site } from "../model/index.js";
+import { dropPlace, movePlace, type Place } from "../model/place.js";
 import {
   FRAME_ZOOM_MAX,
   type Frame,
@@ -39,19 +41,35 @@ import { ElementsPanel } from "./ElementsPanel.js";
 import type { ResolveChannel } from "./fields.js";
 import {
   collectSnapLines,
+  contentBounds,
   formatTranslate,
+  type MovingEdge,
   parseTranslate,
   type SnapLines,
   snap,
+  snapSize,
 } from "./free-move.js";
+import {
+  type AlignScope,
+  type AlignTo,
+  alignDelta,
+  groupAt,
+  makeGroup,
+  memberAt,
+  toggleMember,
+  ungroupAt,
+  unionBox,
+} from "./groups.js";
 import { type FocusHint, Inspector, matchItem } from "./Inspector.js";
 import { Icon } from "./icons.js";
 import { inlineTarget } from "./inline-text.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { type LayerOp, reorderLayers } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
+import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
 import { PostModal } from "./PostModal.js";
 import {
+  type Arrange,
   type LiveText,
   QuickBar,
   type QuickKind,
@@ -78,6 +96,7 @@ import {
 import { startSort } from "./sort-drag.js";
 import { editorCss } from "./styles.js";
 import {
+  addFreeMedia,
   allRoots,
   ancestorsOf,
   type DropTarget,
@@ -93,14 +112,24 @@ import {
   rootLabel,
   rootOf,
   setBlockAnchor,
+  setBlockGroups,
   setBlockHidden,
+  setBlockPlace,
   setElementOrders,
+  shiftElements,
   updateBlockFx,
   updateBlockProps,
   updateBlockStyle,
   updateElementStyle,
 } from "./tree.js";
-import type { AiConfig, ChangeEntry, EditMeta, SaveResult } from "./types.js";
+import type {
+  AiConfig,
+  ChangeEntry,
+  EditMeta,
+  MediaItem,
+  MediaLibrary,
+  SaveResult,
+} from "./types.js";
 import { VideoPopup } from "./VideoPopup.js";
 
 export type { SaveResult } from "./types.js";
@@ -113,6 +142,8 @@ export interface SiteEditorProps {
   /** Para onde o X do topo leva. */
   exitHref?: string;
   initialSite: Site;
+  /** Imagens e vídeos da conta (aba "Mídia"). Sem isso a aba explica que não está disponível. */
+  library?: MediaLibrary;
   onPublish?: (site: Site, password?: string) => Promise<SaveResult>;
   /** Confere um canal do YouTube (link, @usuario ou ID). Sem isso, o campo aceita só o ID `UC…`. */
   onResolveChannel?: ResolveChannel;
@@ -154,7 +185,7 @@ const browserStore = (): Pick<
 const PANELS_KEY = "sbe:panels";
 const PANEL_MIN = 200;
 const PANEL_MAX = 560;
-type LeftTab = "camadas" | "chat" | "elementos" | "paginas";
+type LeftTab = "camadas" | "chat" | "elementos" | "midia" | "paginas";
 
 /** Indicador "o endereço já abre?" ao lado do salvamento. */
 const LIVE_PILL = {
@@ -506,6 +537,7 @@ export function SiteEditor({
   basePath = "/site",
   exitHref,
   initialSite,
+  library,
   onPublish,
   onResolveChannel,
   onSave,
@@ -538,6 +570,18 @@ export function SiteEditor({
   const [aiOpened, setAiOpened] = useState(false);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
+  /** Abre ou recolhe um painel e lembra a escolha neste navegador (para a próxima vez que o editor abrir). */
+  const togglePanel = (side: "left" | "right") => {
+    const left = side === "left" ? !leftOpen : leftOpen;
+    const right = side === "right" ? !rightOpen : rightOpen;
+    setLeftOpen(left);
+    setRightOpen(right);
+    try {
+      browserStore().setItem("sbe-panels", `${left ? 1 : 0}${right ? 1 : 0}`);
+    } catch {
+      // Sem armazenamento (aba anônima etc.): só não lembra.
+    }
+  };
   const [newPost, setNewPost] = useState(false);
   // Largura dos painéis (arrastando a borda). Sem valor, vale a largura padrão do CSS.
   const [panelW, setPanelW] = useState<{ left?: number; right?: number }>({});
@@ -582,6 +626,26 @@ export function SiteEditor({
     path: string;
   } | null>(null);
   const frameLive = useRef<Frame>({ x: 0, y: 0, z: 1 });
+  /**
+   * Vários itens do mesmo bloco selecionados juntos (Shift + clique, ou o clique num grupo). Só vale enquanto o
+   * bloco e o item principal (`elPath`) forem os mesmos; toda troca de seleção comum zera.
+   */
+  const [multi, setMulti] = useState<{
+    blockId: string;
+    paths: string[];
+  } | null>(null);
+  const multiPaths =
+    multi &&
+    multi.blockId === selectedId &&
+    multi.paths.length > 1 &&
+    multi.paths.includes(elPath)
+      ? multi.paths
+      : null;
+  const membersRef = useRef<HTMLDivElement | null>(null);
+  /** Coluna do meio: o modal de novo post abre do tamanho dela. */
+  const centerRef = useRef<HTMLDivElement | null>(null);
+  /** Muda quando um arquivo entra na biblioteca por fora do painel (soltando no canvas): o painel recarrega. */
+  const [mediaVersion, setMediaVersion] = useState(0);
   const selBoxRef = useRef<HTMLDivElement | null>(null);
   const mediaBoxRef = useRef<HTMLDivElement | null>(null);
   const quickRef = useRef<HTMLDivElement | null>(null);
@@ -593,6 +657,8 @@ export function SiteEditor({
   const hoverBoxRef = useRef<HTMLDivElement | null>(null);
   const guideVRef = useRef<HTMLDivElement | null>(null);
   const guideHRef = useRef<HTMLDivElement | null>(null);
+  /** Linhas tracejadas da borda de conteúdo do template, enquanto algo é movido ou redimensionado. */
+  const boundsRef = useRef<HTMLDivElement | null>(null);
   const justDragged = useRef(false);
   // Ferramentas como no Figma: seta (V) seleciona e edita; mãozinha (H, ou Espaço segurado) só movimenta a tela.
   const [tool, setTool] = useState<"hand" | "select">("select");
@@ -682,9 +748,13 @@ export function SiteEditor({
     });
   };
 
-  // Painel esquerdo começa fechado em tela estreita.
+  // Painéis: como a pessoa deixou da última vez (recolhidos ou não); sem isso, o esquerdo começa fechado em tela estreita.
   useEffect(() => {
-    if (window.innerWidth < 1200) setLeftOpen(false);
+    const saved = browserStore().getItem("sbe-panels");
+    if (saved === "00" || saved === "01" || saved === "10" || saved === "11") {
+      setLeftOpen(saved[0] === "1");
+      setRightOpen(saved[1] === "1");
+    } else if (window.innerWidth < 1200) setLeftOpen(false);
     return () => clearTimeout(toastTimer.current);
   }, []);
 
@@ -893,18 +963,61 @@ export function SiteEditor({
       : null;
     const target = block && elPath ? elementAt(block, elPath) : null;
     if (block && !target) block.setAttribute("data-selected", "true");
+    paintMembers(block);
     if (!box) return;
     if (!target) {
       box.style.display = "none";
       return;
     }
-    const r = target.getBoundingClientRect();
+    // Vários itens: a caixa tracejada envolve todos (cada um ganha o próprio contorno fino em paintMembers).
+    const many = block && multiPaths ? memberRect(block, multiPaths) : null;
+    const r = many ?? target.getBoundingClientRect();
+    box.classList.toggle("multi", Boolean(many));
     box.style.display = "block";
     box.style.left = `${r.left}px`;
     box.style.top = `${r.top}px`;
     box.style.width = `${r.width}px`;
     box.style.height = `${r.height}px`;
-    box.style.borderRadius = radiusOf(target);
+    box.style.borderRadius = many ? "0" : radiusOf(target);
+  };
+
+  /** Elementos dos caminhos dentro do bloco (os que existem no canvas). */
+  const memberEls = (block: HTMLElement, paths: string[]) =>
+    paths
+      .map(p => elementAt(block, p))
+      .filter((el): el is HTMLElement => Boolean(el));
+
+  /** Caixa (px de tela) que envolve todos os itens. */
+  const memberRect = (block: HTMLElement, paths: string[]) => {
+    const u = unionBox(
+      memberEls(block, paths).map(el => el.getBoundingClientRect())
+    );
+    return u
+      ? {
+          height: u.bottom - u.top,
+          left: u.left,
+          top: u.top,
+          width: u.right - u.left,
+        }
+      : null;
+  };
+
+  /** Contorno fino em cada item da seleção múltipla. */
+  const paintMembers = (block: HTMLElement | null) => {
+    const holder = membersRef.current;
+    if (!holder) return;
+    const els = block && multiPaths ? memberEls(block, multiPaths) : [];
+    while (holder.children.length > els.length) holder.lastChild?.remove();
+    while (holder.children.length < els.length)
+      holder.appendChild(document.createElement("div"));
+    els.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      const box = holder.children[i] as HTMLElement;
+      box.style.left = `${r.left}px`;
+      box.style.top = `${r.top}px`;
+      box.style.width = `${r.width}px`;
+      box.style.height = `${r.height}px`;
+    });
   };
 
   /** Alças de redimensionar a mídia do post selecionado (quinas = reduz inteira; alça de baixo = corta a altura). */
@@ -916,6 +1029,21 @@ export function SiteEditor({
       selectedId && !handActive && !inlineEdit.current
         ? root.querySelector<HTMLElement>(`[data-block-id="${selectedId}"]`)
         : null;
+    // Item solto selecionado: as alças mudam a largura do embrulho que o posiciona.
+    const freeWrap = block && !elPath ? freeWrapOf(block) : null;
+    if (freeWrap) {
+      const r = freeWrap.getBoundingClientRect();
+      box.dataset.kind = "free";
+      box.dataset.crop = "no";
+      box.dataset.align = "center";
+      box.style.display = "block";
+      box.style.left = `${r.left}px`;
+      box.style.top = `${r.top}px`;
+      box.style.width = `${r.width}px`;
+      box.style.height = `${r.height}px`;
+      box.style.borderRadius = "0";
+      return;
+    }
     const isShape = Boolean(block?.dataset.blockType?.startsWith("shape"));
     const media =
       block?.dataset.blockType === "postItem"
@@ -981,7 +1109,10 @@ export function SiteEditor({
     const target = block && elPath ? elementAt(block, elPath) : block;
     if (!target) return;
     const c = root.getBoundingClientRect();
-    const r = target.getBoundingClientRect();
+    const many = block && multiPaths ? memberRect(block, multiPaths) : null;
+    const r = many
+      ? { ...many, bottom: many.top + many.height }
+      : target.getBoundingClientRect();
     const bw = bar.offsetWidth;
     const bh = bar.offsetHeight;
     let top = r.top - bh - 8;
@@ -1061,12 +1192,36 @@ export function SiteEditor({
     let h = h0;
     let moved = false;
     shapeDrag.current = true;
+    const r0 = el.getBoundingClientRect();
+    const lines = resizeLines(node, el);
+    const edges = widthEdges(
+      r0,
+      align === "center" ? "center" : align === "right" ? "right" : "left",
+      zoom
+    );
     const move = (ev: globalThis.PointerEvent) => {
       moved = true;
       const dx = (ev.clientX - start.x) / zoom;
       const dy = (ev.clientY - start.y) / zoom;
-      if (mode !== "height") w = Math.min(maxW, Math.max(8, w0 + factor * dx));
-      if (mode !== "side") h = Math.min(1200, Math.max(1, h0 + dy));
+      let gx: number | undefined;
+      let gy: number | undefined;
+      if (mode !== "height") {
+        w = Math.min(maxW, Math.max(8, w0 + factor * dx));
+        if (!ev.altKey) {
+          const sn = snapSize(w, edges, lines.xs);
+          w = Math.min(maxW, Math.max(8, sn.size));
+          gx = sn.guide;
+        }
+      }
+      if (mode !== "side") {
+        h = Math.min(1200, Math.max(1, h0 + dy));
+        if (!ev.altKey) {
+          const sn = snapSize(h, [{ base: r0.top, slope: zoom }], lines.ys);
+          h = Math.min(1200, Math.max(1, sn.size));
+          gy = sn.guide;
+        }
+      }
+      showGuides(gx, gy);
       if (square) {
         const size =
           mode === "side" ? w : mode === "height" ? h : Math.max(w, h);
@@ -1084,6 +1239,8 @@ export function SiteEditor({
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       shapeDrag.current = false;
+      showGuides();
+      showBounds(null);
       if (!moved) return;
       justDragged.current = true;
       setTimeout(() => {
@@ -1156,17 +1313,34 @@ export function SiteEditor({
     let moved = false;
     shapeDrag.current = true;
     const minW = Math.max(24, maxW * 0.05);
+    // Encaixe: a borda que anda gruda nas bordas e centros por perto e na borda do template (Alt desliga).
+    const r0 = el.getBoundingClientRect();
+    const lines = resizeLines(node, el);
+    const edges = widthEdges(r0, anchor, zoom);
     const move = (ev: globalThis.PointerEvent) => {
       moved = true;
       const dx = (ev.clientX - start.x) / zoom;
       const dy = (ev.clientY - start.y) / zoom;
+      let gx: number | undefined;
+      let gy: number | undefined;
       if (mode === "height") {
         if (iframe) return;
         h = Math.min(3000, Math.max(24, h0 + dy));
+        if (!ev.altKey) {
+          const sn = snapSize(h, [{ base: r0.top, slope: zoom }], lines.ys);
+          h = Math.min(3000, Math.max(24, sn.size));
+          gy = sn.guide;
+        }
       } else {
         w = Math.min(maxW, Math.max(minW, w0 + factor * dx));
+        if (!ev.altKey) {
+          const sn = snapSize(w, edges, lines.xs);
+          w = Math.min(maxW, Math.max(minW, sn.size));
+          gx = sn.guide;
+        }
         if (mode === "corner" && hadCrop) h = h0 * (w / w0);
       }
+      showGuides(gx, gy);
       el.dataset.liveSize = "1";
       el.style.setProperty("width", `${resizeWidth(w, maxW)}%`, "important");
       el.style.setProperty("height", "auto", "important");
@@ -1187,6 +1361,8 @@ export function SiteEditor({
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       shapeDrag.current = false;
+      showGuides();
+      showBounds(null);
       if (!moved) return;
       justDragged.current = true;
       setTimeout(() => {
@@ -1236,6 +1412,10 @@ export function SiteEditor({
       startShapeResize(blockId, mode, corner);
       return;
     }
+    if (findBlock(siteRef.current, blockId)?.place && !elPath) {
+      startPlaceResize(blockId, corner, e.clientX);
+      return;
+    }
     if (findBlock(siteRef.current, blockId)?.type !== "postItem") {
       startElementResize(blockId, mode, corner);
       return;
@@ -1259,14 +1439,28 @@ export function SiteEditor({
     let width = Number(block.props.mediaWidth) || 100;
     let ratio = Number(block.props.mediaRatio) || 0;
     let moved = false;
+    const r0 = media.getBoundingClientRect();
+    const lines = resizeLines(parent, media);
+    // A mídia do post fica centrada: as duas bordas andam (meia largura cada).
+    const edges = widthEdges(r0, "center", zoom);
+    const fit = (w: number, ev: globalThis.PointerEvent) => {
+      if (ev.altKey) return { gx: undefined, w };
+      const sn = snapSize(w, edges, lines.xs);
+      return { gx: sn.guide, w: Math.min(maxW, Math.max(maxW * 0.1, sn.size)) };
+    };
     const move = (ev: globalThis.PointerEvent) => {
       moved = true;
       if (mode === "side") {
         // Mesma conta da quina (a mídia é centrada), mas a altura fica como estava: a proporção muda e corta os lados.
-        const w = Math.min(
-          maxW,
-          Math.max(maxW * 0.1, w0 + (side * 2 * (ev.clientX - startX)) / zoom)
+        const snapped = fit(
+          Math.min(
+            maxW,
+            Math.max(maxW * 0.1, w0 + (side * 2 * (ev.clientX - startX)) / zoom)
+          ),
+          ev
         );
+        const w = snapped.w;
+        showGuides(snapped.gx);
         width = Math.round((w / maxW) * 1000) / 10;
         ratio = Math.round(Math.min(4, Math.max(0.25, w / h0)) * 100) / 100;
         media.style.width = width >= 100 ? "" : `${width}%`;
@@ -1274,14 +1468,24 @@ export function SiteEditor({
         media.style.aspectRatio = String(ratio);
       } else if (mode === "corner") {
         // A mídia fica centrada: a borda acompanha o ponteiro, então a largura muda o dobro do arrasto.
-        const w = Math.min(
-          maxW,
-          Math.max(maxW * 0.1, w0 + (side * 2 * (ev.clientX - startX)) / zoom)
+        const snapped = fit(
+          Math.min(
+            maxW,
+            Math.max(maxW * 0.1, w0 + (side * 2 * (ev.clientX - startX)) / zoom)
+          ),
+          ev
         );
+        const w = snapped.w;
+        showGuides(snapped.gx);
         width = Math.round((w / maxW) * 1000) / 10;
         media.style.width = width >= 100 ? "" : `${width}%`;
       } else {
-        const h = Math.max(40, h0 + (ev.clientY - startY) / zoom);
+        let h = Math.max(40, h0 + (ev.clientY - startY) / zoom);
+        if (!ev.altKey) {
+          const sn = snapSize(h, [{ base: r0.top, slope: zoom }], lines.ys);
+          h = Math.max(40, sn.size);
+          showGuides(undefined, sn.guide);
+        }
         ratio =
           Math.round(Math.min(4, Math.max(0.25, media.offsetWidth / h)) * 100) /
           100;
@@ -1295,6 +1499,8 @@ export function SiteEditor({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      showGuides();
+      showBounds(null);
       if (!moved) return;
       justDragged.current = true;
       setTimeout(() => {
@@ -1412,6 +1618,7 @@ export function SiteEditor({
   const select = (id: string | null) => {
     setSelectedId(id);
     setElPath("");
+    setMulti(null);
     if (!id) return;
     // Em páginas de blocos de cabeçalho/rodapé o canvas já mostra tudo; só garante o painel certo.
     setLeftTab(t => (t === "chat" ? "camadas" : t));
@@ -1435,6 +1642,28 @@ export function SiteEditor({
     const el = blockEl(id);
     return el ? elementTree(el) : [];
   };
+  /** Nome do item no painel: o tipo e o começo do texto. */
+  const elementLabel = (el: HTMLElement, path: string) => {
+    const text = (el.textContent ?? "").trim().slice(0, 24);
+    return path ? `${itemName(el)}${text ? ` · ${text}` : ""}` : "";
+  };
+
+  /** Seleciona vários itens do bloco juntos; `primary` é o que o painel da direita mostra. */
+  const selectMany = (
+    block: HTMLElement,
+    paths: string[],
+    primary?: string
+  ) => {
+    const id = block.dataset.blockId;
+    const main = primary && paths.includes(primary) ? primary : paths[0];
+    if (!(id && main)) return;
+    setSelectedId(id);
+    setMulti({ blockId: id, paths });
+    setElPath(main);
+    const el = elementAt(block, main);
+    setElName(el ? elementLabel(el, main) : "");
+  };
+
   const selectElement = (id: string, path: string, label: string) => {
     select(id);
     setElPath(path);
@@ -1514,6 +1743,445 @@ export function SiteEditor({
     });
   };
 
+  /** Embrulho que posiciona o item solto (`.sb-free`), se `node` for um item solto. */
+  const freeWrapOf = (node: HTMLElement | null | undefined) => {
+    const wrap = node?.parentElement;
+    return wrap?.classList.contains("sb-free") ? wrap : null;
+  };
+
+  /** Bloco que recebe a mídia solta no ponto: o bloco sob o mouse (nunca um item solto; aí vale o bloco dele). */
+  const hostAt = (x: number, y: number): HTMLElement | null => {
+    const hit = document.elementFromPoint(x, y) as HTMLElement | null;
+    if (!(hit && canvasRef.current?.contains(hit))) return null;
+    let block = hit.closest<HTMLElement>("[data-block-id]");
+    for (let wrap = freeWrapOf(block); block && wrap; wrap = freeWrapOf(block))
+      block =
+        wrap.parentElement?.closest<HTMLElement>("[data-block-id]") ?? null;
+    return block;
+  };
+
+  /** Põe a imagem ou o vídeo dentro do bloco, centrado no ponto (px de tela), e seleciona o item novo. */
+  const placeMedia = (
+    url: string,
+    hostId: string,
+    point: { x: number; y: number }
+  ) => {
+    const host = blockEl(hostId);
+    if (!host) return;
+    const res = addFreeMedia(
+      siteRef.current,
+      hostId,
+      url,
+      dropPlace(point, host.getBoundingClientRect())
+    );
+    if (!res.id) return;
+    edit(res.site, {
+      id: res.id,
+      kind: "Novo",
+      label: `Mídia em · ${labelOf(findBlock(siteRef.current, hostId)?.type ?? "")}`,
+    });
+    setSelectedId(res.id);
+    setElPath("");
+    setMulti(null);
+    flash(
+      device === "desktop"
+        ? "Mídia adicionada ao bloco. Arraste para mover; as alças mudam o tamanho."
+        : "Mídia adicionada. No celular e no tablet ela aparece abaixo do conteúdo do bloco; para posicionar, use a visualização Desktop."
+    );
+  };
+
+  /** Clique num arquivo da biblioteca: troca a mídia selecionada, ou põe no bloco selecionado (ou no do meio da tela). */
+  const pickMedia = (item: MediaItem) => {
+    if (quick?.media) {
+      quick.media.onChange(item.url);
+      flash("Mídia trocada.");
+      return;
+    }
+    const node = selected ? blockEl(selected.id) : null;
+    const wrap = freeWrapOf(node);
+    const c = canvasRef.current?.getBoundingClientRect();
+    let host = wrap
+      ? wrap.parentElement?.closest<HTMLElement>("[data-block-id]")
+      : node;
+    if (!host && c) host = hostAt(c.left + c.width / 2, c.top + c.height / 2);
+    const hostId = host?.dataset.blockId;
+    if (!(host && hostId && c)) {
+      flash("Selecione um bloco no site, ou arraste a mídia para dentro dele.");
+      return;
+    }
+    const r = host.getBoundingClientRect();
+    const top = Math.max(r.top, c.top);
+    const bottom = Math.min(r.bottom, c.bottom);
+    placeMedia(item.url, hostId, {
+      x: r.left + r.width / 2,
+      y: bottom > top ? (top + bottom) / 2 : r.top + r.height / 2,
+    });
+  };
+
+  /** Arrastando um arquivo (da biblioteca ou do computador) sobre o canvas: destaca o bloco que vai receber. */
+  const isMediaDrag = (e: DragEvent<HTMLDivElement>) =>
+    e.dataTransfer.types.includes(MEDIA_DRAG_TYPE) ||
+    e.dataTransfer.types.includes("Files");
+  const onCanvasDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!isMediaDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    const host = hostAt(e.clientX, e.clientY);
+    if (hoverRef.current !== host) {
+      hoverRef.current = host;
+      paintHover();
+    }
+    const label = hoverBoxRef.current?.firstElementChild;
+    if (host && label)
+      label.textContent = `Soltar dentro de: ${labelOf(host.dataset.blockType ?? "")}`;
+  };
+  const onCanvasDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (!isMediaDrag(e)) return;
+    e.preventDefault();
+    const host = hostAt(e.clientX, e.clientY);
+    clearHover();
+    const hostId = host?.dataset.blockId;
+    if (!hostId) {
+      flash("Solte sobre um bloco do site.");
+      return;
+    }
+    const point = { x: e.clientX, y: e.clientY };
+    const raw = e.dataTransfer.getData(MEDIA_DRAG_TYPE);
+    if (raw) {
+      try {
+        const { url } = JSON.parse(raw) as { url?: unknown };
+        if (typeof url === "string" && url) placeMedia(url, hostId, point);
+      } catch {
+        // Arrasto de outra origem com o mesmo tipo: ignora.
+      }
+      return;
+    }
+    const files = Array.from(e.dataTransfer.files);
+    if (!library) {
+      flash("O envio de arquivos não está disponível aqui.");
+      return;
+    }
+    void (async () => {
+      for (const [i, file] of files.entries()) {
+        const problem = fileProblem(file);
+        if (problem) {
+          flash(problem);
+          continue;
+        }
+        flash(`Enviando ${file.name}…`);
+        try {
+          const item = await library.upload(file);
+          setMediaVersion(v => v + 1);
+          placeMedia(item.url, hostId, {
+            x: point.x + i * 24,
+            y: point.y + i * 24,
+          });
+        } catch (err) {
+          flash(
+            err instanceof Error
+              ? err.message
+              : `Não foi possível enviar ${file.name}.`
+          );
+        }
+      }
+    })();
+  };
+
+  /** Arrastar um item solto: muda a posição dele no bloco (em %), com encaixe nas bordas e no centro do bloco. */
+  const startPlaceMove = (
+    e: PointerEvent<HTMLDivElement>,
+    wrap: HTMLElement
+  ) => {
+    const node = wrap.querySelector<HTMLElement>(":scope > [data-block-id]");
+    const id = node?.dataset.blockId;
+    const place = id ? findBlock(siteRef.current, id)?.place : undefined;
+    const host = wrap.parentElement;
+    if (!(id && place && host)) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const frame = host.closest<HTMLElement>(".sbe-frame");
+    let started = false;
+    let rect: DOMRect | null = null;
+    let lines: SnapLines | null = null;
+    let next: Place = place;
+    const move = (ev: globalThis.PointerEvent) => {
+      let dx = ev.clientX - startX;
+      let dy = ev.clientY - startY;
+      if (!started) {
+        if (Math.hypot(dx, dy) < 4) return;
+        started = true;
+        rect = wrap.getBoundingClientRect();
+        lines = frame ? snapLinesFor(frame, host, wrap) : { xs: [], ys: [] };
+        // As bordas e o centro do próprio bloco também valem (para centralizar nele).
+        const hr = host.getBoundingClientRect();
+        lines.xs.push(hr.left, hr.left + hr.width / 2, hr.right);
+        lines.ys.push(hr.top, hr.top + hr.height / 2, hr.bottom);
+        document.body.style.cursor = "grabbing";
+        document.body.style.userSelect = "none";
+        setSelectedId(id);
+        setElPath("");
+        setMulti(null);
+      }
+      if (ev.shiftKey) {
+        if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+        else dx = 0;
+      }
+      let gx: number | undefined;
+      let gy: number | undefined;
+      if (lines && rect && !ev.altKey) {
+        const sn = snap(rect, dx, dy, lines);
+        dx = sn.dx;
+        dy = sn.dy;
+        gx = sn.gx;
+        gy = sn.gy;
+      }
+      next = movePlace(place, dx, dy, host.getBoundingClientRect());
+      wrap.style.setProperty("--sb-fx", `${next.x}%`);
+      wrap.style.setProperty("--sb-fy", `${next.y}%`);
+      showGuides(gx, gy);
+      paintSelection();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (!started) return;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      showGuides();
+      showBounds(null);
+      // O React escreve essas mesmas variáveis no `style`: deixar o valor final (apagar faria sumir a que não mudou,
+      // porque o React não reescreve um valor igual).
+      wrap.style.setProperty("--sb-fx", `${next.x}%`);
+      wrap.style.setProperty("--sb-fy", `${next.y}%`);
+      justDragged.current = true;
+      setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      edit(setBlockPlace(siteRef.current, id, next), {
+        id,
+        key: `place:${id}`,
+        label: "Moveu · Mídia solta",
+      });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  /** Alças do item solto: mudam a largura (em % do bloco); as do lado esquerdo seguram a borda direita. */
+  const startPlaceResize = (id: string, corner: string, x0: number) => {
+    const node = blockEl(id);
+    const wrap = freeWrapOf(node);
+    const host = wrap?.parentElement;
+    const place = findBlock(siteRef.current, id)?.place;
+    if (!(wrap && host && place)) return;
+    const west = corner.includes("w");
+    let next: Place = place;
+    const r0 = wrap.getBoundingClientRect();
+    const lines = resizeLines(host, wrap);
+    const hr0 = host.getBoundingClientRect();
+    // Largura em % do bloco: cada 1% anda hr0.width/100 px na tela.
+    const edges: MovingEdge[] = west
+      ? [{ base: r0.right, slope: -hr0.width / 100 }]
+      : [{ base: r0.left, slope: hr0.width / 100 }];
+    const move = (ev: globalThis.PointerEvent) => {
+      const hr = host.getBoundingClientRect();
+      const d = hr.width > 0 ? ((ev.clientX - x0) / hr.width) * 100 : 0;
+      let w = Math.min(100, Math.max(3, west ? place.w - d : place.w + d));
+      let gx: number | undefined;
+      if (!ev.altKey) {
+        const sn = snapSize(w, edges, lines.xs);
+        w = Math.min(100, Math.max(3, sn.size));
+        gx = sn.guide;
+      }
+      showGuides(gx);
+      next = {
+        ...place,
+        w: Math.round(w * 10) / 10,
+        x: west ? Math.round((place.x + place.w - w) * 10) / 10 : place.x,
+      };
+      wrap.style.setProperty("--sb-fw", `${next.w}%`);
+      wrap.style.setProperty("--sb-fx", `${next.x}%`);
+      paintMedia();
+      paintSelectionBox();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      showGuides();
+      showBounds(null);
+      // Fica o valor final (é o mesmo que o React vai escrever; apagar faria sumir o que não mudou).
+      wrap.style.setProperty("--sb-fw", `${next.w}%`);
+      wrap.style.setProperty("--sb-fx", `${next.x}%`);
+      if (next === place) return;
+      justDragged.current = true;
+      setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      edit(setBlockPlace(siteRef.current, id, next), {
+        id,
+        key: `place-size:${id}`,
+        label: "Redimensionou · Mídia solta",
+      });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  /**
+   * Desloca vários itens do bloco pelo mesmo tanto (px do site), numa alteração só. Texto em linha passa a
+   * `inline-block`, senão o deslocamento não vale nele.
+   */
+  const shiftMembers = (
+    node: HTMLElement,
+    paths: string[],
+    dx: number,
+    dy: number,
+    key: string
+  ) => {
+    const id = node.dataset.blockId;
+    const block = id ? findBlock(siteRef.current, id) : undefined;
+    if (!(id && block)) return;
+    const inline = new Set(
+      paths.filter(p => {
+        const el = elementAt(node, p);
+        return el ? getComputedStyle(el).display === "inline" : false;
+      })
+    );
+    edit(shiftElements(siteRef.current, id, paths, dx, dy, inline), {
+      id,
+      key,
+      label: `${paths.length > 1 ? `Moveu ${paths.length} itens` : "Moveu"} · ${labelOf(block.type)}`,
+    });
+  };
+
+  /** Ctrl+G: os itens selecionados viram um grupo (passam a ser pegos e movidos juntos). */
+  const groupSelection = () => {
+    if (!(selected && multiPaths)) {
+      flash(
+        "Para agrupar, segure Shift e clique em dois ou mais itens do mesmo bloco."
+      );
+      return;
+    }
+    const groups = makeGroup(selected.groups, multiPaths);
+    edit(setBlockGroups(site, selected.id, groups), {
+      id: selected.id,
+      kind: "Editado",
+      label: `Agrupou ${multiPaths.length} itens · ${labelOf(selected.type)}`,
+    });
+    flash(
+      "Agrupado. Um clique pega o grupo todo; clique de novo para editar só um item."
+    );
+  };
+
+  /** Ctrl+Shift+G: desfaz o grupo do item selecionado (os itens ficam onde estão). */
+  const ungroupSelection = () => {
+    const group =
+      selected && elPath ? groupAt(selected.groups, elPath) : undefined;
+    if (!(selected && group)) {
+      flash("Este item não está em um grupo.");
+      return;
+    }
+    edit(
+      setBlockGroups(site, selected.id, ungroupAt(selected.groups, elPath)),
+      {
+        id: selected.id,
+        kind: "Editado",
+        label: `Desagrupou · ${labelOf(selected.type)}`,
+      }
+    );
+    flash("Desagrupado: agora cada item se move sozinho.");
+  };
+
+  /** Leva o item (ou todos os selecionados juntos) para um lado ou para o centro da seção. */
+  const alignSelection = (to: AlignTo, scope: AlignScope) => {
+    // Item solto: alinha dentro do bloco dele, mudando a posição em %.
+    const freeHost = selected ? freeWrapOf(blockEl(selected.id)) : null;
+    if (selected?.place && !elPath && freeHost?.parentElement) {
+      const hr = freeHost.parentElement.getBoundingClientRect();
+      const d = alignDelta(
+        freeHost.getBoundingClientRect(),
+        { bottom: hr.bottom, left: hr.left, right: hr.right, top: hr.top },
+        to
+      );
+      edit(
+        setBlockPlace(
+          site,
+          selected.id,
+          movePlace(selected.place, d.dx, d.dy, hr)
+        ),
+        {
+          id: selected.id,
+          key: `align:${selected.id}`,
+          label: "Alinhou · Mídia solta",
+        }
+      );
+      return;
+    }
+    if (!(selected && elPath)) return;
+    const node = blockEl(selected.id);
+    if (!node) return;
+    const paths = multiPaths ?? [elPath];
+    const els = memberEls(node, paths);
+    const box = unionBox(els.map(el => el.getBoundingClientRect()));
+    if (!box) return;
+    const horizontal = to === "left" || to === "center" || to === "right";
+    const area = alignArea(node, els, scope, horizontal);
+    const d = alignDelta(box, area, to);
+    if (Math.abs(d.dx) < 0.5 && Math.abs(d.dy) < 0.5) {
+      flash("Já está alinhado aí.");
+      return;
+    }
+    shiftMembers(node, paths, d.dx / zoom, d.dy / zoom, `align:${selected.id}`);
+  };
+
+  /** Área (px de tela, sem o recuo interno) do elemento. */
+  const contentBox = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const pad = (v: string) => (Number.parseFloat(v) || 0) * zoom;
+    return {
+      bottom: r.bottom - pad(cs.paddingBottom),
+      left: r.left + pad(cs.paddingLeft),
+      right: r.right - pad(cs.paddingRight),
+      top: r.top + pad(cs.paddingTop),
+    };
+  };
+
+  /**
+   * Onde alinhar. "Seção": o bloco inteiro. "Espaço do item": o primeiro contêiner em volta dos itens que tem folga
+   * na direção do alinhamento (a coluna, o cartão), sem passar do bloco.
+   */
+  const alignArea = (
+    node: HTMLElement,
+    els: HTMLElement[],
+    scope: AlignScope,
+    horizontal: boolean
+  ) => {
+    if (scope === "section" || !els[0]) return contentBox(node);
+    const own = unionBox(
+      els.map(el => {
+        const r = el.getBoundingClientRect();
+        return { bottom: r.bottom, left: r.left, right: r.right, top: r.top };
+      })
+    );
+    let p = layoutParent(els[0]);
+    while (p && p !== node && !els.every(el => p?.contains(el)))
+      p = layoutParent(p);
+    while (p && p !== node && own) {
+      const c = contentBox(p);
+      const room = horizontal
+        ? c.right - c.left - (own.right - own.left)
+        : c.bottom - c.top - (own.bottom - own.top);
+      if (room > 2) return c;
+      p = layoutParent(p);
+    }
+    return contentBox(node);
+  };
+
   const blockAction = (
     action: "delete" | "down" | "duplicate" | "hide" | "up"
   ) => {
@@ -1550,6 +2218,25 @@ export function SiteEditor({
    */
   const deleteElement = () => {
     if (!(selected && elPath)) return;
+    // Vários itens: todos ficam ocultos de uma vez (o olho das camadas mostra cada um de novo).
+    if (multiPaths) {
+      let next = site;
+      for (const p of multiPaths)
+        next = updateElementStyle(next, selected.id, p, { display: "none" });
+      edit(next, {
+        id: selected.id,
+        kind: "Oculto",
+        label: `Excluiu ${multiPaths.length} itens · ${labelOf(selected.type)}`,
+      });
+      setMulti(null);
+      setElPath("");
+      setElName("");
+      setSelectedId(null);
+      flash(
+        `Excluídos ${multiPaths.length} itens. Ctrl+Z desfaz; nas camadas, o olho mostra de novo.`
+      );
+      return;
+    }
     const node = blockEl(selected.id);
     const el = node ? elementAt(node, elPath) : null;
     const def = getBlockDefinition(selected.type);
@@ -1644,6 +2331,10 @@ export function SiteEditor({
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
+      } else if (mod && k === "g" && selectedId) {
+        e.preventDefault();
+        if (e.shiftKey) ungroupSelection();
+        else groupSelection();
       } else if (mod && k === "d" && selectedId) {
         e.preventDefault();
         blockAction("duplicate");
@@ -1738,15 +2429,42 @@ export function SiteEditor({
       }
     }
     const block = target.closest<HTMLElement>("[data-block-id]");
-    select(block?.dataset.blockId ?? null);
+    const blockId = block?.dataset.blockId ?? null;
+    // Item solto: o clique pega o item inteiro (mover, redimensionar, trocar a mídia), não a imagem de dentro.
+    if (block && freeWrapOf(block)) {
+      select(blockId);
+      return;
+    }
     const el = block
       ? pickElement(frameAt(target, e.clientX, e.clientY) ?? target)
       : null;
+    const path = block && el ? pathWithin(el, block) : "";
+
+    // Shift + clique num item do mesmo bloco: soma (ou tira) da seleção, para mover, alinhar ou agrupar juntos.
+    if (e.shiftKey && block && blockId === selectedId && path && elPath) {
+      const paths = toggleMember(multiPaths ?? [elPath], path);
+      selectMany(block, paths, paths.includes(path) ? path : paths[0]);
+      return;
+    }
+
+    select(blockId);
+    // Item de um grupo: o primeiro clique pega o grupo todo; com algo do grupo já selecionado, entra no item.
+    const group = path
+      ? groupAt(findBlock(siteRef.current, blockId ?? "")?.groups, path)
+      : undefined;
+    const inside =
+      group &&
+      blockId === selectedId &&
+      elPath &&
+      memberAt(group, elPath) !== undefined;
+    if (block && group && !inside) {
+      selectMany(block, group, memberAt(group, path));
+      return;
+    }
+
     if (block && el) {
-      const path = pathWithin(el, block);
       setElPath(path);
-      const text = (el.textContent ?? "").trim().slice(0, 24);
-      setElName(path ? `${itemName(el)}${text ? ` · ${text}` : ""}` : "");
+      setElName(elementLabel(el, path));
     }
     setFocusHint(h => ({
       n: h.n + 1,
@@ -1786,6 +2504,74 @@ export function SiteEditor({
     }
   };
 
+  /** Mostra (ou esconde, com `null`) as duas linhas da borda de conteúdo do template. */
+  const showBounds = (b: { left: number; right: number } | null) => {
+    const box = boundsRef.current;
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!box) return;
+    if (!(b && rect)) {
+      box.style.display = "none";
+      return;
+    }
+    box.style.display = "block";
+    const [l, r] = Array.from(box.children) as HTMLElement[];
+    for (const [line, x] of [
+      [l, b.left],
+      [r, b.right],
+    ] as const) {
+      if (!line) continue;
+      line.style.left = `${x}px`;
+      line.style.top = `${rect.top}px`;
+      line.style.height = `${rect.height}px`;
+    }
+  };
+
+  /** Guias de encaixe (com os itens dos blocos à vista) e a borda do template na tela enquanto arrasta. */
+  const snapLinesFor = (
+    frame: HTMLElement,
+    block: HTMLElement,
+    items: HTMLElement | HTMLElement[]
+  ): SnapLines => {
+    const c = canvasRef.current?.getBoundingClientRect();
+    const lines = collectSnapLines(
+      frame,
+      block,
+      items,
+      c ? { bottom: c.bottom, top: c.top } : undefined
+    );
+    const first = Array.isArray(items) ? items[0] : items;
+    showBounds(first ? contentBounds(first, frame) : null);
+    return lines;
+  };
+
+  /** Guias para redimensionar `el`: o que está por perto, o espaço do item (bordas e centro) e a borda do template. */
+  const resizeLines = (node: HTMLElement, el: HTMLElement): SnapLines => {
+    const frame = node.closest<HTMLElement>(".sbe-frame");
+    if (!frame) return { xs: [], ys: [] };
+    const lines = snapLinesFor(frame, node, el);
+    const parent = layoutParent(el);
+    if (parent && parent !== frame) {
+      const c = contentBox(parent);
+      lines.xs.push(c.left, (c.left + c.right) / 2, c.right);
+    }
+    return lines;
+  };
+
+  /** Bordas que andam ao mudar a largura, conforme o lado de onde o item cresce. */
+  const widthEdges = (
+    r: DOMRect,
+    anchor: "center" | "left" | "right",
+    perUnit: number
+  ): MovingEdge[] =>
+    anchor === "center"
+      ? [
+          { base: r.left + r.width / 2, slope: perUnit / 2 },
+          { base: r.left + r.width / 2, slope: -perUnit / 2 },
+        ]
+      : anchor === "left"
+        ? [{ base: r.left, slope: perUnit }]
+        : [{ base: r.right, slope: -perUnit }];
+
   /** Grava o deslocamento (bloco ou elemento) e, em texto em linha, garante que o `translate` valha. */
   const commitOffset = (
     blockId: string,
@@ -1820,9 +2606,39 @@ export function SiteEditor({
       return;
     const target = e.target as HTMLElement;
     if (target.closest(".sb-header .sb-logo, .sb-header .sb-logo-img")) return;
+    const freeWrap = target.closest<HTMLElement>(".sb-free");
+    if (freeWrap && canvasRef.current?.contains(freeWrap)) {
+      startPlaceMove(e, freeWrap);
+      return;
+    }
     const picked = pickElement(target);
     const pickedBlock = picked?.closest<HTMLElement>("[data-block-id]");
     if (!(picked && pickedBlock)) return;
+
+    // Itens que vão juntos: a seleção múltipla (agarrando qualquer um deles) ou o grupo do item agarrado. Com um
+    // item de dentro do grupo já selecionado sozinho, o arrasto leva só ele.
+    const pickedId = pickedBlock.dataset.blockId ?? "";
+    const pickedPath = pathWithin(picked, pickedBlock);
+    if (multiPaths && pickedId === selectedId) {
+      const hit = memberAt(multiPaths, pickedPath);
+      if (hit) {
+        startGroupMove(e, pickedBlock, multiPaths, hit);
+        return;
+      }
+    }
+    const group = groupAt(
+      findBlock(siteRef.current, pickedId)?.groups,
+      pickedPath
+    );
+    const insideGroup =
+      group &&
+      pickedId === selectedId &&
+      elPath &&
+      memberAt(group, elPath) !== undefined;
+    if (group && !insideGroup) {
+      startGroupMove(e, pickedBlock, group, memberAt(group, pickedPath));
+      return;
+    }
 
     const selBlock = selectedId ? blockEl(selectedId) : null;
     const selEl = selBlock
@@ -1858,7 +2674,7 @@ export function SiteEditor({
         if (Math.hypot(dx, dy) < 4) return;
         started = true;
         rect = el.getBoundingClientRect();
-        lines = frame ? collectSnapLines(frame, node, el) : null;
+        lines = frame ? snapLinesFor(frame, node, el) : null;
         inline = getComputedStyle(el).display === "inline";
         if (inline)
           el.style.setProperty("display", "inline-block", "important");
@@ -1866,6 +2682,7 @@ export function SiteEditor({
         document.body.style.userSelect = "none";
         setSelectedId(blockId);
         setElPath(elP);
+        setMulti(null);
         const text = (el.textContent ?? "").trim().slice(0, 24);
         setElName(elP ? `${itemName(el)}${text ? ` · ${text}` : ""}` : "");
       }
@@ -1896,6 +2713,7 @@ export function SiteEditor({
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       showGuides();
+      showBounds(null);
       el.style.removeProperty("translate");
       if (inline) el.style.removeProperty("display");
       justDragged.current = true;
@@ -1909,6 +2727,126 @@ export function SiteEditor({
         Math.round(off.y),
         inline,
         `move:${blockId}:${elP}`
+      );
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  /** Arrasta vários itens do bloco juntos (seleção múltipla ou grupo), com encaixe pela caixa que envolve todos. */
+  const startGroupMove = (
+    e: PointerEvent<HTMLDivElement>,
+    node: HTMLElement,
+    paths: string[],
+    primary?: string
+  ) => {
+    const blockId = node.dataset.blockId;
+    const block = blockId ? findBlock(siteRef.current, blockId) : undefined;
+    if (!(blockId && block)) return;
+    const items: {
+      base: { x: number; y: number };
+      el: HTMLElement;
+      inline: boolean;
+      path: string;
+    }[] = [];
+    for (const p of paths) {
+      const el = elementAt(node, p);
+      if (el)
+        items.push({
+          base: parseTranslate(block.elStyles?.[p]?.translate),
+          el,
+          inline: false,
+          path: p,
+        });
+    }
+    if (!items.length) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const frame = node.closest<HTMLElement>(".sbe-frame");
+    let started = false;
+    let rect: ReturnType<typeof memberRect> = null;
+    let lines: SnapLines | null = null;
+    let delta = { x: 0, y: 0 };
+
+    const move = (ev: globalThis.PointerEvent) => {
+      let dx = ev.clientX - startX;
+      let dy = ev.clientY - startY;
+      if (!started) {
+        if (Math.hypot(dx, dy) < 4) return;
+        started = true;
+        rect = memberRect(node, paths);
+        lines = frame
+          ? snapLinesFor(
+              frame,
+              node,
+              items.map(i => i.el)
+            )
+          : null;
+        for (const i of items) {
+          i.inline = getComputedStyle(i.el).display === "inline";
+          if (i.inline)
+            i.el.style.setProperty("display", "inline-block", "important");
+        }
+        document.body.style.cursor = "grabbing";
+        document.body.style.userSelect = "none";
+        selectMany(node, paths, primary);
+      }
+      if (ev.shiftKey) {
+        if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+        else dx = 0;
+      }
+      let gx: number | undefined;
+      let gy: number | undefined;
+      if (lines && rect && !ev.altKey) {
+        const sn = snap(rect, dx, dy, lines);
+        dx = sn.dx;
+        dy = sn.dy;
+        gx = sn.gx;
+        gy = sn.gy;
+      }
+      delta = { x: dx / zoom, y: dy / zoom };
+      for (const i of items)
+        i.el.style.setProperty(
+          "translate",
+          formatTranslate({ x: i.base.x + delta.x, y: i.base.y + delta.y }),
+          "important"
+        );
+      showGuides(gx, gy);
+      paintSelection();
+    };
+
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (!started) return;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      showGuides();
+      showBounds(null);
+      for (const i of items) {
+        i.el.style.removeProperty("translate");
+        if (i.inline) i.el.style.removeProperty("display");
+      }
+      justDragged.current = true;
+      setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      edit(
+        shiftElements(
+          siteRef.current,
+          blockId,
+          items.map(i => i.path),
+          delta.x,
+          delta.y,
+          new Set(items.filter(i => i.inline).map(i => i.path))
+        ),
+        {
+          id: blockId,
+          key: `move:${blockId}:group`,
+          label: `Moveu ${items.length} itens · ${labelOf(block.type)}`,
+        }
       );
     };
     window.addEventListener("pointermove", move);
@@ -2038,6 +2976,7 @@ export function SiteEditor({
       onStart: () => {
         setSelectedId(blockId);
         setElPath(elP);
+        setMulti(null);
         const text = (el.textContent ?? "").trim().slice(0, 24);
         setElName(elP ? `${itemName(el)}${text ? ` · ${text}` : ""}` : "");
       },
@@ -2370,6 +3309,27 @@ export function SiteEditor({
     const block = findBlock(site, selectedId);
     const node = blockEl(selectedId);
     if (!(block && node)) return;
+    if (multiPaths) {
+      shiftMembers(node, multiPaths, dx, dy, `nudge:${selectedId}:group`);
+      return;
+    }
+    const host = freeWrapOf(node)?.parentElement;
+    if (block.place && !elPath && host) {
+      edit(
+        setBlockPlace(
+          site,
+          block.id,
+          movePlace(
+            block.place,
+            dx * zoom,
+            dy * zoom,
+            host.getBoundingClientRect()
+          )
+        ),
+        { id: block.id, key: `nudge:${block.id}`, label: "Moveu · Mídia solta" }
+      );
+      return;
+    }
     const target = elPath ? elementAt(node, elPath) : node;
     const base = parseTranslate(
       elPath ? block.elStyles?.[elPath]?.translate : block.style?.translate
@@ -2691,6 +3651,25 @@ export function SiteEditor({
   };
 
   // Barra de edição junto do que foi clicado: o que ela mostra depende do elemento (texto, caixa, imagem ou vídeo).
+  // Agrupar e alinhar: o que a barra rápida mostra para a seleção atual.
+  const savedGroup =
+    selected && elPath ? groupAt(selected.groups, elPath) : undefined;
+  const arrange: Arrange = {
+    canMove: device === "desktop",
+    count: multiPaths?.length ?? 1,
+    // Vários itens: "grupo" só se forem exatamente os do grupo salvo. Um item só: se faz parte de um grupo.
+    grouped: multiPaths
+      ? Boolean(
+          savedGroup &&
+            savedGroup.length === multiPaths.length &&
+            multiPaths.every(p => savedGroup.includes(p))
+        )
+      : Boolean(savedGroup),
+    onAlign: alignSelection,
+    onGroup: groupSelection,
+    onUngroup: ungroupSelection,
+  };
+
   const quick = (() => {
     if (!selected || framing || handActive || aiBusy) return null;
     const node = canvasRef.current ? blockEl(selected.id) : null;
@@ -2844,6 +3823,14 @@ export function SiteEditor({
                 Elementos
               </button>
               <button
+                className={leftTab === "midia" ? "on" : ""}
+                onClick={() => setLeftTab("midia")}
+                type="button"
+              >
+                <Icon name="image" size={14} />
+                Mídia
+              </button>
+              <button
                 className={leftTab === "paginas" ? "on" : ""}
                 onClick={() => setLeftTab("paginas")}
                 type="button"
@@ -2867,6 +3854,15 @@ export function SiteEditor({
 
           {leftTab === "elementos" && (
             <ElementsPanel onAdd={type => addBlock(type)} />
+          )}
+
+          {leftTab === "midia" && (
+            <MediaPanel
+              library={library}
+              onConfirm={setConfirm}
+              onPick={pickMedia}
+              version={mediaVersion}
+            />
           )}
 
           {leftTab === "camadas" && (
@@ -3005,7 +4001,7 @@ export function SiteEditor({
           title="Arraste para ajustar · duplo clique volta ao padrão"
         />
       ) : null}
-      <div className="sbe-center">
+      <div className="sbe-center" ref={centerRef}>
         {banner ? <div className="sbe-banner">{banner}</div> : null}
         {recoverable ? (
           <div className="sbe-banner sbe-recover" role="alert">
@@ -3053,7 +4049,7 @@ export function SiteEditor({
         <div className="sbe-top">
           <button
             className="sbe-ibtn"
-            onClick={() => setLeftOpen(o => !o)}
+            onClick={() => togglePanel("left")}
             title="Mostrar/ocultar painel"
             type="button"
           >
@@ -3182,7 +4178,7 @@ export function SiteEditor({
           <button
             aria-pressed={rightOpen}
             className={rightOpen ? "sbe-ibtn on" : "sbe-ibtn"}
-            onClick={() => setRightOpen(o => !o)}
+            onClick={() => togglePanel("right")}
             title="Mostrar/ocultar o painel de propriedades"
             type="button"
           >
@@ -3247,7 +4243,13 @@ export function SiteEditor({
             .join(" ")}
           onClickCapture={onCanvasClick}
           onDoubleClickCapture={onCanvasDoubleClick}
+          onDragLeave={e => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node))
+              clearHover();
+          }}
+          onDragOver={onCanvasDragOver}
           onDragStart={e => e.preventDefault()}
+          onDrop={onCanvasDrop}
           onPointerDownCapture={e => {
             if (inlineEdit.current?.el.contains(e.target as Node)) return;
             if ((e.target as HTMLElement).closest(".sbe-mediabox")) return;
@@ -3283,6 +4285,7 @@ export function SiteEditor({
             <span />
           </div>
           <div className="sbe-selbox" ref={selBoxRef} />
+          <div className="sbe-members" ref={membersRef} />
           <div className="sbe-mediabox" ref={mediaBoxRef}>
             {(["nw", "ne", "sw", "se"] as const).map(c => (
               <i
@@ -3308,6 +4311,10 @@ export function SiteEditor({
           </div>
           <div className="sbe-guide v" ref={guideVRef} />
           <div className="sbe-guide h" ref={guideHRef} />
+          <div className="sbe-bounds" ref={boundsRef}>
+            <i />
+            <i />
+          </div>
           <div
             className="sbe-frame"
             style={
@@ -3369,6 +4376,7 @@ export function SiteEditor({
 
         {quick ? (
           <QuickBar
+            arrange={arrange}
             barRef={el => {
               quickRef.current = el;
             }}
@@ -3449,6 +4457,7 @@ export function SiteEditor({
 
         {newPost ? (
           <PostModal
+            container={centerRef.current}
             initialPageId={currentPage?.id}
             onClose={() => setNewPost(false)}
             onCreate={form => {
@@ -3506,6 +4515,49 @@ export function SiteEditor({
             subtitle={changesLabel}
           />
         ) : null}
+        {/* Setinhas nas bordas: recolhem os painéis para o site ganhar a tela toda (e trazem de volta). */}
+        <button
+          aria-label={
+            leftOpen
+              ? "Recolher o painel da esquerda"
+              : "Mostrar o painel da esquerda"
+          }
+          className="sbe-edge left"
+          onClick={() => togglePanel("left")}
+          title={
+            leftOpen
+              ? "Recolher o painel da esquerda"
+              : "Mostrar o painel da esquerda"
+          }
+          type="button"
+        >
+          <Icon
+            name="chevron-right"
+            size={13}
+            style={leftOpen ? { transform: "scaleX(-1)" } : undefined}
+          />
+        </button>
+        <button
+          aria-label={
+            rightOpen
+              ? "Recolher o painel da direita"
+              : "Mostrar o painel da direita"
+          }
+          className="sbe-edge right"
+          onClick={() => togglePanel("right")}
+          title={
+            rightOpen
+              ? "Recolher o painel da direita"
+              : "Mostrar o painel da direita"
+          }
+          type="button"
+        >
+          <Icon
+            name="chevron-right"
+            size={13}
+            style={rightOpen ? undefined : { transform: "scaleX(-1)" }}
+          />
+        </button>
       </div>
 
       {rightOpen ? (

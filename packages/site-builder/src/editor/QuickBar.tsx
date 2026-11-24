@@ -11,6 +11,7 @@ import {
   ShadowControls,
 } from "./EffectsControls.js";
 import { FieldInput } from "./fields.js";
+import type { AlignScope, AlignTo } from "./groups.js";
 import { Icon } from "./icons.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import type { LiveColors } from "./live-colors.js";
@@ -482,6 +483,124 @@ function LayersMenu({
   );
 }
 
+/** Agrupar, desagrupar e alinhar o que está selecionado (um item, vários itens ou um grupo). */
+export interface Arrange {
+  /** Pode mover (só em tela larga: no tablet e no celular os itens voltam ao lugar do modelo). */
+  canMove: boolean;
+  /** Itens selecionados juntos (1 = um item só). */
+  count: number;
+  /** O que está selecionado faz parte de um grupo salvo. */
+  grouped: boolean;
+  onAlign: (to: AlignTo, scope: AlignScope) => void;
+  onGroup: () => void;
+  onUngroup: () => void;
+}
+
+const ALIGNS: {
+  icon: Parameters<typeof Icon>[0]["name"];
+  label: string;
+  to: AlignTo;
+}[] = [
+  { icon: "align-start-vertical", label: "Esquerda", to: "left" },
+  { icon: "align-center-vertical", label: "Centro", to: "center" },
+  { icon: "align-end-vertical", label: "Direita", to: "right" },
+  { icon: "align-start-horizontal", label: "Em cima", to: "top" },
+  { icon: "align-center-horizontal", label: "Meio", to: "middle" },
+  { icon: "align-end-horizontal", label: "Embaixo", to: "bottom" },
+];
+
+function ArrangeMenu({ arrange }: { arrange: Arrange }) {
+  const { open, ref, setOpen } = usePopover();
+  const [scope, setScope] = useState<AlignScope>("item");
+  const { canMove, count, grouped } = arrange;
+  return (
+    <div className="sbq-menu" ref={ref}>
+      <button
+        aria-expanded={open}
+        className={open ? "sbq-btn on" : "sbq-btn"}
+        onClick={() => setOpen(o => !o)}
+        title="Agrupar, desagrupar e levar para o meio ou para as laterais"
+        type="button"
+      >
+        <Icon name="group" size={13} />
+        Posição
+        <Icon name="chevron-down" size={12} />
+      </button>
+      {open ? (
+        <div className="sbq-pop sbq-arrange">
+          <b>Grupo</b>
+          <div className="sbq-ops">
+            {count > 1 && !grouped ? (
+              <button onClick={arrange.onGroup} type="button">
+                <Icon name="group" size={13} />
+                Agrupar {count} itens <kbd>Ctrl+G</kbd>
+              </button>
+            ) : null}
+            {grouped ? (
+              <button onClick={arrange.onUngroup} type="button">
+                <Icon name="ungroup" size={13} />
+                Desagrupar <kbd>Ctrl+Shift+G</kbd>
+              </button>
+            ) : null}
+          </div>
+          {count < 2 && !grouped ? (
+            <p className="sbq-hint">
+              Segure <kbd>Shift</kbd> e clique em outros itens deste bloco para
+              selecionar vários e agrupar.
+            </p>
+          ) : null}
+          <b>Alinhar</b>
+          {canMove ? (
+            <div className="sbq-scope">
+              {(
+                [
+                  ["item", "No espaço do item"],
+                  ["section", "Na seção inteira"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  aria-pressed={scope === value}
+                  className={scope === value ? "on" : ""}
+                  key={value}
+                  onClick={() => setScope(value)}
+                  title={
+                    value === "item"
+                      ? "Dentro da coluna ou do cartão onde o item está"
+                      : "Dentro do bloco inteiro, de uma ponta à outra"
+                  }
+                  type="button"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {canMove ? (
+            <div className="sbq-aligns">
+              {ALIGNS.map(a => (
+                <button
+                  key={a.to}
+                  onClick={() => arrange.onAlign(a.to, scope)}
+                  title={a.label}
+                  type="button"
+                >
+                  <Icon name={a.icon} size={15} />
+                  <span>{a.label}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <p className="sbq-hint">
+            {canMove
+              ? "Arraste para levar a qualquer lugar; as setas empurram 1 px (Shift = 10 px). No celular e no tablet os itens voltam ao lugar do modelo, para não sair da tela."
+              : "Mover e alinhar só no computador: troque a visualização para Desktop. No celular e no tablet os itens ficam no lugar do modelo."}
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Borda, cantos arredondados e sombra (no texto, só a sombra das letras). */
 function EffectsMenu({
   kind,
@@ -556,6 +675,7 @@ const Toggle = ({
  * texto, fonte, tamanho, negrito, itálico e sublinhado; na imagem ou no vídeo, a janela de troca.
  */
 export function QuickBar({
+  arrange,
   barRef,
   customFonts,
   effectStyle,
@@ -572,6 +692,7 @@ export function QuickBar({
   resolve,
   style,
 }: {
+  arrange: Arrange;
   barRef: (el: HTMLDivElement | null) => void;
   customFonts: { name: string; url: string }[];
   /** Estilo do elemento que a borda e a sombra mudam (a moldura da mídia, quando ela tem). */
@@ -609,6 +730,28 @@ export function QuickBar({
     typeof style.background === "string"
       ? resolve(style.background)
       : liveColors?.background;
+
+  // Vários itens juntos: a barra só agrupa e posiciona (cor e fonte continuam item por item).
+  if (arrange.count > 1)
+    return (
+      <div className="sbq-bar" ref={barRef}>
+        <span className="sbq-note">
+          {arrange.grouped ? "Grupo" : "Selecionados"}: {arrange.count} itens
+        </span>
+        {arrange.grouped ? null : (
+          <button
+            className="sbq-btn"
+            onClick={arrange.onGroup}
+            title="Agrupar (Ctrl+G): os itens passam a se mover juntos"
+            type="button"
+          >
+            <Icon name="group" size={13} />
+            Agrupar
+          </button>
+        )}
+        <ArrangeMenu arrange={arrange} />
+      </div>
+    );
 
   return (
     <div className="sbq-bar" ref={barRef}>
@@ -734,6 +877,7 @@ export function QuickBar({
         </>
       )}
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />
+      <ArrangeMenu arrange={arrange} />
       <LayersMenu layers={layers} onLayer={onLayer} onPick={onPickLayer} />
     </div>
   );

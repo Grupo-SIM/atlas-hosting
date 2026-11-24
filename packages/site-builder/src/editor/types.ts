@@ -96,3 +96,28 @@ export interface AiConfig {
   >;
   status: () => Promise<AiFailure | AiStatus>;
 }
+
+// ---------- Minhas mídias (aba "Mídia") ----------
+
+/** Um arquivo da biblioteca da conta. */
+export interface MediaItem {
+  /** Quando foi enviado (ISO). */
+  at: string;
+  /** Identificador no armazenamento (para excluir). */
+  key: string;
+  kind: "image" | "video";
+  /** Nome do arquivo como a pessoa enviou (sem a extensão). */
+  name: string;
+  size: number;
+  url: string;
+}
+
+/**
+ * Biblioteca de imagens e vídeos da conta (cada conta vê só os dela). O editor só chama: quem guarda é o app.
+ * `upload` e `remove` lançam `Error` com uma mensagem que a pessoa entende.
+ */
+export interface MediaLibrary {
+  list: () => Promise<MediaItem[]>;
+  remove: (key: string) => Promise<void>;
+  upload: (file: File) => Promise<MediaItem>;
+}

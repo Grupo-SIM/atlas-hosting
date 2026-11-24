@@ -8,12 +8,24 @@ const nodes: Record<string, Node> = {
     ["path", { d: "M19 18H5" }],
     ["path", { d: "M21 6H3" }],
   ],
+  "align-center-horizontal": [
+    ["path", { d: "M2 12h20" }],
+    ["path", { d: "M10 16v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4" }],
+    ["path", { d: "M10 8V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v4" }],
+    ["path", { d: "M20 16v1a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-1" }],
+    ["path", { d: "M14 8V7c0-1.1.9-2 2-2h2a2 2 0 0 1 2 2v1" }],
+  ],
   "align-center-vertical": [
     ["path", { d: "M12 2v20" }],
     ["path", { d: "M8 10H4a2 2 0 0 1-2-2V6c0-1.1.9-2 2-2h4" }],
     ["path", { d: "M16 10h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4" }],
     ["path", { d: "M8 20H7a2 2 0 0 1-2-2v-2c0-1.1.9-2 2-2h1" }],
     ["path", { d: "M16 14h1a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-1" }],
+  ],
+  "align-end-horizontal": [
+    ["rect", { height: "16", rx: "2", width: "6", x: "4", y: "2" }],
+    ["rect", { height: "9", rx: "2", width: "6", x: "14", y: "9" }],
+    ["path", { d: "M22 22H2" }],
   ],
   "align-end-vertical": [
     ["rect", { height: "6", rx: "2", width: "16", x: "2", y: "4" }],
@@ -29,6 +41,11 @@ const nodes: Record<string, Node> = {
     ["path", { d: "M21 12H9" }],
     ["path", { d: "M21 18H7" }],
     ["path", { d: "M21 6H3" }],
+  ],
+  "align-start-horizontal": [
+    ["rect", { height: "16", rx: "2", width: "6", x: "4", y: "6" }],
+    ["rect", { height: "9", rx: "2", width: "6", x: "14", y: "6" }],
+    ["path", { d: "M22 2H2" }],
   ],
   "align-start-vertical": [
     ["rect", { height: "6", rx: "2", width: "9", x: "6", y: "14" }],
@@ -126,6 +143,14 @@ const nodes: Record<string, Node> = {
     ["circle", { cx: "12", cy: "12", r: "10" }],
     ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" }],
     ["path", { d: "M2 12h20" }],
+  ],
+  group: [
+    ["path", { d: "M3 7V5c0-1.1.9-2 2-2h2" }],
+    ["path", { d: "M17 3h2c1.1 0 2 .9 2 2v2" }],
+    ["path", { d: "M21 17v2c0 1.1-.9 2-2 2h-2" }],
+    ["path", { d: "M7 21H5c-1.1 0-2-.9-2-2v-2" }],
+    ["rect", { height: "5", rx: "1", width: "7", x: "7", y: "7" }],
+    ["rect", { height: "5", rx: "1", width: "7", x: "10", y: "12" }],
   ],
   hand: [
     ["path", { d: "M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2" }],
@@ -297,6 +322,10 @@ const nodes: Record<string, Node> = {
   "undo-2": [
     ["path", { d: "M9 14 4 9l5-5" }],
     ["path", { d: "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" }],
+  ],
+  ungroup: [
+    ["rect", { height: "6", rx: "1", width: "8", x: "5", y: "4" }],
+    ["rect", { height: "6", rx: "1", width: "8", x: "11", y: "14" }],
   ],
   upload: [
     ["path", { d: "M12 3v12" }],

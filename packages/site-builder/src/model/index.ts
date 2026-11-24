@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type Fx, fxMapSchema } from "./fx.js";
+import { type Place, placeSchema } from "./place.js";
 import { ELEMENT_PATH, isValidStyle, STYLE_VALUE_MAX } from "./style.js";
 
 /** Âncora de bloco (`id` no HTML, alvo de links `#nome`): letra inicial, depois letras, números, `-` e `_`. */
@@ -22,8 +23,13 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
       )
       .optional(),
     fx: fxMapSchema.optional(),
+    groups: z
+      .array(z.array(z.string().regex(ELEMENT_PATH)).min(2).max(50))
+      .max(50)
+      .optional(),
     hidden: z.boolean().optional(),
     id: z.string(),
+    place: placeSchema.optional(),
     props: z.record(z.unknown()),
     style: z
       .record(z.union([z.string().max(STYLE_VALUE_MAX), z.number()]))
@@ -41,9 +47,13 @@ export interface Block {
   elStyles?: Record<string, Record<string, string | number>>;
   /** Efeitos (entrada, hover, parallax, contador) por item: chave `""` = bloco, senão caminho do elemento. */
   fx?: Record<string, Fx>;
+  /** Grupos de elementos que se movem juntos no editor (caminhos de `elStyles`); ver `editor/groups.ts`. */
+  groups?: string[][];
   /** Oculto no site publicado e no preview; continua listado nas camadas do editor. */
   hidden?: boolean;
   id: string;
+  /** Item solto (imagem ou vídeo) por cima do bloco pai, na posição dada; ver `model/place.ts`. */
+  place?: Place;
   props: Record<string, unknown>;
   /** Sobrescritas de CSS aplicadas ao contêiner do bloco (ver `BLOCK_STYLE_KEYS`). */
   style?: Record<string, string | number>;

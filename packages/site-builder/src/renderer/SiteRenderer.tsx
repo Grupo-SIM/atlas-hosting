@@ -232,6 +232,8 @@ export function SiteRenderer({
     <div
       className={[
         "sb",
+        // Fonte escolhida para o site inteiro: vale também onde o template tinha fonte própria (menu, botões…).
+        site.theme.fontAll === "on" ? "sb-font-all" : "",
         narrow ? "sb-narrow" : "",
         wide ? "sb-wide" : "",
         prose ? "sb-prose" : "",
@@ -371,9 +373,12 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         </div>
       ) : null;
     }
-    const children = (block.children ?? []).map(child =>
-      renderBlocks([child], ctx)
-    );
+    // Itens soltos (com `place`) ficam por cima do bloco, onde foram soltos; os outros filhos vão para o bloco.
+    const kids = block.children ?? [];
+    const free = kids.filter(c => c.place && !c.hidden);
+    const children = kids
+      .filter(c => !c.place)
+      .map(child => renderBlocks([child], ctx));
     const fxData = fxRuntimeData(block.fx);
     const fxStyles = fxCss(block.id, block.fx);
     const {
@@ -398,7 +403,7 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
     }
     return (
       <div
-        className="sb-block"
+        className={free.length ? "sb-block sb-has-free" : "sb-block"}
         data-block-id={block.id}
         data-block-type={block.type}
         data-fx={fxData.length ? JSON.stringify(fxData) : undefined}
@@ -411,6 +416,21 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         style={blockStyle as CSSProperties}
       >
         {def.render(block.props, ctx, children)}
+        {free.map(item => (
+          <div
+            className="sb-free"
+            key={item.id}
+            style={
+              {
+                "--sb-fw": `${item.place?.w}%`,
+                "--sb-fx": `${item.place?.x}%`,
+                "--sb-fy": `${item.place?.y}%`,
+              } as CSSProperties
+            }
+          >
+            {renderBlocks([item], ctx)}
+          </div>
+        ))}
         {block.elStyles ? (
           <style>{elementStylesCss(block.id, block.elStyles)}</style>
         ) : null}

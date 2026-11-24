@@ -23,6 +23,12 @@ import {
   resolveSiteActor,
   saveProposal,
 } from "@/lib/site-builder/delegation";
+import { libraryKey } from "@/lib/site-builder/media-library";
+import {
+  type LibraryItem,
+  libraryItem,
+  libraryOwner,
+} from "@/lib/site-builder/media-owner";
 import { checkSiteContent } from "@/lib/site-builder/site-content";
 import { takeDown } from "@/lib/site-builder/takedown";
 import { getEffectiveTemplate } from "@/lib/site-builder/templates";
@@ -225,13 +231,21 @@ export async function saveSite(
   };
 }
 
-/** Envia uma imagem do editor e devolve a URL pública. */
+/**
+ * Envia uma imagem do editor e devolve a URL pública. Fica guardada na biblioteca da conta (do dono do site, quando
+ * o formulário traz `site`), e volta também como item da biblioteca.
+ */
 export async function uploadSiteImage(
   formData: FormData
-): Promise<{ ok: true; url: string } | { error: string; ok: false }> {
-  if (!(await getBuilderUser())) {
+): Promise<
+  { item?: LibraryItem; ok: true; url: string } | { error: string; ok: false }
+> {
+  const user = await getBuilderUser();
+  if (!user) {
     return { error: FORBIDDEN_MESSAGE, ok: false };
   }
+  const owner = await libraryOwner(user, formData.get("site"));
+  if (!owner.ok) return owner;
 
   const file = formData.get("file");
   if (!(file instanceof File) || mediaKindOf(file) !== "image") {
@@ -247,10 +261,20 @@ export async function uploadSiteImage(
   }
 
   try {
-    const key = await uploadSiteBuilderImage(await file.arrayBuffer());
+    const key = await uploadSiteBuilderImage(
+      await file.arrayBuffer(),
+      libraryKey(
+        owner.ownerId,
+        file.name,
+        "webp",
+        Date.now(),
+        crypto.randomUUID()
+      )
+    );
     const url = getStorjUrl(key);
     if (!url) return { error: "Não foi possível enviar a imagem.", ok: false };
-    return { ok: true, url };
+    // O tamanho guardado é o do WebP gerado; até a próxima lista, mostra o do arquivo enviado.
+    return { item: libraryItem(key, file.size) ?? undefined, ok: true, url };
   } catch (error) {
     console.error("Erro no upload de imagem do Criador de Sites:", error);
     const detail = error instanceof Error ? error.message : "";
@@ -342,13 +366,18 @@ function videoExtension(bytes: Uint8Array): "mp4" | "webm" | null {
   return null;
 }
 
-/** Vídeo (MP4 ou WebM, limite em `UPLOAD_LIMIT_MB.video`) para os anúncios do editor. */
+/** Vídeo (MP4 ou WebM, limite em `UPLOAD_LIMIT_MB.video`) do editor; fica na biblioteca da conta, como a imagem. */
 export async function uploadSiteVideo(
   formData: FormData
-): Promise<{ ok: true; url: string } | { error: string; ok: false }> {
-  if (!(await getBuilderUser())) {
+): Promise<
+  { item?: LibraryItem; ok: true; url: string } | { error: string; ok: false }
+> {
+  const user = await getBuilderUser();
+  if (!user) {
     return { error: FORBIDDEN_MESSAGE, ok: false };
   }
+  const owner = await libraryOwner(user, formData.get("site"));
+  if (!owner.ok) return owner;
 
   const file = formData.get("file");
   if (!(file instanceof File)) {
@@ -368,9 +397,14 @@ export async function uploadSiteVideo(
   }
 
   try {
-    const url = getStorjUrl(await uploadSiteBuilderVideo(buffer, ext));
+    const key = await uploadSiteBuilderVideo(
+      buffer,
+      ext,
+      libraryKey(owner.ownerId, file.name, ext, Date.now(), crypto.randomUUID())
+    );
+    const url = getStorjUrl(key);
     if (!url) return { error: "Não foi possível enviar o vídeo.", ok: false };
-    return { ok: true, url };
+    return { item: libraryItem(key, file.size) ?? undefined, ok: true, url };
   } catch (error) {
     console.error("Erro no upload de vídeo do Criador de Sites:", error);
     const detail = error instanceof Error ? error.message : "";

@@ -1,5 +1,7 @@
+import { cleanGroups } from "../editor/groups.js";
 import { cleanFx } from "./fx.js";
 import { BLOCK_ANCHOR } from "./index.js";
+import { cleanPlace } from "./place.js";
 import { ELEMENT_PATH, isStyleEntry } from "./style.js";
 
 /**
@@ -211,6 +213,22 @@ function repairBlocks(raw: unknown, note: (what: string) => void): Obj[] {
         if (Object.keys(all).length) block.fx = all;
         else delete block.fx;
       } else delete block.fx;
+
+      if (block.groups !== undefined) {
+        const groups = cleanGroups(block.groups);
+        if (JSON.stringify(groups) !== JSON.stringify(block.groups))
+          note("grupo inválido ajustado");
+        if (groups.length) block.groups = groups;
+        else delete block.groups;
+      }
+
+      if (block.place !== undefined) {
+        const place = cleanPlace(block.place);
+        if (JSON.stringify(place) !== JSON.stringify(block.place))
+          note("posição de item solto ajustada");
+        if (place) block.place = place;
+        else delete block.place;
+      }
 
       if (block.children !== undefined)
         block.children = repairBlocks(block.children, note);

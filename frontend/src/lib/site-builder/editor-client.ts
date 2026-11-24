@@ -63,11 +63,14 @@ export type UploadKind = "font" | "image" | "video";
 /** Envia o arquivo pela rota de upload do editor. */
 export async function uploadEditorFile<T extends { ok: boolean }>(
   kind: UploadKind,
-  file: File
+  file: File,
+  /** Site aberto no editor: o arquivo vai para a biblioteca do dono dele. */
+  siteId?: string
 ): Promise<T | Failure> {
   const data = new FormData();
   data.append("kind", kind);
   data.append("file", file);
+  if (siteId) data.append("site", siteId);
   let res: Response;
   try {
     res = await fetch("/api/site-builder/upload", {
@@ -100,4 +103,47 @@ export async function loadShorts(
   }>(res);
   if (!out.ok) throw new Error(out.error);
   return out.items;
+}
+
+/** Um arquivo da biblioteca de mídias da conta. */
+export interface MediaItem {
+  at: string;
+  key: string;
+  kind: "image" | "video";
+  name: string;
+  size: number;
+  url: string;
+}
+
+const mediaUrl = (siteId?: string) =>
+  `/api/site-builder/media${siteId ? `?site=${encodeURIComponent(siteId)}` : ""}`;
+
+/** Imagens e vídeos da biblioteca (do dono do site, se `siteId`). Lança `Error` com a mensagem para a pessoa. */
+export async function listMedia(siteId?: string): Promise<MediaItem[]> {
+  let res: Response;
+  try {
+    res = await fetch(mediaUrl(siteId), { credentials: "same-origin" });
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  const out = await readEditorResponse<{ items: MediaItem[]; ok: true }>(res);
+  if (!out.ok) throw new Error(out.error);
+  return out.items;
+}
+
+/** Exclui o arquivo da biblioteca. Lança `Error` com a mensagem para a pessoa. */
+export async function deleteMedia(key: string, siteId?: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch("/api/site-builder/media", {
+      body: JSON.stringify({ key, site: siteId }),
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      method: "DELETE",
+    });
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  const out = await readEditorResponse<{ ok: true }>(res);
+  if (!out.ok) throw new Error(out.error);
 }

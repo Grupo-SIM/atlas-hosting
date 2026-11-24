@@ -2,7 +2,7 @@
 
 import type { Site } from "@repo/site-builder";
 import { type AiConfig, SiteEditor } from "@repo/site-builder/editor";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { loadShorts, postEditorJson } from "@/lib/site-builder/editor-client";
 import { friendlyError } from "@/lib/site-builder/stale-action";
 import { resolveYoutubeChannel, type SaveSiteResult } from "../../actions";
@@ -13,6 +13,7 @@ import {
   startAiLogin,
 } from "../../ai-actions";
 import {
+  mediaLibrary,
   uploadSiteFontFile,
   uploadSiteMedia,
 } from "../../components/upload-media";
@@ -92,6 +93,8 @@ export default function SiteEditorClient({
   const abertoEm = useRef(carregadoEm);
   // Só consulta depois de publicado; a primeira publicação recarrega a página.
   const live = useSiteLive(siteId, !!domain);
+  // Imagens e vídeos da conta dona do site (aba "Mídia"); tudo o que é enviado no editor entra nela.
+  const library = useMemo(() => mediaLibrary(siteId), [siteId]);
 
   return (
     <>
@@ -101,6 +104,7 @@ export default function SiteEditorClient({
         basePath={`/criador-de-sites/${siteId}`}
         exitHref="/criador-de-sites"
         initialSite={initialSite}
+        library={library}
         onLoadShorts={loadShorts}
         onPublish={async (_site, password) => {
           try {
@@ -129,7 +133,7 @@ export default function SiteEditorClient({
           return result;
         }}
         onUploadFont={uploadSiteFontFile}
-        onUploadImage={uploadSiteMedia}
+        onUploadImage={file => uploadSiteMedia(file, siteId)}
         originalSite={originalSite}
         publish={{
           askPassword: publishWithPassword,

@@ -43,6 +43,8 @@ function propChanges(before: Block, after: Block): string[] {
   if (!same(before.style, after.style)) out.push("estilo alterado");
   if (!same(before.elStyles, after.elStyles)) out.push("estilo dos elementos");
   if (!same(before.fx, after.fx)) out.push("efeitos");
+  if (!same(before.groups, after.groups)) out.push("grupos");
+  if (!same(before.place, after.place)) out.push("posição");
   if (Boolean(before.hidden) !== Boolean(after.hidden)) {
     out.push(after.hidden ? "ocultado" : "voltou a aparecer");
   }

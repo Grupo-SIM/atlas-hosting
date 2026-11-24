@@ -1,4 +1,8 @@
-import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import sharp from "sharp";
 import { v4 as uuidv4 } from "uuid";
@@ -77,8 +81,14 @@ export async function deleteFile(key: string) {
   }
 }
 
-/** Imagem de site do Criador de Sites: reduz para no máximo 1600px de largura e grava em WebP. */
-export async function uploadSiteBuilderImage(file: Buffer | ArrayBuffer) {
+/**
+ * Imagem de site do Criador de Sites: reduz para no máximo 1600px de largura e grava em WebP. `key` (terminada em
+ * `.webp`) escolhe onde gravar, como na pasta da biblioteca da conta; sem ela, vai para a pasta geral.
+ */
+export async function uploadSiteBuilderImage(
+  file: Buffer | ArrayBuffer,
+  key = `site-builder/${uuidv4()}.webp`
+) {
   if (!ACCESS_KEY_ID || !SECRET_ACCESS_KEY || !BUCKET || !ENDPOINT) {
     throw new Error("Configurações do Storj incompletas no .env");
   }
@@ -90,7 +100,6 @@ export async function uploadSiteBuilderImage(file: Buffer | ArrayBuffer) {
     .webp({ quality: 82 })
     .toBuffer();
 
-  const key = `site-builder/${uuidv4()}.webp`;
   const upload = new Upload({
     client: s3Client,
     params: {
@@ -145,14 +154,15 @@ const VIDEO_TYPES: Record<string, string> = {
 /** Vídeo de anúncio do Criador de Sites (arquivo cru). Devolve a chave no bucket; a extensão fica na chave. */
 export async function uploadSiteBuilderVideo(
   file: Buffer | ArrayBuffer,
-  ext: keyof typeof VIDEO_TYPES
+  ext: keyof typeof VIDEO_TYPES,
+  /** Onde gravar (na pasta da biblioteca da conta, terminada em `.${ext}`); sem ela, vai para a pasta geral. */
+  key = `site-builder/ads/${uuidv4()}.${ext}`
 ) {
   if (!ACCESS_KEY_ID || !SECRET_ACCESS_KEY || !BUCKET || !ENDPOINT) {
     throw new Error("Configurações do Storj incompletas no .env");
   }
 
   const body = file instanceof ArrayBuffer ? Buffer.from(file) : file;
-  const key = `site-builder/ads/${uuidv4()}.${ext}`;
   const upload = new Upload({
     client: s3Client,
     params: {
@@ -165,4 +175,41 @@ export async function uploadSiteBuilderVideo(
 
   await upload.done();
   return key;
+}
+
+/** Arquivos de uma pasta do bucket (até `max`), com tamanho e data. */
+export async function listFiles(
+  prefix: string,
+  max = 2000
+): Promise<{ key: string; lastModified?: Date; size: number }[]> {
+  if (!ACCESS_KEY_ID || !SECRET_ACCESS_KEY || !BUCKET || !ENDPOINT) {
+    throw new Error("Configurações do Storj incompletas no .env");
+  }
+  const out: { key: string; lastModified?: Date; size: number }[] = [];
+  let token: string | undefined;
+  do {
+    const page = await s3Client.send(
+      new ListObjectsV2Command({
+        Bucket: BUCKET,
+        ContinuationToken: token,
+        MaxKeys: 1000,
+        Prefix: prefix,
+      })
+    );
+    for (const o of page.Contents ?? []) {
+      if (o.Key)
+        out.push({
+          key: o.Key,
+          lastModified: o.LastModified,
+          size: o.Size ?? 0,
+        });
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token && out.length < max);
+  return out.slice(0, max);
+}
+
+/** Apaga o arquivo e avisa se não deu (a biblioteca precisa saber, ao contrário de `deleteFile`). */
+export async function removeFile(key: string): Promise<void> {
+  await s3Client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
 }

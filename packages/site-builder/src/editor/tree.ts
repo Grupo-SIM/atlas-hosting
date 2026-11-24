@@ -6,8 +6,11 @@ import {
   type Fx,
   type Site,
 } from "../model/index.js";
+import { cleanPlace, type Place } from "../model/place.js";
 import { ELEMENT_PATH, isStyleEntry } from "../model/style.js";
 import type { Route } from "../renderer/routes.js";
+import { formatTranslate, parseTranslate } from "./free-move.js";
+import { cleanGroups } from "./groups.js";
 
 /**
  * Cada "raiz" é uma lista de blocos editável do site:
@@ -204,6 +207,80 @@ export function updateBlockFx(
   return next;
 }
 
+/**
+ * Põe uma imagem ou um vídeo solto dentro do bloco `hostId`, na posição dada (como no Canva). O item é um bloco
+ * "Imagem" filho com `place`; o bloco Imagem já mostra vídeo, YouTube e Vimeo pelo mesmo campo.
+ */
+export function addFreeMedia(
+  site: Site,
+  hostId: string,
+  src: string,
+  place: Place
+): { id?: string; site: Site } {
+  const next = clone(site);
+  const host = findBlock(next, hostId);
+  const clean = cleanPlace(place);
+  if (!(host && clean)) return { site };
+  const item = createBlock("image");
+  item.props = { ...item.props, src };
+  item.place = clean;
+  host.children = [...(host.children ?? []), item];
+  return { id: item.id, site: next };
+}
+
+/** Nova posição (ou tamanho) do item solto. */
+export function setBlockPlace(site: Site, id: string, place: Place): Site {
+  const clean = cleanPlace(place);
+  const next = clone(site);
+  const block = findBlock(next, id);
+  if (!(block?.place && clean)) return site;
+  block.place = clean;
+  return next;
+}
+
+/** Troca os grupos de elementos do bloco (lista vazia apaga). */
+export function setBlockGroups(
+  site: Site,
+  id: string,
+  groups: string[][]
+): Site {
+  const next = clone(site);
+  const block = findBlock(next, id);
+  if (!block) return site;
+  const clean = cleanGroups(groups);
+  block.groups = clean.length ? clean : undefined;
+  return next;
+}
+
+/**
+ * Mesmo deslocamento extra (dx, dy em px do site) para vários elementos do bloco, numa alteração só. Os de `inline`
+ * (texto em linha) passam a `inline-block`, senão o `translate` não vale neles.
+ */
+export function shiftElements(
+  site: Site,
+  id: string,
+  paths: string[],
+  dx: number,
+  dy: number,
+  inline: ReadonlySet<string> = new Set()
+): Site {
+  let next = site;
+  for (const path of paths) {
+    const block = findBlock(next, id);
+    if (!block) return site;
+    const style = block.elStyles?.[path];
+    const base = parseTranslate(style?.translate);
+    const x = Math.round(base.x + dx);
+    const y = Math.round(base.y + dy);
+    const zero = x === 0 && y === 0;
+    next = updateElementStyle(next, id, path, {
+      ...(inline.has(path) && !zero ? { display: "inline-block" } : {}),
+      translate: zero ? undefined : formatTranslate({ x, y }),
+    });
+  }
+  return next;
+}
+
 export function setBlockHidden(site: Site, id: string, hidden: boolean): Site {
   const next = clone(site);
   const block = findBlock(next, id);
@@ -248,7 +325,9 @@ export function withNewIds(block: Block): Block {
     children: block.children?.map(withNewIds),
     elStyles: block.elStyles ? structuredClone(block.elStyles) : undefined,
     fx: block.fx ? structuredClone(block.fx) : undefined,
+    groups: block.groups ? structuredClone(block.groups) : undefined,
     hidden: block.hidden,
+    place: block.place ? { ...block.place } : undefined,
     props: structuredClone(block.props),
     style: block.style ? structuredClone(block.style) : undefined,
   };

@@ -1452,13 +1452,23 @@ export function Inspector({
             ))}
           </Section>
           <Section scope="page" title="Fonte">
+            <p className="sbe-fieldhelp">
+              Vale para o site inteiro: títulos, textos, menu, botões e
+              etiquetas. Para mudar só um trecho, use “Tipografia” no bloco ou
+              no texto.
+            </p>
             {SITE_FONTS.map(f => (
               <button
                 className="sbe-btn"
                 key={f}
                 onClick={() =>
                   onTheme(
-                    { fontBody: fontStack(f), fontHeading: fontStack(f) },
+                    {
+                      fontAccent: fontStack(f),
+                      fontAll: "on",
+                      fontBody: fontStack(f),
+                      fontHeading: fontStack(f),
+                    },
                     "Fonte"
                   )
                 }

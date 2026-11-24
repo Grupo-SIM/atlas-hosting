@@ -82,6 +82,28 @@ describe("repairSite", () => {
     expect(siteSchema.safeParse(content).success).toBe(true);
   });
 
+  test("grupos de elementos: válidos ficam, inválidos são ajustados", () => {
+    const site = base();
+    const a = site.footer[0];
+    const b = site.header[0];
+    if (!(a && b)) throw new Error("sem rodapé ou cabeçalho");
+    a.groups = [
+      ["1", "2.1"],
+      ["3", "3.1"],
+    ];
+    b.groups = [["1"], ["x", "2"]];
+    expect(siteSchema.safeParse(site).success).toBe(false);
+
+    const { content, fixes } = repairSite(site);
+    expect(siteSchema.safeParse(content).success).toBe(true);
+    const fa = (content as typeof site).footer[0];
+    const fb = (content as typeof site).header[0];
+    // "3.1" está dentro de "3": sobra um item só, que não faz grupo.
+    expect(fa?.groups).toEqual([["1", "2.1"]]);
+    expect(fb?.groups).toBeUndefined();
+    expect(fixes.join(" ")).toContain("grupo inválido");
+  });
+
   test("não altera o objeto recebido", () => {
     const site = base();
     const block = site.pages[0]?.blocks[0];

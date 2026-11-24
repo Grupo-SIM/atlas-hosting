@@ -3,7 +3,7 @@
 import type { Site } from "@repo/site-builder";
 import { SiteEditor } from "@repo/site-builder/editor";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -20,6 +20,7 @@ import { friendlyError } from "@/lib/site-builder/stale-action";
 import { aiConfig } from "../../../[siteId]/components/SiteEditorClient";
 import { resolveYoutubeChannel } from "../../../actions";
 import {
+  mediaLibrary,
   uploadSiteFontFile,
   uploadSiteMedia,
 } from "../../../components/upload-media";
@@ -52,6 +53,8 @@ export default function TemplateEditorClient({
   templateName: string;
 }) {
   const router = useRouter();
+  // Imagens e vídeos da conta de quem edita o template (aba "Mídia").
+  const library = useMemo(() => mediaLibrary(), []);
   // O aviso volta toda vez que a página abre: o estado não é guardado em lugar nenhum.
   const [entered, setEntered] = useState(false);
   const [hasDraft, setHasDraft] = useState(initialDraft);
@@ -140,6 +143,7 @@ export default function TemplateEditorClient({
         basePath={`/criador-de-sites/templates/${templateId}`}
         exitHref="/criador-de-sites/novo"
         initialSite={initialSite}
+        library={library}
         onLoadShorts={loadShorts}
         onResolveChannel={async input => {
           try {
@@ -160,7 +164,7 @@ export default function TemplateEditorClient({
           return result;
         }}
         onUploadFont={uploadSiteFontFile}
-        onUploadImage={uploadSiteMedia}
+        onUploadImage={file => uploadSiteMedia(file)}
         originalSite={originalSite}
         storageKey={`template:${templateId}`}
       />
