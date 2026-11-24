@@ -13,6 +13,7 @@ import {
 } from "../blocks/registry.js";
 import type { BlockGroup } from "../blocks/types.js";
 import { Icon } from "./icons.js";
+import { SaveElementModal } from "./SaveElementModal.js";
 import type { ElementLibrary, SavedElement } from "./types.js";
 
 /** Ordem e nome dos grupos na biblioteca: o que é mais visual vem primeiro. */
@@ -299,6 +300,7 @@ export function ElementsPanel({
   const q = plain(query.trim());
   const [mine, setMine] = useState<SavedElement[] | null>(null);
   const [mineError, setMineError] = useState("");
+  const [renaming, setRenaming] = useState<SavedElement | null>(null);
 
   // `version` muda quando um elemento é salvo: recarrega.
   useEffect(() => {
@@ -407,6 +409,17 @@ export function ElementsPanel({
                         {getBlockDefinition(el.block.type)?.label ?? "Bloco"}
                       </small>
                     </button>
+                    {library.rename ? (
+                      <button
+                        aria-label={`Renomear ${el.name}`}
+                        className="sbl-del sbl-ren"
+                        onClick={() => setRenaming(el)}
+                        title="Renomear"
+                        type="button"
+                      >
+                        <Icon name="pencil" size={11} />
+                      </button>
+                    ) : null}
                     <button
                       aria-label={`Excluir ${el.name}`}
                       className="sbl-del"
@@ -421,6 +434,23 @@ export function ElementsPanel({
               </div>
             )}
           </section>
+        ) : null}
+        {renaming && library?.rename ? (
+          <SaveElementModal
+            defaultName={renaming.name}
+            onClose={() => setRenaming(null)}
+            onSave={async name => {
+              const updated = await library.rename?.(renaming.key, name);
+              if (updated)
+                setMine(list =>
+                  (list ?? []).map(m =>
+                    m.key === updated.key ? { ...m, name: updated.name } : m
+                  )
+                );
+            }}
+            partial={false}
+            rename
+          />
         ) : null}
         {group === "mine"
           ? null

@@ -174,9 +174,13 @@ export const fontFaceCss = (fonts: FontFile[]) =>
  * URL do CSS do Google Fonts: fontes do tema + qualquer fonte conhecida usada em estilos de
  * blocos/elementos (`'Nome'` no JSON do site). Só nomes da lista, nunca texto do usuário.
  */
-export function fontStylesheet(site: {
-  theme: Record<string, string>;
-}): string | null {
+export function fontStylesheet(
+  site: {
+    theme: Record<string, string>;
+  },
+  /** Templates de origem de elementos salvos usados no site: as fontes fixas deles também vão. */
+  originVariants: string[] = []
+): string | null {
   const theme = site.theme;
   const names: string[] = [];
   for (const key of ["fontBody", "fontHeading", "fontAccent"]) {
@@ -187,80 +191,86 @@ export function fontStylesheet(site: {
   for (const f of SITE_FONTS)
     if (!names.includes(f) && json.includes(`'${f}'`)) names.push(f);
   if (names.length === 0) return null;
-  // A variante spyhacker usa fontes extras em alguns blocos (fixas, nunca texto do usuário).
-  if (isSpy(theme))
-    for (const extra of SPY_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  // A variante central usa Poppins/Roboto nos posts e nos botões (fixas, nunca texto do usuário).
-  if (isCentral(theme))
-    for (const extra of CENTRAL_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isSeguidores(theme))
-    for (const extra of SEGUIDORES_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isMotorista(theme))
-    for (const extra of MOTORISTA_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isRaiz(theme))
-    for (const extra of RAIZ_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isSim(theme))
-    for (const extra of SIM_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isOutroLado(theme))
-    for (const extra of OUTROLADO_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isHabilidades(theme))
-    for (const extra of HABILIDADES_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isInstafan(theme))
-    for (const extra of INSTAFAN_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isCorte(theme))
-    if (isViralpack(theme))
-      for (const extra of VIRALPACK_EXTRA_FONTS)
+  // Fontes fixas de cada template (o do site e o de origem de elementos salvos de outro template).
+  for (const t of [
+    theme,
+    ...originVariants.map(variant => ({ ...theme, variant })),
+  ]) {
+    // A variante spyhacker usa fontes extras em alguns blocos (fixas, nunca texto do usuário).
+    if (isSpy(t))
+      for (const extra of SPY_EXTRA_FONTS)
         if (!names.includes(extra)) names.push(extra);
-  if (isGrana(theme))
-    for (const extra of GRANA_EXTRA_FONTS)
+    // A variante central usa Poppins/Roboto nos posts e nos botões (fixas, nunca texto do usuário).
+    if (isCentral(t))
+      for (const extra of CENTRAL_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isSeguidores(t))
+      for (const extra of SEGUIDORES_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isMotorista(t))
+      for (const extra of MOTORISTA_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isRaiz(t))
+      for (const extra of RAIZ_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isSim(t))
+      for (const extra of SIM_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isOutroLado(t))
+      for (const extra of OUTROLADO_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isHabilidades(t))
+      for (const extra of HABILIDADES_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isInstafan(t))
+      for (const extra of INSTAFAN_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isCorte(t))
+      if (isViralpack(t))
+        for (const extra of VIRALPACK_EXTRA_FONTS)
+          if (!names.includes(extra)) names.push(extra);
+    if (isGrana(t))
+      for (const extra of GRANA_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    for (const extra of CORTE_EXTRA_FONTS)
       if (!names.includes(extra)) names.push(extra);
-  for (const extra of CORTE_EXTRA_FONTS)
-    if (!names.includes(extra)) names.push(extra);
-  if (isGatilhos(theme))
-    for (const extra of GATILHOS_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isVslMilionario(theme))
-    for (const extra of VSLMILIONARIO_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isPresets(theme))
-    for (const extra of PRESETS_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isPagaTg(theme))
-    for (const extra of PAGATG_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isDiario(theme))
-    for (const extra of DIARIO_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isConsultoria(theme))
-    for (const extra of CONSULTORIA_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isIgreja(theme))
-    for (const extra of IGREJA_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isPousada(theme))
-    for (const extra of POUSADA_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isSaut(theme))
-    for (const extra of SAUT_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isSorveteria(theme))
-    for (const extra of SORVETERIA_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isFundacao(theme))
-    for (const extra of FUNDACAO_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
-  if (isUniverso(theme))
-    for (const extra of UNIVERSO_EXTRA_FONTS)
-      if (!names.includes(extra)) names.push(extra);
+    if (isGatilhos(t))
+      for (const extra of GATILHOS_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isVslMilionario(t))
+      for (const extra of VSLMILIONARIO_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isPresets(t))
+      for (const extra of PRESETS_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isPagaTg(t))
+      for (const extra of PAGATG_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isDiario(t))
+      for (const extra of DIARIO_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isConsultoria(t))
+      for (const extra of CONSULTORIA_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isIgreja(t))
+      for (const extra of IGREJA_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isPousada(t))
+      for (const extra of POUSADA_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isSaut(t))
+      for (const extra of SAUT_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isSorveteria(t))
+      for (const extra of SORVETERIA_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isFundacao(t))
+      for (const extra of FUNDACAO_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+    if (isUniverso(t))
+      for (const extra of UNIVERSO_EXTRA_FONTS)
+        if (!names.includes(extra)) names.push(extra);
+  }
   const families = names
     .map(n => {
       const family = n.replaceAll(" ", "+");

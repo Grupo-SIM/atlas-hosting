@@ -139,3 +139,41 @@ export async function DELETE(request: Request) {
     );
   }
 }
+
+/** Renomeia um elemento salvo (só da pasta da própria conta): o bloco fica igual, muda só o nome. */
+export async function PATCH(request: Request) {
+  if (!isSameOrigin(request.headers)) return forbiddenOrigin();
+  let body: { key?: unknown; name?: unknown; site?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return badRequest("Pedido inválido.");
+  }
+  const who = await owner(body.site);
+  if ("response" in who) return who.response;
+  const name = cleanElementName(body.name);
+  if (!name) return badRequest("Dê um nome ao elemento.");
+  if (!(typeof body.key === "string" && ownsElementKey(who.ownerId, body.key)))
+    return badRequest("Elemento não encontrado.");
+  try {
+    const data = JSON.parse(await getText(body.key)) as Stored;
+    const block = blockSchema.safeParse(data.block);
+    if (!block.success) return badRequest("Elemento não encontrado.");
+    const stored: Stored = {
+      at: String(data.at ?? ""),
+      block: block.data,
+      name,
+    };
+    await putText(body.key, JSON.stringify(stored));
+    return Response.json({
+      item: { at: stored.at, block: block.data, key: body.key, name },
+      ok: true,
+    });
+  } catch (error) {
+    console.error("Erro ao renomear em Meus elementos:", error);
+    return Response.json(
+      { error: "Não foi possível renomear agora. Tente de novo.", ok: false },
+      { status: 502 }
+    );
+  }
+}

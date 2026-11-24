@@ -160,7 +160,7 @@ const elementsUrl = (siteId?: string) =>
   `/api/site-builder/elements${siteId ? `?site=${encodeURIComponent(siteId)}` : ""}`;
 
 async function elementsCall<T extends { ok: boolean }>(
-  method: "DELETE" | "GET" | "POST",
+  method: "DELETE" | "GET" | "PATCH" | "POST",
   siteId?: string,
   body?: unknown
 ): Promise<T> {
@@ -207,3 +207,16 @@ export const saveElement = async (
 export const deleteElement = async (key: string, siteId?: string) => {
   await elementsCall<{ ok: true }>("DELETE", siteId, { key, site: siteId });
 };
+
+export const renameElement = async (
+  key: string,
+  name: string,
+  siteId?: string
+) =>
+  (
+    await elementsCall<{ item: SavedElementItem; ok: true }>("PATCH", siteId, {
+      key,
+      name,
+      site: siteId,
+    })
+  ).item;

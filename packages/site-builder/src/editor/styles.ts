@@ -47,6 +47,7 @@ export const editorCss = `
 .sbl-sub{padding:0 4px;color:var(--soft);font-size:10px;line-height:1.2;text-align:center}
 .sbe .sbl-mine .sbl-del{position:absolute;top:4px;right:4px;display:none;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:#fff;color:var(--ink);box-shadow:0 1px 3px #0003}
 .sbl-mine:hover .sbl-del,.sbe .sbl-mine .sbl-del:focus-visible{display:flex}
+.sbe .sbl-mine .sbl-ren{right:28px}
 .sbl-empty{margin:0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;color:var(--mute);font-size:12px;line-height:1.45}
 .sbl-badge{padding:3px 10px;border-radius:999px;background:#e11d48;color:#fff;font-size:11px;font-weight:700}
 .sbl-polaroid{display:flex;padding:5px 5px 11px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);transform:rotate(-4deg)}

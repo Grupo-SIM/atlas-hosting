@@ -636,7 +636,7 @@ export function SiteEditor({
   const hoverRef = useRef<HTMLElement | null>(null);
   const [focusHint, setFocusHint] = useState<FocusHint>({ n: 0, value: "" });
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  /** Vídeo de um botão com popup aberto por Alt + clique no canvas. */
+  /** Vídeo de um botão com popup aberto por Ctrl/Cmd + clique no canvas. */
   const [video, setVideo] = useState<{ label: string; src: string } | null>(
     null
   );
@@ -2713,7 +2713,7 @@ export function SiteEditor({
   const groupSelection = () => {
     if (!(selected && multiPaths)) {
       flash(
-        "Para agrupar, segure Shift ou Ctrl e clique em dois ou mais itens do mesmo bloco (ou marque uma área arrastando a partir de um espaço vazio)."
+        "Para agrupar, segure Shift e clique em dois ou mais itens do mesmo bloco (ou marque uma área arrastando a partir de um espaço vazio)."
       );
       return;
     }
@@ -2855,6 +2855,8 @@ export function SiteEditor({
       }
       block = cropBlock(selected, cropPaths(all, keep));
     } else block = { ...structuredClone(selected), anchor: undefined };
+    // O template de onde veio: em outro template o elemento leva este visual (sem mudar o resto da página).
+    if (site.theme.variant) block.origin = block.origin ?? site.theme.variant;
     setSaving({
       block,
       name: suggestName(labelOf(selected.type), keep.length),
@@ -3149,8 +3151,8 @@ export function SiteEditor({
     const anchor = target.closest("a");
     if (anchor) {
       e.preventDefault();
-      // Clique comum só seleciona para editar; Alt + clique abre o link (Ctrl/Cmd + clique soma à seleção).
-      if (e.altKey) {
+      // Clique comum só seleciona para editar; Ctrl/Cmd + clique abre o link (outra página, vídeo do botão…).
+      if (e.ctrlKey || e.metaKey) {
         const popup = anchor.getAttribute("data-sb-video");
         if (popup) {
           setVideo({
@@ -3184,15 +3186,9 @@ export function SiteEditor({
       : null;
     const path = block && el ? pathWithin(el, block) : "";
 
-    // Shift ou Ctrl/Cmd + clique num item do mesmo bloco: soma (ou tira) da seleção, para mover, alinhar, agrupar,
-    // duplicar ou excluir juntos.
-    if (
-      (e.shiftKey || e.ctrlKey || e.metaKey) &&
-      block &&
-      blockId === selectedId &&
-      path &&
-      elPath
-    ) {
+    // Shift + clique num item do mesmo bloco: soma (ou tira) da seleção, para mover, alinhar, agrupar, duplicar,
+    // salvar ou excluir juntos.
+    if (e.shiftKey && block && blockId === selectedId && path && elPath) {
       const paths = toggleMember(multiPaths ?? [elPath], path);
       selectMany(block, paths, paths.includes(path) ? path : paths[0]);
       return;
@@ -5268,7 +5264,7 @@ export function SiteEditor({
             .join(" ")}
           onClickCapture={onCanvasClick}
           // No Mac, Ctrl + clique é o clique direito (abre o menu e não dispara o clique): vale como Ctrl + clique
-          // de seleção, como no Windows.
+          // (abrir o link), como no Windows.
           onContextMenuCapture={e => {
             if (!e.ctrlKey || e.metaKey) return;
             e.preventDefault();

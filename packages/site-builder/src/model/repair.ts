@@ -222,6 +222,15 @@ function repairBlocks(raw: unknown, note: (what: string) => void): Obj[] {
         else delete block.groups;
       }
 
+      if (
+        block.origin !== undefined &&
+        !(
+          typeof block.origin === "string" &&
+          /^[a-z0-9-]{1,40}$/.test(block.origin)
+        )
+      )
+        delete block.origin;
+
       if (block.place !== undefined) {
         const place = cleanPlace(block.place);
         if (JSON.stringify(place) !== JSON.stringify(block.place))

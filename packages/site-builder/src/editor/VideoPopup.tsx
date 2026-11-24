@@ -9,7 +9,7 @@ const PLAYER =
 export const isPopupPlayer = (src: string): boolean => PLAYER.test(src);
 
 /**
- * Vídeo de um botão com popup (`a[data-sb-video]`), aberto no editor com Alt + clique — o mesmo
+ * Vídeo de um botão com popup (`a[data-sb-video]`), aberto no editor com Ctrl/Cmd + clique — o mesmo
  * que o visitante vê no site publicado. Fecha no ×, no Esc ou clicando fora.
  */
 export function VideoPopup({

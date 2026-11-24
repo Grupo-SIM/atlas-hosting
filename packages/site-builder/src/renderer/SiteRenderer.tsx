@@ -121,86 +121,102 @@ function cssKey(css: string): string {
   return (h >>> 0).toString(36);
 }
 
-export function SiteRenderer({
-  basePath = "",
-  frameQueries = false,
-  mode = "view",
-  narrow = false,
-  path,
-  query = {},
-  site,
-  skipFonts = false,
-  skipFxRuntime = false,
-  thumbnail = false,
-}: SiteRendererProps) {
-  const route = resolveRoute(site, path, mode);
-  const fonts = skipFonts ? "" : fontStylesheet(site);
-  const notFoundPage =
-    route.kind === "notFound"
-      ? site.pages.find(p => p.slug === "404")
-      : undefined;
-  const wide =
-    route.kind === "category" ||
-    (route.kind === "page" && route.page.wide === true);
-  const prose = route.kind === "page" && route.page.prose === true;
-  const bare = route.kind === "page" && route.page.bare === true;
-  const journal = isJournal(site.theme);
-  const portal = isPortal(site.theme);
-  const spy = isSpy(site.theme);
-  const central = isCentral(site.theme);
-  const market = isMarketplace(site.theme);
-  const margem = isMargem(site.theme);
-  const patrimonial = isPatrimonial(site.theme);
-  const motorista = isMotorista(site.theme);
-  const areaflix = isAreaflix(site.theme);
-  const resolvit = isResolvit(site.theme);
-  const zyrion = isZyrion(site.theme);
-  const seguidores = isSeguidores(site.theme);
-  const raiz = isRaiz(site.theme);
-  const holofote = isHolofote(site.theme);
-  const sim = isSim(site.theme);
-  const pagatg = isPagaTg(site.theme);
-  const outrolado = isOutroLado(site.theme);
-  const habilidades = isHabilidades(site.theme);
-  const presets = isPresets(site.theme);
-  const instafan = isInstafan(site.theme);
-  const seopack = isSeopack(site.theme);
-  const atlas = isAtlas(site.theme);
-  const vslmilionario = isVslMilionario(site.theme);
-  const gatilhos = isGatilhos(site.theme);
-  const corte = isCorte(site.theme);
-  const viralpack = isViralpack(site.theme);
-  const consultoria = isConsultoria(site.theme);
-  const diario = isDiario(site.theme);
-  const grana = isGrana(site.theme);
-  const universo = isUniverso(site.theme);
-  const pousada = isPousada(site.theme);
-  const igreja = isIgreja(site.theme);
-  const saut = isSaut(site.theme);
-  const sorveteria = isSorveteria(site.theme);
-  const fundacao = isFundacao(site.theme);
-
-  const forFrame = (text: string) => (frameQueries ? previewCss(text) : text);
-  const ctx: RenderContext = {
-    basePath,
-    current: {
-      category: route.kind === "category" ? route.category : undefined,
-      post: route.kind === "post" ? route.post : undefined,
-    },
-    frameQueries,
-    mode,
-    path,
-    query,
-    renderBlocks: blocks => renderBlocks(blocks, ctx),
-    site,
-    thumbnail,
+/** Templates de origem dos elementos salvos de outro template usados no site (sem repetir). */
+export function originsOf(site: Site): string[] {
+  const out = new Set<string>();
+  const walk = (blocks: Block[]) => {
+    for (const b of blocks) {
+      if (b.origin && b.origin !== site.theme.variant) out.add(b.origin);
+      walk(b.children ?? []);
+    }
   };
+  walk(site.header);
+  walk(site.footer);
+  walk(site.postLayout);
+  walk(site.categoryLayout);
+  for (const p of site.pages) walk(p.blocks);
+  for (const p of site.posts) walk(p.blocks);
+  return [...out];
+}
+
+/**
+ * CSS do template de origem de cada elemento salvo de outro template, valendo só dentro dele: as regras da raiz do
+ * template de origem (`.sb.sb-pt …`) passam a valer em `[data-sb-origin="portal"] …`, e as variáveis do template
+ * vão no próprio bloco. As cores seguem o tema do site onde o elemento está.
+ */
+export function originCss(site: Site): string {
+  let css = "";
+  for (const origin of originsOf(site)) {
+    const look = lookOf({ ...site.theme, variant: origin });
+    if (!look.css) continue;
+    const scope = `[data-sb-origin="${origin}"]`;
+    let scoped = look.css;
+    for (const cls of look.classes) {
+      const esc = cls.replace(/[-]/g, "\\-");
+      scoped = scoped
+        .replace(new RegExp(`\\.sb\\.${esc}(?![\\w-])`, "g"), `.sb ${scope}`)
+        .replace(new RegExp(`\\.${esc}(?![\\w-])`, "g"), scope);
+    }
+    const vars = Object.entries(look.vars)
+      .map(([k, v]) => `${k}:${v}`)
+      .join(";");
+    css += `${vars ? `.sb ${scope}{${vars}}` : ""}${scoped}`;
+  }
+  return css;
+}
+
+/**
+ * Visual próprio do template (`theme.variant`): as classes da raiz, as variáveis de CSS e o CSS da variante. Serve
+ * ao site inteiro e aos elementos salvos de outro template (`block.origin`), que levam o visual de onde vieram.
+ */
+export function lookOf(theme: Record<string, string>): {
+  central: boolean;
+  classes: string[];
+  css: string;
+  journal: boolean;
+  vars: Record<string, string>;
+} {
+  const journal = isJournal(theme);
+  const portal = isPortal(theme);
+  const spy = isSpy(theme);
+  const central = isCentral(theme);
+  const market = isMarketplace(theme);
+  const margem = isMargem(theme);
+  const patrimonial = isPatrimonial(theme);
+  const motorista = isMotorista(theme);
+  const areaflix = isAreaflix(theme);
+  const resolvit = isResolvit(theme);
+  const zyrion = isZyrion(theme);
+  const seguidores = isSeguidores(theme);
+  const raiz = isRaiz(theme);
+  const holofote = isHolofote(theme);
+  const sim = isSim(theme);
+  const pagatg = isPagaTg(theme);
+  const outrolado = isOutroLado(theme);
+  const habilidades = isHabilidades(theme);
+  const presets = isPresets(theme);
+  const instafan = isInstafan(theme);
+  const seopack = isSeopack(theme);
+  const atlas = isAtlas(theme);
+  const vslmilionario = isVslMilionario(theme);
+  const gatilhos = isGatilhos(theme);
+  const corte = isCorte(theme);
+  const viralpack = isViralpack(theme);
+  const consultoria = isConsultoria(theme);
+  const diario = isDiario(theme);
+  const grana = isGrana(theme);
+  const universo = isUniverso(theme);
+  const pousada = isPousada(theme);
+  const igreja = isIgreja(theme);
+  const saut = isSaut(theme);
+  const sorveteria = isSorveteria(theme);
+  const fundacao = isFundacao(theme);
 
   // CSS da variante do template (além do base): a primeira que valer, na mesma ordem de antes.
   const variants: [boolean, string][] = [
     [fundacao, fundacaoCss],
     [igreja, igrejaCss],
-    [pousada, pousada ? pousadaCss(site.theme) : ""],
+    [pousada, pousada ? pousadaCss(theme) : ""],
     [saut, sautCss],
     [sorveteria, sorveteriaCss],
     [universo, universoCss],
@@ -235,6 +251,125 @@ export function SiteRenderer({
     [vslmilionario, vslmilionarioCss],
   ];
   const variantCss = variants.find(([on]) => on)?.[1] ?? "";
+  const classes = [
+    journal ? "sb-j" : "",
+    portal ? "sb-pt" : "",
+    spy ? "sb-sh" : "",
+    central ? "sb-ct" : "",
+    market ? "sb-mk" : "",
+    margem ? "sb-mg" : "",
+    patrimonial ? "sb-cp" : "",
+    motorista ? "sb-cm" : "",
+    areaflix ? "sb-af" : "",
+    resolvit ? "sb-rv" : "",
+    zyrion ? "sb-zy" : "",
+    seguidores ? "sb-sg" : "",
+    raiz ? "sb-mr" : "",
+    holofote ? "sb-hf" : "",
+    sim ? "sb-si" : "",
+    pagatg ? "sb-pg" : "",
+    outrolado ? "sb-ol" : "",
+    habilidades ? "sb-hc" : "",
+    presets ? "sb-p7" : "",
+    instafan ? "sb-if" : "",
+    seopack ? "sb-sp" : "",
+    atlas ? "sb-at" : "",
+    vslmilionario ? "sb-vm" : "",
+    gatilhos ? "sb-gm" : "",
+    corte ? "sb-ac" : "",
+    viralpack ? "sb-vp" : "",
+    consultoria ? "sb-cf" : "",
+    diario ? "sb-dd" : "",
+    grana ? "sb-gh" : "",
+    universo ? "sb-uv" : "",
+    pousada ? "sb-vv" : "",
+    igreja ? "sb-cv" : "",
+    saut ? "sb-sa" : "",
+    sorveteria ? "sb-fr" : "",
+    fundacao ? "sb-sv" : "",
+  ].filter(Boolean) as string[];
+  const vars = {
+    ...themeVars(theme),
+    ...(journal ? journalVars(theme) : {}),
+    ...(portal ? portalVars(theme) : {}),
+    ...(central ? centralVars(theme) : {}),
+    ...(market ? marketplaceVars(theme) : {}),
+    ...(margem ? margemVars(theme) : {}),
+    ...(patrimonial ? patrimonialVars(theme) : {}),
+    ...(motorista ? motoristaVars(theme) : {}),
+    ...(areaflix ? areaflixVars(theme) : {}),
+    ...(resolvit ? resolvitVars(theme) : {}),
+    ...(zyrion ? zyrionVars(theme) : {}),
+    ...(seguidores ? seguidoresVars(theme) : {}),
+    ...(raiz ? raizVars(theme) : {}),
+    ...(holofote ? holofoteVars(theme) : {}),
+    ...(sim ? simVars(theme) : {}),
+    ...(pagatg ? pagatgVars(theme) : {}),
+    ...(outrolado ? outroladoVars(theme) : {}),
+    ...(habilidades ? habilidadesVars(theme) : {}),
+    ...(presets ? presetsVars(theme) : {}),
+    ...(instafan ? instafanVars(theme) : {}),
+    ...(seopack ? seopackVars(theme) : {}),
+    ...(atlas ? atlasVars(theme) : {}),
+    ...(vslmilionario ? vslmilionarioVars(theme) : {}),
+    ...(gatilhos ? gatilhosVars(theme) : {}),
+    ...(corte ? corteVars(theme) : {}),
+    ...(viralpack ? viralpackVars(theme) : {}),
+    ...(consultoria ? consultoriaVars(theme) : {}),
+    ...(diario ? diarioVars(theme) : {}),
+    ...(grana ? granaVars(theme) : {}),
+    ...(universo ? universoVars(theme) : {}),
+    ...(pousada ? pousadaVars(theme) : {}),
+    ...(igreja ? igrejaVars(theme) : {}),
+    ...(saut ? sautVars(theme) : {}),
+    ...(sorveteria ? sorveteriaVars(theme) : {}),
+    ...(fundacao ? fundacaoVars(theme) : {}),
+  } as Record<string, string>;
+  return { central, classes, css: variantCss, journal, vars };
+}
+export function SiteRenderer({
+  basePath = "",
+  frameQueries = false,
+  mode = "view",
+  narrow = false,
+  path,
+  query = {},
+  site,
+  skipFonts = false,
+  skipFxRuntime = false,
+  thumbnail = false,
+}: SiteRendererProps) {
+  const route = resolveRoute(site, path, mode);
+  const fonts = skipFonts ? "" : fontStylesheet(site, originsOf(site));
+  const notFoundPage =
+    route.kind === "notFound"
+      ? site.pages.find(p => p.slug === "404")
+      : undefined;
+  const wide =
+    route.kind === "category" ||
+    (route.kind === "page" && route.page.wide === true);
+  const prose = route.kind === "page" && route.page.prose === true;
+  const bare = route.kind === "page" && route.page.bare === true;
+  const look = lookOf(site.theme);
+  const { central, journal } = look;
+
+  const forFrame = (text: string) => (frameQueries ? previewCss(text) : text);
+  const ctx: RenderContext = {
+    basePath,
+    current: {
+      category: route.kind === "category" ? route.category : undefined,
+      post: route.kind === "post" ? route.post : undefined,
+    },
+    frameQueries,
+    mode,
+    path,
+    query,
+    renderBlocks: blocks => renderBlocks(blocks, ctx),
+    site,
+    thumbnail,
+  };
+
+  const variantCss = look.css + originCss(site);
   const fontFaces = skipFonts ? "" : fontFaceCss(customFonts(site.theme));
 
   return (
@@ -248,80 +383,13 @@ export function SiteRenderer({
         prose ? "sb-prose" : "",
         journal ? "sb-j" : "",
         (journal || central) && bare ? "sb-bare" : "",
-        portal ? "sb-pt" : "",
-        spy ? "sb-sh" : "",
-        central ? "sb-ct" : "",
-        market ? "sb-mk" : "",
-        margem ? "sb-mg" : "",
-        patrimonial ? "sb-cp" : "",
-        motorista ? "sb-cm" : "",
-        areaflix ? "sb-af" : "",
-        resolvit ? "sb-rv" : "",
-        zyrion ? "sb-zy" : "",
-        seguidores ? "sb-sg" : "",
-        raiz ? "sb-mr" : "",
-        holofote ? "sb-hf" : "",
-        sim ? "sb-si" : "",
-        pagatg ? "sb-pg" : "",
-        outrolado ? "sb-ol" : "",
-        habilidades ? "sb-hc" : "",
-        presets ? "sb-p7" : "",
-        instafan ? "sb-if" : "",
-        seopack ? "sb-sp" : "",
-        atlas ? "sb-at" : "",
-        vslmilionario ? "sb-vm" : "",
-        gatilhos ? "sb-gm" : "",
-        corte ? "sb-ac" : "",
-        viralpack ? "sb-vp" : "",
-        consultoria ? "sb-cf" : "",
-        diario ? "sb-dd" : "",
-        grana ? "sb-gh" : "",
-        universo ? "sb-uv" : "",
-        pousada ? "sb-vv" : "",
-        igreja ? "sb-cv" : "",
-        saut ? "sb-sa" : "",
-        sorveteria ? "sb-fr" : "",
-        fundacao ? "sb-sv" : "",
+        ...look.classes.filter(c => c !== "sb-j"),
       ]
         .filter(Boolean)
         .join(" ")}
       style={
         {
-          ...themeVars(site.theme),
-          ...(journal ? journalVars(site.theme) : {}),
-          ...(portal ? portalVars(site.theme) : {}),
-          ...(central ? centralVars(site.theme) : {}),
-          ...(market ? marketplaceVars(site.theme) : {}),
-          ...(margem ? margemVars(site.theme) : {}),
-          ...(patrimonial ? patrimonialVars(site.theme) : {}),
-          ...(motorista ? motoristaVars(site.theme) : {}),
-          ...(areaflix ? areaflixVars(site.theme) : {}),
-          ...(resolvit ? resolvitVars(site.theme) : {}),
-          ...(zyrion ? zyrionVars(site.theme) : {}),
-          ...(seguidores ? seguidoresVars(site.theme) : {}),
-          ...(raiz ? raizVars(site.theme) : {}),
-          ...(holofote ? holofoteVars(site.theme) : {}),
-          ...(sim ? simVars(site.theme) : {}),
-          ...(pagatg ? pagatgVars(site.theme) : {}),
-          ...(outrolado ? outroladoVars(site.theme) : {}),
-          ...(habilidades ? habilidadesVars(site.theme) : {}),
-          ...(presets ? presetsVars(site.theme) : {}),
-          ...(instafan ? instafanVars(site.theme) : {}),
-          ...(seopack ? seopackVars(site.theme) : {}),
-          ...(atlas ? atlasVars(site.theme) : {}),
-          ...(vslmilionario ? vslmilionarioVars(site.theme) : {}),
-          ...(gatilhos ? gatilhosVars(site.theme) : {}),
-          ...(corte ? corteVars(site.theme) : {}),
-          ...(viralpack ? viralpackVars(site.theme) : {}),
-          ...(consultoria ? consultoriaVars(site.theme) : {}),
-          ...(diario ? diarioVars(site.theme) : {}),
-          ...(grana ? granaVars(site.theme) : {}),
-          ...(universo ? universoVars(site.theme) : {}),
-          ...(pousada ? pousadaVars(site.theme) : {}),
-          ...(igreja ? igrejaVars(site.theme) : {}),
-          ...(saut ? sautVars(site.theme) : {}),
-          ...(sorveteria ? sorveteriaVars(site.theme) : {}),
-          ...(fundacao ? fundacaoVars(site.theme) : {}),
+          ...look.vars,
         } as CSSProperties
       }
     >
@@ -417,6 +485,11 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         data-block-id={block.id}
         data-block-type={block.type}
         data-fx={fxData.length ? JSON.stringify(fxData) : undefined}
+        data-sb-origin={
+          block.origin && block.origin !== ctx.site.theme.variant
+            ? block.origin
+            : undefined
+        }
         id={
           block.anchor && BLOCK_ANCHOR.test(block.anchor)
             ? block.anchor

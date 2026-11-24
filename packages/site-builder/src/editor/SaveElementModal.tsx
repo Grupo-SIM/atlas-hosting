@@ -10,8 +10,11 @@ export function SaveElementModal({
   onClose,
   onSave,
   partial,
+  rename,
 }: {
   defaultName: string;
+  /** Renomeando um elemento já salvo (título, botão e dicas próprios). */
+  rename?: boolean;
   onClose: () => void;
   /** Grava; lança `Error` com a mensagem para a pessoa. */
   onSave: (name: string) => Promise<void>;
@@ -26,7 +29,7 @@ export function SaveElementModal({
   return (
     <Modal
       className="sbe-confirm"
-      label="Salvar em Meus elementos"
+      label={rename ? "Renomear elemento" : "Salvar em Meus elementos"}
       onClose={onClose}
     >
       {({ leave }) => {
@@ -52,8 +55,14 @@ export function SaveElementModal({
           <>
             <header>
               <div>
-                <h3>Salvar em Meus elementos</h3>
-                <p>Fica só na sua conta, pronto para usar em qualquer site.</p>
+                <h3>
+                  {rename ? "Renomear elemento" : "Salvar em Meus elementos"}
+                </h3>
+                <p>
+                  {rename
+                    ? "O elemento continua igual; muda só o nome."
+                    : "Fica só na sua conta, pronto para usar em qualquer site seu."}
+                </p>
               </div>
             </header>
             <div className="body">
@@ -70,17 +79,19 @@ export function SaveElementModal({
                   value={name}
                 />
               </label>
-              <Tip
-                items={[
-                  "Vai com tudo o que você customizou: textos, cores, tamanhos, posições e efeitos.",
-                  ...(partial
-                    ? [
-                        "Só os itens selecionados aparecem; o resto do bloco fica oculto (dá para mostrar de novo nas Camadas).",
-                      ]
-                    : []),
-                  "Para usar: aba Elementos → Meus elementos → clique no elemento.",
-                ]}
-              />
+              {rename ? null : (
+                <Tip
+                  items={[
+                    "Vai com tudo o que você customizou: textos, cores, tamanhos, posições e efeitos.",
+                    ...(partial
+                      ? [
+                          "Só os itens selecionados aparecem; o resto do bloco fica oculto (dá para mostrar de novo nas Camadas).",
+                        ]
+                      : []),
+                    "Para usar: aba Elementos → Meus elementos → clique no elemento. Vale em todos os seus sites e templates.",
+                  ]}
+                />
+              )}
               {error ? <small className="sbe-error">{error}</small> : null}
             </div>
             <footer>
@@ -97,7 +108,7 @@ export function SaveElementModal({
                 onClick={() => void save()}
                 type="button"
               >
-                {busy ? "Salvando…" : "Salvar"}
+                {busy ? "Salvando…" : rename ? "Renomear" : "Salvar"}
               </button>
             </footer>
           </>

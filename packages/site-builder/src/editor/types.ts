@@ -138,5 +138,7 @@ export interface SavedElement {
 export interface ElementLibrary {
   list: () => Promise<SavedElement[]>;
   remove: (key: string) => Promise<void>;
+  /** Troca o nome (o bloco fica igual). */
+  rename?: (key: string, name: string) => Promise<SavedElement>;
   save: (name: string, block: Block) => Promise<SavedElement>;
 }

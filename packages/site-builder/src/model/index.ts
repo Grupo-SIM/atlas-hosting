@@ -29,6 +29,10 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
       .optional(),
     hidden: z.boolean().optional(),
     id: z.string(),
+    origin: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .optional(),
     place: placeSchema.optional(),
     props: z.record(z.unknown()),
     style: z
@@ -52,6 +56,11 @@ export interface Block {
   /** Oculto no site publicado e no preview; continua listado nas camadas do editor. */
   hidden?: boolean;
   id: string;
+  /**
+   * Template de onde o bloco veio (elemento salvo em "Meus elementos"): em outro template, o bloco leva o visual
+   * de origem (`lookOf` no renderer), sem mudar o resto da página.
+   */
+  origin?: string;
   /** Item solto (imagem ou vídeo) por cima do bloco pai, na posição dada; ver `model/place.ts`. */
   place?: Place;
   props: Record<string, unknown>;

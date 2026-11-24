@@ -551,10 +551,9 @@ function ArrangeMenu({ arrange }: { arrange: Arrange }) {
           </div>
           {count < 2 && !grouped ? (
             <p className="sbq-hint">
-              Segure <kbd>Shift</kbd> ou <kbd>Ctrl</kbd> e clique em outros
-              itens deste bloco, ou arraste a partir de um espaço vazio para
-              marcar uma área: seleciona vários para agrupar, duplicar ou
-              excluir.
+              Segure <kbd>Shift</kbd> e clique em outros itens deste bloco, ou
+              arraste a partir de um espaço vazio para marcar uma área:
+              seleciona vários para agrupar, duplicar, salvar ou excluir.
             </p>
           ) : null}
           <b>Alinhar</b>

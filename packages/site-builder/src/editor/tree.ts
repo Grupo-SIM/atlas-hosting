@@ -327,6 +327,7 @@ export function withNewIds(block: Block): Block {
     fx: block.fx ? structuredClone(block.fx) : undefined,
     groups: block.groups ? structuredClone(block.groups) : undefined,
     hidden: block.hidden,
+    origin: block.origin,
     place: block.place ? { ...block.place } : undefined,
     props: structuredClone(block.props),
     style: block.style ? structuredClone(block.style) : undefined,
