@@ -384,6 +384,23 @@ export function insertBlock(
   return { id: block.id, site: next };
 }
 
+/** Insere uma cópia (ids novos) de um bloco salvo, depois do `afterId` ou no fim da raiz. */
+export function insertBlockCopy(
+  site: Site,
+  key: RootKey,
+  saved: Block,
+  afterId?: string
+): { id: string; site: Site } {
+  const next = clone(site);
+  const list = rootBlocks(next, key);
+  const block = withNewIds(structuredClone(saved));
+  if (!list) return { id: block.id, site };
+  const at = afterId ? locateIn(list, afterId) : undefined;
+  if (at) at.list.splice(at.index + 1, 0, block);
+  else list.push(block);
+  return { id: block.id, site: next };
+}
+
 /** Onde soltar um bloco: antes/depois/dentro de outro, ou no início/fim de uma raiz. */
 export type DropPlace = "after" | "before" | "inside";
 export type DropTarget =

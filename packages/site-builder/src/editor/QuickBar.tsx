@@ -496,6 +496,8 @@ export interface Arrange {
   onDelete: () => void;
   /** Vários itens: duplica os que são itens de lista do bloco. */
   onDuplicate: () => void;
+  /** Salva o que está selecionado em Meus elementos (sem isso, o botão some). */
+  onSave?: () => void;
   onGroup: () => void;
   onUngroup: () => void;
 }
@@ -764,6 +766,17 @@ export function QuickBar({
           <Icon name="copy" size={13} />
           Duplicar
         </button>
+        {arrange.onSave ? (
+          <button
+            className="sbq-btn"
+            onClick={arrange.onSave}
+            title="Salvar os itens selecionados em Meus elementos"
+            type="button"
+          >
+            <Icon name="bookmark-plus" size={13} />
+            Salvar
+          </button>
+        ) : null}
         <button
           className="sbq-btn"
           onClick={arrange.onDelete}

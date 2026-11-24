@@ -47,6 +47,7 @@ let sendSeq = 0;
 export function MediaPanel({
   library,
   onConfirm,
+  onDragItem,
   onPick,
   version = 0,
 }: {
@@ -57,6 +58,8 @@ export function MediaPanel({
     onConfirm: () => void;
     title: string;
   }) => void;
+  /** Começou (ou terminou, com `null`) a arrastar um arquivo: o editor mostra a prévia ao encaixar num card. */
+  onDragItem?: (item: MediaItem | null) => void;
   onPick: (item: MediaItem) => void;
   /** Muda quando entrou arquivo por fora do painel: recarrega a lista. */
   version?: number;
@@ -228,7 +231,9 @@ export function MediaPanel({
             className="sbe-media-item"
             draggable
             key={item.key}
+            onDragEnd={() => onDragItem?.(null)}
             onDragStart={e => {
+              onDragItem?.(item);
               e.dataTransfer.effectAllowed = "copy";
               e.dataTransfer.setData(
                 MEDIA_DRAG_TYPE,

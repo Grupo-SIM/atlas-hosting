@@ -1,9 +1,19 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
-import { listBlockDefinitions } from "../blocks/registry.js";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import {
+  getBlockDefinition,
+  listBlockDefinitions,
+} from "../blocks/registry.js";
 import type { BlockGroup } from "../blocks/types.js";
 import { Icon } from "./icons.js";
+import type { ElementLibrary, SavedElement } from "./types.js";
 
 /** Ordem e nome dos grupos na biblioteca: o que é mais visual vem primeiro. */
 /**
@@ -263,11 +273,73 @@ const plain = (s: string) =>
  * Biblioteca de elementos (como a do Canva): busca, categorias e uma grade de miniaturas. Um clique coloca o
  * elemento na página, depois do bloco selecionado.
  */
-export function ElementsPanel({ onAdd }: { onAdd: (type: string) => void }) {
+export function ElementsPanel({
+  library,
+  onAdd,
+  onConfirm,
+  onInsertSaved,
+  version = 0,
+}: {
+  /** "Meus elementos" da conta; sem isso a categoria não aparece. */
+  library?: ElementLibrary;
+  onAdd: (type: string) => void;
+  onConfirm?: (req: {
+    confirmLabel: string;
+    message: string;
+    onConfirm: () => void;
+    title: string;
+  }) => void;
+  onInsertSaved?: (el: SavedElement) => void;
+  /** Muda quando um elemento é salvo: recarrega a lista. */
+  version?: number;
+}) {
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState<BlockGroup | "all">("all");
+  const [group, setGroup] = useState<BlockGroup | "all" | "mine">("all");
   const defs = useMemo(() => listBlockDefinitions(), []);
   const q = plain(query.trim());
+  const [mine, setMine] = useState<SavedElement[] | null>(null);
+  const [mineError, setMineError] = useState("");
+
+  // `version` muda quando um elemento é salvo: recarrega.
+  useEffect(() => {
+    if (!library) return;
+    let alive = true;
+    library
+      .list()
+      .then(list => {
+        if (alive) setMine(list);
+      })
+      .catch(e => {
+        if (!alive) return;
+        setMine([]);
+        setMineError(
+          e instanceof Error
+            ? e.message
+            : "Não foi possível abrir seus elementos."
+        );
+      });
+    return () => {
+      alive = false;
+    };
+  }, [library, version]);
+
+  const mineShown = (mine ?? []).filter(m => !q || plain(m.name).includes(q));
+  const remove = (el: SavedElement) =>
+    onConfirm?.({
+      confirmLabel: "Excluir",
+      message: `“${el.name}” sai dos seus elementos. Os sites onde ele já foi usado não mudam.`,
+      onConfirm: async () => {
+        try {
+          await library?.remove(el.key);
+          setMine(list => (list ?? []).filter(m => m.key !== el.key));
+        } catch (e) {
+          setMineError(
+            e instanceof Error ? e.message : "Não foi possível excluir."
+          );
+        }
+      },
+      title: "Excluir elemento?",
+    });
 
   const sections = GROUPS.map(g => ({
     ...g,
@@ -289,7 +361,13 @@ export function ElementsPanel({ onAdd }: { onAdd: (type: string) => void }) {
           />
         </label>
         <div className="sbl-chips">
-          {[{ id: "all" as const, label: "Tudo" }, ...GROUPS].map(g => (
+          {[
+            { id: "all" as const, label: "Tudo" },
+            ...(library
+              ? [{ id: "mine" as const, label: "Meus elementos" }]
+              : []),
+            ...GROUPS,
+          ].map(g => (
             <button
               className={group === g.id ? "on" : ""}
               key={g.id}
@@ -300,27 +378,73 @@ export function ElementsPanel({ onAdd }: { onAdd: (type: string) => void }) {
             </button>
           ))}
         </div>
-        {sections.map(s => (
-          <section key={s.id}>
-            <h4 className="sbe-h">{s.label}</h4>
-            <div className="sbl-grid">
-              {s.items.map(d => (
-                <button
-                  key={d.type}
-                  onClick={() => onAdd(d.type)}
-                  title={`Adicionar: ${d.label}`}
-                  type="button"
-                >
-                  <span className="sbl-thumb">
-                    <Thumb type={d.type} />
-                  </span>
-                  <span className="sbl-name">{d.label}</span>
-                </button>
-              ))}
-            </div>
+        {library && (group === "all" || group === "mine") ? (
+          <section>
+            <h4 className="sbe-h">Meus elementos</h4>
+            {mineError ? <p className="sbe-fielderr">{mineError}</p> : null}
+            {mine === null ? (
+              <p className="sbe-hint">Carregando…</p>
+            ) : mineShown.length === 0 ? (
+              <p className="sbl-empty">
+                {q
+                  ? "Nenhum elemento seu com esse nome."
+                  : "Selecione algo no site (um bloco ou itens) e use o botão “Salvar em Meus elementos” no painel da direita."}
+              </p>
+            ) : (
+              <div className="sbl-grid">
+                {mineShown.map(el => (
+                  <div className="sbl-mine" key={el.key}>
+                    <button
+                      onClick={() => onInsertSaved?.(el)}
+                      title={`Adicionar: ${el.name}`}
+                      type="button"
+                    >
+                      <span className="sbl-thumb">
+                        <Thumb type={el.block.type} />
+                      </span>
+                      <span className="sbl-name">{el.name}</span>
+                      <small className="sbl-sub">
+                        {getBlockDefinition(el.block.type)?.label ?? "Bloco"}
+                      </small>
+                    </button>
+                    <button
+                      aria-label={`Excluir ${el.name}`}
+                      className="sbl-del"
+                      onClick={() => remove(el)}
+                      title="Excluir dos meus elementos"
+                      type="button"
+                    >
+                      <Icon name="x" size={11} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
-        ))}
-        {sections.length === 0 ? (
+        ) : null}
+        {group === "mine"
+          ? null
+          : sections.map(s => (
+              <section key={s.id}>
+                <h4 className="sbe-h">{s.label}</h4>
+                <div className="sbl-grid">
+                  {s.items.map(d => (
+                    <button
+                      key={d.type}
+                      onClick={() => onAdd(d.type)}
+                      title={`Adicionar: ${d.label}`}
+                      type="button"
+                    >
+                      <span className="sbl-thumb">
+                        <Thumb type={d.type} />
+                      </span>
+                      <span className="sbl-name">{d.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+        {sections.length === 0 && group !== "mine" && mineShown.length === 0 ? (
           <p className="sbe-hint">Nenhum elemento com esse nome.</p>
         ) : null}
       </div>

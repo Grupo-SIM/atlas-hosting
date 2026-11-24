@@ -804,7 +804,11 @@ interface Props {
   onCategory: (categoryId: string, name: string) => void;
   /** Abre uma página/post do site no canvas (ex.: o post inteiro, para editar o texto). */
   onOpenPath: (path: string) => void;
-  onAction: (action: "delete" | "down" | "duplicate" | "hide" | "up") => void;
+  onAction: (
+    action: "delete" | "down" | "duplicate" | "hide" | "save" | "up"
+  ) => void;
+  /** Mostra o botão "Salvar em Meus elementos". */
+  canSaveElement?: boolean;
   onAnchor: (anchor: string) => void;
   /** Muda a camada (z-index) do elemento selecionado entre os que se sobrepõem a ele. */
   onLayer?: (op: LayerOp) => void;
@@ -1191,6 +1195,7 @@ export function Inspector({
   onUploadImage,
   onUploadFont,
   onOpenAd,
+  canSaveElement,
   onDuplicatePost,
   onReplicate,
   getLiveColors,
@@ -1631,6 +1636,15 @@ export function Inspector({
         ) : null}
         {elPath ? (
           <div className="sbe-actions">
+            {canSaveElement ? (
+              <button
+                onClick={() => onAction("save")}
+                title="Salvar este item em Meus elementos (com o que você customizou)"
+                type="button"
+              >
+                <Icon name="bookmark-plus" size={14} />
+              </button>
+            ) : null}
             <button
               className="danger"
               onClick={() => onAction("delete")}
@@ -1642,6 +1656,15 @@ export function Inspector({
           </div>
         ) : (
           <div className="sbe-actions">
+            {canSaveElement ? (
+              <button
+                onClick={() => onAction("save")}
+                title="Salvar este bloco em Meus elementos (com o que você customizou)"
+                type="button"
+              >
+                <Icon name="bookmark-plus" size={14} />
+              </button>
+            ) : null}
             {(
               [
                 ["duplicate", "Duplicar (Ctrl+D)", "copy"],

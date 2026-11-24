@@ -12,6 +12,8 @@ export type {
   AiImage,
   AiMessage,
   AiStatus,
+  ElementLibrary,
   MediaItem,
   MediaLibrary,
+  SavedElement,
 } from "./types.js";

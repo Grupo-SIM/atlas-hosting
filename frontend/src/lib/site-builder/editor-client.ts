@@ -147,3 +147,63 @@ export async function deleteMedia(key: string, siteId?: string): Promise<void> {
   const out = await readEditorResponse<{ ok: true }>(res);
   if (!out.ok) throw new Error(out.error);
 }
+
+/** Um elemento salvo em "Meus elementos" (o bloco com o que a pessoa customizou). */
+export interface SavedElementItem {
+  at: string;
+  block: unknown;
+  key: string;
+  name: string;
+}
+
+const elementsUrl = (siteId?: string) =>
+  `/api/site-builder/elements${siteId ? `?site=${encodeURIComponent(siteId)}` : ""}`;
+
+async function elementsCall<T extends { ok: boolean }>(
+  method: "DELETE" | "GET" | "POST",
+  siteId?: string,
+  body?: unknown
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(
+      method === "GET" ? elementsUrl(siteId) : "/api/site-builder/elements",
+      {
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: "same-origin",
+        headers:
+          body === undefined
+            ? undefined
+            : { "content-type": "application/json" },
+        method,
+      }
+    );
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  const out = await readEditorResponse<T>(res);
+  if (!out.ok) throw new Error((out as Failure).error);
+  return out as T;
+}
+
+/** Meus elementos (do dono do site, se `siteId`). Lança `Error` com a mensagem para a pessoa. */
+export const listElements = async (siteId?: string) =>
+  (await elementsCall<{ items: SavedElementItem[]; ok: true }>("GET", siteId))
+    .items;
+
+export const saveElement = async (
+  name: string,
+  block: unknown,
+  siteId?: string
+) =>
+  (
+    await elementsCall<{ item: SavedElementItem; ok: true }>("POST", siteId, {
+      block,
+      name,
+      site: siteId,
+    })
+  ).item;
+
+export const deleteElement = async (key: string, siteId?: string) => {
+  await elementsCall<{ ok: true }>("DELETE", siteId, { key, site: siteId });
+};

@@ -64,6 +64,11 @@ const nodes: Record<string, Node> = {
     ["path", { d: "m5 12 7-7 7 7" }],
     ["path", { d: "M12 19V5" }],
   ],
+  "bookmark-plus": [
+    ["path", { d: "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" }],
+    ["path", { d: "M12 7v6" }],
+    ["path", { d: "M15 10H9" }],
+  ],
   box: [
     [
       "path",

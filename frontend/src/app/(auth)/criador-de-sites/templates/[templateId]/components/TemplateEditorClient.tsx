@@ -19,6 +19,7 @@ import { loadShorts, postEditorJson } from "@/lib/site-builder/editor-client";
 import { friendlyError } from "@/lib/site-builder/stale-action";
 import { aiConfig } from "../../../[siteId]/components/SiteEditorClient";
 import { resolveYoutubeChannel } from "../../../actions";
+import { elementLibrary } from "../../../components/element-library";
 import {
   mediaLibrary,
   uploadSiteFontFile,
@@ -55,6 +56,8 @@ export default function TemplateEditorClient({
   const router = useRouter();
   // Imagens e vídeos da conta de quem edita o template (aba "Mídia").
   const library = useMemo(() => mediaLibrary(), []);
+  // Meus elementos de quem edita o template.
+  const elements = useMemo(() => elementLibrary(), []);
   // O aviso volta toda vez que a página abre: o estado não é guardado em lugar nenhum.
   const [entered, setEntered] = useState(false);
   const [hasDraft, setHasDraft] = useState(initialDraft);
@@ -141,6 +144,7 @@ export default function TemplateEditorClient({
           </div>
         }
         basePath={`/criador-de-sites/templates/${templateId}`}
+        elementLibrary={elements}
         exitHref="/criador-de-sites/novo"
         initialSite={initialSite}
         library={library}

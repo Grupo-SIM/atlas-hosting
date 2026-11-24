@@ -24,7 +24,7 @@ import {
 import { postPath } from "../blocks/helpers.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import { type ShortFeedItem, shortFeedStale } from "../blocks/short-sources.js";
-import { isYouTubeChannelId } from "../blocks/youtube.js";
+import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
 import type { Block, Site } from "../model/index.js";
 import { dropPlace, movePlace, type Place } from "../model/place.js";
 import {
@@ -99,6 +99,8 @@ import {
   diffBlock,
   replicaTargets,
 } from "./replicate.js";
+import { SaveElementModal } from "./SaveElementModal.js";
+import { cropBlock, cropPaths, suggestName } from "./save-element.js";
 import {
   addPostToPage,
   duplicatePost,
@@ -119,6 +121,7 @@ import {
   findBlock,
   insertBlock,
   insertBlockAt,
+  insertBlockCopy,
   moveBlock,
   moveBlockTo,
   removeBlock,
@@ -141,8 +144,10 @@ import type {
   AiConfig,
   ChangeEntry,
   EditMeta,
+  ElementLibrary,
   MediaItem,
   MediaLibrary,
+  SavedElement,
   SaveResult,
 } from "./types.js";
 import { VideoPopup } from "./VideoPopup.js";
@@ -159,6 +164,8 @@ export interface SiteEditorProps {
   initialSite: Site;
   /** Imagens e vídeos da conta (aba "Mídia"). Sem isso a aba explica que não está disponível. */
   library?: MediaLibrary;
+  /** "Meus elementos": blocos que a conta salvou para reusar. Sem isso o botão de salvar e a categoria somem. */
+  elementLibrary?: ElementLibrary;
   onPublish?: (site: Site, password?: string) => Promise<SaveResult>;
   /** Confere um canal do YouTube (link, @usuario ou ID). Sem isso, o campo aceita só o ID `UC…`. */
   onResolveChannel?: ResolveChannel;
@@ -553,6 +560,7 @@ export function SiteEditor({
   exitHref,
   initialSite,
   library,
+  elementLibrary,
   onPublish,
   onResolveChannel,
   onSave,
@@ -670,6 +678,14 @@ export function SiteEditor({
   const centerRef = useRef<HTMLDivElement | null>(null);
   /** Muda quando um arquivo entra na biblioteca por fora do painel (soltando no canvas): o painel recarrega. */
   const [mediaVersion, setMediaVersion] = useState(0);
+  /** Muda quando um elemento é salvo: a lista de Meus elementos recarrega. */
+  const [elementsVersion, setElementsVersion] = useState(0);
+  /** Salvando em Meus elementos: o bloco (inteiro ou recortado) e o nome sugerido. */
+  const [saving, setSaving] = useState<{
+    block: Block;
+    name: string;
+    partial: boolean;
+  } | null>(null);
   const selBoxRef = useRef<HTMLDivElement | null>(null);
   const mediaBoxRef = useRef<HTMLDivElement | null>(null);
   const quickRef = useRef<HTMLDivElement | null>(null);
@@ -2194,12 +2210,20 @@ export function SiteEditor({
   ): {
     blockId: string;
     el: HTMLElement;
+    /** O que a mídia vai ocupar: a foto (ou o vídeo) do lugar, ou o elemento que o bloco marcou com o campo. */
+    frame: HTMLElement;
     label: string;
     target: MediaTarget;
   } | null => {
-    const hit = document.elementFromPoint(x, y) as HTMLElement | null;
-    if (!(hit && canvasRef.current?.contains(hit))) return null;
-    if (hit.closest(".sb-free, .sb-ad")) return null;
+    // O primeiro elemento do site sob o ponto, passando por baixo das imagens soltas (o card pode estar embaixo).
+    const hit =
+      (document.elementsFromPoint(x, y) as HTMLElement[]).find(
+        el =>
+          canvasRef.current?.contains(el) &&
+          el.closest(".sbe-frame") &&
+          !el.closest(".sb-free")
+      ) ?? null;
+    if (!hit || hit.closest(".sb-ad")) return null;
     const node = hit.closest<HTMLElement>("[data-block-id]");
     const blockId = node?.dataset.blockId;
     const block = blockId ? findBlock(siteRef.current, blockId) : undefined;
@@ -2213,7 +2237,18 @@ export function SiteEditor({
         el,
         hint: { ...(hint ?? hintOf(el, basePath, { x, y })), n: 0 },
       });
-    const img = imageAt(node, x, y);
+    // A menor imagem do bloco sob o ponto, sem contar as soltas (a própria mídia arrastada pode estar ali).
+    let img: HTMLImageElement | null = null;
+    let area = Number.POSITIVE_INFINITY;
+    for (const el of Array.from(node.querySelectorAll("img"))) {
+      if (el.closest(".sb-free")) continue;
+      const r = el.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      if (r.width * r.height > 0 && r.width * r.height < area) {
+        img = el;
+        area = r.width * r.height;
+      }
+    }
     if (img) add(img);
     for (
       let el: HTMLElement | null = hit;
@@ -2246,6 +2281,7 @@ export function SiteEditor({
           el: t.el.matches("img,video,iframe")
             ? (t.el.parentElement ?? t.el)
             : t.el,
+          frame: t.el,
           label: target.kind === "post" ? "capa do post" : target.field.label,
           target,
         };
@@ -2278,6 +2314,105 @@ export function SiteEditor({
     );
   };
 
+  /**
+   * Encaixar como no Canva: a mídia arrastada precisa ficar 1,5 s sobre o mesmo lugar (foto ou card). Aí aparece a
+   * prévia (a mídia cobrindo o lugar, com zoom para dentro) e soltar encaixa; saindo antes, ela fica solta onde cair.
+   */
+  const DWELL_MS = 1500;
+  const dwellRef = useRef<{
+    key: string;
+    ready: boolean;
+    slot: NonNullable<ReturnType<typeof slotAt>>;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const slotPreviewRef = useRef<HTMLDivElement | null>(null);
+  /** URL da mídia arrastada da aba Mídia (durante o arrasto o navegador não deixa ler o conteúdo). */
+  const draggingUrl = useRef("");
+
+  const slotKeyOf = (slot: NonNullable<ReturnType<typeof slotAt>>) =>
+    `${slot.blockId}|${JSON.stringify(slot.target)}`;
+
+  const showSlotPreview = (
+    slot: NonNullable<ReturnType<typeof slotAt>>,
+    url: string
+  ) => {
+    const box = slotPreviewRef.current;
+    if (!box) return;
+    const r = slot.frame.getBoundingClientRect();
+    box.style.left = `${r.left}px`;
+    box.style.top = `${r.top}px`;
+    box.style.width = `${r.width}px`;
+    box.style.height = `${r.height}px`;
+    box.style.borderRadius = getComputedStyle(slot.frame).borderRadius;
+    box.replaceChildren();
+    if (url) {
+      const media = isVideoFile(url)
+        ? Object.assign(document.createElement("video"), {
+            autoplay: true,
+            loop: true,
+            muted: true,
+            playsInline: true,
+            src: url,
+          })
+        : Object.assign(document.createElement("img"), { alt: "", src: url });
+      box.appendChild(media);
+    }
+    box.classList.toggle("empty", !url);
+    // Reinicia a animação de entrada (zoom para dentro).
+    box.classList.remove("on");
+    void box.offsetWidth;
+    box.classList.add("on");
+  };
+  const hideSlotPreview = () => {
+    const box = slotPreviewRef.current;
+    if (!box) return;
+    box.classList.remove("on");
+    box.replaceChildren();
+  };
+
+  /** Acompanha o lugar sob o ponteiro; devolve se a prévia já está valendo. */
+  const trackSlot = (
+    slot: ReturnType<typeof slotAt>,
+    url: string,
+    onReady?: () => void
+  ): boolean => {
+    const key = slot ? slotKeyOf(slot) : "";
+    const cur = dwellRef.current;
+    if (cur && cur.key === key) return cur.ready;
+    if (cur) clearTimeout(cur.timer);
+    hideSlotPreview();
+    hoverBoxRef.current?.classList.remove("dwell", "ready");
+    if (!slot) {
+      dwellRef.current = null;
+      return false;
+    }
+    hoverBoxRef.current?.classList.add("dwell");
+    const entry = {
+      key,
+      ready: false,
+      slot,
+      timer: setTimeout(() => {
+        if (dwellRef.current !== entry) return;
+        entry.ready = true;
+        hoverBoxRef.current?.classList.remove("dwell");
+        hoverBoxRef.current?.classList.add("ready");
+        showSlotPreview(slot, url);
+        onReady?.();
+      }, DWELL_MS),
+    };
+    dwellRef.current = entry;
+    return false;
+  };
+  /** Fim do arrasto: o lugar encaixado (se a prévia estava valendo) e limpa tudo. */
+  const endDwell = () => {
+    const cur = dwellRef.current;
+    if (cur) clearTimeout(cur.timer);
+    dwellRef.current = null;
+    hideSlotPreview();
+    hoverBoxRef.current?.classList.remove("dwell", "ready");
+    return cur?.ready ? cur.slot : null;
+  };
+
   const isMediaDrag = (e: DragEvent<HTMLDivElement>) =>
     e.dataTransfer.types.includes(MEDIA_DRAG_TYPE) ||
     e.dataTransfer.types.includes("Files");
@@ -2285,9 +2420,11 @@ export function SiteEditor({
     if (!isMediaDrag(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
-    // Sobre uma foto ou um card: a mídia preenche aquele lugar. Com Alt (ou fora de um lugar): item solto no bloco.
+    // Sobre uma foto ou um card por 1,5 s: a mídia encaixa nele (prévia). Antes disso, com Alt ou fora de um lugar:
+    // entra solta no bloco, onde for solta.
     const slot = e.altKey ? null : slotAt(e.clientX, e.clientY);
-    const host = slot ? null : hostAt(e.clientX, e.clientY);
+    const ready = trackSlot(slot, draggingUrl.current);
+    const host = hostAt(e.clientX, e.clientY);
     const target = slot?.el ?? host;
     if (hoverRef.current !== target) {
       hoverRef.current = target;
@@ -2296,14 +2433,19 @@ export function SiteEditor({
     const label = hoverBoxRef.current?.firstElementChild;
     if (!label) return;
     if (slot)
-      label.textContent = `Preencher: ${slot.label} · Alt solta como item livre`;
+      label.textContent = ready
+        ? `Solte para encaixar em: ${slot.label}`
+        : `Segure para encaixar em: ${slot.label}`;
     else if (host)
       label.textContent = `Soltar dentro de: ${labelOf(host.dataset.blockType ?? "")}`;
   };
   const onCanvasDrop = (e: DragEvent<HTMLDivElement>) => {
     if (!isMediaDrag(e)) return;
     e.preventDefault();
-    const slot = e.altKey ? null : slotAt(e.clientX, e.clientY);
+    // Só encaixa se a prévia estava valendo (1,5 s sobre o lugar); senão fica solta onde caiu.
+    const encaixado = endDwell();
+    const slot = e.altKey ? null : encaixado;
+    draggingUrl.current = "";
     const host = hostAt(e.clientX, e.clientY);
     clearHover();
     const hostId = host?.dataset.blockId;
@@ -2369,6 +2511,7 @@ export function SiteEditor({
     const place = id ? findBlock(siteRef.current, id)?.place : undefined;
     const host = wrap.parentElement;
     if (!(id && place && host)) return;
+    const src = String(findBlock(siteRef.current, id)?.props.src ?? "");
     const startX = e.clientX;
     const startY = e.clientY;
     const frame = host.closest<HTMLElement>(".sbe-frame");
@@ -2390,10 +2533,16 @@ export function SiteEditor({
         lines.ys.push(hr.top, hr.top + hr.height / 2, hr.bottom);
         document.body.style.cursor = "grabbing";
         document.body.style.userSelect = "none";
+        // O item não pode tampar o que está embaixo: é por baixo dele que se acha o card para encaixar.
+        wrap.style.pointerEvents = "none";
         setSelectedId(id);
         setElPath("");
         setMulti(null);
       }
+      // Parado 1,5 s sobre uma foto ou um card: a mídia encaixa nele ao soltar (prévia no lugar).
+      const over = ev.altKey ? null : slotAt(ev.clientX, ev.clientY);
+      const ready = trackSlot(over, src, () => wrap.classList.add("sbe-ghost"));
+      if (!ready) wrap.classList.remove("sbe-ghost");
       if (ev.shiftKey) {
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
         else dx = 0;
@@ -2420,8 +2569,38 @@ export function SiteEditor({
       if (!started) return;
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+      wrap.style.pointerEvents = "";
+      wrap.classList.remove("sbe-ghost");
       showGuides();
       showBounds(null);
+      const encaixado = endDwell();
+      if (encaixado && src) {
+        // Encaixou num card: a mídia sai de onde estava solta e passa a ser a foto daquele lugar.
+        justDragged.current = true;
+        setTimeout(() => {
+          justDragged.current = false;
+        }, 0);
+        const slotBlock = findBlock(siteRef.current, encaixado.blockId);
+        const def = slotBlock ? getBlockDefinition(slotBlock.type) : undefined;
+        if (slotBlock && def) {
+          edit(
+            applyMedia(
+              removeBlock(siteRef.current, id),
+              encaixado.blockId,
+              encaixado.target,
+              src,
+              { defaults: def.defaults, props: slotBlock.props }
+            ),
+            {
+              id: encaixado.blockId,
+              label: `Mídia · ${labelOf(slotBlock.type)}`,
+            }
+          );
+          setSelectedId(encaixado.blockId);
+          flash(`Mídia encaixada em: ${encaixado.label}.`);
+          return;
+        }
+      }
       // O React escreve essas mesmas variáveis no `style`: deixar o valor final (apagar faria sumir a que não mudou,
       // porque o React não reescreve um valor igual).
       wrap.style.setProperty("--sb-fx", `${next.x}%`);
@@ -2654,9 +2833,56 @@ export function SiteEditor({
     return contentBox(node);
   };
 
+  /**
+   * "Salvar em Meus elementos": o bloco selecionado inteiro ou, com itens selecionados, um recorte dele (o bloco com
+   * tudo o que foi customizado e só aqueles itens à mostra).
+   */
+  const openSaveElement = () => {
+    if (!selected) return;
+    if (!elementLibrary) {
+      flash("Salvar elementos não está disponível aqui.");
+      return;
+    }
+    const node = blockEl(selected.id);
+    const keep = multiPaths ?? (elPath ? [elPath] : []);
+    let block: Block;
+    if (keep.length && node) {
+      const all: string[] = [];
+      for (const el of Array.from(node.querySelectorAll<HTMLElement>("*"))) {
+        if (["STYLE", "SCRIPT", "LINK"].includes(el.tagName)) continue;
+        const p = pathWithin(el, node);
+        if (p) all.push(p);
+      }
+      block = cropBlock(selected, cropPaths(all, keep));
+    } else block = { ...structuredClone(selected), anchor: undefined };
+    setSaving({
+      block,
+      name: suggestName(labelOf(selected.type), keep.length),
+      partial: keep.length > 0,
+    });
+  };
+
+  /** Insere uma cópia de um elemento salvo depois do selecionado (ou no fim da página). */
+  const insertSaved = (el: SavedElement) => {
+    const key = (selectedId && rootOf(site, selectedId)) || mainRoot;
+    const res = insertBlockCopy(site, key, el.block, selectedId ?? undefined);
+    if (res.site === site) return;
+    edit(res.site, {
+      id: res.id,
+      kind: "Novo",
+      label: `Adicionou · ${el.name}`,
+    });
+    setSelectedId(res.id);
+    setTimeout(() => revealInCanvas(res.id), 200);
+  };
+
   const blockAction = (
-    action: "delete" | "down" | "duplicate" | "hide" | "up"
+    action: "delete" | "down" | "duplicate" | "hide" | "save" | "up"
   ) => {
+    if (action === "save") {
+      openSaveElement();
+      return;
+    }
     if (!selected) return;
     const name = labelOf(selected.type);
     // Com um item de dentro do bloco selecionado, o Delete apaga só ele (nunca o bloco inteiro).
@@ -4428,6 +4654,7 @@ export function SiteEditor({
     onDelete: () => blockAction("delete"),
     onDuplicate: duplicateMembers,
     onGroup: groupSelection,
+    onSave: elementLibrary ? openSaveElement : undefined,
     onUngroup: ungroupSelection,
   };
 
@@ -4630,13 +4857,26 @@ export function SiteEditor({
         </div>
 
         {leftTab === "elementos" && (
-          <ElementsPanel onAdd={type => addBlock(type)} />
+          <ElementsPanel
+            library={elementLibrary}
+            onAdd={type => addBlock(type)}
+            onConfirm={setConfirm}
+            onInsertSaved={insertSaved}
+            version={elementsVersion}
+          />
         )}
 
         {leftTab === "midia" && (
           <MediaPanel
             library={library}
             onConfirm={setConfirm}
+            onDragItem={item => {
+              draggingUrl.current = item?.url ?? "";
+              if (!item) {
+                endDwell();
+                clearHover();
+              }
+            }}
             onPick={pickMedia}
             version={mediaVersion}
           />
@@ -5036,8 +5276,10 @@ export function SiteEditor({
           }}
           onDoubleClickCapture={onCanvasDoubleClick}
           onDragLeave={e => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node))
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+              endDwell();
               clearHover();
+            }
           }}
           onDragOver={onCanvasDragOver}
           onDragStart={e => e.preventDefault()}
@@ -5079,6 +5321,7 @@ export function SiteEditor({
           <div className="sbe-selbox" ref={selBoxRef} />
           <div className="sbe-members" ref={membersRef} />
           <div className="sbe-marquee" ref={marqueeRef} />
+          <div className="sbe-slotprev" ref={slotPreviewRef} />
           <div className="sbe-mediabox" ref={mediaBoxRef}>
             {(["nw", "ne", "sw", "se"] as const).map(c => (
               <i
@@ -5252,6 +5495,19 @@ export function SiteEditor({
 
         {confirm ? (
           <ConfirmDialog onClose={() => setConfirm(null)} request={confirm} />
+        ) : null}
+
+        {saving && elementLibrary ? (
+          <SaveElementModal
+            defaultName={saving.name}
+            onClose={() => setSaving(null)}
+            onSave={async name => {
+              await elementLibrary.save(name, saving.block);
+              setElementsVersion(v => v + 1);
+              flash(`“${name}” salvo em Meus elementos (aba Elementos).`);
+            }}
+            partial={saving.partial}
+          />
         ) : null}
 
         {adModal
@@ -5450,6 +5706,7 @@ export function SiteEditor({
         }
       >
         <Inspector
+          canSaveElement={Boolean(elementLibrary)}
           crumbs={crumbs}
           currentPost={site.posts.find(
             p => postPath(p).replace(/\/$/, "") === path.replace(/\/$/, "")

@@ -12,6 +12,7 @@ import {
   getAiStatus,
   startAiLogin,
 } from "../../ai-actions";
+import { elementLibrary } from "../../components/element-library";
 import {
   mediaLibrary,
   uploadSiteFontFile,
@@ -106,6 +107,8 @@ export default function SiteEditorClient({
   const live = useSiteLive(siteId, !!domain);
   // Imagens e vídeos da conta dona do site (aba "Mídia"); tudo o que é enviado no editor entra nela.
   const library = useMemo(() => mediaLibrary(siteId), [siteId]);
+  // Meus elementos: blocos que a conta salvou para reusar (os do dono do site).
+  const elements = useMemo(() => elementLibrary(siteId), [siteId]);
 
   return (
     <>
@@ -113,6 +116,7 @@ export default function SiteEditorClient({
         ai={aiConfig}
         banner={banner}
         basePath={`/criador-de-sites/${siteId}`}
+        elementLibrary={elements}
         exitHref="/criador-de-sites"
         initialSite={initialSite}
         library={library}

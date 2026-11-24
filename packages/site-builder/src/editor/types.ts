@@ -1,4 +1,4 @@
-import type { Category, Post, Site } from "../model/index.js";
+import type { Block, Category, Post, Site } from "../model/index.js";
 
 export type SaveResult =
   | {
@@ -120,4 +120,23 @@ export interface MediaLibrary {
   list: () => Promise<MediaItem[]>;
   remove: (key: string) => Promise<void>;
   upload: (file: File) => Promise<MediaItem>;
+}
+
+// ---------- Meus elementos (painel "Elementos") ----------
+
+/** Um elemento salvo pela conta: um bloco (com tudo o que foi customizado) para reusar em qualquer site. */
+export interface SavedElement {
+  /** Quando foi salvo (ISO). */
+  at: string;
+  block: Block;
+  /** Identificador no armazenamento (para excluir). */
+  key: string;
+  name: string;
+}
+
+/** Elementos salvos da conta (cada conta vê só os dela). Os métodos lançam `Error` com mensagem para a pessoa. */
+export interface ElementLibrary {
+  list: () => Promise<SavedElement[]>;
+  remove: (key: string) => Promise<void>;
+  save: (name: string, block: Block) => Promise<SavedElement>;
 }

@@ -1,6 +1,8 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   ListObjectsV2Command,
+  PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
@@ -212,4 +214,31 @@ export async function listFiles(
 /** Apaga o arquivo e avisa se não deu (a biblioteca precisa saber, ao contrário de `deleteFile`). */
 export async function removeFile(key: string): Promise<void> {
   await s3Client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+}
+
+/** Grava um texto (ex.: JSON de um elemento salvo) no bucket. */
+export async function putText(
+  key: string,
+  body: string,
+  contentType = "application/json"
+): Promise<void> {
+  if (!ACCESS_KEY_ID || !SECRET_ACCESS_KEY || !BUCKET || !ENDPOINT) {
+    throw new Error("Configurações do Storj incompletas no .env");
+  }
+  await s3Client.send(
+    new PutObjectCommand({
+      Body: body,
+      Bucket: BUCKET,
+      ContentType: contentType,
+      Key: key,
+    })
+  );
+}
+
+/** Lê um arquivo de texto do bucket. */
+export async function getText(key: string): Promise<string> {
+  const out = await s3Client.send(
+    new GetObjectCommand({ Bucket: BUCKET, Key: key })
+  );
+  return (await out.Body?.transformToString("utf-8")) ?? "";
 }
