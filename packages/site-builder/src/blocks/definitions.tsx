@@ -50,6 +50,7 @@ import { holofotePageBlocks } from "./holofote-pages.js";
 import { igrejaBlocks } from "./igreja.js";
 import { igrejaPageBlocks } from "./igreja-pages.js";
 import { instafanBlocks } from "./instafan.js";
+import { kitBlocks } from "./kit.js";
 import { margemBlocks } from "./margem.js";
 import { marketplaceBlocks } from "./marketplace.js";
 import { motoristaBlocks } from "./motorista.js";
@@ -2926,6 +2927,8 @@ export const blockDefinitions: BlockDefinition[] = [
   ...granaBlocks,
   ...atlasBlocks,
   ...adBlocks,
+  // Catálogo de elementos prontos (painel "Elementos").
+  ...kitBlocks,
   ...scrollTopBlocks,
   ...shapeBlocks,
   ...graphicsBlocks,

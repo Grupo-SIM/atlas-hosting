@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { prerender } from "react-dom/static";
 import type { Site } from "../model/index.js";
 import { FX_RUNTIME } from "../renderer/fx-runtime.js";
+import { KIT_RUNTIME } from "../renderer/kit-runtime.js";
 import { MARGEM_RUNTIME } from "../renderer/margem-runtime.js";
 import { NAV_RUNTIME } from "../renderer/nav-runtime.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
@@ -75,6 +76,8 @@ async function document(
     body.includes(" data-mg=")
       ? `<script>${MARGEM_RUNTIME};window.sbMargem()</script>`
       : "",
+    // Brilho que segue o mouse dos cards do bento (elementos prontos): só nas páginas que têm um.
+    body.includes(" data-kit-glow=") ? `<script>${KIT_RUNTIME}</script>` : "",
     // Cartas e contagem do template Universo: só nas páginas que têm um bloco dele.
     body.includes(" data-uv=")
       ? `<script>${UNIVERSO_RUNTIME};window.sbUniverso()</script>`

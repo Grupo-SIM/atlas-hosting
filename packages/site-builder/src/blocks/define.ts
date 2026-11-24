@@ -11,6 +11,7 @@ export function defineBlock<S extends z.ZodTypeAny>(
 ): BlockDefinition {
   const defaults = schema.parse({}) as Record<string, unknown>;
   return {
+    anchor: spec.anchor,
     defaults,
     fields: spec.fields,
     group: spec.group,

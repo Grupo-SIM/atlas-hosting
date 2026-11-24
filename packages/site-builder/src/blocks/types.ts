@@ -62,6 +62,13 @@ export function fieldVisible(
 }
 
 export type BlockGroup =
+  // Catálogo de elementos prontos (painel "Elementos"): ver `blocks/kit.tsx`.
+  | "kitConversion"
+  | "kitFeatures"
+  | "kitHeader"
+  | "kitHero"
+  | "kitInfo"
+  | "kitSocial"
   | "blog"
   | "charts"
   | "content"
@@ -79,6 +86,8 @@ export type RenderFn<P> = (
 ) => ReactNode;
 
 export interface BlockDefinition {
+  /** Âncora que o bloco ganha ao ser inserido, se o site ainda não tiver uma igual (links `#…` já funcionam). */
+  anchor?: string;
   defaults: Record<string, unknown>;
   /** Schema das props: a IA valida o que grava, porque prop inválida faz o bloco voltar aos defaults ao renderizar. */
   schema: z.ZodTypeAny;
@@ -90,6 +99,8 @@ export interface BlockDefinition {
 }
 
 export interface BlockSpec<S extends z.ZodTypeAny> {
+  /** Ver `BlockDefinition.anchor`. */
+  anchor?: string;
   fields: FieldDef[];
   group: BlockGroup;
   label: string;

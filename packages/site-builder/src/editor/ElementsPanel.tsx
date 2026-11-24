@@ -6,15 +6,17 @@ import type { BlockGroup } from "../blocks/types.js";
 import { Icon } from "./icons.js";
 
 /** Ordem e nome dos grupos na biblioteca: o que é mais visual vem primeiro. */
+/**
+ * Grupos do catálogo de elementos prontos (`blocks/kit.tsx`). Só eles aparecem aqui: os blocos antigos continuam
+ * existindo (templates e sites já feitos usam), mas o catálogo cresce conforme a necessidade, sem poluir.
+ */
 const GROUPS: { id: BlockGroup; label: string }[] = [
-  { id: "shapes", label: "Formas" },
-  { id: "graphics", label: "Elementos gráficos" },
-  { id: "charts", label: "Gráficos e tabelas" },
-  { id: "frames", label: "Molduras e mockups" },
-  { id: "media", label: "Mídia" },
-  { id: "content", label: "Conteúdo" },
-  { id: "blog", label: "Blog" },
-  { id: "layout", label: "Estrutura" },
+  { id: "kitHeader", label: "Cabeçalho" },
+  { id: "kitHero", label: "Hero" },
+  { id: "kitFeatures", label: "Recursos" },
+  { id: "kitSocial", label: "Prova social" },
+  { id: "kitConversion", label: "Conversão e preços" },
+  { id: "kitInfo", label: "Informações e fechamento" },
 ];
 
 const CLIP: Record<string, string> = {
@@ -36,8 +38,92 @@ const svg = (children: ReactNode) => (
   </svg>
 );
 
+const G = "#d9d5f3";
+const r = (x: number, y: number, w: number, h: number, fill = G, rx = 1.5) => (
+  <rect
+    fill={fill}
+    height={h}
+    key={`${x}-${y}-${w}-${h}`}
+    rx={rx}
+    width={w}
+    x={x}
+    y={y}
+  />
+);
+
+/** Miniaturas dos elementos prontos: o desenho da seção em linhas e blocos. */
+const KIT_THUMBS: Record<string, ReactNode> = {
+  kitBento: [
+    r(4, 4, 34, 17, C, 3),
+    r(41, 4, 15, 17, G, 3),
+    r(4, 24, 15, 16, G, 3),
+    r(22, 24, 34, 16, C, 3),
+  ],
+  kitCtaLead: [
+    r(2, 8, 56, 28, G, 4),
+    r(7, 14, 22, 4, C),
+    r(7, 21, 18, 3),
+    r(33, 18, 14, 6, "#fff", 2),
+    r(48, 18, 7, 6, C, 2),
+  ],
+  kitFaq: [0, 1, 2, 3].map(i => r(8, 6 + i * 9, 44, 6, i === 0 ? C : G, 2)),
+  kitFeatureGrid: [0, 1, 2, 3, 4, 5].map(i =>
+    r(4 + (i % 3) * 18, 6 + Math.floor(i / 3) * 17, 15, 14, i === 0 ? C : G, 2)
+  ),
+  kitFooter: [
+    r(4, 8, 14, 4, C),
+    r(4, 15, 14, 2),
+    ...[0, 1, 2].map(i => r(24 + i * 12, 8, 9, 3, C)),
+    ...[0, 1, 2].flatMap(i => [
+      r(24 + i * 12, 14, 8, 2),
+      r(24 + i * 12, 19, 7, 2),
+    ]),
+    r(4, 32, 52, 1),
+    r(4, 36, 20, 2),
+  ],
+  kitHeroSplit: [
+    r(4, 10, 22, 4, C),
+    r(4, 17, 24, 3),
+    r(4, 22, 18, 3),
+    r(4, 28, 10, 5, C, 2),
+    r(32, 8, 24, 28, G, 3),
+  ],
+  kitHeroSpotlight: [
+    r(2, 4, 56, 36, "#1d1b33", 4),
+    <ellipse cx="18" cy="12" fill={C} key="e" opacity=".5" rx="16" ry="6" />,
+    r(14, 18, 32, 4, "#fff"),
+    r(20, 25, 20, 3, "#8f87c9"),
+    r(24, 31, 12, 5, C, 2.5),
+  ],
+  kitLogoMarquee: [0, 1, 2, 3].map(i =>
+    r(2 + i * 15, 18, 12, 8, i % 2 ? G : C, 2)
+  ),
+  kitNavFull: [
+    r(2, 16, 56, 12, G, 3),
+    r(5, 20, 8, 4, C),
+    r(17, 21, 6, 2, "#fff"),
+    r(25, 21, 6, 2, "#fff"),
+    r(33, 21, 6, 2, "#fff"),
+    r(46, 19, 10, 6, C, 2),
+  ],
+  kitNavMinimal: [
+    r(2, 16, 56, 12, G, 3),
+    r(5, 20, 10, 4, C),
+    r(44, 19, 12, 6, C, 2),
+  ],
+  kitPricing: [0, 1, 2].map(i =>
+    r(4 + i * 18, i === 1 ? 4 : 8, 15, i === 1 ? 36 : 30, i === 1 ? C : G, 2)
+  ),
+  kitTestimonials: [
+    r(2, 10, 24, 24, G, 3),
+    r(30, 10, 24, 24, C, 3),
+    r(58, 10, 10, 24, G, 3),
+  ],
+};
+
 /** Miniatura de cada elemento (desenho simples, sem renderizar o bloco de verdade). */
 function Thumb({ type }: { type: string }) {
+  if (KIT_THUMBS[type]) return svg(KIT_THUMBS[type]);
   const box = (style: CSSProperties) => (
     <div style={{ background: C, ...style }} />
   );
@@ -197,24 +283,22 @@ export function ElementsPanel({ onAdd }: { onAdd: (type: string) => void }) {
           <Icon name="search" size={14} />
           <input
             onChange={e => setQuery(e.target.value)}
-            placeholder="Buscar elementos (ex.: gráfico, estrela)"
+            placeholder="Buscar elementos (ex.: preços, rodapé)"
             type="text"
             value={query}
           />
         </label>
         <div className="sbl-chips">
-          {[{ id: "all" as const, label: "Tudo" }, ...GROUPS.slice(0, 5)].map(
-            g => (
-              <button
-                className={group === g.id ? "on" : ""}
-                key={g.id}
-                onClick={() => setGroup(g.id)}
-                type="button"
-              >
-                {g.label}
-              </button>
-            )
-          )}
+          {[{ id: "all" as const, label: "Tudo" }, ...GROUPS].map(g => (
+            <button
+              className={group === g.id ? "on" : ""}
+              key={g.id}
+              onClick={() => setGroup(g.id)}
+              type="button"
+            >
+              {g.label}
+            </button>
+          ))}
         </div>
         {sections.map(s => (
           <section key={s.id}>

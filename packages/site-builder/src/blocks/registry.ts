@@ -17,5 +17,6 @@ export const newBlockId = () =>
 export function createBlock(type: string): Block {
   const def = byType.get(type);
   if (!def) throw new Error(`Bloco desconhecido: ${type}`);
-  return { id: newBlockId(), props: { ...def.defaults }, type };
+  // Cópia profunda: listas e objetos do padrão não ficam compartilhados entre dois blocos do mesmo tipo.
+  return { id: newBlockId(), props: structuredClone(def.defaults), type };
 }

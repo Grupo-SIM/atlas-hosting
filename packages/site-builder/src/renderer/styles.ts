@@ -1,4 +1,5 @@
 import { ebookCss } from "./ebook.js";
+import { KIT_CSS } from "./kit.js";
 
 /** Tokens de tema → variáveis CSS. Valores vêm do usuário, então só passam sem `;{}<`. */
 const safe = (v: string | undefined, fallback: string) =>
@@ -450,4 +451,5 @@ ${mobileRules(".sb-narrow")}
 .sb .si-car[data-fade] .si-slide.on{opacity:1;visibility:visible;transition:opacity var(--si-speed,.5s) ease}
 @media (prefers-reduced-motion:reduce){.sb .si-car[data-fade] .si-slide{transition:none}}
 ${ebookCss}
+${KIT_CSS}
 `;

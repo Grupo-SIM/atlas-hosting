@@ -1,4 +1,4 @@
-import { createBlock } from "../blocks/registry.js";
+import { createBlock, getBlockDefinition } from "../blocks/registry.js";
 import { cleanFx } from "../model/fx.js";
 import {
   BLOCK_ANCHOR,
@@ -347,6 +347,27 @@ export function duplicateBlock(
 }
 
 /** Insere depois do bloco selecionado (se for da mesma raiz) ou no fim da raiz. */
+/** Âncoras já usadas no site (em todas as páginas, posts e no cabeçalho/rodapé). */
+function anchorsOf(site: Site): Set<string> {
+  const out = new Set<string>();
+  const walk = (blocks: Block[]) => {
+    for (const b of blocks) {
+      if (b.anchor) out.add(b.anchor);
+      walk(b.children ?? []);
+    }
+  };
+  for (const [, blocks] of allRoots(site)) walk(blocks);
+  return out;
+}
+
+/** Bloco novo do tipo; ganha a âncora padrão dele se o site ainda não tem uma igual. */
+function newBlockFor(site: Site, type: string): Block {
+  const block = createBlock(type);
+  const anchor = getBlockDefinition(type)?.anchor;
+  if (anchor && !anchorsOf(site).has(anchor)) block.anchor = anchor;
+  return block;
+}
+
 export function insertBlock(
   site: Site,
   key: RootKey,
@@ -355,7 +376,7 @@ export function insertBlock(
 ): { id: string; site: Site } {
   const next = clone(site);
   const list = rootBlocks(next, key);
-  const block = createBlock(type);
+  const block = newBlockFor(next, type);
   if (!list) return { id: block.id, site };
   const at = afterId ? locateIn(list, afterId) : undefined;
   if (at) at.list.splice(at.index + 1, 0, block);
@@ -415,7 +436,7 @@ export function insertBlockAt(
   target: DropTarget
 ): { id: string; site: Site } {
   const next = clone(site);
-  const block = createBlock(type);
+  const block = newBlockFor(next, type);
   return place(next, block, target)
     ? { id: block.id, site: next }
     : { id: block.id, site };
