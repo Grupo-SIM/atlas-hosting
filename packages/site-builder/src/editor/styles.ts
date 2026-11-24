@@ -395,7 +395,19 @@ export const editorCss = `
 .sbe-devactions{display:flex;gap:8px;flex-shrink:0}
 .sbe-devactions button:disabled{opacity:.45;cursor:not-allowed}
 .sbe-leftfoot{flex:none;padding:10px;border-top:1px solid var(--line2);background:var(--panel)}
-.sbe-leftfoot .sbe-btn{width:100%}
+.sbe-leftfoot{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sbe-leftfoot .sbe-btn{width:100%;justify-content:center;padding-inline:8px}
+.sbe-tabgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sbe .sbe-tabgrid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;height:58px;padding:6px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--mute);font-size:12px;font-weight:500;transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
+.sbe .sbe-tabgrid button:hover{color:var(--ink);border-color:#d4d0c6}
+.sbe .sbe-tabgrid button.on{background:var(--ink);border-color:var(--ink);color:#fff;box-shadow:0 2px 8px #0000001f}
+.sbe .sbe-tabgrid button.on .sbe-soon{background:var(--lime);color:var(--ink)}
+.sbe-tabgrid button>span{display:inline-flex;align-items:center;gap:4px}
+.sbe-adm-kinds{display:flex;flex-direction:column;gap:6px}
+.sbe-adm-kinds>span{font-size:12px;color:var(--mute)}
+.sbe-adm-kinds>div{display:flex;flex-wrap:wrap;gap:6px}
+.sbe .sbe-adm-kinds button{padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:12px}
+.sbe .sbe-adm-kinds button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .sbe-postdialog{width:480px}
 .sbe-postdialog .sbe-post-preview{display:none}
 .sbe-modal-area .sbe-postdialog{position:fixed;container-type:inline-size;max-width:none;max-height:none}

@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import {
+  AD_KEYS,
   AD_TITLES,
   type AdKey,
   adSizeOfKey,
@@ -662,6 +663,8 @@ export function SiteEditor({
   const [adModal, setAdModal] = useState<{
     blockId?: string;
     kind: AdKey;
+    /** Aberto pelo botão "Anúncios": o modal deixa escolher a posição. */
+    pick?: boolean;
   } | null>(null);
   /** Coluna do meio: o modal de novo post abre do tamanho dela. */
   const centerRef = useRef<HTMLDivElement | null>(null);
@@ -4576,13 +4579,14 @@ export function SiteEditor({
         }
       >
         <div style={{ borderBottom: "1px solid var(--line2)", padding: 10 }}>
-          <div className="sbe-seg">
+          {/* Abas em blocos quadrados, duas por fileira (Camadas | Elementos, Mídia | Páginas, IA). */}
+          <div className="sbe-tabgrid">
             <button
               className={leftTab === "camadas" ? "on" : ""}
               onClick={() => setLeftTab("camadas")}
               type="button"
             >
-              <Icon name="layers" size={14} />
+              <Icon name="layers" size={18} />
               Camadas
             </button>
             <button
@@ -4590,7 +4594,7 @@ export function SiteEditor({
               onClick={() => setLeftTab("elementos")}
               type="button"
             >
-              <Icon name="layout-template" size={14} />
+              <Icon name="layout-template" size={18} />
               Elementos
             </button>
             <button
@@ -4598,7 +4602,7 @@ export function SiteEditor({
               onClick={() => setLeftTab("midia")}
               type="button"
             >
-              <Icon name="image" size={14} />
+              <Icon name="image" size={18} />
               Mídia
             </button>
             <button
@@ -4606,7 +4610,7 @@ export function SiteEditor({
               onClick={() => setLeftTab("paginas")}
               type="button"
             >
-              <Icon name="file-text" size={14} />
+              <Icon name="file-text" size={18} />
               Páginas
             </button>
             <button
@@ -4617,8 +4621,10 @@ export function SiteEditor({
               }}
               type="button"
             >
-              <Icon name="sparkles" size={14} />
-              IA{ai ? null : <span className="sbe-soon">BREVE</span>}
+              <Icon name="sparkles" size={18} />
+              <span>
+                IA{ai ? null : <span className="sbe-soon">BREVE</span>}
+              </span>
             </button>
           </div>
         </div>
@@ -4758,6 +4764,15 @@ export function SiteEditor({
           >
             <Icon name="plus" size={14} />
             Novo post
+          </button>
+          <button
+            className="sbe-btn round"
+            onClick={() => setAdModal({ kind: "banner", pick: true })}
+            title="Anúncios do site: imagens, vídeos e links de cada posição"
+            type="button"
+          >
+            <Icon name="image" size={14} />
+            Anúncios
           </button>
         </div>
       </aside>
@@ -5260,8 +5275,12 @@ export function SiteEditor({
                 <AdModal
                   adsOn={site.theme.ads === "on"}
                   container={centerRef.current}
+                  key={adModal.kind}
+                  kind={adModal.kind}
+                  kinds={adModal.pick ? AD_KEYS : undefined}
                   onChange={patch => saveAd(adModal, patch)}
                   onClose={() => setAdModal(null)}
+                  onKind={kind => setAdModal({ kind, pick: true })}
                   onTurnOn={() => setAds(true)}
                   onUpload={onUploadImage}
                   scope={block ? "block" : "global"}

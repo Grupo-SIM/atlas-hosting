@@ -1,6 +1,12 @@
 "use client";
 
-import { type AdSpec, adItemFields, isVideoUrl } from "../blocks/ads.js";
+import {
+  AD_NAMES,
+  type AdKey,
+  type AdSpec,
+  adItemFields,
+  isVideoUrl,
+} from "../blocks/ads.js";
 import { ratioLabel } from "./ad-crop.js";
 import { FieldInput, Tip } from "./fields.js";
 import { Modal } from "./Modal.js";
@@ -18,8 +24,11 @@ export interface AdValues {
 export function AdModal({
   adsOn,
   container,
+  kind,
+  kinds,
   onChange,
   onClose,
+  onKind,
   onTurnOn,
   onUpload,
   scope,
@@ -30,8 +39,12 @@ export function AdModal({
   /** Anúncios ligados no site (`theme.ads`). Desligados, o espaço não aparece no site publicado. */
   adsOn: boolean;
   container?: HTMLElement | null;
+  kind?: AdKey;
+  /** Posições para escolher no próprio modal (aberto pelo botão "Anúncios"); sem isso, só a clicada. */
+  kinds?: readonly AdKey[];
   onChange: (patch: Partial<AdValues>) => void;
   onClose: () => void;
+  onKind?: (kind: AdKey) => void;
   onTurnOn: () => void;
   onUpload?: (file: File) => Promise<string>;
   /** "global" = o anúncio da posição (todas as páginas); "block" = mídia só deste espaço. */
@@ -62,6 +75,23 @@ export function AdModal({
           </header>
           <div className="body">
             <div className="sbe-post-form">
+              {kinds && onKind ? (
+                <div className="sbe-adm-kinds">
+                  <span>Posição</span>
+                  <div>
+                    {kinds.map(k => (
+                      <button
+                        className={k === kind ? "on" : ""}
+                        key={k}
+                        onClick={() => onKind(k)}
+                        type="button"
+                      >
+                        {AD_NAMES[k]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {adsOn ? null : (
                 <div className="sbe-adm-off">
                   <span>
