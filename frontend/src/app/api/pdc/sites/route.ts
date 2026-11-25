@@ -20,5 +20,10 @@ export async function GET(req: Request) {
       return [];
     }),
   ]);
-  return NextResponse.json({ ok: true, sites: [...builder, ...wordpress] });
+  // `recursos`: o que este Atlas aceita em POST /api/pdc/posts (a PDC só manda imagens no texto se houver "imagens").
+  return NextResponse.json({
+    ok: true,
+    recursos: ["imagens"],
+    sites: [...builder, ...wordpress],
+  });
 }

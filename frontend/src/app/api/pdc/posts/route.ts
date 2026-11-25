@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { pgLog } from "@/lib/db/schema";
 import { conferirTokenPdc, contaMaster, pdcErro } from "@/lib/pdc/auth";
 import {
+  corpoComImagens,
   postPdcSchema,
   publicarNoBuilder,
   type ResultadoPdc,
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
         .join("; ")}`,
       400
     );
-  const post = corpo.data;
+  let post = corpo.data;
 
   const conta = await contaMaster();
   if (!conta) return pdcErro("Conta master não encontrada.", 404);
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
   let resultado: ResultadoPdc;
   try {
     const capaUrl = post.capa ? await subirCapa(post.capa) : null;
+    if (post.imagens?.length)
+      post = { ...post, corpoMd: await corpoComImagens(post), imagens: null };
     resultado =
       post.destino.tipo === "builder"
         ? await publicarNoBuilder(conta, post.destino.id, post, capaUrl)

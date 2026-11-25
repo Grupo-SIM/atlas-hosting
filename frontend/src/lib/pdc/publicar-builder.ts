@@ -26,6 +26,18 @@ export const postPdcSchema = z.object({
     id: z.string().min(1).max(64),
     tipo: z.enum(["builder", "wordpress"]),
   }),
+  /** Imagens do texto: o `corpoMd` aponta para cada uma como `![alt](pdc-img:<ref>)`. */
+  imagens: z
+    .array(
+      z.object({
+        alt: z.string().max(300).optional(),
+        base64: z.string().min(1).max(12_000_000),
+        ref: z.string().regex(/^[\w-]{1,40}$/),
+        tipo: z.string().regex(/^image\/[a-z0-9.+-]+$/i),
+      })
+    )
+    .max(12)
+    .nullish(),
   pdcId: z.string().regex(/^[\w-]{1,80}$/),
   resumo: z.string().max(1000).nullish(),
   slug: z.string().max(200).nullish(),
@@ -45,16 +57,41 @@ export type ResultadoPdc =
   | { error: string; ok: false };
 
 /** Sobe a capa (base64) para o Storj, como o upload do editor. */
-export async function subirCapa(
-  capa: NonNullable<PostPdc["capa"]>
-): Promise<string> {
-  const buffer = Buffer.from(capa.base64, "base64");
-  if (buffer.length === 0) throw new Error("Capa vazia.");
+export function subirCapa(capa: NonNullable<PostPdc["capa"]>): Promise<string> {
+  return subirImagem(capa.base64, "A capa");
+}
+
+/** Sobe uma imagem (base64) para o Storj, como o upload do editor. */
+async function subirImagem(base64: string, nome: string): Promise<string> {
+  const buffer = Buffer.from(base64, "base64");
+  if (buffer.length === 0) throw new Error(`${nome} está vazia.`);
   if (buffer.length > MAX_CAPA_BYTES)
-    throw new Error("A capa deve ter no máximo 8 MB.");
+    throw new Error(`${nome} deve ter no máximo 8 MB.`);
   const url = getStorjUrl(await uploadSiteBuilderImage(buffer));
-  if (!url) throw new Error("Não foi possível guardar a capa.");
+  if (!url) throw new Error(`Não foi possível guardar ${nome.toLowerCase()}.`);
   return url;
+}
+
+/**
+ * Sobe as imagens do texto e troca cada `pdc-img:<ref>` do Markdown pelo endereço dela.
+ * Referência sem imagem enviada some do corpo: nunca vai um endereço quebrado para o site.
+ */
+export async function corpoComImagens(post: PostPdc): Promise<string> {
+  const urls = new Map<string, string>();
+  for (const [i, img] of (post.imagens ?? []).entries())
+    urls.set(
+      img.ref,
+      await subirImagem(img.base64, `A imagem ${i + 1} do texto`)
+    );
+  return post.corpoMd
+    .replace(
+      /!\[([^\]]*)\]\(pdc-img:([\w-]+)\)/g,
+      (_m, alt: string, ref: string) => {
+        const url = urls.get(ref);
+        return url ? `![${alt}](${url})` : "";
+      }
+    )
+    .replace(/\n{3,}/g, "\n\n");
 }
 
 // Dois posts no mesmo site ao mesmo tempo: o segundo espera o primeiro republicar.
