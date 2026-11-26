@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Img } from "../blocks/helpers.js";
 import type { Site } from "../model/index.js";
 import { FieldInput } from "./fields.js";
+import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
 import {
   POST_FORMATS,
@@ -73,6 +74,15 @@ export function PostModal({
                 quiser nela.
               </p>
             </div>
+            <button
+              aria-label="Fechar"
+              className="sbe-ibtn"
+              onClick={close}
+              title="Fechar"
+              type="button"
+            >
+              <Icon name="x" size={16} />
+            </button>
           </header>
           <div className="body">
             <div className="sbe-post-form">
