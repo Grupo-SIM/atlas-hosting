@@ -41,6 +41,10 @@ inteiro), na largura do computador ou do celular com `zoom`.
 conversor — ficam links, negrito, itálico, sublinhado, títulos, listas e parágrafos; `<style>`/`<script>` e links `javascript:`
 saem, e o `<b style="font-weight:normal">` que o Google Docs põe em volta de tudo não vira negrito.
 
+**Partes que se repetem** (`sharedParts`/`sharedNote` em `editor/tree.ts`): cabeçalho, rodapé, `postLayout` e `categoryLayout`.
+A aba Páginas → **Modelos** lista cada uma com o alcance e abre no canvas (`openPart` no `SiteEditor`); o `Inspector` mostra o
+aviso "Faz parte do …" quando o bloco selecionado está numa delas.
+
 **Prévias em tela cheia**: `/criador-de-sites/preview/[templateId]` e `/criador-de-sites/aprovacoes/[requestId]/previa` ficam no
 grupo `app/(site-preview)/` (fora do `(auth)`, sem menu e barra do painel; o layout só exige login) e os links abrem em nova aba.
 O `N8nChatWrapper` esconde o chat nessas rotas.

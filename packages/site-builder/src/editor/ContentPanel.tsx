@@ -18,14 +18,16 @@ import {
   updatePage,
   updatePost,
 } from "./site-ops.js";
+import type { SharedPart } from "./tree.js";
 import type { EditMeta } from "./types.js";
 
-type Section = "categorias" | "menu" | "paginas" | "posts";
+type Section = "categorias" | "menu" | "modelos" | "paginas" | "posts";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "paginas", label: "Páginas" },
   { id: "posts", label: "Posts" },
   { id: "categorias", label: "Categorias" },
+  { id: "modelos", label: "Modelos" },
   { id: "menu", label: "Menu" },
 ];
 
@@ -35,7 +37,11 @@ interface Props {
   currentPost?: Post;
   edit: (next: Site, meta?: EditMeta) => void;
   goTo: (path: string) => void;
+  /** Abre uma parte que se repete no canvas (aba Modelos). */
+  onOpenPart: (part: SharedPart) => void;
   onUploadImage?: (file: File) => Promise<string>;
+  /** Partes que se repetem (cabeçalho, rodapé, layout dos posts e das categorias). */
+  parts: SharedPart[];
   setPath: (path: string) => void;
   site: Site;
 }
@@ -47,7 +53,9 @@ export function ContentPanel({
   confirm,
   edit,
   goTo,
+  onOpenPart,
   onUploadImage,
+  parts,
   setPath,
   site,
 }: Props) {
@@ -392,6 +400,33 @@ export function ContentPanel({
               </button>
             </div>
           )}
+        </>
+      )}
+
+      {section === "modelos" && (
+        <>
+          <p className="sbe-models-intro">
+            Partes que se repetem: o que você muda nelas muda em todas as
+            páginas onde aparecem. Uma página comum tem conteúdo próprio; o que
+            deve aparecer em todas vai no Cabeçalho ou no Rodapé.
+          </p>
+          <ul className="sbe-models">
+            {parts.map(part => (
+              <li key={part.key}>
+                <span>
+                  <b>{part.label}</b>
+                  <small>Igual {part.scope}.</small>
+                </span>
+                <button
+                  className="sbe-btn"
+                  onClick={() => onOpenPart(part)}
+                  type="button"
+                >
+                  Editar
+                </button>
+              </li>
+            ))}
+          </ul>
         </>
       )}
 

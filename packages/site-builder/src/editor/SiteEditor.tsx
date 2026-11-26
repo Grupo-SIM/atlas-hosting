@@ -136,6 +136,9 @@ import {
   setBlockHidden,
   setBlockPlace,
   setElementOrders,
+  type SharedPart,
+  sharedNote,
+  sharedParts,
   shiftElements,
   updateBlockFx,
   updateBlockProps,
@@ -1995,6 +1998,15 @@ export function SiteEditor({
   const goTo = (next: string) => {
     setPath(next);
     setSelectedId(null);
+  };
+
+  /** Abre uma parte que se repete (aba Páginas → Modelos): vai para uma rota que a mostra e seleciona o 1º bloco. */
+  const openPart = (part: SharedPart) => {
+    const first = part.blocks.find(b => !b.hidden) ?? part.blocks[0];
+    if (part.path !== path) goTo(part.path);
+    if (!first) return;
+    select(first.id);
+    revealInCanvas(first.id);
   };
 
   const select = (id: string | null) => {
@@ -4912,6 +4924,8 @@ export function SiteEditor({
               currentPost={currentPost}
               edit={edit}
               goTo={goTo}
+              onOpenPart={openPart}
+              parts={sharedParts(site, route)}
               onUploadImage={onUploadImage}
               setPath={setPath}
               site={site}
@@ -5687,6 +5701,14 @@ export function SiteEditor({
         <Inspector
           canSaveElement={Boolean(elementLibrary)}
           crumbs={crumbs}
+          sharedNote={
+            selected
+              ? (() => {
+                  const root = ancestorsOf(site, selected.id)?.root;
+                  return root ? sharedNote(site, root) : undefined;
+                })()
+              : undefined
+          }
           currentPost={site.posts.find(
             p => postPath(p).replace(/\/$/, "") === path.replace(/\/$/, "")
           )}

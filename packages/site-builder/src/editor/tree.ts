@@ -30,6 +30,94 @@ export const rootLabel = (site: Site, key: RootKey): string => {
   return key;
 };
 
+/** Uma parte do site que se repete (o mesmo blocos em várias páginas): mudar nela muda em todas. */
+export interface SharedPart {
+  /** Blocos da parte (vazio = o template não usa). */
+  blocks: Block[];
+  key: "categoryLayout" | "footer" | "header" | "postLayout";
+  label: string;
+  /** Onde ela aparece, para quem edita ("em 12 páginas, nos posts e nas categorias"). */
+  scope: string;
+  /** Rota para ver a parte no canvas (vazio = não tem onde aparecer). */
+  path: string;
+}
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Cabeçalho, rodapé, layout dos posts e layout das categorias: o que é igual em várias páginas. `current` é a rota
+ * aberta (a parte abre nela quando aparece lá).
+ */
+export function sharedParts(site: Site, current?: Route): SharedPart[] {
+  const withChrome = site.pages.filter(p => !p.bare && p.slug !== "404");
+  const firstPage = withChrome.find(p => p.slug === "") ?? withChrome[0];
+  const pagePath = (slug: string) => (slug ? `/${slug}/` : "/");
+  const extras = [
+    site.posts.length ? "nos posts" : "",
+    site.categories.length ? "nas categorias" : "",
+  ].filter(Boolean);
+  const chromeScope = `em ${plural(withChrome.length, "página", "páginas")}${
+    extras.length ? `${extras.length > 1 ? ", " : " e "}${extras.join(" e ")}` : ""
+  }`;
+  // Cabeçalho e rodapé abrem na página aberta, se ela os mostra; senão na home.
+  const here =
+    current?.kind === "page" && !current.page.bare
+      ? pagePath(current.page.slug)
+      : current?.kind === "post"
+        ? `/${current.post.slug}/`
+        : current?.kind === "category"
+          ? `/category/${current.category.slug}/`
+          : firstPage
+            ? pagePath(firstPage.slug)
+            : "";
+  const latest = [...site.posts].sort((a, b) =>
+    (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "")
+  )[0];
+  const post =
+    current?.kind === "post" ? current.post : latest;
+  const category =
+    current?.kind === "category" ? current.category : site.categories[0];
+  return [
+    {
+      blocks: site.header,
+      key: "header" as const,
+      label: "Cabeçalho",
+      path: here,
+      scope: chromeScope,
+    },
+    {
+      blocks: site.footer,
+      key: "footer" as const,
+      label: "Rodapé",
+      path: here,
+      scope: chromeScope,
+    },
+    {
+      blocks: site.postLayout,
+      key: "postLayout" as const,
+      label: "Layout dos posts",
+      path: post ? `/${post.slug}/` : "",
+      scope: `em ${site.posts.length === 1 ? "1 post" : `todos os ${site.posts.length} posts`} (o texto de cada post fica no corpo dele)`,
+    },
+    {
+      blocks: site.categoryLayout,
+      key: "categoryLayout" as const,
+      label: "Layout das categorias",
+      path: category ? `/category/${category.slug}/` : "",
+      scope: `em ${site.categories.length === 1 ? "1 categoria" : `todas as ${site.categories.length} categorias`}`,
+    },
+  ].filter(p => p.blocks.length > 0 && p.path);
+}
+
+/** Texto do aviso de um bloco que está numa parte que se repete (ou `undefined` para conteúdo de uma página só). */
+export function sharedNote(site: Site, root: RootKey): string | undefined {
+  const part = sharedParts(site).find(p => p.key === root);
+  return part
+    ? `Faz parte do ${part.label}: o que você mudar aqui muda ${part.scope}.`
+    : undefined;
+}
+
 export function rootBlocks(site: Site, key: RootKey): Block[] | undefined {
   if (key === "header") return site.header;
   if (key === "footer") return site.footer;

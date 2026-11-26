@@ -791,6 +791,8 @@ export interface FocusHint {
 
 interface Props {
   crumbs: { id?: string; label: string }[];
+  /** O bloco está numa parte que se repete (cabeçalho, rodapé, layout dos posts…): o aviso de onde mais muda. */
+  sharedNote?: string;
   elLabel?: string;
   elPath?: string;
   onMenu: (menu: Site["menu"]) => void;
@@ -1173,6 +1175,7 @@ function VariantSettings({
 /** Painel direito: propriedades do bloco selecionado ou, sem seleção, o tema do site. */
 export function Inspector({
   crumbs,
+  sharedNote,
   elLabel,
   elPath,
   focusHint,
@@ -1623,6 +1626,12 @@ export function Inspector({
             </button>
           ))}
         </div>
+        {sharedNote ? (
+          <p className="sbe-shared-note">
+            <Icon name="copy" size={12} />
+            {sharedNote}
+          </p>
+        ) : null}
       </div>
 
       <div className="sbe-scroll">

@@ -373,6 +373,14 @@ export const editorCss = `
 .sbe-box{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:flex;flex-direction:column;gap:8px}
 .sbe-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#55524c}
 .sbe-field small{color:var(--mute)}
+.sbe-shared-note{display:flex;gap:6px;align-items:flex-start;margin:8px 0 0;padding:7px 9px;border-radius:8px;background:#6a5ad814;color:#4a3db0;font-size:11.5px;line-height:1.4}
+.sbe-shared-note svg{flex:none;margin-top:2px}
+.sbe-models-intro{margin:10px 2px;font-size:12px;line-height:1.45;color:var(--mute)}
+.sbe-models{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.sbe-models li{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.sbe-models li>span{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.sbe-models b{font-size:12.5px;font-weight:600}
+.sbe-models small{font-size:11.5px;line-height:1.35;color:var(--mute)}
 .sbe-postlist{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .sbe-postlist-tools{display:flex;flex-direction:column;gap:6px}
 .sbe-postlist-tools input,.sbe-postlist-tools select{width:100%}
