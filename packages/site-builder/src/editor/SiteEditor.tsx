@@ -5068,14 +5068,6 @@ export function SiteEditor({
           </div>
         ) : null}
         <div className="sbe-top">
-          <button
-            className="sbe-ibtn"
-            onClick={() => togglePanel("left")}
-            title="Mostrar/ocultar painel"
-            type="button"
-          >
-            <Icon name="panel-left" size={15} />
-          </button>
           <div className="sbe-crumb">
             <Icon name="globe" size={14} />
             <span>{publish?.domain ?? site.name}</span>
@@ -5196,19 +5188,6 @@ export function SiteEditor({
               {availW >= 420 ? "Revisar e publicar" : "Publicar"}
             </button>
           ) : null}
-          <button
-            aria-pressed={rightOpen}
-            className={rightOpen ? "sbe-ibtn on" : "sbe-ibtn"}
-            onClick={() => togglePanel("right")}
-            title="Mostrar/ocultar o painel de propriedades"
-            type="button"
-          >
-            <Icon
-              name="panel-left"
-              size={15}
-              style={{ transform: "scaleX(-1)" }}
-            />
-          </button>
           {exitHref ? (
             <a
               className="sbe-ibtn"

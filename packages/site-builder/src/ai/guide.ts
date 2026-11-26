@@ -15,7 +15,7 @@ export const EDITOR_GUIDE = `# Guia do editor de sites da Atlas
 
 ## Layout do editor
 Três áreas lado a lado:
-1. **Painel esquerdo** (abas Camadas · Páginas · IA). O botão de painel no canto superior esquerdo da área central mostra/oculta esse painel.
+1. **Painel esquerdo** (abas Camadas · Páginas · IA). A setinha na borda esquerda da área central (no meio da altura) recolhe/mostra esse painel; a da borda direita faz o mesmo com o painel direito.
 2. **Centro**: barra superior, barra de dispositivo e o canvas (o site ao vivo).
 3. **Painel direito (Inspetor)**: edita o que estiver selecionado; sem seleção, mostra o tema do site inteiro ("Página inteira · Tema").
 
