@@ -9,6 +9,7 @@ import {
 } from "../blocks/ads.js";
 import { ratioLabel } from "./ad-crop.js";
 import { FieldInput, Tip } from "./fields.js";
+import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
 
 export interface AdValues {
@@ -80,6 +81,15 @@ export function AdModal({
                   : "Mídia só deste espaço."}
               </p>
             </div>
+            <button
+              aria-label="Fechar"
+              className="sbe-ibtn"
+              onClick={close}
+              title="Fechar"
+              type="button"
+            >
+              <Icon name="x" size={16} />
+            </button>
           </header>
           <div className="body">
             <div className="sbe-post-form">
