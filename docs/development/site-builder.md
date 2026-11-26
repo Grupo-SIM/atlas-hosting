@@ -53,6 +53,21 @@ faixa, no menu do celular e no rodapé; `own` volta para a lista `topLinks`. O r
 **Vídeos em pé no editor**: clicar no `.sb-short-play` (ou Ctrl/Cmd + clique num `.sb-short[data-reel]`) abre o `ReelPopup`
 (`editor/ReelPopup.tsx`), com a mesma escolha de player do `nav-runtime` do site.
 
+**Métricas ("Mais lidos" automático)**: `renderer/metrics.ts` lista as métricas (`METRICS`, hoje só `views`) e os
+períodos; o ranking chega aos blocos como `SiteMetrics` (`SiteRenderer` prop `metrics` → `ctx.metrics`) e
+`rankedPosts` (`blocks/metric-list.tsx`) ordena e completa com os mais recentes. Usam isso o bloco `metricList`
+("Lista automática") e a coluna "Mais lidas" do `newsFeed` (`popularMetric`/`popularPeriod`). Cada lista leva
+`data-sb-metric`, `data-days`, `data-limit`, `data-cat` e um `<template data-sb-metric-item>` com o molde do item
+(`data-m-link`, `data-m-title`, `data-m-n`, `data-m-cat`, `data-m-img`). No Atlas: tabela `builder_post_views` (site,
+post, dia → visualizações; migration `frontend/drizzle/0017_builder_post_views.sql`), `lib/site-builder/metrics.ts`
+(conta com dedupe por IP/30 min e limite por IP; ranking; índice dos posts publicados em memória por 5 min) e a rota
+pública `app/api/site-builder/metrics` (CORS aberto: `POST` conta, `GET` devolve o ranking com cache). Na publicação,
+`exportSiteToStatic(site, { metrics, live })` gera o HTML já ordenado e põe o `metricsScript` nas páginas de post (conta a
+visita, uma por sessão, sem cookie) e nas que têm lista (refaz a ordem ao vivo). `live` vem de `PUBLIC_URL`; sem ele o site
+sai só com o ranking do momento. **Métrica nova** ("mais comentados"…): acrescente em `METRICS`, faça a consulta em `topIds`
+(Atlas) e ela aparece nos blocos. Ao mudar a lista no HTML, `li:last-child` deixa de pegar o último item por causa do
+`<template>`: use `:last-of-type`.
+
 **Prévias em tela cheia**: `/criador-de-sites/preview/[templateId]` e `/criador-de-sites/aprovacoes/[requestId]/previa` ficam no
 grupo `app/(site-preview)/` (fora do `(auth)`, sem menu e barra do painel; o layout só exige login) e os links abrem em nova aba.
 O `N8nChatWrapper` esconde o chat nessas rotas.

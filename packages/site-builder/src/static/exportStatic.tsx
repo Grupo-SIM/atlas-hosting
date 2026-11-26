@@ -4,6 +4,8 @@ import type { Site } from "../model/index.js";
 import { FX_RUNTIME } from "../renderer/fx-runtime.js";
 import { KIT_RUNTIME } from "../renderer/kit-runtime.js";
 import { MARGEM_RUNTIME } from "../renderer/margem-runtime.js";
+import type { MetricsLive, SiteMetrics } from "../renderer/metrics.js";
+import { metricsScript } from "../renderer/metrics-runtime.js";
 import { NAV_RUNTIME } from "../renderer/nav-runtime.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
@@ -32,9 +34,19 @@ const filterScript = `(function(){var p=new URLSearchParams(location.search);var
  * `react-dom/static` em vez de `react-dom/server`: o Next recusa importar o segundo em código
  * do app router, e aqui só precisamos do HTML final.
  */
-async function render(path: string, site: Site): Promise<string> {
+/** Métricas na publicação: o ranking do momento (o HTML já sai ordenado) e a rota do Atlas para contar e atualizar. */
+export interface ExportOptions {
+  live?: MetricsLive;
+  metrics?: SiteMetrics;
+}
+
+async function render(
+  path: string,
+  site: Site,
+  metrics?: SiteMetrics
+): Promise<string> {
   const { prelude } = await prerender(
-    createElement(SiteRenderer, { path, site, skipFxRuntime: true })
+    createElement(SiteRenderer, { metrics, path, site, skipFxRuntime: true })
   );
   return new Response(prelude).text();
 }
@@ -43,9 +55,17 @@ async function document(
   site: Site,
   path: string,
   title: string,
-  description: string
+  description: string,
+  options: ExportOptions = {},
+  /** Página de um post: o script conta a visita dele. */
+  postId?: string
 ): Promise<string> {
-  const body = await render(path, site);
+  const body = await render(path, site, options.metrics);
+  // Métricas ao vivo: nas páginas de post (conta a visita) e nas que têm uma lista automática ("Mais lidos").
+  const live =
+    options.live && (postId || body.includes(" data-sb-metric="))
+      ? `<script>${metricsScript({ ...options.live, post: postId })}</script>`
+      : "";
   const bg = themeVars(site.theme)["--sb-bg"];
   // Favicon do usuário (guardado no tema); só URL http(s), caminho do site ou imagem embutida.
   const favicon = site.theme.favicon?.trim() ?? "";
@@ -72,6 +92,7 @@ async function document(
     `<script>${filterScript}</script>`,
     `<script>${FX_RUNTIME};window.sbFx()</script>`,
     `<script>${NAV_RUNTIME}</script>`,
+    live,
     // Movimento dos blocos do template Margem: só nas páginas que têm um deles.
     body.includes(" data-mg=")
       ? `<script>${MARGEM_RUNTIME};window.sbMargem()</script>`
@@ -91,20 +112,30 @@ async function document(
  * Gera o site publicado: uma pasta por rota com `index.html` (URLs com barra final, como no
  * WordPress), mais `404.html`. Só entra o que está publicado — rascunhos ficam de fora.
  */
-export async function exportSiteToStatic(site: Site): Promise<StaticFile[]> {
+export async function exportSiteToStatic(
+  site: Site,
+  options: ExportOptions = {}
+): Promise<StaticFile[]> {
   const files: StaticFile[] = [];
 
   for (const page of site.pages) {
     if (page.status !== "published") continue;
     files.push({
-      content: await document(site, `/${page.slug}/`, page.title, ""),
+      content: await document(site, `/${page.slug}/`, page.title, "", options),
       path: page.slug ? `${page.slug}/index.html` : "index.html",
     });
   }
   for (const post of site.posts) {
     if (post.status !== "published") continue;
     files.push({
-      content: await document(site, `/${post.slug}/`, post.title, post.excerpt),
+      content: await document(
+        site,
+        `/${post.slug}/`,
+        post.title,
+        post.excerpt,
+        options,
+        post.id
+      ),
       path: `${post.slug}/index.html`,
     });
   }
@@ -114,7 +145,8 @@ export async function exportSiteToStatic(site: Site): Promise<StaticFile[]> {
         site,
         `/category/${category.slug}/`,
         category.name,
-        ""
+        "",
+        options
       ),
       path: `category/${category.slug}/index.html`,
     });
@@ -124,7 +156,8 @@ export async function exportSiteToStatic(site: Site): Promise<StaticFile[]> {
       site,
       "/__nao-encontrado__/",
       "Página não encontrada",
-      ""
+      "",
+      options
     ),
     path: "404.html",
   });

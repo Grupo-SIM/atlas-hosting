@@ -39,6 +39,7 @@ import {
 } from "../model/style.js";
 import { customFonts } from "../renderer/fonts.js";
 import { resolveRoute } from "../renderer/routes.js";
+import type { SiteMetrics } from "../renderer/metrics.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
 import { AdModal } from "./AdModal.js";
@@ -168,6 +169,8 @@ export interface SiteEditorProps {
   /** Para onde o X do topo leva. */
   exitHref?: string;
   initialSite: Site;
+  /** Ranking dos posts (mais lidos…) do site no ar: as listas automáticas do canvas mostram a ordem real. */
+  metrics?: SiteMetrics;
   /** Imagens e vídeos da conta (aba "Mídia"). Sem isso a aba explica que não está disponível. */
   library?: MediaLibrary;
   /** "Meus elementos": blocos que a conta salvou para reusar. Sem isso o botão de salvar e a categoria somem. */
@@ -566,6 +569,7 @@ export function SiteEditor({
   exitHref,
   initialSite,
   library,
+  metrics,
   elementLibrary,
   onPublish,
   onResolveChannel,
@@ -5386,6 +5390,7 @@ export function SiteEditor({
               // A largura do aparelho vem da moldura (container query), como no site no ar com a tela.
               frameQueries
               key={frameKey}
+              metrics={metrics}
               mode="edit"
               path={path}
               site={site}

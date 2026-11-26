@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
 import type { z } from "zod";
 import type { Block, Category, Post, Site } from "../model/index.js";
+import type { SiteMetrics } from "../renderer/metrics.js";
 
 export interface RenderContext {
   /** Post/categoria da rota atual — usados pelos blocos de layout. */
   current: { category?: Category; post?: Post };
   /** Prefixo das URLs internas (ex.: `/criador-de-sites/preview/spyhacker`). */
   basePath: string;
+  /** Ranking dos posts por métrica (mais lidos…); ausente = os blocos automáticos usam os mais recentes. */
+  metrics?: SiteMetrics;
   mode: "edit" | "view";
   /** Caminho da rota atual dentro do site (`/`, `/produtos/`…), para marcar o item ativo do menu. */
   path?: string;

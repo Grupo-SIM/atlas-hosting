@@ -17,6 +17,7 @@ import {
   resolveSiteActor,
 } from "@/lib/site-builder/delegation";
 import { listPublishTargets } from "@/lib/site-builder/eligibility";
+import { siteMetrics } from "@/lib/site-builder/metrics";
 import { getEffectiveTemplate } from "@/lib/site-builder/templates";
 import { templateName } from "@/lib/template-exclusivity/names";
 import { Frame } from "../components/Frame";
@@ -120,9 +121,13 @@ export default async function SiteEditorPage({
     // Só VPS contratadas no Atlas e com assinatura em dia podem receber o site.
     listPublishTargets(actor.owner.id),
   ]);
-  const original = site.templateId
-    ? await getEffectiveTemplate(site.templateId)
-    : undefined;
+  const [original, metrics] = await Promise.all([
+    site.templateId ? getEffectiveTemplate(site.templateId) : undefined,
+    // Ranking real (mais lidos…) só existe para site no ar.
+    publication?.status === "published"
+      ? siteMetrics(site.id)
+      : Promise.resolve(undefined),
+  ]);
 
   return (
     <>
@@ -163,6 +168,7 @@ export default async function SiteEditorPage({
         carregadoEm={carregadoEm}
         domain={publication?.domain ?? null}
         initialSite={review?.content ?? site.content}
+        metrics={metrics}
         originalSite={original?.site}
         publishSetup={{
           atlasVmMonthlyBrl: targets.atlasVm.enabled

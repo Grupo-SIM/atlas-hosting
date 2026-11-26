@@ -64,6 +64,16 @@ export {
   SiteRenderer,
   type SiteRendererProps,
 } from "./renderer/SiteRenderer.js";
+export {
+  isMetricKey,
+  isMetricPeriod,
+  METRIC_PERIODS,
+  METRICS,
+  type MetricKey,
+  type MetricPeriod,
+  type MetricsLive,
+  type SiteMetrics,
+} from "./renderer/metrics.js";
 export { thumbnailHash, thumbnailSite } from "./renderer/thumbnail.js";
 export {
   getTemplate,

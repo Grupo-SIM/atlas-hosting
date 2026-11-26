@@ -1,9 +1,12 @@
 import type { Site } from "@repo/site-builder";
 import { relations, sql } from "drizzle-orm";
 import {
+  date,
   index,
+  integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -44,6 +47,26 @@ export const builderSiteRelations = relations(pgBuilderSite, ({ one }) => ({
     references: [pgUser.id],
   }),
 }));
+
+/**
+ * Visualizações de cada post de um site publicado, por dia (fuso de São Paulo). O script do site avisa a visita
+ * (uma por sessão do navegador); os blocos "Mais lidos" somam o período escolhido. Sem dado pessoal: só a contagem.
+ */
+export const pgBuilderPostView = pgTable(
+  "builder_post_views",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    postId: text("post_id").notNull(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => pgBuilderSite.id, { onDelete: "cascade" }),
+    views: integer("views").default(0).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.siteId, table.postId, table.day] }),
+    index("builder_post_views_site_day_idx").on(table.siteId, table.day),
+  ]
+);
 
 export type BuilderSite = typeof pgBuilderSite.$inferSelect;
 export type BuilderSiteInsert = typeof pgBuilderSite.$inferInsert;

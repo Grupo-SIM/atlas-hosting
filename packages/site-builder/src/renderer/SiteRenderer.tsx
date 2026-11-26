@@ -1,3 +1,4 @@
+import type { SiteMetrics } from "./metrics.js";
 import type { CSSProperties, ReactNode } from "react";
 import { getBlockDefinition } from "../blocks/registry.js";
 import type { RenderContext } from "../blocks/types.js";
@@ -96,6 +97,8 @@ export interface SiteRendererProps {
   skipFonts?: boolean;
   query?: Record<string, string>;
   site: Site;
+  /** Ranking dos posts por métrica (ex.: mais lidos), lido pelo Atlas; sem isto os blocos usam os mais recentes. */
+  metrics?: SiteMetrics;
 }
 
 function layoutFor(site: Site, route: Route): Block[] {
@@ -330,6 +333,7 @@ export function lookOf(theme: Record<string, string>): {
 export function SiteRenderer({
   basePath = "",
   frameQueries = false,
+  metrics,
   mode = "view",
   narrow = false,
   path,
@@ -361,6 +365,7 @@ export function SiteRenderer({
       post: route.kind === "post" ? route.post : undefined,
     },
     frameQueries,
+    metrics,
     mode,
     path,
     query,

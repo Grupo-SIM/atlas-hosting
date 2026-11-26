@@ -174,6 +174,17 @@ export const siteCss = `
 .sb-heading.sb-align-center:has(.sb-watermark){padding-top:20px}
 .sb-text.sb-container{padding-block:3px}
 .sb-text p{margin:0 0 .6em}
+.sb-metric-title{margin:0 0 14px}
+.sb-metric-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.sb-metric-item{display:flex;align-items:center;gap:12px;min-width:0}
+.sb-metric-item>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.sb-metric-n{flex:none;min-width:1.3em;font-family:var(--sb-font-heading);font-size:1.7em;font-weight:700;line-height:1;color:var(--sb-accent)}
+.sb-metric-img{flex:none;width:88px;aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:var(--sb-card)}
+.sb-metric-img img{display:block;width:100%;height:100%;object-fit:cover}
+.sb-metric-cat{font-size:.72em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sb-accent)}
+.sb-metric-link{font-weight:600;line-height:1.3;color:inherit;text-decoration:none}
+.sb-metric-link:hover{text-decoration:underline}
+.sb-metric-note{margin:12px 0 0;font-size:12px;opacity:.65}
 .sb-footer a.sb-footer-sub{padding-left:12px;font-size:.92em;opacity:.85}
 .sb-text .sb-text-title{margin:.9em 0 .35em}
 .sb-text .sb-text-sub{margin:.8em 0 .3em;font-size:clamp(1.15rem,1.5vw,1.35rem);line-height:1.2}

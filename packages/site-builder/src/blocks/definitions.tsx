@@ -51,6 +51,15 @@ import { igrejaBlocks } from "./igreja.js";
 import { igrejaPageBlocks } from "./igreja-pages.js";
 import { instafanBlocks } from "./instafan.js";
 import { kitBlocks } from "./kit.js";
+import {
+  METRIC_OPTIONS,
+  metricAttrs,
+  metricBlocks,
+  metricSchema,
+  PERIOD_OPTIONS,
+  periodSchema,
+  rankedPosts,
+} from "./metric-list.js";
 import { margemBlocks } from "./margem.js";
 import { marketplaceBlocks } from "./marketplace.js";
 import { motoristaBlocks } from "./motorista.js";
@@ -2002,6 +2011,9 @@ const newsFeed = defineBlock(
     limit: z.coerce.number().default(8),
     moreLabel: str(),
     moreUrl: str("#"),
+    /** O que a coluna lateral lista (métrica do sistema; ver `renderer/metrics.ts`) e de que período. */
+    popularMetric: metricSchema,
+    popularPeriod: periodSchema,
     popularTitle: str("Mais lidas"),
     showSide: z.enum(["yes", "no"]).default("yes"),
     sideAd: z
@@ -2034,6 +2046,18 @@ const newsFeed = defineBlock(
         options: SHOW_OPTIONS,
       },
       { key: "popularTitle", kind: "text", label: "Título da coluna lateral" },
+      {
+        key: "popularMetric",
+        kind: "select",
+        label: "Coluna lateral: o que ela lista (automático)",
+        options: METRIC_OPTIONS,
+      },
+      {
+        key: "popularPeriod",
+        kind: "select",
+        label: "Coluna lateral: período",
+        options: PERIOD_OPTIONS,
+      },
       {
         key: "sideAd",
         kind: "select",
@@ -2107,7 +2131,16 @@ const newsFeed = defineBlock(
       const feed = all.slice(p.skip, p.skip + limit);
       // Com botão no fim, o resto da lista já vem no HTML, escondido, e o botão revela aos poucos.
       const extra = p.moreLabel ? all.slice(p.skip + limit) : [];
-      const popular = all.slice(0, 5);
+      // "Mais lidas": a ordem vem das visitas (métrica do sistema); sem visitas ainda, os mais recentes.
+      const popular = rankedPosts(
+        ctx,
+        p.popularMetric,
+        p.popularPeriod,
+        5,
+        all
+      );
+      const popularCat =
+        p.fromCategory === "yes" ? ctx.current.category?.id : undefined;
       const sideCount = sideAdCount(ctx.site.theme, p.sideAds);
       if (feed.length === 0) return null;
       return (
@@ -2152,12 +2185,24 @@ const newsFeed = defineBlock(
             >
               <aside className="sb-news-side">
                 <h4>{p.popularTitle}</h4>
-                <ol>
+                <ol
+                  {...metricAttrs(
+                    p.popularMetric,
+                    p.popularPeriod,
+                    5,
+                    popularCat
+                  )}
+                >
                   {popular.map(post => (
                     <li key={post.id}>
                       <a href={href(ctx, postPath(post))}>{post.title}</a>
                     </li>
                   ))}
+                  <template data-sb-metric-item="">
+                    <li>
+                      <a data-m-link="" data-m-title="" href="#" />
+                    </li>
+                  </template>
                 </ol>
               </aside>
               {(["side", "side2", "side3"] as const)
@@ -3012,6 +3057,7 @@ export const blockDefinitions: BlockDefinition[] = [
   ...granaBlocks,
   ...atlasBlocks,
   ...adBlocks,
+  ...metricBlocks,
   // Catálogo de elementos prontos (painel "Elementos").
   ...kitBlocks,
   ...scrollTopBlocks,

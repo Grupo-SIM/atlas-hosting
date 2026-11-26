@@ -1,6 +1,6 @@
 "use client";
 
-import type { Site } from "@repo/site-builder";
+import type { Site, SiteMetrics } from "@repo/site-builder";
 import { type AiConfig, SiteEditor } from "@repo/site-builder/editor";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { loadShorts, postEditorJson } from "@/lib/site-builder/editor-client";
@@ -82,6 +82,7 @@ export default function SiteEditorClient({
   carregadoEm,
   domain,
   initialSite,
+  metrics,
   originalSite,
   publishSetup,
   publishWithPassword,
@@ -94,6 +95,8 @@ export default function SiteEditorClient({
   /** Endereço da última publicação; `null` se o site nunca foi publicado. */
   domain: string | null;
   initialSite: Site;
+  /** Ranking dos posts (mais lidos…) do site no ar, para as listas automáticas do canvas. */
+  metrics?: SiteMetrics;
   originalSite?: Site;
   /** Dados do modal de endereço e servidor (aberto ao publicar pela primeira vez). */
   publishSetup: PublishSetup;
@@ -120,6 +123,7 @@ export default function SiteEditorClient({
         exitHref="/criador-de-sites"
         initialSite={initialSite}
         library={library}
+        metrics={metrics}
         onLoadShorts={loadShorts}
         onPublish={async (_site, password) => {
           try {
