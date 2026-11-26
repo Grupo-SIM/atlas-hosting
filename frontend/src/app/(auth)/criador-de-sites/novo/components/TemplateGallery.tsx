@@ -395,6 +395,8 @@ function TemplateCard({
             className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-3 py-2 text-[13px]"
             href={`/criador-de-sites/preview/${t.id}`}
             prefetch={false}
+            rel="noopener"
+            target="_blank"
           >
             <Eye className="size-[14px]" />
             Pré-visualizar

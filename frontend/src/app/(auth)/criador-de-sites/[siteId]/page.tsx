@@ -85,6 +85,8 @@ export default async function SiteEditorPage({
               <Link
                 className="rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-4 py-2 text-[13px]"
                 href={`/criador-de-sites/preview/${site.templateId}`}
+                rel="noopener"
+                target="_blank"
               >
                 Fazer proposta pelo template
               </Link>

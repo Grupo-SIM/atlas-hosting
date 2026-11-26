@@ -192,6 +192,8 @@ export default async function ProposalPage({
                 <Link
                   className="underline"
                   href={`/criador-de-sites/preview/${proposal.templateId}`}
+                  rel="noopener"
+                  target="_blank"
                 >
                   Ver template
                 </Link>

@@ -233,6 +233,8 @@ export default async function ExclusivitiesPage({
                           <Link
                             className="flex h-9 items-center gap-1.5 rounded-full border border-[color:var(--sbx-line-b)] px-3 text-[13px]"
                             href={`/criador-de-sites/preview/${item.templateId}`}
+                            rel="noopener"
+                            target="_blank"
                           >
                             <Eye className="size-[14px]" />
                             Pré-visualizar

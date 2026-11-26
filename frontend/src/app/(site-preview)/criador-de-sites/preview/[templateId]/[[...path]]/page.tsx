@@ -2,7 +2,6 @@ import { isWordpressTemplate, SiteRenderer } from "@repo/site-builder";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { hasAreaAccess } from "@/lib/permissions/access";
 import {
   canUseWordpressTemplates,
@@ -14,8 +13,8 @@ import {
 } from "@/lib/site-builder/templates";
 import { blocksOthers } from "@/lib/template-exclusivity/rules";
 import { getTemplateState } from "@/lib/template-exclusivity/status";
-import { ExclusivityAction } from "../../../exclusividades/components/ExclusivityControls";
-import UseTemplateButton from "../../../novo/components/UseTemplateButton";
+import { ExclusivityAction } from "@/app/(auth)/criador-de-sites/exclusividades/components/ExclusivityControls";
+import UseTemplateButton from "@/app/(auth)/criador-de-sites/novo/components/UseTemplateButton";
 
 export const metadata: Metadata = {
   title: "Prévia do template - Atlas Hosting",
@@ -60,9 +59,6 @@ export default async function TemplatePreviewPage({
           <strong>{template.name}</strong>
         </div>
         <div className="flex gap-2">
-          <Button asChild size="sm" variant="outline">
-            <Link href="/criador-de-sites/novo">Voltar</Link>
-          </Button>
           <ExclusivityAction
             className="flex h-8 items-center gap-1.5 rounded-md border px-3 text-sm disabled:opacity-60"
             state={state}
