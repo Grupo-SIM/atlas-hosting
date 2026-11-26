@@ -5449,6 +5449,7 @@ export function SiteEditor({
               }
               applyStyleAt(path, patch, what);
             }}
+            onClose={() => select(null)}
             onLayer={changeLayer}
             onPickLayer={(blockId, path, label) => {
               selectElement(blockId, path, label);

@@ -693,6 +693,7 @@ export function QuickBar({
   liveText,
   media,
   onEffect,
+  onClose,
   onLayer,
   onPickLayer,
   onStyle,
@@ -714,6 +715,8 @@ export function QuickBar({
     patch: Record<string, string | number | undefined>,
     what: string
   ) => void;
+  /** Fecha a barra (tira a seleção do item). */
+  onClose: () => void;
   onLayer: (op: LayerOp) => void;
   onPickLayer: (blockId: string, path: string, label: string) => void;
   onStyle: (patch: Record<string, string | number>, what: string) => void;
@@ -737,6 +740,18 @@ export function QuickBar({
     typeof style.background === "string"
       ? resolve(style.background)
       : liveColors?.background;
+
+  const closeBtn = (
+    <button
+      aria-label="Fechar"
+      className="sbq-close"
+      onClick={onClose}
+      title="Fechar (tira a seleção)"
+      type="button"
+    >
+      <Icon name="x" size={14} />
+    </button>
+  );
 
   // Vários itens juntos: a barra só agrupa e posiciona (cor e fonte continuam item por item).
   if (arrange.count > 1)
@@ -786,6 +801,7 @@ export function QuickBar({
           Excluir
         </button>
         <ArrangeMenu arrange={arrange} />
+        {closeBtn}
       </div>
     );
 
@@ -915,6 +931,7 @@ export function QuickBar({
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />
       <ArrangeMenu arrange={arrange} />
       <LayersMenu layers={layers} onLayer={onLayer} onPick={onPickLayer} />
+      {closeBtn}
     </div>
   );
 }

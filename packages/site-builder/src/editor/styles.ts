@@ -167,6 +167,8 @@ export const editorCss = `
 .sbq-menu{position:relative}
 .sbq-btn{display:flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px;white-space:nowrap}
 .sbq-btn.on{background:var(--chip)}
+.sbq-close{display:flex;align-items:center;justify-content:center;width:30px;height:30px;margin-left:2px;border:0;border-radius:8px;background:transparent;color:var(--mute);cursor:pointer}
+.sbq-close:hover{background:var(--chip);color:var(--ink)}
 .sbq-dot{flex:none;width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.2);background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/8px 8px}
 .sbq-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:31;width:240px;display:flex;flex-direction:column;gap:8px;padding:10px;background:#fff;border:1px solid var(--field);border-radius:12px;box-shadow:0 12px 32px rgba(30,28,24,.2)}
 .sbq-bar[data-pop=up] .sbq-pop{top:auto;bottom:calc(100% + 6px)}
