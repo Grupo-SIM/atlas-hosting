@@ -60,6 +60,56 @@ describe("links do rodapé", () => {
   });
 });
 
+describe("faixa do topo e rodapé seguem o menu do site", () => {
+  const headerOf = (site: Site): Block => {
+    const h = site.header.find(b => b.type === "header");
+    if (!h) throw new Error("sem cabeçalho");
+    return h;
+  };
+  const topbar = (out: string) => {
+    const start = out.indexOf('class="sb-topbar"');
+    return start < 0 ? "" : out.slice(start, out.indexOf("<header", start));
+  };
+
+  test("automático: item novo do menu aparece na faixa do topo e no rodapé", async () => {
+    const site = portal();
+    site.menu = [...site.menu, { href: "/contato/", label: "Fale conosco" }];
+    const out = await html(site);
+    expect(topbar(out)).toContain(">Fale conosco</a>");
+    expect(out.slice(out.indexOf("<footer"))).toContain(">Fale conosco</a>");
+  });
+
+  test("lista própria: a faixa mostra os links dela, não o menu", async () => {
+    const site = portal();
+    headerOf(site).props.topBar = "own";
+    headerOf(site).props.topLinks = [{ label: "Só da faixa", url: "/x/" }];
+    const bar = topbar(await html(site));
+    expect(bar).toContain(">Só da faixa</a>");
+    expect(bar).not.toContain(`>${site.menu[1]?.label}</a>`);
+  });
+
+  test("sem faixa: some", async () => {
+    const site = portal();
+    headerOf(site).props.topBar = "off";
+    expect(topbar(await html(site))).toBe("");
+  });
+
+  test("submenus do cabeçalho também aparecem no rodapé", async () => {
+    const site = portal();
+    site.menu = [
+      {
+        children: [{ href: "/equipe/", label: "Nossa equipe" }],
+        href: "/sobre/",
+        label: "Sobre",
+      },
+    ];
+    const out = await html(site);
+    const footer = out.slice(out.indexOf("<footer"));
+    expect(footer).toContain(">Sobre</a>");
+    expect(footer).toMatch(/class="sb-footer-sub"[^>]*>Nossa equipe<\/a>/);
+  });
+});
+
 describe("clicar num link do rodapé personalizado", () => {
   const def = getBlockDefinition("footer");
   if (!def) throw new Error("footer não registrado");

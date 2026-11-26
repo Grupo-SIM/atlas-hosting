@@ -484,6 +484,11 @@ export function ContentPanel({
 
       {section === "menu" && (
         <>
+          <p className="sbe-models-intro">
+            Este menu aparece no cabeçalho (e no menu do celular), na faixa de
+            links do topo quando ela segue o menu e na coluna Menu do rodapé,
+            com os submenus. Mudou aqui, muda em todos.
+          </p>
           {site.menu.map((item, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: itens do menu não têm id
             <div className="sbe-box" key={i}>

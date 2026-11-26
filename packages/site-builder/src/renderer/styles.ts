@@ -174,6 +174,7 @@ export const siteCss = `
 .sb-heading.sb-align-center:has(.sb-watermark){padding-top:20px}
 .sb-text.sb-container{padding-block:3px}
 .sb-text p{margin:0 0 .6em}
+.sb-footer a.sb-footer-sub{padding-left:12px;font-size:.92em;opacity:.85}
 .sb-text .sb-text-title{margin:.9em 0 .35em}
 .sb-text .sb-text-sub{margin:.8em 0 .3em;font-size:clamp(1.15rem,1.5vw,1.35rem);line-height:1.2}
 .sb-text>.sb-text-title:first-child,.sb-text>.sb-text-sub:first-child{margin-top:0}

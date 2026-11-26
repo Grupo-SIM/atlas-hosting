@@ -137,6 +137,14 @@ const header = defineBlock(
       .default("#00060b")
       .catch("#00060b"),
     searchLabel: str("BUSCAR"),
+    /**
+     * De onde vêm os links da faixa do topo (estilo Portal). `auto`: o menu do site, se o template usa a faixa
+     * (tem `topLinks`); `menu`: sempre o menu do site; `own`: a lista `topLinks`; `off`: sem faixa.
+     */
+    topBar: z
+      .enum(["auto", "menu", "own", "off"])
+      .default("auto")
+      .catch("auto"),
     topLinks: z.array(z.object({ label: str(), url: str("#") })).default([]),
   }),
   {
@@ -177,13 +185,28 @@ const header = defineBlock(
       },
       ...linkFields(),
       {
+        key: "topBar",
+        kind: "select",
+        label: "Faixa de links no topo (estilo Portal)",
+        options: [
+          {
+            label: "Automático: o menu do site, se o template usa a faixa",
+            value: "auto",
+          },
+          { label: "Menu do site (aba Páginas → Menu)", value: "menu" },
+          { label: "Lista própria", value: "own" },
+          { label: "Sem faixa", value: "off" },
+        ],
+      },
+      {
         itemFields: [
           { key: "label", kind: "text", label: "Texto" },
           { key: "url", kind: "url", label: "Link" },
         ],
         key: "topLinks",
         kind: "list",
-        label: "Faixa de links no topo (estilo Portal)",
+        label: "Faixa de links no topo: lista própria (estilo Portal)",
+        showWhen: { equals: "own", key: "topBar" },
       },
       {
         key: "featuredLabel",
@@ -196,17 +219,38 @@ const header = defineBlock(
     label: "Cabeçalho",
     render: (p, ctx) => (
       <>
-        {p.topLinks.length ? (
-          <div className="sb-topbar">
-            <div className="sb-container">
-              {p.topLinks.map(l => (
-                <a href={href(ctx, l.url)} key={l.label + l.url}>
-                  {l.label}
-                </a>
-              ))}
+        {(() => {
+          // Faixa do topo: o menu do site (o mesmo do menu do celular e do rodapé) ou a lista própria.
+          const mode =
+            p.topBar === "auto"
+              ? p.topLinks.length
+                ? "menu"
+                : "off"
+              : p.topBar;
+          const links =
+            mode === "menu"
+              ? ctx.site.menu.map(m => ({ label: m.label, url: m.href }))
+              : mode === "own"
+                ? p.topLinks
+                : [];
+          return links.length ? (
+            <div className="sb-topbar">
+              <div className="sb-container">
+                {links.map(l => (
+                  <a
+                    aria-current={
+                      samePath(l.url, ctx.path) ? "page" : undefined
+                    }
+                    href={href(ctx, l.url)}
+                    key={l.label + l.url}
+                  >
+                    {l.label}
+                  </a>
+                ))}
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null;
+        })()}
         <header
           className={
             ctx.current.category
@@ -406,9 +450,22 @@ const footer = defineBlock(
                   label: l.label,
                   tab: newTab(l.url),
                 }))
-              : ctx.site.menu.map(m => ({ ...m, tab: {} }))
+              : ctx.site.menu.flatMap(m => [
+                  { ...m, tab: {} },
+                  // Os submenus do cabeçalho também aparecem (as categorias, num item "Categorias" automático).
+                  ...(m.dynamic === "categories"
+                    ? ctx.site.categories.map(c => ({
+                        href: categoryPath(c),
+                        label: c.name,
+                      }))
+                    : (m.children ?? [])
+                  ).map(c => ({ ...c, sub: true, tab: {} })),
+                ])
             ).map(item => (
               <a
+                className={
+                  "sub" in item && item.sub ? "sb-footer-sub" : undefined
+                }
                 href={href(ctx, item.href)}
                 key={item.href + item.label}
                 {...item.tab}

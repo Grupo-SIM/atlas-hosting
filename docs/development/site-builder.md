@@ -45,6 +45,11 @@ saem, e o `<b style="font-weight:normal">` que o Google Docs põe em volta de tu
 A aba Páginas → **Modelos** lista cada uma com o alcance e abre no canvas (`openPart` no `SiteEditor`); o `Inspector` mostra o
 aviso "Faz parte do …" quando o bloco selecionado está numa delas.
 
+**Menu do site**: o cabeçalho genérico tem `topBar` (`auto` | `menu` | `own` | `off`) para a faixa de links do topo (estilo
+Portal). `auto` usa o menu do site quando o template preenche `topLinks` (só o Portal), então item novo do menu aparece na
+faixa, no menu do celular e no rodapé; `own` volta para a lista `topLinks`. O rodapé genérico mostra também os submenus
+(`children` e as categorias de um item `dynamic: "categories"`), com a classe `sb-footer-sub`.
+
 **Prévias em tela cheia**: `/criador-de-sites/preview/[templateId]` e `/criador-de-sites/aprovacoes/[requestId]/previa` ficam no
 grupo `app/(site-preview)/` (fora do `(auth)`, sem menu e barra do painel; o layout só exige login) e os links abrem em nova aba.
 O `N8nChatWrapper` esconde o chat nessas rotas.
