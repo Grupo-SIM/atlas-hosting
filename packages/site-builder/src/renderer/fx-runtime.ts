@@ -7,7 +7,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * só dentro de `raiz` (miniaturas: `startSiteFx`, uma chamada por cartão em vez de várias varrendo a página).
  * Ao mudar o script, suba `FX_VERSION` (a prévia troca a versão carregada sem recarregar a página).
  */
-export const FX_VERSION = 23;
+export const FX_VERSION = 24;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -182,20 +182,21 @@ ad.setAttribute("data-ad-ready","1");
 off.push(function(){ad.removeAttribute("data-ad-ready")});
 var its=Array.prototype.slice.call(ad.querySelectorAll(".sb-ad-item"));
 function play(v){var p=v.play();if(p&&p.catch)p.catch(function(){})}
-if(its.length<2){if(its[0]&&its[0].tagName==="VIDEO")play(its[0]);return}
+function vid(el){return el.tagName==="VIDEO"?el:el.querySelector("video")}
+if(its.length<2){var v0=its[0]&&vid(its[0]);if(v0)play(v0);return}
 var sec=(Number(ad.getAttribute("data-sec"))||6)*1000,cur=0,t=null;
 function show(n){
 cur=n;
 its.forEach(function(el,k){
 var on=k===n;
 el.classList.toggle("on",on);
-if(el.tagName==="VIDEO"){if(on){el.currentTime=0;play(el)}else el.pause()}
+var v=vid(el);if(v){if(on){v.currentTime=0;play(v)}else v.pause()}
 });
 clearTimeout(t);
-t=setTimeout(next,its[n].tagName==="VIDEO"?60000:sec);
+t=setTimeout(next,vid(its[n])?60000:sec);
 }
 function next(){show((cur+1)%its.length)}
-its.forEach(function(el,k){if(el.tagName==="VIDEO")el.addEventListener("ended",function(){if(cur===k)next()})});
+its.forEach(function(el,k){var v=vid(el);if(v)v.addEventListener("ended",function(){if(cur===k)next()})});
 show(0);
 off.push(function(){clearTimeout(t)});
 });

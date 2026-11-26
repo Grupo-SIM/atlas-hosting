@@ -373,6 +373,12 @@ export const editorCss = `
 .sbe-box{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:flex;flex-direction:column;gap:8px}
 .sbe-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#55524c}
 .sbe-field small{color:var(--mute)}
+.sbe-checklist{margin:0;padding:0;border:0;min-width:0;flex-direction:row;flex-wrap:wrap;gap:6px}
+.sbe-checklist legend{width:100%;padding:0;margin-bottom:4px}
+.sbe-checklist label{display:flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--field);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer}
+.sbe-checklist label:has(input:checked){background:var(--chip);border-color:#1d1c1a40}
+.sbe-checklist input{margin:0;accent-color:#1d1c1a}
+.sbe-checklist small{width:100%}
 .sbe-error{color:var(--danger)!important}
 .sbe-chan-ok{color:#1f7a3d!important;font-weight:600}
 .sbe-list{display:flex;flex-direction:column;gap:8px}

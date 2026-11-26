@@ -20,6 +20,8 @@ export interface RenderContext {
 }
 
 export type FieldKind =
+  /** Várias opções marcáveis (lista de `value`); vazio = "todas" (`allLabel`). */
+  | "checklist"
   | "color"
   | "image"
   | "list"
@@ -33,6 +35,8 @@ export type FieldKind =
 
 /** Descreve como o painel de propriedades edita cada prop do bloco. */
 export interface FieldDef {
+  /** Checklist: nome da caixa que vale "todas as opções" (marcada quando a lista está vazia). */
+  allLabel?: string;
   itemFields?: FieldDef[];
   /** Select: nome da opção extra que aparece quando o valor guardado não é nenhuma das listadas (ex.: um corte feito arrastando). */
   customLabel?: string;

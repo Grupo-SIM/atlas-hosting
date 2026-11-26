@@ -1,6 +1,8 @@
+import { Fragment } from "react";
 import { z } from "zod";
 import { defineBlock } from "./define.js";
 import { href } from "./helpers.js";
+import type { Site } from "../model/index.js";
 import type { FieldDef, RenderContext } from "./types.js";
 
 const str = (d = "") => z.string().default(d);
@@ -11,15 +13,76 @@ export const adsEnabled = (ctx: RenderContext) => ctx.site.theme.ads === "on";
 const VIDEO_URL = /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;
 export const isVideoUrl = (url: string) => VIDEO_URL.test(url);
 
-export const adItemSchema = z.object({ src: str() });
+/**
+ * Uma mídia de anúncio. `link` vazio = usa o link do anúncio; `pages` vazio = aparece em todas as páginas
+ * (senão, só nos lugares listados: `page:<id>`, `posts` ou `categories`; ver `adPlaceOf`).
+ */
+export const adItemSchema = z.object({
+  link: str(),
+  pages: z.array(z.string()).default([]).catch([]),
+  src: str(),
+});
 export const adItemsSchema = z.array(adItemSchema).default([]);
+
+export interface AdItem {
+  link?: string;
+  pages?: string[];
+  src: string;
+}
+
+/** Lugares que uma mídia de anúncio pode escolher, além das páginas (`page:<id>`). */
+export const AD_PLACE_POSTS = "posts";
+export const AD_PLACE_CATEGORIES = "categories";
+
+/** Onde a mídia pode aparecer, com o nome para quem edita: cada página do site, todos os posts, as categorias. */
+export function adPlaces(site: Site): { label: string; value: string }[] {
+  return [
+    ...site.pages.map(p => ({
+      label: p.slug === "" ? `${p.title || "Início"} (home)` : p.title || p.slug,
+      value: `page:${p.id}`,
+    })),
+    ...(site.posts.length
+      ? [{ label: "Todos os posts", value: AD_PLACE_POSTS }]
+      : []),
+    ...(site.categories.length
+      ? [{ label: "Páginas de categoria", value: AD_PLACE_CATEGORIES }]
+      : []),
+  ];
+}
+
+/** Os lugares marcados que ainda existem no site (página excluída deixa de contar). */
+export function adPagesOf(site: Site, pages: string[] | undefined): string[] {
+  if (!pages?.length) return [];
+  const valid = new Set(adPlaces(site).map(p => p.value));
+  return pages.filter(p => valid.has(p));
+}
+
+/** Lugar da rota que está sendo desenhada: `posts`, `categories` ou `page:<id>` (página não encontrada = a 404). */
+export function adPlaceOf(ctx: RenderContext): string | null {
+  if (ctx.current.post) return AD_PLACE_POSTS;
+  if (ctx.current.category) return AD_PLACE_CATEGORIES;
+  const clean =
+    (ctx.path ?? "/").split(/[?#]/)[0]?.replace(/^\/+|\/+$/g, "") ?? "";
+  const page =
+    ctx.site.pages.find(p => p.slug === clean) ??
+    ctx.site.pages.find(p => p.slug === "404");
+  return page ? `page:${page.id}` : null;
+}
+
+/** A mídia aparece nesta rota? Sem lugar marcado (ou só lugares que não existem mais), aparece em todas. */
+export function adShowsHere(ctx: RenderContext, item: AdItem): boolean {
+  const pages = adPagesOf(ctx.site, item.pages);
+  if (pages.length === 0) return true;
+  const place = adPlaceOf(ctx);
+  return place !== null && pages.includes(place);
+}
 
 export const adItemFields: FieldDef[] = [
   { key: "src", kind: "media", label: "Imagem ou vídeo" },
 ];
 
 export interface AdConfig {
-  items: { src: string }[];
+  items: AdItem[];
   link: string;
   seconds: number;
 }
@@ -109,10 +172,10 @@ export const AD_NAMES: Record<AdKey, string> = {
 
 /** Título do bloco de campos de cada anúncio no painel do tema. */
 export const AD_TITLES: Record<AdKey, string> = {
-  banner: "Anúncio do topo (faixa larga) — todas as páginas",
-  side: "Lateral direita, 1º anúncio — todas as páginas",
-  side2: "Lateral direita, 2º anúncio — todas as páginas",
-  side3: "Lateral direita, 3º anúncio — todas as páginas",
+  banner: "Anúncio do topo (faixa larga)",
+  side: "Lateral direita, 1º anúncio",
+  side2: "Lateral direita, 2º anúncio",
+  side3: "Lateral direita, 3º anúncio",
 };
 
 /** Anúncios do site inteiro (`theme.adsConfig`, JSON): valem para todo espaço que não tem mídia própria. */
@@ -165,7 +228,7 @@ export function AdBox({
   slot,
 }: {
   ctx: RenderContext;
-  items: { src: string }[];
+  items: AdItem[];
   label: string;
   link: string;
   seconds: number;
@@ -193,39 +256,63 @@ export function AdBox({
   const own = numbered ? [] : items.filter(i => SAFE_SRC.test(i.src));
   const shared = globalAds(ctx.site.theme)[key];
   const useOwn = own.length > 0;
-  const media = (useOwn ? own : shared.items).filter(i => SAFE_SRC.test(i.src));
-  const linkUrl = useOwn ? link : shared.link;
+  const all = (useOwn ? own : shared.items).filter(i => SAFE_SRC.test(i.src));
+  // Cada mídia escolhe as páginas onde aparece; nesta página só passam as dela.
+  const media = all.filter(i => adShowsHere(ctx, i));
+  const baseLink = useOwn ? link : shared.link;
   const secs = useOwn ? seconds : shared.seconds;
   if (media.length === 0 && ctx.mode !== "edit") return null;
+
+  // Link de cada mídia (o próprio ou o do anúncio). Todos iguais: um link só em volta da caixa, como sempre foi.
+  const links = media.map(i => i.link?.trim() || baseLink);
+  const linkUrl = links.every(l => l === links[0]) ? (links[0] ?? "") : null;
+  const target = (url: string) => (/^https?:/i.test(url) ? "_blank" : undefined);
+
+  const mediaEl = (item: AdItem, className: string | undefined) =>
+    isVideoUrl(item.src) ? (
+      <video
+        autoPlay={!ctx.thumbnail}
+        className={className}
+        loop={media.length === 1}
+        muted
+        playsInline
+        preload={ctx.thumbnail ? "none" : "metadata"}
+        src={ctx.thumbnail ? undefined : item.src}
+      />
+    ) : (
+      <img alt="" className={className} loading="lazy" src={item.src} />
+    );
 
   const inner =
     media.length === 0 ? (
       <div className="sb-ad-ph">
-        {AD_NAMES[key]} — clique para escolher a imagem ou o vídeo
+        {all.length
+          ? `${AD_NAMES[key]} — nenhuma mídia marcada para esta página; clique para escolher`
+          : `${AD_NAMES[key]} — clique para escolher a imagem ou o vídeo`}
       </div>
     ) : (
-      media.map((item, i) =>
-        isVideoUrl(item.src) ? (
-          <video
-            autoPlay={!ctx.thumbnail}
-            className={i === 0 ? "sb-ad-item on" : "sb-ad-item"}
+      media.map((item, i) => {
+        const cls = i === 0 ? "sb-ad-item on" : "sb-ad-item";
+        if (linkUrl !== null)
+          return <Fragment key={item.src}>{mediaEl(item, cls)}</Fragment>;
+        // Links diferentes: cada mídia leva o seu (a rotação troca a mídia e o link juntos).
+        const url = links[i] ?? "";
+        return url ? (
+          <a
+            className={`${cls} sb-ad-a`}
+            href={href(ctx, url)}
             key={item.src}
-            loop={media.length === 1}
-            muted
-            playsInline
-            preload={ctx.thumbnail ? "none" : "metadata"}
-            src={ctx.thumbnail ? undefined : item.src}
-          />
+            rel="noopener sponsored"
+            target={target(url)}
+          >
+            {mediaEl(item, undefined)}
+          </a>
         ) : (
-          <img
-            alt=""
-            className={i === 0 ? "sb-ad-item on" : "sb-ad-item"}
-            key={item.src}
-            loading="lazy"
-            src={item.src}
-          />
-        )
-      )
+          <div className={`${cls} sb-ad-a`} key={item.src}>
+            {mediaEl(item, undefined)}
+          </div>
+        );
+      })
     );
 
   const box = <div className="sb-ad-box">{inner}</div>;
@@ -241,7 +328,7 @@ export function AdBox({
         <a
           href={href(ctx, linkUrl)}
           rel="noopener sponsored"
-          target={/^https?:/i.test(linkUrl) ? "_blank" : undefined}
+          target={target(linkUrl)}
         >
           {box}
         </a>

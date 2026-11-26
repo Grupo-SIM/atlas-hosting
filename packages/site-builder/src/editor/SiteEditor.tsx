@@ -15,7 +15,9 @@ import {
 import {
   AD_KEYS,
   AD_TITLES,
+  type AdItem,
   type AdKey,
+  adPlaces,
   adSizeOfKey,
   adSpec,
   globalAds,
@@ -3014,7 +3016,7 @@ export function SiteEditor({
   /** Grava o que mudou no modal do anúncio (no espaço, se ele tem mídia própria; senão, no anúncio da posição). */
   const saveAd = (
     target: { blockId?: string; kind: AdKey },
-    patch: Partial<{ items: { src: string }[]; link: string; seconds: number }>
+    patch: Partial<{ items: AdItem[]; link: string; seconds: number }>
   ) => {
     if (target.blockId) {
       edit(updateBlockProps(siteRef.current, target.blockId, patch), {
@@ -5494,7 +5496,7 @@ export function SiteEditor({
               const cfg = globalAds(site.theme)[adModal.kind];
               const values = block
                 ? {
-                    items: (block.props.items as { src: string }[]) ?? [],
+                    items: (block.props.items as AdItem[]) ?? [],
                     link: String(block.props.link ?? ""),
                     seconds: Number(block.props.seconds) || 6,
                   }
@@ -5533,6 +5535,7 @@ export function SiteEditor({
                   }
                   onTurnOn={() => setAds(true)}
                   onUpload={onUploadImage}
+                  places={adPlaces(site)}
                   previews={Object.fromEntries(
                     AD_KEYS.map(k => [
                       k,

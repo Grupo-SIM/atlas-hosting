@@ -174,7 +174,9 @@ export function FieldInput({
                   f.key,
                   f.kind === "number"
                     ? 0
-                    : f.kind === "youtubeChannel"
+                    : f.kind === "checklist"
+                      ? []
+                      : f.kind === "youtubeChannel"
                       ? { id: "", input: "", name: "" }
                       : f.kind === "select"
                         ? (f.options?.[0]?.value ?? "")
@@ -188,6 +190,45 @@ export function FieldInput({
           + Adicionar item
         </button>
       </div>
+    );
+  }
+
+  if (field.kind === "checklist") {
+    const options = field.options ?? [];
+    const known = new Set(options.map(o => o.value));
+    // Só conta o que ainda é opção (ex.: página excluída sai da lista sozinha).
+    const picked = Array.isArray(value)
+      ? (value as unknown[]).filter(
+          (v): v is string => typeof v === "string" && known.has(v)
+        )
+      : [];
+    const toggle = (v: string) =>
+      onChange(
+        picked.includes(v) ? picked.filter(p => p !== v) : [...picked, v]
+      );
+    return (
+      <fieldset className="sbe-field sbe-checklist">
+        <legend>{field.label}</legend>
+        <label>
+          <input
+            checked={picked.length === 0}
+            onChange={() => onChange([])}
+            type="checkbox"
+          />
+          {field.allLabel ?? "Todas"}
+        </label>
+        {options.map(o => (
+          <label key={o.value}>
+            <input
+              checked={picked.includes(o.value)}
+              onChange={() => toggle(o.value)}
+              type="checkbox"
+            />
+            {o.label}
+          </label>
+        ))}
+        {field.help ? <small>{field.help}</small> : null}
+      </fieldset>
     );
   }
 

@@ -75,6 +75,8 @@ export const siteCss = `
 .sb-ad-square .sb-ad-box{aspect-ratio:300/250}
 .sb-ad-item{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s ease;pointer-events:none}
 .sb-ad-item.on{opacity:1}
+.sb-ad-a.on{pointer-events:auto}
+.sb-ad-a>img,.sb-ad-a>video{display:block;width:100%;height:100%;object-fit:cover}
 .sb-ad-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;text-align:center;font-size:14px;opacity:.6;border:2px dashed currentColor;border-radius:8px}
 .sb-news-sidecol{display:flex;flex-direction:column;gap:16px;min-width:0}
 .sb-news-sidecol[data-ads="2"] .sb-ad-side .sb-ad-box{aspect-ratio:1}

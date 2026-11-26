@@ -2,18 +2,20 @@
 
 import {
   AD_NAMES,
+  type AdItem,
   type AdKey,
   type AdSpec,
   adItemFields,
   isVideoUrl,
 } from "../blocks/ads.js";
+import type { FieldDef } from "../blocks/types.js";
 import { ratioLabel } from "./ad-crop.js";
 import { FieldInput, Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
 
 export interface AdValues {
-  items: { src: string }[];
+  items: AdItem[];
   link: string;
   seconds: number;
 }
@@ -33,6 +35,7 @@ export function AdModal({
   onSideCount,
   onTurnOn,
   onUpload,
+  places,
   previews,
   scope,
   sideCount,
@@ -53,6 +56,8 @@ export function AdModal({
   onSideCount?: (count: 1 | 2 | 3) => void;
   onTurnOn: () => void;
   onUpload?: (file: File) => Promise<string>;
+  /** Onde cada mídia pode aparecer (páginas, posts, categorias): só nos anúncios do site inteiro. */
+  places?: { label: string; value: string }[];
   /** Primeira mídia de cada posição, para a página de exemplo mostrar o que já está em cada espaço. */
   previews?: Partial<Record<AdKey, string>>;
   sideCount?: 1 | 2 | 3;
@@ -63,6 +68,27 @@ export function AdModal({
   values: AdValues;
 }) {
   const first = values.items.find(i => i.src.trim())?.src.trim() ?? "";
+  // Cada mídia: o arquivo, o link dela e (anúncio do site inteiro) as páginas onde aparece.
+  const itemFields: FieldDef[] = [
+    ...adItemFields,
+    {
+      key: "link",
+      kind: "url",
+      label: "Link desta mídia (vazio = o link padrão, abaixo)",
+    },
+    ...(scope === "global" && places?.length
+      ? [
+          {
+            allLabel: "Todas as páginas",
+            help: "Marque só as páginas onde esta mídia deve aparecer. Numa página sem nenhuma mídia marcada, o espaço some.",
+            key: "pages",
+            kind: "checklist" as const,
+            label: "Onde aparece",
+            options: places,
+          },
+        ]
+      : []),
+  ];
   return (
     <Modal
       area={container}
@@ -77,7 +103,7 @@ export function AdModal({
               <h3>{title}</h3>
               <p>
                 {scope === "global"
-                  ? "Vale para todos os anúncios desta posição, em todas as páginas."
+                  ? "Cada mídia escolhe onde aparece: em todas as páginas ou só nas que você marcar."
                   : "Mídia só deste espaço."}
               </p>
             </div>
@@ -124,7 +150,7 @@ export function AdModal({
                 <FieldInput
                   adSpec={spec}
                   field={{
-                    itemFields: adItemFields,
+                    itemFields,
                     key: "items",
                     kind: "list",
                     label: "Imagens e vídeos (passam um depois do outro)",
@@ -134,7 +160,11 @@ export function AdModal({
                   value={values.items}
                 />
                 <FieldInput
-                  field={{ key: "link", kind: "url", label: "Link ao clicar" }}
+                  field={{
+                    key: "link",
+                    kind: "url",
+                    label: "Link padrão ao clicar (para as mídias sem link próprio)",
+                  }}
                   onChange={v => onChange({ link: String(v ?? "") })}
                   value={values.link}
                 />

@@ -23,6 +23,14 @@ direita é **"Lateral direita · 1º/2º/3º anúncio"**. São dois grupos sem r
 fazia o 1 (topo) e o 2 (lateral) parecerem vizinhos. As chaves internas (`banner`, `side`, `side2`, `side3`, e o `slot` "1" a "4" do
 bloco Anúncio) **não mudam**, então sites salvos continuam iguais. Texto novo de anúncio: use `AD_NAMES`, nunca "Espaço N".
 
+**Anúncio por página e link por mídia** (`blocks/ads.tsx`): cada mídia de anúncio (`adItemSchema`) tem `link` (vazio = o link do
+anúncio) e `pages` (vazio = todas as páginas; senão `page:<id>`, `posts` ou `categories` — `adPlaces(site)` lista as opções e
+`adPlaceOf(ctx)` diz qual é a rota desenhada). O `AdBox` só passa as mídias de `adShowsHere`; sem nenhuma, o espaço some no site.
+Página excluída sai sozinha da lista (`adPagesOf`); se não sobrar nenhuma, a mídia volta a valer em todas. Com links iguais o
+HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada mídia vira um `.sb-ad-item.sb-ad-a` com o seu, e o
+`fx-runtime` acha o vídeo dentro do item. O modal do anúncio (`editor/AdModal.tsx`) monta os campos com o tipo `checklist` do
+`FieldInput` ("Onde aparece"), só nos anúncios do site inteiro.
+
 **Prévias em tela cheia**: `/criador-de-sites/preview/[templateId]` e `/criador-de-sites/aprovacoes/[requestId]/previa` ficam no
 grupo `app/(site-preview)/` (fora do `(auth)`, sem menu e barra do painel; o layout só exige login) e os links abrem em nova aba.
 O `N8nChatWrapper` esconde o chat nessas rotas.
