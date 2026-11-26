@@ -31,6 +31,12 @@ HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada míd
 `fx-runtime` acha o vídeo dentro do item. O modal do anúncio (`editor/AdModal.tsx`) monta os campos com o tipo `checklist` do
 `FieldInput` ("Onde aparece"), só nos anúncios do site inteiro.
 
+**Novo post** (`editor/PostModal.tsx`): a descrição é um editor visual (`editor/RichTextField.tsx`, `contentEditable`) que
+guarda o mini-markdown do bloco Post — `## título`, `### subtítulo`, `**negrito**`, `*itálico*`, `__sublinhado__`,
+`[texto](link)`, `• lista` — pela conversão de `editor/rich-text.ts` (o HTML do editor nunca é salvo). A prévia ao lado é a página
+escolhida com o post no fim, pelo `SiteRenderer` em modo visitante (`frameQueries`, sem `FxRuntime`, que agiria no documento
+inteiro), na largura do computador ou do celular com `zoom`.
+
 **Prévias em tela cheia**: `/criador-de-sites/preview/[templateId]` e `/criador-de-sites/aprovacoes/[requestId]/previa` ficam no
 grupo `app/(site-preview)/` (fora do `(auth)`, sem menu e barra do painel; o layout só exige login) e os links abrem em nova aba.
 O `N8nChatWrapper` esconde o chat nessas rotas.

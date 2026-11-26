@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, Fragment } from "react";
 import { z } from "zod";
 import { cssUrl } from "../renderer/central.js";
 import {
@@ -689,8 +689,27 @@ function groupBullets(paras: string[]): (string | string[])[] {
   return out;
 }
 
-/** Parágrafos e listas de um texto (linha em branco separa parágrafos; "• " vira item de lista). */
-function Paragraphs({ text }: { text: string }) {
+/** Linhas de um parágrafo; com `breaks`, cada quebra de linha simples vira `<br>` (senão o navegador junta as linhas). */
+function Lines({ breaks, text }: { breaks?: boolean; text: string }) {
+  if (!breaks || !text.includes("\n")) return <Inline text={text} />;
+  return (
+    <>
+      {text.split("\n").map((line, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: linhas fixas de um texto só de leitura
+        <Fragment key={i}>
+          {i > 0 ? <br /> : null}
+          <Inline text={line} />
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Parágrafos e listas de um texto: linha em branco separa parágrafos; "• " vira item de lista; parágrafo que começa
+ * com "## " é um título e com "### " um subtítulo (menores que o título do bloco, maiores que o texto).
+ */
+function Paragraphs({ breaks, text }: { breaks?: boolean; text: string }) {
   return (
     <>
       {groupBullets(text.split(/\n{2,}/)).map(part =>
@@ -702,9 +721,17 @@ function Paragraphs({ text }: { text: string }) {
               </li>
             ))}
           </ul>
+        ) : part.startsWith("### ") ? (
+          <h4 className="sb-text-sub" key={part}>
+            <Inline text={part.slice(4).trim()} />
+          </h4>
+        ) : part.startsWith("## ") ? (
+          <h3 className="sb-text-title" key={part}>
+            <Inline text={part.slice(3).trim()} />
+          </h3>
         ) : (
           <p key={part}>
-            <Inline text={part} />
+            <Lines breaks={breaks} text={part} />
           </p>
         )
       )}
@@ -785,7 +812,8 @@ const postItem = defineBlock(
       {
         key: "description",
         kind: "textarea",
-        label: "Descrição (linha em branco separa parágrafos)",
+        label:
+          "Descrição (linha em branco separa parágrafos; ## título, ### subtítulo, **negrito**, *itálico*, __sublinhado__, [texto](link))",
       },
     ],
     group: "content",
@@ -817,7 +845,7 @@ const postItem = defineBlock(
         ) : null}
         {p.description ? (
           <div className="sb-container sb-text">
-            <Paragraphs text={p.description} />
+            <Paragraphs breaks text={p.description} />
           </div>
         ) : null}
       </div>

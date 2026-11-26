@@ -1,0 +1,200 @@
+import { INLINE_RE } from "../blocks/helpers.js";
+
+/**
+ * Conversão entre o editor de texto formatado (HTML do `contentEditable`) e o mini-markdown que os blocos de texto
+ * guardam e o site desenha (`Paragraphs`/`Inline`):
+ *
+ * - linha em branco separa parágrafos; `## ` abre um título e `### ` um subtítulo; linhas `• ` formam uma lista;
+ * - `**negrito**`, `*itálico*`, `__sublinhado__` e `[texto](link)`, combináveis (`**__assim__**`);
+ * - quebra de linha simples (Shift+Enter) fica como `\n` dentro do parágrafo.
+ *
+ * O site continua recebendo texto puro: o HTML do editor nunca é salvo.
+ */
+
+const escapeHtml = (text: string) =>
+  text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+/** Marcas de um trecho (`**`, `__`…) virando as tags do editor. */
+function inlineToHtml(text: string): string {
+  const re = new RegExp(INLINE_RE.source, "g");
+  let out = "";
+  let last = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    out += escapeHtml(text.slice(last, m.index));
+    if (m[1] !== undefined) out += `<b><i>${inlineToHtml(m[1])}</i></b>`;
+    else if (m[2] !== undefined) out += `<b>${inlineToHtml(m[2])}</b>`;
+    else if (m[3] !== undefined) out += `<u>${inlineToHtml(m[3])}</u>`;
+    else if (m[4] !== undefined) out += `<i>${inlineToHtml(m[4])}</i>`;
+    else
+      out += `<a href="${escapeHtml(m[6] ?? "")}">${inlineToHtml(m[5] ?? "")}</a>`;
+    last = m.index + m[0].length;
+  }
+  return out + escapeHtml(text.slice(last));
+}
+
+const lineHtml = (text: string) =>
+  text.split("\n").map(inlineToHtml).join("<br>");
+
+/** Texto guardado → HTML para abrir no editor. */
+export function markdownToHtml(md: string): string {
+  return md
+    .split(/\n{2,}/)
+    .map(p => p.trim())
+    .filter(Boolean)
+    .map(part => {
+      if (part.startsWith("### "))
+        return `<h4>${lineHtml(part.slice(4).trim())}</h4>`;
+      if (part.startsWith("## "))
+        return `<h3>${lineHtml(part.slice(3).trim())}</h3>`;
+      const lines = part.split("\n");
+      if (lines[0]?.startsWith("• ")) {
+        // Linha sem marcador continua o item anterior (como o `groupBullets` do site).
+        const items: string[] = [];
+        for (const line of lines) {
+          if (line.startsWith("• ")) items.push(line.slice(2));
+          else if (items.length)
+            items[items.length - 1] += ` ${line.trim()}`;
+        }
+        return `<ul>${items.map(i => `<li>${inlineToHtml(i)}</li>`).join("")}</ul>`;
+      }
+      return `<p>${lineHtml(part)}</p>`;
+    })
+    .join("");
+}
+
+/** Põe a marca em volta do texto, deixando os espaços das pontas de fora (`** a **` não vira negrito) e linha por linha. */
+function wrap(text: string, mark: string): string {
+  return text
+    .split("\n")
+    .map(line => {
+      const core = line.trim();
+      if (!core) return line;
+      const lead = line.slice(0, line.indexOf(core));
+      const trail = line.slice(lead.length + core.length);
+      return `${lead}${mark}${core}${mark}${trail}`;
+    })
+    .join("\n");
+}
+
+/** O mínimo que um elemento do editor precisa ter (DOM do navegador ou de teste). */
+interface NodeLike {
+  childNodes: ArrayLike<NodeLike>;
+  getAttribute?: (name: string) => string | null;
+  nodeType: number;
+  style?: {
+    fontStyle?: string;
+    fontWeight?: string;
+    textDecoration?: string;
+    textDecorationLine?: string;
+  };
+  tagName?: string;
+  textContent: string | null;
+}
+
+const kids = (node: NodeLike) => Array.from(node.childNodes);
+
+function inlineMd(node: NodeLike): string {
+  if (node.nodeType === 3) return (node.textContent ?? "").replace(/\u00a0/g, " ");
+  if (node.nodeType !== 1) return "";
+  const tag = node.tagName?.toUpperCase() ?? "";
+  if (tag === "BR") return "\n";
+  let inner = kids(node).map(inlineMd).join("");
+  if (!inner.trim()) return inner;
+  if (tag === "A") {
+    const url = node.getAttribute?.("href")?.trim();
+    return url ? `[${inner.trim().replace(/\n+/g, " ")}](${url})` : inner;
+  }
+  if (tag === "B" || tag === "STRONG") return wrap(inner, "**");
+  if (tag === "I" || tag === "EM") return wrap(inner, "*");
+  if (tag === "U") return wrap(inner, "__");
+  // O navegador às vezes marca com estilo em vez de tag (ex.: `<span style="font-weight:bold">`).
+  const st = node.style;
+  if (st) {
+    const weight = st.fontWeight ?? "";
+    if (weight === "bold" || Number(weight) >= 600) inner = wrap(inner, "**");
+    if (st.fontStyle === "italic") inner = wrap(inner, "*");
+    if (
+      `${st.textDecoration ?? ""} ${st.textDecorationLine ?? ""}`.includes(
+        "underline"
+      )
+    )
+      inner = wrap(inner, "__");
+  }
+  return inner;
+}
+
+const BLOCKS = new Set([
+  "P",
+  "DIV",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "UL",
+  "OL",
+  "BLOCKQUOTE",
+  "PRE",
+]);
+
+/** Texto de uma linha de bloco: sem linhas em branco no meio (elas separariam parágrafos). */
+const clean = (text: string) =>
+  text
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+
+function blocksMd(root: NodeLike): string[] {
+  const out: string[] = [];
+  let loose = "";
+  const flush = () => {
+    if (loose.trim()) out.push(clean(loose));
+    loose = "";
+  };
+  for (const node of kids(root)) {
+    const tag = node.nodeType === 1 ? (node.tagName?.toUpperCase() ?? "") : "";
+    if (!BLOCKS.has(tag)) {
+      loose += inlineMd(node);
+      continue;
+    }
+    flush();
+    if (tag === "H1" || tag === "H2" || tag === "H3") {
+      const t = clean(inlineMd(node)).replace(/\n/g, " ");
+      if (t) out.push(`## ${t}`);
+    } else if (tag === "H4" || tag === "H5" || tag === "H6") {
+      const t = clean(inlineMd(node)).replace(/\n/g, " ");
+      if (t) out.push(`### ${t}`);
+    } else if (tag === "UL" || tag === "OL") {
+      const items = kids(node)
+        .map(li => clean(inlineMd(li)).replace(/\n/g, " "))
+        .filter(Boolean);
+      if (items.length) out.push(items.map(i => `• ${i}`).join("\n"));
+    } else if (kids(node).some(k => BLOCKS.has(k.tagName?.toUpperCase() ?? ""))) {
+      // `<div>` com blocos dentro (colagem, Enter em alguns navegadores): cada bloco é um parágrafo.
+      out.push(...blocksMd(node));
+    } else {
+      const t = clean(inlineMd(node));
+      if (t) out.push(t);
+    }
+  }
+  flush();
+  return out;
+}
+
+/** HTML do editor → texto guardado. */
+export function htmlToMarkdown(root: NodeLike): string {
+  return blocksMd(root).join("\n\n");
+}
+
+/** Endereço digitado no botão de link: sem protocolo, ganha `https://` (caminhos `/…`, `#…` e `mailto:` ficam). */
+export function normalizeLink(input: string): string {
+  const url = input.trim();
+  if (!url) return "";
+  if (/^(https?:|mailto:|tel:|\/|#)/i.test(url)) return url;
+  return `https://${url}`;
+}

@@ -1,17 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Img } from "../blocks/helpers.js";
+import {
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Site } from "../model/index.js";
+import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { FieldInput } from "./fields.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
+import { RichTextField } from "./RichTextField.js";
 import {
+  addPostToPage,
   POST_FORMATS,
   type PostForm,
   type PostFormat,
   postFormError,
 } from "./site-ops.js";
+import { findBlock } from "./tree.js";
 
 /**
  * Modal "Novo post": a página (aba) onde ele entra e o que ele mostra (título opcional, descrição, imagem ou
@@ -49,18 +59,17 @@ export function PostModal({
 
   useEffect(() => firstRef.current?.focus(), []);
 
-  const form: PostForm = { description, format, media, pageId, title };
+  // Objeto estável: a prévia só redesenha a página quando um campo muda de verdade.
+  const form: PostForm = useMemo(
+    () => ({ description, format, media, pageId, title }),
+    [description, format, media, pageId, title]
+  );
   const error = postFormError(form, site);
-
-  const paragraphs = description
-    .split(/\n{2,}/)
-    .map(t => t.trim())
-    .filter(Boolean);
 
   return (
     <Modal
       area={container}
-      className="sbe-postdialog"
+      className="sbe-postdialog sbe-newpost"
       label="Novo post"
       onClose={onClose}
     >
@@ -127,13 +136,10 @@ export function PostModal({
                 />
               </label>
               {spec?.text ? (
-                <FieldInput
-                  field={{
-                    key: "description",
-                    kind: "textarea",
-                    label: "Descrição",
-                  }}
-                  onChange={v => setDescription(String(v ?? ""))}
+                <RichTextField
+                  label="Descrição"
+                  onChange={setDescription}
+                  placeholder="Escreva o texto do post. Use a barra acima para título, subtítulo, negrito, link…"
                   value={description}
                 />
               ) : null}
@@ -156,38 +162,7 @@ export function PostModal({
                 <small className="sbe-error">{error}</small>
               ) : null}
             </div>
-            <section aria-label="Prévia do post" className="sbe-post-preview">
-              <b>Prévia</b>
-              <article>
-                {spec?.media ? (
-                  media ? (
-                    <Img
-                      alt={title}
-                      className="sbe-post-preview-media"
-                      src={media}
-                    />
-                  ) : (
-                    <div className="sbe-post-preview-empty">
-                      {spec.media === "video"
-                        ? "O vídeo aparece aqui"
-                        : "A imagem aparece aqui"}
-                    </div>
-                  )
-                ) : null}
-                {title.trim() ? <h4>{title}</h4> : null}
-                {paragraphs.length ? (
-                  paragraphs.map((t, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: prévia só de leitura; a ordem é a do texto
-                    <p key={`${i}:${t.slice(0, 12)}`}>{t}</p>
-                  ))
-                ) : spec?.text ? (
-                  <p className="sbe-post-preview-hint">
-                    A descrição aparece aqui. Deixe uma linha em branco para
-                    separar parágrafos.
-                  </p>
-                ) : null}
-              </article>
-            </section>
+            <PostPreview form={form} site={site} />
           </div>
           <footer>
             <button className="sbe-btn" onClick={close} type="button">
@@ -207,5 +182,107 @@ export function PostModal({
         </>
       )}
     </Modal>
+  );
+}
+
+/** Id do post na prévia (fixo: o `addPostToPage` sorteia um novo a cada tecla). */
+const PREVIEW_ID = "sbe-post-preview";
+
+const DEVICES = {
+  desktop: { label: "Computador", width: 1280 },
+  mobile: { label: "Celular", width: 390 },
+} as const;
+type Device = keyof typeof DEVICES;
+
+/**
+ * A página escolhida com o post no fim, desenhada pelo mesmo renderizador do site publicado (modo visitante, sem
+ * as marcas do editor), na largura do computador ou do celular e reduzida para caber na coluna. Rola sozinha até
+ * o post quando a página, o formato ou o aparelho mudam.
+ */
+function PostPreview({ form, site }: { form: PostForm; site: Site }) {
+  const [device, setDevice] = useState<Device>("desktop");
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Digitar continua leve: a página é redesenhada com a última versão do formulário quando sobra tempo.
+  const deferred = useDeferredValue(form);
+  const preview = useMemo(() => {
+    const page = site.pages.find(p => p.id === deferred.pageId);
+    if (!page) return null;
+    const res = addPostToPage(site, deferred);
+    if (res.site === site) return null;
+    // `res.site` é uma cópia: dá para marcar o post e mostrar a página mesmo se ela ainda for rascunho.
+    const block = findBlock(res.site, res.id);
+    if (block) block.id = PREVIEW_ID;
+    const copy = res.site.pages.find(p => p.id === page.id);
+    if (copy) copy.status = "published";
+    return {
+      path: page.slug ? `/${page.slug}/` : "/",
+      site: res.site,
+      title: page.title,
+    };
+  }, [site, deferred]);
+
+  const devW = DEVICES[device].width;
+  const zoom = width ? Math.min(1, width / devW) : 0;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rola só quando muda a página, o formato ou o aparelho
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const post = wrap?.querySelector(`[data-block-id="${PREVIEW_ID}"]`);
+    if (!(wrap && post)) return;
+    const top =
+      post.getBoundingClientRect().top -
+      wrap.getBoundingClientRect().top +
+      wrap.scrollTop;
+    wrap.scrollTo({ behavior: "smooth", top: Math.max(0, top - 24) });
+  }, [deferred.pageId, deferred.format, device, zoom > 0]);
+
+  return (
+    <section aria-label="Prévia do post" className="sbe-post-live-col">
+      <div className="sbe-post-live-head">
+        <b>
+          Prévia{preview ? ` · ${preview.title}` : ""} (como o visitante vê)
+        </b>
+        <div className="sbe-tabs2">
+          {(Object.keys(DEVICES) as Device[]).map(d => (
+            <button
+              aria-pressed={device === d}
+              className={device === d ? "on" : ""}
+              key={d}
+              onClick={() => setDevice(d)}
+              type="button"
+            >
+              {DEVICES[d].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="sbe-post-live" ref={wrapRef}>
+        {preview && zoom ? (
+          <div
+            className="sbe-post-frame"
+            style={{ background: site.theme.bg, width: devW, zoom }}
+          >
+            <SiteRenderer
+              frameQueries
+              path={preview.path}
+              site={preview.site}
+              skipFxRuntime
+            />
+          </div>
+        ) : null}
+      </div>
+    </section>
   );
 }

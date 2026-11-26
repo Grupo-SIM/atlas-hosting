@@ -61,6 +61,18 @@ describe("bloco Post", () => {
     expect(out).toContain("--pm-pos:20% 80%");
   });
 
+  test("descrição formatada: título, subtítulo, sublinhado, link e quebra de linha", async () => {
+    const out = await render({
+      description:
+        "## Grande\n\n### Menor\n\nTexto **__forte__** e [site](https://exemplo.com)\nsegunda linha",
+    });
+    expect(out).toContain('<h3 class="sb-text-title">Grande</h3>');
+    expect(out).toContain('<h4 class="sb-text-sub">Menor</h4>');
+    expect(out).toContain("<strong><u>forte</u></strong>");
+    expect(out).toContain('href="https://exemplo.com"');
+    expect(out).toMatch(/<br\/?>segunda linha/);
+  });
+
   test("sem ajuste: a mídia fica inteira e na largura toda", async () => {
     const out = await render({ media: "https://exemplo.com/foto.jpg" });
     expect(out).not.toContain("is-cropped");

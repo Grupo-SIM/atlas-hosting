@@ -174,6 +174,9 @@ export const siteCss = `
 .sb-heading.sb-align-center:has(.sb-watermark){padding-top:20px}
 .sb-text.sb-container{padding-block:3px}
 .sb-text p{margin:0 0 .6em}
+.sb-text .sb-text-title{margin:.9em 0 .35em}
+.sb-text .sb-text-sub{margin:.8em 0 .3em;font-size:clamp(1.15rem,1.5vw,1.35rem);line-height:1.2}
+.sb-text>.sb-text-title:first-child,.sb-text>.sb-text-sub:first-child{margin-top:0}
 .sb-watermark{position:absolute!important;left:50%;top:50%;transform:translate(-50%,-25%);font-family:var(--sb-font-heading);font-weight:700;font-size:clamp(4rem,12.5vw,11.25rem);white-space:nowrap;color:transparent;-webkit-text-stroke:1px rgba(255,255,255,.1);pointer-events:none;user-select:none}
 .sb-stats-wrap{position:relative;min-height:600px;padding-bottom:0}
 .sb-stats-wrap>img{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(1150px,92%);height:auto;z-index:0}

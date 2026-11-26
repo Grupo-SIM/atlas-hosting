@@ -139,11 +139,16 @@ export function SocialIcon({ label }: { label: string }) {
   return <>{label.slice(0, 1).toUpperCase()}</>;
 }
 
-/** Texto com ***negrito itálico***, **negrito**, *itálico* e [link](url); o resto é texto puro (nunca HTML). */
+/**
+ * Texto com ***negrito itálico***, **negrito**, *itálico*, __sublinhado__ e [link](url); o resto é texto puro
+ * (nunca HTML). As marcas podem se combinar (ex.: `**__negrito sublinhado__**`).
+ */
+export const INLINE_RE =
+  /\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|__(?=\S)(.+?)(?<=\S)__|\*(.+?)\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
+
 export function Inline({ text }: { text: string }) {
   const parts: ReactNode[] = [];
-  const re =
-    /\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  const re = new RegExp(INLINE_RE.source, "g");
   let last = 0;
   let key = 0;
   for (let m = re.exec(text); m; m = re.exec(text)) {
@@ -151,22 +156,39 @@ export function Inline({ text }: { text: string }) {
     if (m[1] !== undefined)
       parts.push(
         <strong key={key++}>
-          <em>{m[1]}</em>
+          <em>
+            <Inline text={m[1]} />
+          </em>
         </strong>
       );
     else if (m[2] !== undefined)
-      parts.push(<strong key={key++}>{m[2]}</strong>);
-    else if (m[3] !== undefined) parts.push(<em key={key++}>{m[3]}</em>);
+      parts.push(
+        <strong key={key++}>
+          <Inline text={m[2]} />
+        </strong>
+      );
+    else if (m[3] !== undefined)
+      parts.push(
+        <u key={key++}>
+          <Inline text={m[3]} />
+        </u>
+      );
+    else if (m[4] !== undefined)
+      parts.push(
+        <em key={key++}>
+          <Inline text={m[4]} />
+        </em>
+      );
     else
       parts.push(
         <a
           className="sb-inline-link"
-          href={safeUrl(m[5] ?? "#")}
+          href={safeUrl(m[6] ?? "#")}
           key={key++}
           rel="noopener"
         >
           {/* O texto do link pode ter negrito/itálico; link dentro de link não casa aqui. */}
-          <Inline text={m[4] ?? ""} />
+          <Inline text={m[5] ?? ""} />
         </a>
       );
     last = m.index + m[0].length;
