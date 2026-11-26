@@ -3157,8 +3157,12 @@ export function SiteEditor({
       e.preventDefault();
       return;
     }
-    // Clique dentro do texto que está sendo editado só move o cursor.
-    if (inlineEdit.current?.el.contains(e.target as Node)) return;
+    // Clique dentro do texto que está sendo editado só move o cursor. Texto dentro de um link (título de matéria,
+    // card de post): o clique não pode seguir o link — o endereço é do site, e no editor abria o 404 do Atlas.
+    if (inlineEdit.current?.el.contains(e.target as Node)) {
+      if ((e.target as HTMLElement).closest("a")) e.preventDefault();
+      return;
+    }
     // Alças da mídia: o clique nelas não troca a seleção.
     if ((e.target as HTMLElement).closest(".sbe-mediabox")) return;
     lastPoint.current = { x: e.clientX, y: e.clientY };
