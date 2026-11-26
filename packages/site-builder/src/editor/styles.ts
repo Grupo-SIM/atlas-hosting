@@ -373,6 +373,25 @@ export const editorCss = `
 .sbe-box{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:flex;flex-direction:column;gap:8px}
 .sbe-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#55524c}
 .sbe-field small{color:var(--mute)}
+.sbe-postlist{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.sbe-postlist-tools{display:flex;flex-direction:column;gap:6px}
+.sbe-postlist-tools input,.sbe-postlist-tools select{width:100%}
+.sbe-postlist-empty{margin:8px 2px;font-size:12px;color:var(--mute)}
+.sbe-postgroup{border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+.sbe .sbe-postgroup-head{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;background:#faf9f6;color:var(--ink);font-size:12.5px;text-align:left;cursor:pointer}
+.sbe-postgroup-head b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe-postgroup-head small{padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--mute);font-size:11px}
+.sbe-postgroup ul{margin:0;padding:4px;list-style:none;display:flex;flex-direction:column;gap:2px;max-height:420px;overflow:auto}
+.sbe .sbe-postrow{display:flex;align-items:center;gap:8px;width:100%;padding:6px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.sbe .sbe-postrow:hover{background:var(--chip)}
+.sbe .sbe-postrow.on{background:#1d1c1a;color:#fff}
+.sbe-postrow img,.sbe-postrow>i{flex:none;width:44px;height:32px;border-radius:5px;object-fit:cover;background:var(--chip)}
+.sbe-postrow>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sbe-postrow strong{font-size:12.5px;font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sbe-postrow small{display:flex;flex-wrap:wrap;gap:6px;font-size:11px;color:var(--mute)}
+.sbe-postrow.on small{color:#ffffffb3}
+.sbe-postrow em{font-style:normal;padding:0 5px;border-radius:4px;background:#6a5ad81f;color:var(--violet)}
+.sbe-postrow em.draft{background:#f5a6231f;color:#a36100}
 .sbe-checklist{margin:0;padding:0;border:0;min-width:0;flex-direction:row;flex-wrap:wrap;gap:6px}
 .sbe-checklist legend{width:100%;padding:0;margin-bottom:4px}
 .sbe-checklist label{display:flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--field);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer}

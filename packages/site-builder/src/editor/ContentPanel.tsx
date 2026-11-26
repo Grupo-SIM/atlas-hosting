@@ -5,6 +5,7 @@ import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
 import { FieldInput } from "./fields.js";
 import { findLinkRefs, relinkSite } from "./links.js";
+import { PostList } from "./PostList.js";
 import {
   addCategory,
   addPage,
@@ -225,16 +226,11 @@ export function ContentPanel({
               goTo(`/${res.post.slug}/`);
             }}
           />
-          <ul className="sbe-items">
-            {site.posts.map(p => (
-              <li className={currentPost?.id === p.id ? "on" : ""} key={p.id}>
-                <button onClick={() => goTo(`/${p.slug}/`)} type="button">
-                  {p.title}
-                  {p.status === "draft" ? <em> rascunho</em> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <PostList
+            currentId={currentPost?.id}
+            onOpen={p => goTo(`/${p.slug}/`)}
+            site={site}
+          />
           {currentPost && (
             <div className="sbe-box">
               <h4 className="sbe-h">Configurações do post</h4>
