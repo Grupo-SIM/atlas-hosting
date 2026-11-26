@@ -101,14 +101,25 @@ function inlineMd(node: NodeLike): string {
   if (node.nodeType === 3) return (node.textContent ?? "").replace(/\u00a0/g, " ");
   if (node.nodeType !== 1) return "";
   const tag = node.tagName?.toUpperCase() ?? "";
+  if (SKIP.has(tag)) return "";
   if (tag === "BR") return "\n";
   let inner = kids(node).map(inlineMd).join("");
   if (!inner.trim()) return inner;
   if (tag === "A") {
-    const url = node.getAttribute?.("href")?.trim();
-    return url ? `[${inner.trim().replace(/\n+/g, " ")}](${url})` : inner;
+    const url = node.getAttribute?.("href")?.trim() ?? "";
+    // Link de script ou âncora vazia não vira link (o texto fica).
+    return url && !/^(javascript|data|vbscript):/i.test(url)
+      ? `[${inner.trim().replace(/\n+/g, " ")}](${url.replace(/\s/g, "%20")})`
+      : inner;
   }
-  if (tag === "B" || tag === "STRONG") return wrap(inner, "**");
+  // O Google Docs embrulha tudo num `<b style="font-weight:normal">`: só é negrito se o peso for de negrito.
+  const ownWeight = node.style?.fontWeight ?? "";
+  if (
+    (tag === "B" || tag === "STRONG") &&
+    !(ownWeight === "normal" || (ownWeight && Number(ownWeight) < 600))
+  )
+    return wrap(inner, "**");
+  if (tag === "B" || tag === "STRONG") return inner;
   if (tag === "I" || tag === "EM") return wrap(inner, "*");
   if (tag === "U") return wrap(inner, "__");
   // O navegador às vezes marca com estilo em vez de tag (ex.: `<span style="font-weight:bold">`).
@@ -127,7 +138,34 @@ function inlineMd(node: NodeLike): string {
   return inner;
 }
 
+/** Elementos cujo conteúdo não é texto (aparecem no HTML colado de outros sites e do Word). */
+const SKIP = new Set([
+  "HEAD",
+  "META",
+  "NOSCRIPT",
+  "SCRIPT",
+  "STYLE",
+  "TEMPLATE",
+  "TITLE",
+]);
+
 const BLOCKS = new Set([
+  "ARTICLE",
+  "ASIDE",
+  "FIGCAPTION",
+  "FIGURE",
+  "FOOTER",
+  "HEADER",
+  "MAIN",
+  "NAV",
+  "SECTION",
+  "TABLE",
+  "TBODY",
+  "TD",
+  "TH",
+  "THEAD",
+  "TR",
+  "LI",
   "P",
   "DIV",
   "H1",
@@ -149,6 +187,17 @@ const clean = (text: string) =>
     .replace(/\n{2,}/g, "\n")
     .trim();
 
+const tagOf = (node: NodeLike) =>
+  node.nodeType === 1 ? (node.tagName?.toUpperCase() ?? "") : "";
+
+/** Tem um bloco (parágrafo, título, lista…) em algum lugar dentro? */
+function hasBlock(node: NodeLike): boolean {
+  return kids(node).some(k => {
+    const tag = tagOf(k);
+    return BLOCKS.has(tag) || (tag !== "" && !SKIP.has(tag) && hasBlock(k));
+  });
+}
+
 function blocksMd(root: NodeLike): string[] {
   const out: string[] = [];
   let loose = "";
@@ -158,6 +207,13 @@ function blocksMd(root: NodeLike): string[] {
   };
   for (const node of kids(root)) {
     const tag = node.nodeType === 1 ? (node.tagName?.toUpperCase() ?? "") : "";
+    if (SKIP.has(tag)) continue;
+    // Elemento de texto com parágrafos dentro (o `<b>` que embrulha tudo no Google Docs): conta como contêiner.
+    if (tag && !BLOCKS.has(tag) && hasBlock(node)) {
+      flush();
+      out.push(...blocksMd(node));
+      continue;
+    }
     if (!BLOCKS.has(tag)) {
       loose += inlineMd(node);
       continue;
@@ -184,6 +240,16 @@ function blocksMd(root: NodeLike): string[] {
   }
   flush();
   return out;
+}
+
+/**
+ * HTML colado (de outro site, Google Docs, Word…) → texto guardado: fica o que o site sabe mostrar (parágrafos,
+ * títulos, listas, negrito, itálico, sublinhado e links); cores, fontes e tamanhos de lá ficam de fora.
+ */
+export function pastedHtmlToMarkdown(html: string): string {
+  if (typeof DOMParser === "undefined") return "";
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return htmlToMarkdown(doc.body as unknown as NodeLike);
 }
 
 /** HTML do editor → texto guardado. */

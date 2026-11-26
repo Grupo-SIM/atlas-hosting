@@ -106,6 +106,27 @@ describe("editor de texto formatado ↔ texto guardado", () => {
     );
   });
 
+  test("colado do Google Docs: o <b> de fora não é negrito e os links ficam", () => {
+    expect(
+      md(
+        '<b style="font-weight:normal;" id="docs-guid"><p dir="ltr"><span>Leia </span><a href="https://g1.com/x"><span>a matéria</span></a><span style="font-weight:700"> hoje</span></p><p><span>Outro</span></p></b>'
+      )
+    ).toBe("Leia [a matéria](https://g1.com/x) **hoje**\n\nOutro");
+  });
+
+  test("colado de outro site: sem estilo, sem link de script, tabela vira parágrafos", () => {
+    expect(md("<style>p{color:red}</style><p>Oi</p>")).toBe("Oi");
+    expect(md('<p><a href="javascript:alert(1)">clique</a></p>')).toBe(
+      "clique"
+    );
+    expect(md("<table><tbody><tr><td>A</td><td>B</td></tr></tbody></table>")).toBe(
+      "A\n\nB"
+    );
+    expect(md("<h1>Manchete</h1><p>corpo com <strong>forte</strong></p>")).toBe(
+      "## Manchete\n\ncorpo com **forte**"
+    );
+  });
+
   test("endereço sem protocolo ganha https://", () => {
     expect(normalizeLink("site.com.br")).toBe("https://site.com.br");
     expect(normalizeLink("/contato/")).toBe("/contato/");

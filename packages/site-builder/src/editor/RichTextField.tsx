@@ -1,7 +1,12 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { htmlToMarkdown, markdownToHtml, normalizeLink } from "./rich-text.js";
+import {
+  htmlToMarkdown,
+  markdownToHtml,
+  normalizeLink,
+  pastedHtmlToMarkdown,
+} from "./rich-text.js";
 
 type Block = "h3" | "h4" | "p";
 
@@ -24,7 +29,7 @@ const NONE: Active = {
 /**
  * Campo de texto formatado (como num editor de documentos): título, subtítulo e texto (tamanhos diferentes),
  * negrito, itálico, sublinhado, link e lista. Guarda o mini-markdown que o site desenha (`rich-text.ts`), então
- * o que aparece aqui é o que vai para o site. Colar traz só o texto, sem a formatação de outro site.
+ * o que aparece aqui é o que vai para o site. Colar mantém links e a formatação que o site mostra.
  */
 export function RichTextField({
   label,
@@ -233,8 +238,16 @@ export function RichTextField({
           onInput={emit}
           onKeyUp={refresh}
           onPaste={e => {
-            // Só o texto: a formatação de outro site não tem como ir para o site.
+            // Colar de outro site, do Google Docs ou do Word: ficam os links, negrito, itálico, sublinhado,
+            // títulos, listas e parágrafos (o que o site mostra); cores e fontes de lá ficam de fora.
             e.preventDefault();
+            const html = e.clipboardData.getData("text/html");
+            const md = html ? pastedHtmlToMarkdown(html) : "";
+            if (md.trim()) {
+              document.execCommand("insertHTML", false, markdownToHtml(md));
+              emit();
+              return;
+            }
             document.execCommand(
               "insertText",
               false,

@@ -37,6 +37,10 @@ guarda o mini-markdown do bloco Post — `## título`, `### subtítulo`, `**negr
 escolhida com o post no fim, pelo `SiteRenderer` em modo visitante (`frameQueries`, sem `FxRuntime`, que agiria no documento
 inteiro), na largura do computador ou do celular com `zoom`.
 
+**Colar na descrição**: `pastedHtmlToMarkdown` (`editor/rich-text.ts`) passa o HTML da área de transferência pelo mesmo
+conversor — ficam links, negrito, itálico, sublinhado, títulos, listas e parágrafos; `<style>`/`<script>` e links `javascript:`
+saem, e o `<b style="font-weight:normal">` que o Google Docs põe em volta de tudo não vira negrito.
+
 **Prévias em tela cheia**: `/criador-de-sites/preview/[templateId]` e `/criador-de-sites/aprovacoes/[requestId]/previa` ficam no
 grupo `app/(site-preview)/` (fora do `(auth)`, sem menu e barra do painel; o layout só exige login) e os links abrem em nova aba.
 O `N8nChatWrapper` esconde o chat nessas rotas.
