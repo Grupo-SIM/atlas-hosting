@@ -204,7 +204,8 @@ export const editorCss = `
 .sbq-note{padding:0 6px;color:var(--mute)}
 .sbe-media{display:flex;flex-direction:column;gap:10px;padding:12px;overflow:auto;flex:1;min-height:0;border:2px dashed transparent;border-radius:12px}
 .sbe-media.over{border-color:var(--violet);background:var(--violet-bg)}
-.sbe .sbe-media-up{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border:0;border-radius:10px;background:var(--ink);color:#fff;font-size:13px;font-weight:500}
+.sbe .sbe-media-up{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 10px;border:1.5px dashed #1d1c1a40;border-radius:10px;background:#fff;color:var(--ink);font-size:13px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s}
+.sbe .sbe-media-up:hover{background:var(--chip);border-color:#1d1c1a80}
 .sbe-media-note{margin:0;color:var(--mute);font-size:12px;line-height:1.45}
 .sbe-media-filter button{padding:5px 4px;font-size:12px}
 .sbe-media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
