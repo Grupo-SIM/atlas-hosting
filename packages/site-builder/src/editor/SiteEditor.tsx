@@ -155,6 +155,7 @@ import type {
   SavedElement,
   SaveResult,
 } from "./types.js";
+import { type ReelItem, ReelPopup, reelsAround } from "./ReelPopup.js";
 import { VideoPopup } from "./VideoPopup.js";
 
 export type { SaveResult } from "./types.js";
@@ -641,6 +642,11 @@ export function SiteEditor({
   const hoverRef = useRef<HTMLElement | null>(null);
   const [focusHint, setFocusHint] = useState<FocusHint>({ n: 0, value: "" });
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  /** Vídeos em pé (stories) abertos como o visitante vê: a fileira do cartão clicado. */
+  const [reels, setReels] = useState<{
+    index: number;
+    items: ReelItem[];
+  } | null>(null);
   /** Vídeo de um botão com popup aberto por Ctrl/Cmd + clique no canvas. */
   const [video, setVideo] = useState<{ label: string; src: string } | null>(
     null
@@ -3162,6 +3168,16 @@ export function SiteEditor({
       return;
     }
     const target = e.target as HTMLElement;
+    // Vídeo em pé (stories): o play abre o vídeo como o visitante vê; Ctrl/Cmd + clique abre qualquer cartão.
+    const reel = target.closest<HTMLElement>(".sb-short[data-reel]");
+    if (
+      reel &&
+      (target.closest(".sb-short-play") || e.ctrlKey || e.metaKey)
+    ) {
+      e.preventDefault();
+      setReels(reelsAround(reel));
+      return;
+    }
     const anchor = target.closest("a");
     if (anchor) {
       e.preventDefault();
@@ -5474,6 +5490,14 @@ export function SiteEditor({
             onStyle={applyStyle}
             resolve={quick.resolve}
             style={quick.style}
+          />
+        ) : null}
+
+        {reels ? (
+          <ReelPopup
+            index={reels.index}
+            items={reels.items}
+            onClose={() => setReels(null)}
           />
         ) : null}
 

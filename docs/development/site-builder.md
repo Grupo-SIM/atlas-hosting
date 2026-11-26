@@ -50,6 +50,9 @@ Portal). `auto` usa o menu do site quando o template preenche `topLinks` (só o 
 faixa, no menu do celular e no rodapé; `own` volta para a lista `topLinks`. O rodapé genérico mostra também os submenus
 (`children` e as categorias de um item `dynamic: "categories"`), com a classe `sb-footer-sub`.
 
+**Vídeos em pé no editor**: clicar no `.sb-short-play` (ou Ctrl/Cmd + clique num `.sb-short[data-reel]`) abre o `ReelPopup`
+(`editor/ReelPopup.tsx`), com a mesma escolha de player do `nav-runtime` do site.
+
 **Prévias em tela cheia**: `/criador-de-sites/preview/[templateId]` e `/criador-de-sites/aprovacoes/[requestId]/previa` ficam no
 grupo `app/(site-preview)/` (fora do `(auth)`, sem menu e barra do painel; o layout só exige login) e os links abrem em nova aba.
 O `N8nChatWrapper` esconde o chat nessas rotas.

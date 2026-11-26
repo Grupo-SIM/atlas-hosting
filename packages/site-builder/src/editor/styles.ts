@@ -560,6 +560,17 @@ export const editorCss = `
 .sbe-vpop-stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .sbe-vpop-close{position:absolute;top:-44px;right:-6px;width:44px;height:44px;padding:0;border:0;background:none;color:#fff;font:28px/44px Arial,sans-serif;cursor:pointer;opacity:.7}
 .sbe-vpop-close:hover,.sbe-vpop-close:focus-visible{opacity:1}
+.sbe-reels{background:rgba(0,0,0,.86);padding:16px 76px}
+.sbe-dialog.sbe-reels-stage{position:relative;width:auto;height:min(86vh,calc((100vw - 152px)*16/9));aspect-ratio:9/16;max-width:calc(100vw - 152px);max-height:none;border:0;border-radius:16px;background:#000;box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:visible}
+.sbe-reels-media{position:absolute;inset:0;overflow:hidden;border-radius:16px}
+.sbe-reels-media iframe,.sbe-reels-media video,.sbe-reels-media>img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.sbe-reels-media video{object-fit:contain;background:#000}
+.sbe-reels-cap{position:absolute;left:0;right:0;bottom:0;padding:48px 18px 20px;background:linear-gradient(transparent,rgba(0,0,0,.8));color:#fff;font-size:16px;font-weight:700;line-height:1.25;pointer-events:none}
+.sbe .sbe-reels-btn{position:absolute;z-index:2;display:grid;place-items:center;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font:30px/1 Arial,sans-serif;cursor:pointer}
+.sbe .sbe-reels-btn:hover,.sbe .sbe-reels-btn:focus-visible{background:rgba(255,255,255,.3)}
+.sbe-reels-close{top:0;right:-62px}
+.sbe-reels-prev{top:50%;left:-62px;transform:translateY(-50%)}
+.sbe-reels-next{top:50%;right:-62px;transform:translateY(-50%)}
 .sbe-relink{padding:4px 20px 0;display:flex;flex-direction:column;gap:12px}
 .sbe-relink ul{margin:0;padding:10px 12px 10px 28px;background:#f3f1ec;border-radius:10px;font-size:12px;color:#55524c;display:flex;flex-direction:column;gap:3px}
 .sbe-dialog{width:400px;max-width:100%;max-height:100%;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 50px rgba(30,28,24,.18);display:flex;flex-direction:column;overflow:hidden}
