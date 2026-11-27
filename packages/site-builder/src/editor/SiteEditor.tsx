@@ -5650,6 +5650,7 @@ export function SiteEditor({
         {newPost ? (
           <PostModal
             container={centerRef.current}
+            currentPath={path}
             initialTarget={
               route.kind === "category"
                 ? `cat:${route.category.id}`

@@ -39,8 +39,9 @@ uma mídia só). `applyDraft` cria ou atualiza; editando, o `slug` não muda e p
 (`editor/RichTextField.tsx`, `contentEditable`) que guarda o mini-markdown — `## título`, `### subtítulo`,
 `**negrito**`, `*itálico*`, `__sublinhado__`, `[texto](link)`, `• lista` — pela conversão de `editor/rich-text.ts` (o
 HTML do editor nunca é salvo). A prévia é o site com o rascunho aplicado, pelo `SiteRenderer` em modo visitante
-(`frameQueries`, sem `FxRuntime`, que agiria no documento inteiro), "Página do post" ou "Onde aparece", na largura do
-computador ou do celular com `zoom`; clicar num link de post ou num bloco `postItem` da prévia carrega ele no modal
+(`frameQueries`, sem `FxRuntime`, que agiria no documento inteiro), na página aberta no editor (`currentPath`; se o
+post não aparece nela, a categoria ou a página dele), com o post contornado, na largura do computador ou do celular com
+`zoom`; clicar num link de post ou num bloco `postItem` da prévia carrega ele no modal
 (`draftFromPost`/`draftFromBlock`).
 
 **Colar na descrição**: `pastedHtmlToMarkdown` (`editor/rich-text.ts`) passa o HTML da área de transferência pelo mesmo
