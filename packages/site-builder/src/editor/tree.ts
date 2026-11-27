@@ -316,6 +316,44 @@ export function addFreeMedia(
   return { id: item.id, site: next };
 }
 
+/**
+ * Imagem (bloco da página) arrastada no computador para cima de outro bloco: vira um item solto dele, na mesma
+ * posição (`place` em % do bloco), como no Canva. Assim ela deixa de reservar um espaço vazio onde estava e, no
+ * celular e no tablet, aparece junto do bloco em que foi posta (antes ou depois do conteúdo dele), em vez de voltar
+ * para o lugar antigo da página. O deslocamento do arrasto (`translate`) sai, porque a posição agora é o `place`.
+ */
+export function pinToBlock(
+  site: Site,
+  id: string,
+  hostId: string,
+  place: Place
+): Site {
+  const clean = cleanPlace(place);
+  if (!clean || id === hostId) return site;
+  const next = clone(site);
+  const at = locate(next, id);
+  const host = findBlock(next, hostId);
+  if (!(at && host)) return site;
+  const [item] = at.list.splice(at.index, 1);
+  if (!item) return site;
+  if (item.style?.translate !== undefined) {
+    const { translate: _t, ...rest } = item.style;
+    item.style = Object.keys(rest).length ? rest : undefined;
+  }
+  if (item.elStyles) {
+    for (const [path, style] of Object.entries(item.elStyles)) {
+      if (style?.translate === undefined) continue;
+      const { translate: _t, ...rest } = style;
+      if (Object.keys(rest).length) item.elStyles[path] = rest;
+      else delete item.elStyles[path];
+    }
+    if (Object.keys(item.elStyles).length === 0) item.elStyles = undefined;
+  }
+  item.place = clean;
+  host.children = [...(host.children ?? []), item];
+  return next;
+}
+
 /** Nova posição (ou tamanho) do item solto. */
 export function setBlockPlace(site: Site, id: string, place: Place): Site {
   const clean = cleanPlace(place);

@@ -443,6 +443,13 @@ export function SiteRenderer({
  */
 const REMOVED_BLOCK_TYPES = new Set(["atChat"]);
 
+/**
+ * Item solto na metade de cima do bloco: no celular e no tablet ele aparece antes do conteúdo do bloco (os de baixo,
+ * depois). A ordem do HTML não muda — os estilos de elemento guardam o caminho pela posição dos filhos —, quem
+ * reordena é o CSS (`.sb-free-first`, ver `renderer/styles.ts`).
+ */
+const isTopFree = (item: Block) => (item.place?.y ?? 100) < 50;
+
 function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
   const css = (text: string) => (ctx.frameQueries ? previewCss(text) : text);
   return blocks.map(block => {
@@ -486,7 +493,13 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
     }
     return (
       <div
-        className={free.length ? "sb-block sb-has-free" : "sb-block"}
+        className={
+          free.length
+            ? free.some(isTopFree)
+              ? "sb-block sb-has-free sb-free-first"
+              : "sb-block sb-has-free"
+            : "sb-block"
+        }
         data-block-id={block.id}
         data-block-type={block.type}
         data-fx={fxData.length ? JSON.stringify(fxData) : undefined}
@@ -506,7 +519,7 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         {def.render(block.props, ctx, children)}
         {free.map(item => (
           <div
-            className="sb-free"
+            className={isTopFree(item) ? "sb-free sb-free-top" : "sb-free"}
             key={item.id}
             style={
               {

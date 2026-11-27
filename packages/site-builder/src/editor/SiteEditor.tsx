@@ -127,6 +127,7 @@ import {
   insertBlockCopy,
   moveBlock,
   moveBlockTo,
+  pinToBlock,
   removeBlock,
   rootBlocks,
   rootForRoute,
@@ -2190,7 +2191,7 @@ export function SiteEditor({
     flash(
       device === "desktop"
         ? "Mídia adicionada ao bloco. Arraste para mover; as alças mudam o tamanho."
-        : "Mídia adicionada. No celular e no tablet ela aparece abaixo do conteúdo do bloco; para posicionar, use a visualização Desktop."
+        : "Mídia adicionada. No celular e no tablet ela aparece antes do conteúdo do bloco (se estiver na metade de cima dele) ou depois; para posicionar, use a visualização Desktop."
     );
   };
 
@@ -3363,6 +3364,50 @@ export function SiteEditor({
         ? [{ base: r.left, slope: perUnit }]
         : [{ base: r.right, slope: -perUnit }];
 
+  /**
+   * Imagem da página (bloco de imagem solto na lista, não dentro de outro) arrastada no computador e solta em cima
+   * de outro bloco: vira item solto dele, na mesma posição. Sem isso o deslocamento só valia na tela larga e, no
+   * celular e no tablet, a imagem voltava para o lugar antigo da página (às vezes bem longe, depois de um bloco alto).
+   * Devolve se prendeu.
+   */
+  const pinMediaOnDrop = (blockId: string, landing: DOMRect): boolean => {
+    if (device !== "desktop") return false;
+    const block = findBlock(siteRef.current, blockId);
+    const found = ancestorsOf(siteRef.current, blockId);
+    if (!(block && found) || block.type !== "image" || block.place) return false;
+    if (found.ancestors.length > 0) return false;
+    const cx = landing.left + landing.width / 2;
+    const cy = landing.top + landing.height / 2;
+    const host = (rootBlocks(siteRef.current, found.root) ?? []).find(b => {
+      if (b.id === blockId || b.hidden) return false;
+      const r = blockEl(b.id)?.getBoundingClientRect();
+      return (
+        r && r.height > 0 && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom
+      );
+    });
+    const hostRect = host ? blockEl(host.id)?.getBoundingClientRect() : null;
+    if (!(host && hostRect)) return false;
+    const place = {
+      w: (landing.width / hostRect.width) * 100,
+      x: ((landing.left - hostRect.left) / hostRect.width) * 100,
+      y: ((landing.top - hostRect.top) / hostRect.height) * 100,
+    };
+    const next = pinToBlock(siteRef.current, blockId, host.id, place);
+    if (next === siteRef.current) return false;
+    edit(next, {
+      id: blockId,
+      key: `pin:${blockId}`,
+      label: `Imagem presa em · ${labelOf(host.type)}`,
+    });
+    setSelectedId(blockId);
+    setElPath("");
+    setMulti(null);
+    flash(
+      "Imagem presa ao bloco. No celular e no tablet ela aparece junto dele: antes do conteúdo se estiver na metade de cima, depois se estiver na de baixo."
+    );
+    return true;
+  };
+
   /** Grava o deslocamento (bloco ou elemento) e, em texto em linha, garante que o `translate` valha. */
   const commitOffset = (
     blockId: string,
@@ -3505,12 +3550,15 @@ export function SiteEditor({
       document.body.style.userSelect = "";
       showGuides();
       showBounds(null);
+      // Onde a imagem pousou (ainda com o deslocamento do arrasto), para prendê-la ao bloco que ficou embaixo.
+      const landing = el.getBoundingClientRect();
       el.style.removeProperty("translate");
       if (inline) el.style.removeProperty("display");
       justDragged.current = true;
       setTimeout(() => {
         justDragged.current = false;
       }, 0);
+      if (pinMediaOnDrop(blockId, landing)) return;
       commitOffset(
         blockId,
         elP,

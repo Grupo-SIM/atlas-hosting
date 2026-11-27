@@ -3,7 +3,8 @@ import { z } from "zod";
 /**
  * Item solto dentro de um bloco, como no Canva: uma imagem ou um vídeo que fica por cima do bloco, onde foi solto.
  * `x` e `w` são % da largura do bloco; `y` é % da altura. Na tela larga o item fica nessa posição; no celular e no
- * tablet ele desce para baixo do conteúdo do bloco, na largura da tela, para nunca cobrir texto nem sair da tela.
+ * tablet ele entra no fluxo, na largura da tela (nunca cobre texto nem sai da tela): antes do conteúdo do bloco se
+ * estava na metade de cima (`y` < 50), depois se estava na de baixo.
  */
 export interface Place {
   w: number;
