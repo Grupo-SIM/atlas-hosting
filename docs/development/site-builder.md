@@ -31,18 +31,16 @@ HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada míd
 `fx-runtime` acha o vídeo dentro do item. O modal do anúncio (`editor/AdModal.tsx`) monta os campos com o tipo `checklist` do
 `FieldInput` ("Onde aparece"), só nos anúncios do site inteiro.
 
-**Novo post** (`editor/PostModal.tsx` + regras em `editor/post-draft.ts`): o post é livre (título, imagem, vídeo e
-texto, cada um opcional). O destino é `cat:<id>` (post de verdade em `site.posts`, publicado: imagem = capa, vídeo e texto
-num bloco `postItem` do corpo, resumo tirado do texto; exige título) ou `page:<id>` (bloco `postItem` no fim da página,
-uma mídia só). `applyDraft` cria ou atualiza; editando, o `slug` não muda e post com corpo de vários blocos
-(`simpleBody` falso) só tem título, categoria e capa alterados. A descrição é um editor visual
-(`editor/RichTextField.tsx`, `contentEditable`) que guarda o mini-markdown — `## título`, `### subtítulo`,
-`**negrito**`, `*itálico*`, `__sublinhado__`, `[texto](link)`, `• lista` — pela conversão de `editor/rich-text.ts` (o
-HTML do editor nunca é salvo). A prévia é o site com o rascunho aplicado, pelo `SiteRenderer` em modo `edit` (igual ao canvas: espaços de anúncio e rascunhos)
-(`frameQueries`, sem `FxRuntime`, que agiria no documento inteiro), na página aberta no editor (`currentPath`; se o
-post não aparece nela, a categoria ou a página dele), com o post contornado, na largura do computador ou do celular com
-`zoom`; clicar num link de post ou num bloco `postItem` da prévia carrega ele no modal
-(`draftFromPost`/`draftFromBlock`).
+**Novo post** (`editor/PostModal.tsx` + regras em `editor/post-draft.ts`): o modal é um navegador do site. A prévia
+(`SiteRenderer` em modo `edit`, igual ao canvas, `frameQueries`, sem `FxRuntime`) começa na página aberta no editor
+(`currentPath`) e os cliques nela não navegam o editor: aba do menu troca a página da prévia e o seletor de aba
+(categoria) acompanha; link de post entra no post; dentro do post, clicar num bloco do corpo carrega ele no
+formulário (`contentFromBlock`: `postItem`, `text`, `heading`, `image` — `CONTENT_FIELDS` diz os campos de cada um) e
+no cabeçalho abre "Dados do post". Post novo: `applyDraft` (`cat:<id>`; imagem = capa, vídeo e texto num `postItem`
+do corpo). Conteúdo dentro do post (ou bloco `postItem` de página, quando o site não tem categorias): `applyContent`
+/ `removeContent`. Cada salvar chama `onApply` (vai para o `edit` do editor) e o modal continua aberto; a mídia é
+um seletor Nenhuma/Imagem/Vídeo (`MediaKind`). O texto é o editor visual `editor/RichTextField.tsx`, que guarda o
+mini-markdown pela conversão de `editor/rich-text.ts` (o HTML do editor nunca é salvo).
 
 **Colar na descrição**: `pastedHtmlToMarkdown` (`editor/rich-text.ts`) passa o HTML da área de transferência pelo mesmo
 conversor — ficam links, negrito, itálico, sublinhado, títulos, listas e parágrafos; `<style>`/`<script>` e links `javascript:`

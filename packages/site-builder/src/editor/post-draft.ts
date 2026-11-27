@@ -262,3 +262,154 @@ export function applyDraft(
   out = updateBlockProps(out, id, props);
   return { id, listPath: path, path, selectId: id, site: out };
 }
+
+// ——— Conteúdo dentro de um post (ou de uma página sem categorias) ———
+
+export type MediaKind = "image" | "none" | "video";
+
+/** Um conteúdo do post: título, uma mídia (imagem ou vídeo, opcional) e texto. */
+export interface ContentDraft {
+  media: string;
+  mediaKind: MediaKind;
+  text: string;
+  title: string;
+}
+
+export const EMPTY_CONTENT: ContentDraft = {
+  media: "",
+  mediaKind: "none",
+  text: "",
+  title: "",
+};
+
+/** Onde o conteúdo mora: no corpo de um post ou na lista de blocos de uma página. */
+export type ContentHost = { id: string; kind: "page" } | { id: string; kind: "post" };
+
+const VIDEO_LIKE =
+  /youtu|vimeo|instagram|tiktok|\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;
+
+export const mediaKindOf = (src: string): MediaKind =>
+  src.trim() ? (VIDEO_LIKE.test(src) ? "video" : "image") : "none";
+
+/** Tipos de bloco que o modal edita, e quais campos cada um tem. */
+export const CONTENT_FIELDS: Record<
+  string,
+  { media: boolean; text: boolean; title: boolean }
+> = {
+  heading: { media: false, text: false, title: true },
+  image: { media: true, text: false, title: false },
+  postItem: { media: true, text: true, title: true },
+  text: { media: false, text: true, title: false },
+};
+
+/** Os campos do modal a partir de um bloco do conteúdo (`null` = tipo que o modal não edita). */
+export function contentFromBlock(block: Block): ContentDraft | null {
+  const p = block.props;
+  const media =
+    block.type === "postItem"
+      ? String(p.media ?? "")
+      : block.type === "image"
+        ? String(p.src ?? "")
+        : "";
+  if (!CONTENT_FIELDS[block.type]) return null;
+  return {
+    media,
+    mediaKind: mediaKindOf(media),
+    text:
+      block.type === "postItem"
+        ? String(p.description ?? "")
+        : block.type === "text"
+          ? String(p.text ?? "")
+          : "",
+    title:
+      block.type === "postItem"
+        ? String(p.title ?? "")
+        : block.type === "heading"
+          ? String(p.text ?? "")
+          : "",
+  };
+}
+
+/** O que falta para salvar o conteúdo, ou `null`. */
+export function contentError(c: ContentDraft): string | null {
+  const media = c.mediaKind === "none" ? "" : c.media.trim();
+  if (!(c.title.trim() || c.text.trim() || media))
+    return "Escreva ou envie alguma coisa: título, imagem, vídeo ou texto.";
+  if (c.mediaKind !== "none" && !media)
+    return c.mediaKind === "video"
+      ? "Envie o vídeo ou cole o link dele (ou escolha Nenhuma mídia)."
+      : "Envie a imagem (ou escolha Nenhuma mídia).";
+  return null;
+}
+
+const blocksOf = (site: Site, host: ContentHost): Block[] | undefined =>
+  host.kind === "post"
+    ? site.posts.find(p => p.id === host.id)?.blocks
+    : site.pages.find(p => p.id === host.id)?.blocks;
+
+/**
+ * Cria (no fim) ou atualiza (`blockId`) um conteúdo do post ou da página. Conteúdo novo é um bloco "Post" (título,
+ * mídia e texto); um bloco que já existe guarda só os campos que o tipo dele tem. `newId` fixa o id do bloco novo
+ * (prévia). Devolve o site novo e o id do bloco, ou `null`.
+ */
+export function applyContent(
+  site: Site,
+  host: ContentHost,
+  content: ContentDraft,
+  blockId: string | null,
+  newId?: string
+): { id: string; site: Site } | null {
+  const media = content.mediaKind === "none" ? "" : content.media.trim();
+  const next = structuredClone(site);
+  const list = blocksOf(next, host);
+  if (!list) return null;
+  if (blockId) {
+    const block = list.find(b => b.id === blockId);
+    const fields = block ? CONTENT_FIELDS[block.type] : undefined;
+    if (!(block && fields)) return null;
+    if (block.type === "postItem")
+      block.props = {
+        ...block.props,
+        description: content.text.trim(),
+        media,
+        title: content.title.trim(),
+      };
+    else if (block.type === "text")
+      block.props = { ...block.props, text: content.text.trim() };
+    else if (block.type === "heading")
+      block.props = { ...block.props, text: content.title.trim() };
+    else if (block.type === "image")
+      block.props = { ...block.props, src: media };
+    return { id: block.id, site: next };
+  }
+  const block = createBlock("postItem");
+  if (newId) block.id = newId;
+  block.props = {
+    ...block.props,
+    description: content.text.trim(),
+    media,
+    title: content.title.trim(),
+  };
+  list.push(block);
+  // Post sem resumo ganha o do primeiro texto (aparece nos cartões).
+  if (host.kind === "post") {
+    const post = next.posts.find(p => p.id === host.id);
+    if (post && !post.excerpt.trim() && content.text.trim())
+      post.excerpt = excerptCut(plainText(content.text));
+  }
+  return { id: block.id, site: next };
+}
+
+/** Tira um conteúdo do post ou da página. */
+export function removeContent(
+  site: Site,
+  host: ContentHost,
+  blockId: string
+): Site {
+  const next = structuredClone(site);
+  const list = blocksOf(next, host);
+  const at = list?.findIndex(b => b.id === blockId) ?? -1;
+  if (!list || at < 0) return site;
+  list.splice(at, 1);
+  return next;
+}

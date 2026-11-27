@@ -508,6 +508,11 @@ export const editorCss = `
 .sbe-post-live-tools{display:flex;flex-wrap:wrap;gap:8px}
 .sbe-post-editing,.sbe-post-locked{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:10px;background:#6a5ad814;color:#4a3db0;font-size:12px;line-height:1.4}
 .sbe-post-locked{background:#f5a6231a;color:#8a5200}
+.sbe .sbe-post-back{align-self:flex-start;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:12px;cursor:pointer}
+.sbe .sbe-post-back:hover{background:var(--chip)}
+.sbe-post-hint{margin:0;padding:9px 11px;border-radius:10px;background:#faf9f6;border:1px dashed var(--line);color:var(--mute);font-size:12px;line-height:1.4}
+.sbe-post-editing-actions{display:flex;gap:6px}
+.sbe-post-saved{margin-right:auto;align-self:center;color:#1f7a3d;font-size:12.5px;font-weight:500}
 .sbe-post-frame .sb-block[data-block-type=whatsappFloat]{position:sticky;bottom:0;height:0;z-index:4}
 .sbe-rte{display:flex;flex-direction:column;border:1px solid var(--field);border-radius:10px;background:#fff;overflow:hidden}
 .sbe-rte:focus-within{border-color:#1d1c1a66}

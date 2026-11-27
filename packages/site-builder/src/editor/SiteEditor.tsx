@@ -5651,43 +5651,13 @@ export function SiteEditor({
           <PostModal
             container={centerRef.current}
             currentPath={path}
-            initialTarget={
-              route.kind === "category"
-                ? `cat:${route.category.id}`
-                : route.kind === "post"
-                  ? `cat:${route.post.categoryId ?? ""}`
-                  : site.postLayout.length && site.categories[0]
-                    ? `cat:${site.categories[0].id}`
-                    : currentPage
-                      ? `page:${currentPage.id}`
-                      : undefined
+            onApply={applied =>
+              edit(applied.site, { kind: applied.kind, label: applied.label })
             }
-            onClose={() => setNewPost(false)}
-            onOpen={path => {
+            onClose={savedAt => {
               setNewPost(false);
-              goTo(path);
-            }}
-            onSave={saved => {
-              edit(saved.site, {
-                id: saved.selectId,
-                kind: saved.kind,
-                label: saved.label,
-              });
-              setNewPost(false);
-              goTo(saved.path);
-              if (saved.selectId) {
-                const id = saved.selectId;
-                setSelectedId(id);
-                // A página troca na tela antes de o post existir no canvas: espera e leva o olhar até ele.
-                setTimeout(() => revealInCanvas(id), 250);
-              }
-              flash(
-                saved.kind === "Editado"
-                  ? "Post atualizado."
-                  : saved.selectId
-                    ? "Post adicionado ao fim da página. Use as setas ou arraste para subir."
-                    : "Post criado e publicado na categoria. Ele já aparece nas listas do site."
-              );
+              // Salvou algo: o canvas vai para a página em que a pessoa estava na prévia.
+              if (savedAt && savedAt !== path) goTo(savedAt);
             }}
             onUploadImage={onUploadImage}
             site={site}

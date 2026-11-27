@@ -2,13 +2,18 @@ import { describe, expect, test } from "bun:test";
 import type { Site } from "../model/index.js";
 import { getTemplate } from "../templates/index.js";
 import {
+  applyContent,
   applyDraft,
+  contentError,
+  contentFromBlock,
+  EMPTY_CONTENT,
   draftError,
   draftFromBlock,
   draftFromPost,
   EMPTY_DRAFT,
   type PostDraft,
   postTargets,
+  removeContent,
 } from "./post-draft.js";
 import { findBlock } from "./tree.js";
 
@@ -136,5 +141,67 @@ describe("o que falta para salvar", () => {
     const { categories, pages } = postTargets(site);
     expect(categories.length).toBe(site.categories.length);
     expect(pages.some(p => p.label.includes("404"))).toBe(false);
+  });
+});
+
+describe("conteúdo dentro do post", () => {
+  const withPost = () => {
+    const site = portal();
+    const res = applyDraft(site, draft(site, { title: "Base" }), null);
+    if (!res) throw new Error("não criou");
+    return { postId: res.id, site: res.site };
+  };
+
+  test("novo conteúdo entra no fim do corpo, com título, mídia e texto", () => {
+    const { postId, site } = withPost();
+    const res = applyContent(
+      site,
+      { id: postId, kind: "post" },
+      {
+        media: "https://exemplo.com/v.mp4",
+        mediaKind: "video",
+        text: "Mais texto",
+        title: "Parte 2",
+      },
+      null
+    );
+    const post = res?.site.posts.find(p => p.id === postId);
+    const last = post?.blocks.at(-1);
+    expect(last?.type).toBe("postItem");
+    expect(last?.props.title).toBe("Parte 2");
+    expect(last?.props.media).toBe("https://exemplo.com/v.mp4");
+    expect(post?.excerpt).toBe("Mais texto");
+  });
+
+  test("alterar um bloco de texto ou de título guarda só o campo dele", () => {
+    const { postId, site } = withPost();
+    const post = site.posts.find(p => p.id === postId);
+    if (!post) throw new Error("sem post");
+    post.blocks = [
+      { id: "t1", props: { text: "Antigo" }, type: "heading" },
+      { id: "t2", props: { text: "Corpo antigo" }, type: "text" },
+    ];
+    const heading = contentFromBlock(post.blocks[0] as never);
+    expect(heading?.title).toBe("Antigo");
+    const host = { id: postId, kind: "post" as const };
+    const a = applyContent(site, host, { ...EMPTY_CONTENT, title: "Novo título" }, "t1");
+    const b = a && applyContent(a.site, host, { ...EMPTY_CONTENT, text: "Corpo novo" }, "t2");
+    const blocks = b?.site.posts.find(p => p.id === postId)?.blocks;
+    expect(blocks?.[0]?.props).toEqual({ text: "Novo título" });
+    expect(blocks?.[1]?.props).toEqual({ text: "Corpo novo" });
+  });
+
+  test("remover tira só aquele conteúdo", () => {
+    const { postId, site } = withPost();
+    const host = { id: postId, kind: "post" as const };
+    const added = applyContent(site, host, { ...EMPTY_CONTENT, text: "x" }, null);
+    if (!added) throw new Error("não adicionou");
+    const after = removeContent(added.site, host, added.id);
+    expect(after.posts.find(p => p.id === postId)?.blocks.some(b => b.id === added.id)).toBe(false);
+  });
+
+  test("mídia escolhida sem arquivo pede o arquivo", () => {
+    expect(contentError({ ...EMPTY_CONTENT, mediaKind: "image", title: "a" })).toContain("imagem");
+    expect(contentError(EMPTY_CONTENT)).toContain("Escreva ou envie");
   });
 });
