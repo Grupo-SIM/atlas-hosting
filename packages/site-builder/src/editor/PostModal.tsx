@@ -322,10 +322,11 @@ function routeName(site: Site, path: string): string {
 }
 
 /**
- * A mesma página que está aberta no editor, com o post do formulário já aplicado e desenhada pelo renderizador do
- * site (modo visitante): o cliente vê o post entrando no template que ele conhece (post novo é o mais recente, então
- * vai para a manchete e as listas). Se o post não aparece nessa página (outra categoria, outra página), a prévia
- * mostra a página onde ele aparece. O post do formulário fica contornado; clicar em outro post abre ele para editar.
+ * A mesma página que está aberta no editor, com o post do formulário já aplicado e desenhada como no canvas (modo
+ * do editor: espaços de anúncio e avisos iguais): o cliente vê o post entrando no template que ele conhece (post
+ * novo é o mais recente, então vai para a manchete e as listas). Se o post não aparece nessa página, a prévia mostra
+ * a página onde ele aparece. O menu da prévia troca de página; o post do formulário fica contornado; clicar em outro
+ * post abre ele para editar.
  */
 function PostPreview({
   currentPath,
@@ -345,6 +346,8 @@ function PostPreview({
   const [width, setWidth] = useState(0);
   // O post não apareceu na página aberta: a prévia passa para a página onde ele aparece.
   const [elsewhere, setElsewhere] = useState(false);
+  // Página escolhida no menu da própria prévia (Início, Política…); vazio = a do editor.
+  const [nav, setNav] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -362,7 +365,10 @@ function PostPreview({
 
   // Mudou o destino ou o post editado: tenta de novo a página aberta no editor.
   // biome-ignore lint/correctness/useExhaustiveDependencies: recomeça só quando o destino ou o post mudam
-  useEffect(() => setElsewhere(false), [deferred.target, editing]);
+  useEffect(() => {
+    setElsewhere(false);
+    setNav(null);
+  }, [deferred.target, editing]);
 
   const preview = useMemo(() => {
     // Na prévia o post aparece mesmo sem título (o salvar é que exige).
@@ -373,17 +379,12 @@ function PostPreview({
       PREVIEW_ID
     );
     if (!res) return null;
-    const next = res.site;
-    // Página ainda em rascunho também aparece na prévia.
-    for (const p of next.pages) p.status = "published";
-    // Post solto numa página: a própria página. Post de categoria: a página aberta, ou a categoria dele.
-    const path = category
-      ? elsewhere
-        ? res.listPath
-        : currentPath
-      : res.listPath;
-    return { id: res.id, path, postPath: res.path, site: next };
-  }, [site, deferred, editing, category, elsewhere, currentPath]);
+    // Página escolhida no menu da prévia; senão post solto numa página: a própria página; post de categoria: a
+    // página aberta no editor, ou a categoria dele.
+    const path =
+      nav ?? (category ? (elsewhere ? res.listPath : currentPath) : res.listPath);
+    return { id: res.id, path, postPath: res.path, site: res.site };
+  }, [site, deferred, editing, category, elsewhere, currentPath, nav]);
 
   const devW = DEVICES[device].width;
   const zoom = width ? Math.min(1, width / devW) : 0;
@@ -405,7 +406,7 @@ function PostPreview({
     if (!(wrap && preview && zoom)) return;
     const post = findPost();
     if (!post) {
-      if (category && !elsewhere && preview.path !== preview.postPath)
+      if (category && !elsewhere && !nav && preview.path !== preview.postPath)
         setElsewhere(true);
       return;
     }
@@ -416,7 +417,10 @@ function PostPreview({
     wrap.scrollTo({ behavior: "smooth", top: Math.max(0, top - 40) });
   }, [preview?.path, preview?.postPath, editing, device, zoom > 0]);
 
-  /** Clique na prévia: nunca navega; num post (outro que não o do formulário), abre ele para editar. */
+  /**
+   * Clique na prévia: num post (outro que não o do formulário), abre ele para editar; num link do menu (página ou
+   * categoria do site), troca a página da prévia. O resto não faz nada (a prévia nunca sai do editor).
+   */
   const pick = (e: MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     const target = e.target as HTMLElement;
@@ -433,7 +437,14 @@ function PostPreview({
     const href = target.closest("a")?.getAttribute("href") ?? "";
     const slug = href.replace(/^\/+|\/+$/g, "").split(/[?#]/)[0] ?? "";
     const post = slug ? site.posts.find(p => p.slug === slug) : undefined;
-    if (post && post.id !== preview?.id) onPick({ id: post.id, kind: "post" });
+    if (post) {
+      if (post.id !== preview?.id) onPick({ id: post.id, kind: "post" });
+      return;
+    }
+    if (!(href.startsWith("/") && preview)) return;
+    const path = href.split(/[?#]/)[0] ?? "/";
+    const route = resolveRoute(preview.site, path, "edit");
+    if (route.kind === "page" || route.kind === "category") setNav(path);
   };
 
   const mark = preview
@@ -444,9 +455,9 @@ function PostPreview({
     <section aria-label="Prévia do post" className="sbe-post-live-col">
       <div className="sbe-post-live-head">
         <b>
-          Prévia{preview ? ` · ${routeName(preview.site, preview.path)}` : ""}{" "}
-          (como o visitante vê) · o seu post fica contornado; clique em outro
-          post para editá-lo
+          Prévia{preview ? ` · ${routeName(preview.site, preview.path)}` : ""} ·
+          o seu post fica contornado; clique em outro post para editá-lo ou no
+          menu para trocar de página
         </b>
         <div className="sbe-tabs2">
           {(Object.keys(DEVICES) as Device[]).map(d => (
@@ -471,9 +482,11 @@ function PostPreview({
             className="sbe-post-frame"
             style={{ background: site.theme.bg, width: devW, zoom }}
           >
+            {/* Mesmo modo do canvas: rascunhos, espaços de anúncio e avisos aparecem como no editor. */}
             <SiteRenderer
               frameQueries
               key={preview.path}
+              mode="edit"
               path={preview.path}
               site={preview.site}
               skipFxRuntime

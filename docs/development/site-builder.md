@@ -38,7 +38,7 @@ uma mídia só). `applyDraft` cria ou atualiza; editando, o `slug` não muda e p
 (`simpleBody` falso) só tem título, categoria e capa alterados. A descrição é um editor visual
 (`editor/RichTextField.tsx`, `contentEditable`) que guarda o mini-markdown — `## título`, `### subtítulo`,
 `**negrito**`, `*itálico*`, `__sublinhado__`, `[texto](link)`, `• lista` — pela conversão de `editor/rich-text.ts` (o
-HTML do editor nunca é salvo). A prévia é o site com o rascunho aplicado, pelo `SiteRenderer` em modo visitante
+HTML do editor nunca é salvo). A prévia é o site com o rascunho aplicado, pelo `SiteRenderer` em modo `edit` (igual ao canvas: espaços de anúncio e rascunhos)
 (`frameQueries`, sem `FxRuntime`, que agiria no documento inteiro), na página aberta no editor (`currentPath`; se o
 post não aparece nela, a categoria ou a página dele), com o post contornado, na largura do computador ou do celular com
 `zoom`; clicar num link de post ou num bloco `postItem` da prévia carrega ele no modal
