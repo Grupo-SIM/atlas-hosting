@@ -48,4 +48,19 @@ describe("destaque da Manchete", () => {
     expect(out).toContain("capa-nova.jpg");
     expect(out).not.toContain("antiga.jpg");
   });
+
+  test("foto pequena: a Manchete pula o post e ele vira o primeiro card da lista", async () => {
+    const site = portal("https://exemplo.com/capa-nova.jpg");
+    const novo = site.posts.find(p => p.id === "novo");
+    if (novo) novo.layout = "small";
+    const { prelude } = await prerender(
+      createElement(SiteRenderer, { path: "/", site, skipFxRuntime: true })
+    );
+    const html = await new Response(prelude).text();
+    const front = html.slice(html.indexOf("sb-news-front"), html.indexOf("sb-news-feedwrap"));
+    expect(front).not.toContain("Post novo");
+    const feed = html.slice(html.indexOf("sb-news-feed"));
+    const firstRow = feed.slice(feed.indexOf("sb-news-row"), feed.indexOf("</article>"));
+    expect(firstRow).toContain("Post novo");
+  });
 });

@@ -97,6 +97,11 @@ export interface Post {
   coverImage: string | null;
   excerpt: string;
   id: string;
+  /**
+   * Modelo do post nas páginas com Manchete: vazio = foto completa (entra no destaque, pelo mais recente); `small` =
+   * foto pequena (a Manchete pula ele, e ele entra na lista de cards de foto pequena, pela data).
+   */
+  layout?: "small";
   /** Post que veio da Produção de Conteúdo (PDC): id lá e quando chegou (ISO). */
   origem?: { em: string; pdc: string };
   publishedAt: string | null;

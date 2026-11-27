@@ -11,12 +11,23 @@ import { findBlock, insertBlock, removeBlock, updateBlockProps } from "./tree.js
  */
 export interface PostDraft {
   image: string;
+  /** Modelo nas páginas com Manchete: foto completa (destaque, o padrão) ou foto pequena (card da lista). */
+  layout?: PostLayout;
   /** `cat:<id da categoria>` (`cat:` = post sem categoria) ou `page:<id da página>`. */
   target: string;
   /** Texto no mini-markdown do site (`## título`, `**negrito**`…). */
   text: string;
   title: string;
   video: string;
+}
+
+export type PostLayout = "full" | "small";
+
+/** O site tem Manchete (destaque + fotos) em alguma página? Só aí o modelo do post faz diferença. */
+export function hasFront(site: Site): boolean {
+  const find = (blocks: Block[]): boolean =>
+    blocks.some(b => b.type === "newsFront" || find(b.children ?? []));
+  return site.pages.some(p => find(p.blocks));
 }
 
 /** O que o modal está editando: um post do site, um bloco "Post" de uma página, ou nada (post novo). */
@@ -197,6 +208,7 @@ export function applyDraft(
       coverImage,
       excerpt,
       id: newId ?? `post-${newBlockId()}`,
+      ...(draft.layout === "small" ? { layout: "small" as const } : {}),
       publishedAt: today(),
       slug: uniqueSlug(next, title || "post"),
       status: "published",

@@ -24,8 +24,10 @@ import {
   contentError,
   contentFromBlock,
   EMPTY_CONTENT,
+  hasFront,
   type MediaKind,
   type PostDraft,
+  type PostLayout,
   postTargets,
   removeContent,
 } from "./post-draft.js";
@@ -52,8 +54,13 @@ const hasContent = (c: ContentDraft) =>
   );
 
 /** Post novo de categoria a partir dos campos do modal (imagem = capa; vídeo e texto vão para o corpo). */
-const toPostDraft = (tab: string, c: ContentDraft): PostDraft => ({
+const toPostDraft = (
+  tab: string,
+  c: ContentDraft,
+  layout: PostLayout
+): PostDraft => ({
   image: c.mediaKind === "image" ? c.media : "",
+  layout,
   target: tab,
   text: c.text,
   title: c.title,
@@ -62,8 +69,9 @@ const toPostDraft = (tab: string, c: ContentDraft): PostDraft => ({
 
 interface PreviewState {
   blockId: string | null;
+  layout: PostLayout;
   content: ContentDraft;
-  data: { category: string; image: string; title: string };
+  data: { category: string; image: string; layout: PostLayout; title: string };
   host: ContentHost | null;
   postId?: string;
   section: "content" | "data";
@@ -127,7 +135,15 @@ export function PostModal({
   const [blockId, setBlockId] = useState<string | null>(null);
   /** Dentro do post: o conteúdo ou os dados (título, categoria, capa). */
   const [section, setSection] = useState<"content" | "data">("content");
-  const [data, setData] = useState({ category: "", image: "", title: "" });
+  const [data, setData] = useState<{
+    category: string;
+    image: string;
+    layout: PostLayout;
+    title: string;
+  }>({ category: "", image: "", layout: "full", title: "" });
+  /** Modelo do post novo: foto completa (sobe para o destaque) ou foto pequena (primeiro card da lista). */
+  const [layout, setLayout] = useState<PostLayout>("full");
+  const front = hasFront(site);
   const [tried, setTried] = useState(false);
   const [saved, setSaved] = useState("");
   const [savedPath, setSavedPath] = useState<string | undefined>();
@@ -153,6 +169,7 @@ export function PostModal({
       setData({
         category: `cat:${post.categoryId ?? ""}`,
         image: post.coverImage ?? "",
+        layout: post.layout === "small" ? "small" : "full",
         title: post.title,
       });
   }, [path]);
@@ -210,6 +227,7 @@ export function PostModal({
           site: updatePost(site, post.id, {
             categoryId: data.category.slice(4) || null,
             coverImage: data.image.trim() || null,
+            layout: data.layout === "small" ? "small" : undefined,
             title: data.title.trim(),
           }),
         },
@@ -238,7 +256,7 @@ export function PostModal({
       return;
     }
     // Post novo na categoria: cria e entra nele, para já poder adicionar conteúdo.
-    const res = applyDraft(site, toPostDraft(tab, content), null);
+    const res = applyDraft(site, toPostDraft(tab, content, layout), null);
     if (!res) return;
     apply(
       { kind: "Novo", label: `Post · ${content.title.trim()}`, site: res.site },
@@ -310,8 +328,8 @@ export function PostModal({
   const hostKey = host ? `${host.kind}:${host.id}` : "";
   // biome-ignore lint/correctness/useExhaustiveDependencies: `host` muda junto com `hostKey`
   const preview: PreviewState = useMemo(
-    () => ({ blockId, content, data, host, postId: post?.id, section, tab }),
-    [blockId, content, data, hostKey, post?.id, section, tab]
+    () => ({ blockId, content, data, host, layout, postId: post?.id, section, tab }),
+    [blockId, content, data, hostKey, layout, post?.id, section, tab]
   );
 
   const category = post
@@ -395,6 +413,9 @@ export function PostModal({
                   <small>Escolha aqui ou clique na aba no menu da prévia.</small>
                 </label>
               )}
+              {!post && !pagesMode && front ? (
+                <LayoutField onChange={setLayout} value={layout} />
+              ) : null}
 
               {post && section === "data" ? (
                 <>
@@ -423,6 +444,12 @@ export function PostModal({
                       ))}
                     </select>
                   </label>
+                  {front ? (
+                    <LayoutField
+                      onChange={v => setData(d => ({ ...d, layout: v }))}
+                      value={data.layout}
+                    />
+                  ) : null}
                   <FieldInput
                     field={{
                       key: "image",
@@ -534,6 +561,37 @@ export function PostModal({
   );
 }
 
+/** Modelo do post nas páginas com Manchete. */
+function LayoutField({
+  onChange,
+  value,
+}: {
+  onChange: (v: PostLayout) => void;
+  value: PostLayout;
+}) {
+  return (
+    <label className="sbe-field">
+      <span>Modelo do post</span>
+      <select
+        onChange={e => onChange(e.target.value as PostLayout)}
+        value={value}
+      >
+        <option value="full">
+          Foto completa — sobe para o destaque (os outros descem)
+        </option>
+        <option value="small">
+          Foto pequena — primeiro card da lista, sem mexer no destaque
+        </option>
+      </select>
+      <small>
+        Foto completa: a capa preenche o cartão grande; o último cartão de foto
+        completa desce e vira card de foto pequena. Foto pequena: imagem ao lado
+        do título, como os cards da lista.
+      </small>
+    </label>
+  );
+}
+
 /** Mídia opcional: escolhe no seletor (nenhuma, imagem ou vídeo) e aparece o campo dela. */
 function MediaField({
   content,
@@ -641,6 +699,7 @@ function PostPreview({
       next = updatePost(next, d.postId, {
         categoryId: d.data.category.slice(4) || null,
         coverImage: d.data.image.trim() || null,
+        layout: d.data.layout === "small" ? "small" : undefined,
         title: d.data.title,
       });
       mark = ".sbe-post-frame .sb-post-header,.sbe-post-frame .sb-post-meta";
@@ -655,10 +714,11 @@ function PostPreview({
     } else if (!d.host && hasContent(d.content)) {
       const res = applyDraft(
         next,
-        toPostDraft(d.tab, {
-          ...d.content,
-          title: d.content.title || "Sem título",
-        }),
+        toPostDraft(
+          d.tab,
+          { ...d.content, title: d.content.title || "Sem título" },
+          d.layout
+        ),
         null,
         PREVIEW_ID
       );

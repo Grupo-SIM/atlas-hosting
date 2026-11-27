@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Category, Post, Site } from "../model/index.js";
+import type { Block, Category, Post, Site } from "../model/index.js";
 import type { RenderContext } from "./types.js";
 import { parseMediaSource } from "./youtube.js";
 
@@ -34,6 +34,39 @@ export function visiblePosts(site: Site, mode: "edit" | "view"): Post[] {
   return site.posts
     .filter(p => mode === "edit" || p.status === "published")
     .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+}
+
+/** Blocos da rota desenhada (página, layout do post ou das categorias). */
+function routeBlocks(ctx: RenderContext): Block[] {
+  if (ctx.current.post) return ctx.site.postLayout;
+  if (ctx.current.category) return ctx.site.categoryLayout;
+  const clean =
+    (ctx.path ?? "/").split(/[?#]/)[0]?.replace(/^\/+|\/+$/g, "") ?? "";
+  return ctx.site.pages.find(p => p.slug === clean)?.blocks ?? [];
+}
+
+function findType(blocks: Block[], type: string): Block | undefined {
+  for (const b of blocks) {
+    if (b.type === type) return b;
+    const inner = b.children ? findType(b.children, type) : undefined;
+    if (inner) return inner;
+  }
+  return undefined;
+}
+
+/**
+ * Ordem dos posts numa página com Manchete: a Manchete fica com os mais recentes de **foto completa** (destaque, as
+ * duas fotos e os links — `3 + relatedCount`), e os de **foto pequena** (`layout: "small"`) entram na lista de baixo,
+ * pela data. Assim um post novo de foto completa sobe para o destaque (os outros descem) e um de foto pequena vira o
+ * primeiro card da lista sem mexer na Manchete. Sem Manchete na página, a ordem é só a data.
+ */
+export function frontOrder(ctx: RenderContext, posts: Post[]): Post[] {
+  const front = findType(routeBlocks(ctx), "newsFront");
+  if (!front || !posts.some(p => p.layout === "small")) return posts;
+  const count = 3 + Math.max(0, Number(front.props.relatedCount ?? 3) || 0);
+  const head = posts.filter(p => p.layout !== "small").slice(0, count);
+  const inHead = new Set(head.map(p => p.id));
+  return [...head, ...posts.filter(p => !inHead.has(p.id))];
 }
 
 export function formatDate(iso: string | null): string {

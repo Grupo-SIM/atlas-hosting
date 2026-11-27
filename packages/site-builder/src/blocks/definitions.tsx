@@ -33,6 +33,7 @@ import {
   categoryPath,
   ExcerptCard,
   formatDate,
+  frontOrder,
   href,
   Img,
   Inline,
@@ -1934,13 +1935,12 @@ const shortDate = (iso: string | null) =>
 const newsFront = defineBlock(
   z.object({
     /**
-     * O destaque mostra a capa do post que está nele (`yes`) ou só o título (`no`). `auto`: sites antigos que
-     * gravaram uma imagem em `leadImage` ficam com a capa; os outros, sem.
+     * O destaque mostra a capa do post que está nele como fundo (`yes`, e o padrão `auto`) ou só o título (`no`).
      */
     leadCover: z.enum(["auto", "yes", "no"]).default("auto").catch("auto"),
     /**
      * Antiga "imagem de fundo do destaque": ficava no lugar, não no post, então todo post que caía na manchete
-     * (inclusive um novo) aparecia com ela. Não é mais desenhada; só decide o `auto` de `leadCover`.
+     * (inclusive um novo) aparecia com ela. Não é mais desenhada (fica no schema para sites antigos validarem).
      */
     leadImage: str(),
     relatedCount: z.coerce.number().default(3),
@@ -1966,15 +1966,17 @@ const newsFront = defineBlock(
     group: "blog",
     label: "Manchete (destaque + 2 fotos)",
     render: (p, ctx) => {
-      const [lead, ...rest] = visiblePosts(ctx.site, ctx.mode);
+      const [lead, ...rest] = frontOrder(
+        ctx,
+        visiblePosts(ctx.site, ctx.mode)
+      );
       if (!lead) return null;
       const photos = rest.slice(0, 2);
       const related = rest.slice(2, 2 + p.relatedCount);
       const kicker = (post: typeof lead) =>
         categoryOf(ctx.site, post)?.name ?? "";
-      const withCover =
-        p.leadCover === "yes" ||
-        (p.leadCover === "auto" && Boolean(p.leadImage));
+      // Padrão: foto completa (a capa do post preenche o destaque); "só o título" é escolha do bloco.
+      const withCover = p.leadCover !== "no";
       // Post sem capa fica sem foto (nunca com a imagem de outro).
       const leadCover = withCover ? lead.coverImage : null;
       return (
@@ -2130,11 +2132,15 @@ const newsFeed = defineBlock(
     group: "blog",
     label: "Feed de notícias + mais lidas",
     render: (p, ctx) => {
-      const all = visiblePosts(ctx.site, ctx.mode).filter(
-        x =>
-          p.fromCategory !== "yes" ||
-          !ctx.current.category ||
-          x.categoryId === ctx.current.category.id
+      // Mesma ordem da Manchete: os posts de foto pequena vêm para a lista (pela data), nunca para o destaque.
+      const all = frontOrder(
+        ctx,
+        visiblePosts(ctx.site, ctx.mode).filter(
+          x =>
+            p.fromCategory !== "yes" ||
+            !ctx.current.category ||
+            x.categoryId === ctx.current.category.id
+        )
       );
       // No portal, a coluna lateral com anúncios fica mais alta que poucas notícias: o feed mostra o
       // mínimo de linhas para acompanhá-la (senão sobra um buraco ao lado). Com a coluna "continuando"
