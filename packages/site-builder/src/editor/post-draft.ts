@@ -1,0 +1,264 @@
+import { excerptCut } from "../blocks/helpers.js";
+import { createBlock, newBlockId } from "../blocks/registry.js";
+import type { Block, Post, Site } from "../model/index.js";
+import { addPostToPage, uniqueSlug, updatePost } from "./site-ops.js";
+import { findBlock, insertBlock, removeBlock, updateBlockProps } from "./tree.js";
+
+/**
+ * Modal "Novo post": o post é livre (título, imagem, vídeo e texto, cada um opcional) e vai para uma **categoria**
+ * (post de verdade, com página própria, nos cartões e listas do site) ou para uma **página** (bloco "Post" solto no
+ * fim dela). O mesmo modal edita um post que a pessoa clicou na prévia.
+ */
+export interface PostDraft {
+  image: string;
+  /** `cat:<id da categoria>` (`cat:` = post sem categoria) ou `page:<id da página>`. */
+  target: string;
+  /** Texto no mini-markdown do site (`## título`, `**negrito**`…). */
+  text: string;
+  title: string;
+  video: string;
+}
+
+/** O que o modal está editando: um post do site, um bloco "Post" de uma página, ou nada (post novo). */
+export type PostEditing =
+  | { id: string; kind: "block" }
+  | { id: string; kind: "post" }
+  | null;
+
+export const EMPTY_DRAFT: PostDraft = {
+  image: "",
+  target: "",
+  text: "",
+  title: "",
+  video: "",
+};
+
+export const isCategoryTarget = (target: string) => target.startsWith("cat:");
+
+/** Destinos do post: as categorias (se o site tem posts) e as páginas (menos a 404). */
+export function postTargets(site: Site): {
+  categories: { label: string; value: string }[];
+  pages: { label: string; value: string }[];
+} {
+  const blog = site.postLayout.length > 0;
+  return {
+    categories: blog
+      ? site.categories.length
+        ? site.categories.map(c => ({ label: c.name, value: `cat:${c.id}` }))
+        : [{ label: "Posts do site", value: "cat:" }]
+      : [],
+    pages: site.pages
+      .filter(p => p.slug !== "404")
+      .map(p => ({ label: p.title || p.slug, value: `page:${p.id}` })),
+  };
+}
+
+/** Texto corrido do mini-markdown (para o resumo do post nos cartões). */
+export function plainText(markdown: string): string {
+  return markdown
+    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1")
+    .replace(/^#{2,3}\s+/gm, "")
+    .replace(/^•\s+/gm, "")
+    .replace(/\*\*\*|\*\*|\*|__/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** O que falta para salvar, ou `null`. Post de categoria precisa de título (é o nome dele nos cartões e no endereço). */
+export function draftError(draft: PostDraft, site: Site): string | null {
+  const { categories, pages } = postTargets(site);
+  if (![...categories, ...pages].some(o => o.value === draft.target))
+    return "Escolha onde o post aparece.";
+  const has = [draft.title, draft.image, draft.video, draft.text].some(v =>
+    v.trim()
+  );
+  if (!has) return "Escreva ou envie alguma coisa: título, imagem, vídeo ou texto.";
+  if (isCategoryTarget(draft.target) && !draft.title.trim())
+    return "Dê um título ao post: é o nome dele nos cartões e no endereço.";
+  if (!isCategoryTarget(draft.target) && draft.image.trim() && draft.video.trim())
+    return "No post solto numa página cabe uma mídia só: escolha a imagem ou o vídeo.";
+  return null;
+}
+
+/** Corpo de um post criado pelo modal: um bloco "Post" com o vídeo e o texto (a imagem é a capa do post). */
+function bodyOf(draft: PostDraft, keepId?: string): Block[] {
+  if (!(draft.text.trim() || draft.video.trim())) return [];
+  const block = createBlock("postItem");
+  if (keepId) block.id = keepId;
+  block.props = {
+    ...block.props,
+    description: draft.text.trim(),
+    media: draft.video.trim(),
+    title: "",
+  };
+  return [block];
+}
+
+/** O corpo do post é simples (vazio ou um bloco de texto/Post), então o modal pode editá-lo sem perder nada? */
+export function simpleBody(post: Post): boolean {
+  return (
+    post.blocks.length === 0 ||
+    (post.blocks.length === 1 &&
+      (post.blocks[0]?.type === "postItem" || post.blocks[0]?.type === "text") &&
+      !post.blocks[0]?.children?.length)
+  );
+}
+
+/** Os campos do modal a partir de um post do site. */
+export function draftFromPost(post: Post): PostDraft {
+  const first = post.blocks[0];
+  const text =
+    first?.type === "postItem"
+      ? String(first.props.description ?? "")
+      : first?.type === "text"
+        ? String(first.props.text ?? "")
+        : "";
+  return {
+    image: post.coverImage ?? "",
+    target: `cat:${post.categoryId ?? ""}`,
+    text: simpleBody(post) ? text : "",
+    title: post.title,
+    video:
+      simpleBody(post) && first?.type === "postItem"
+        ? String(first.props.media ?? "")
+        : "",
+  };
+}
+
+/** Os campos do modal a partir de um bloco "Post" de uma página. */
+export function draftFromBlock(site: Site, id: string): PostDraft | null {
+  const block = findBlock(site, id);
+  const page = site.pages.find(p => p.blocks.some(b => b.id === id));
+  if (!(block && page) || block.type !== "postItem") return null;
+  const media = String(block.props.media ?? "");
+  const video = /youtu|vimeo|instagram|tiktok|\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(
+    media
+  );
+  return {
+    image: video ? "" : media,
+    target: `page:${page.id}`,
+    text: String(block.props.description ?? ""),
+    title: String(block.props.title ?? ""),
+    video: video ? media : "",
+  };
+}
+
+export interface AppliedDraft {
+  /** Para onde o editor vai depois de salvar (a página do post ou a página com o bloco). */
+  path: string;
+  /** A lista em que o post aparece (a categoria ou a página), para a prévia "onde aparece". */
+  listPath: string;
+  /** Bloco a selecionar no canvas (post solto numa página). */
+  selectId?: string;
+  site: Site;
+  /** Id do post (categoria) ou do bloco (página) salvo. */
+  id: string;
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Aplica o rascunho ao site: cria ou atualiza o post (categoria) ou o bloco "Post" (página). `newId` fixa o id do
+ * que for criado (a prévia usa um id estável, que não muda a cada tecla). Sem destino válido, devolve `null`.
+ */
+export function applyDraft(
+  site: Site,
+  draft: PostDraft,
+  editing: PostEditing,
+  newId?: string
+): AppliedDraft | null {
+  if (isCategoryTarget(draft.target)) {
+    const categoryId = draft.target.slice(4) || null;
+    const category = site.categories.find(c => c.id === categoryId);
+    const listPath = category ? `/category/${category.slug}/` : "/";
+    const title = draft.title.trim();
+    const coverImage = draft.image.trim() || null;
+    const excerpt = excerptCut(plainText(draft.text));
+    if (editing?.kind === "post") {
+      const post = site.posts.find(p => p.id === editing.id);
+      if (!post) return null;
+      // O endereço do post não muda ao editar (links e buscadores já apontam para ele).
+      const patch: Partial<Post> = { categoryId, coverImage, title };
+      if (simpleBody(post)) {
+        patch.blocks = bodyOf(draft, post.blocks[0]?.id);
+        patch.excerpt = excerpt;
+      }
+      return {
+        id: post.id,
+        listPath,
+        path: `/${post.slug}/`,
+        site: updatePost(site, post.id, patch),
+      };
+    }
+    const next = structuredClone(site);
+    const post: Post = {
+      blocks: bodyOf(draft),
+      categoryId,
+      coverImage,
+      excerpt,
+      id: newId ?? `post-${newBlockId()}`,
+      publishedAt: today(),
+      slug: uniqueSlug(next, title || "post"),
+      status: "published",
+      title,
+    };
+    next.posts.unshift(post);
+    return { id: post.id, listPath, path: `/${post.slug}/`, site: next };
+  }
+
+  const pageId = draft.target.slice(5);
+  const page = site.pages.find(p => p.id === pageId);
+  if (!page) return null;
+  const path = page.slug ? `/${page.slug}/` : "/";
+  const media = draft.video.trim() || draft.image.trim();
+  const props = {
+    description: draft.text.trim(),
+    media,
+    title: draft.title.trim(),
+  };
+  if (editing?.kind === "block") {
+    const onPage = page.blocks.some(b => b.id === editing.id);
+    // Mudou de página: sai da antiga e entra no fim da nova.
+    if (!onPage) {
+      const old = findBlock(site, editing.id);
+      if (!old) return null;
+      const moved = insertBlock(removeBlock(site, editing.id), `page:${pageId}`, "postItem");
+      const withProps = updateBlockProps(moved.site, moved.id, { ...old.props, ...props });
+      return { id: moved.id, listPath: path, path, selectId: moved.id, site: withProps };
+    }
+    return {
+      id: editing.id,
+      listPath: path,
+      path,
+      selectId: editing.id,
+      site: updateBlockProps(site, editing.id, props),
+    };
+  }
+  const format = media
+    ? draft.video.trim()
+      ? props.description
+        ? "text-video"
+        : "video"
+      : props.description
+        ? "text-image"
+        : "image"
+    : "text";
+  const res = addPostToPage(site, {
+    description: props.description,
+    format,
+    media,
+    pageId,
+    title: props.title,
+  });
+  if (res.site === site) return null;
+  let out = res.site;
+  let id = res.id;
+  if (newId) {
+    const block = findBlock(out, res.id);
+    if (block) block.id = newId;
+    id = newId;
+  }
+  // Post só com título: o formato "text" guardaria a descrição vazia, e o título já vai junto.
+  out = updateBlockProps(out, id, props);
+  return { id, listPath: path, path, selectId: id, site: out };
+}

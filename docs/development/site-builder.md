@@ -31,11 +31,17 @@ HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada míd
 `fx-runtime` acha o vídeo dentro do item. O modal do anúncio (`editor/AdModal.tsx`) monta os campos com o tipo `checklist` do
 `FieldInput` ("Onde aparece"), só nos anúncios do site inteiro.
 
-**Novo post** (`editor/PostModal.tsx`): a descrição é um editor visual (`editor/RichTextField.tsx`, `contentEditable`) que
-guarda o mini-markdown do bloco Post — `## título`, `### subtítulo`, `**negrito**`, `*itálico*`, `__sublinhado__`,
-`[texto](link)`, `• lista` — pela conversão de `editor/rich-text.ts` (o HTML do editor nunca é salvo). A prévia ao lado é a página
-escolhida com o post no fim, pelo `SiteRenderer` em modo visitante (`frameQueries`, sem `FxRuntime`, que agiria no documento
-inteiro), na largura do computador ou do celular com `zoom`.
+**Novo post** (`editor/PostModal.tsx` + regras em `editor/post-draft.ts`): o post é livre (título, imagem, vídeo e
+texto, cada um opcional). O destino é `cat:<id>` (post de verdade em `site.posts`, publicado: imagem = capa, vídeo e texto
+num bloco `postItem` do corpo, resumo tirado do texto; exige título) ou `page:<id>` (bloco `postItem` no fim da página,
+uma mídia só). `applyDraft` cria ou atualiza; editando, o `slug` não muda e post com corpo de vários blocos
+(`simpleBody` falso) só tem título, categoria e capa alterados. A descrição é um editor visual
+(`editor/RichTextField.tsx`, `contentEditable`) que guarda o mini-markdown — `## título`, `### subtítulo`,
+`**negrito**`, `*itálico*`, `__sublinhado__`, `[texto](link)`, `• lista` — pela conversão de `editor/rich-text.ts` (o
+HTML do editor nunca é salvo). A prévia é o site com o rascunho aplicado, pelo `SiteRenderer` em modo visitante
+(`frameQueries`, sem `FxRuntime`, que agiria no documento inteiro), "Página do post" ou "Onde aparece", na largura do
+computador ou do celular com `zoom`; clicar num link de post ou num bloco `postItem` da prévia carrega ele no modal
+(`draftFromPost`/`draftFromBlock`).
 
 **Colar na descrição**: `pastedHtmlToMarkdown` (`editor/rich-text.ts`) passa o HTML da área de transferência pelo mesmo
 conversor — ficam links, negrito, itálico, sublinhado, títulos, listas e parágrafos; `<style>`/`<script>` e links `javascript:`

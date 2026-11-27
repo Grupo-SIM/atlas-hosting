@@ -502,7 +502,12 @@ export const editorCss = `
 .sbe-post-live-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .sbe-post-live-head b{font-size:12px;font-weight:500;color:var(--mute)}
 .sbe-post-live{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#e9e6df}
-.sbe-post-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;pointer-events:none;user-select:none}
+.sbe-post-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;user-select:none;cursor:default}
+.sbe-post-frame a[href]{cursor:pointer}
+.sbe-post-frame a[href]:hover,.sbe-post-frame [data-block-type=postItem]:hover{outline:2px solid #6a5ad8;outline-offset:2px;border-radius:4px}
+.sbe-post-live-tools{display:flex;flex-wrap:wrap;gap:8px}
+.sbe-post-editing,.sbe-post-locked{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:10px;background:#6a5ad814;color:#4a3db0;font-size:12px;line-height:1.4}
+.sbe-post-locked{background:#f5a6231a;color:#8a5200}
 .sbe-post-frame .sb-block[data-block-type=whatsappFloat]{position:sticky;bottom:0;height:0;z-index:4}
 .sbe-rte{display:flex;flex-direction:column;border:1px solid var(--field);border-radius:10px;background:#fff;overflow:hidden}
 .sbe-rte:focus-within{border-color:#1d1c1a66}

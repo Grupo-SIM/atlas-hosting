@@ -105,7 +105,6 @@ import {
 import { SaveElementModal } from "./SaveElementModal.js";
 import { cropBlock, cropPaths, suggestName } from "./save-element.js";
 import {
-  addPostToPage,
   duplicatePost,
   renameCategory,
   setMenu,
@@ -5651,24 +5650,42 @@ export function SiteEditor({
         {newPost ? (
           <PostModal
             container={centerRef.current}
-            initialPageId={currentPage?.id}
+            initialTarget={
+              route.kind === "category"
+                ? `cat:${route.category.id}`
+                : route.kind === "post"
+                  ? `cat:${route.post.categoryId ?? ""}`
+                  : site.postLayout.length && site.categories[0]
+                    ? `cat:${site.categories[0].id}`
+                    : currentPage
+                      ? `page:${currentPage.id}`
+                      : undefined
+            }
             onClose={() => setNewPost(false)}
-            onCreate={form => {
-              const res = addPostToPage(site, form);
-              const page = site.pages.find(p => p.id === form.pageId);
-              if (res.site === site || !page) return;
-              edit(res.site, {
-                id: res.id,
-                kind: "Novo",
-                label: `Post · ${page.title}`,
+            onOpen={path => {
+              setNewPost(false);
+              goTo(path);
+            }}
+            onSave={saved => {
+              edit(saved.site, {
+                id: saved.selectId,
+                kind: saved.kind,
+                label: saved.label,
               });
               setNewPost(false);
-              goTo(page.slug ? `/${page.slug}/` : "/");
-              setSelectedId(res.id);
-              // A página troca na tela antes de o post existir no canvas: espera e leva o olhar até ele.
-              setTimeout(() => revealInCanvas(res.id), 250);
+              goTo(saved.path);
+              if (saved.selectId) {
+                const id = saved.selectId;
+                setSelectedId(id);
+                // A página troca na tela antes de o post existir no canvas: espera e leva o olhar até ele.
+                setTimeout(() => revealInCanvas(id), 250);
+              }
               flash(
-                "Post adicionado ao fim da página. Use as setas ou arraste para subir."
+                saved.kind === "Editado"
+                  ? "Post atualizado."
+                  : saved.selectId
+                    ? "Post adicionado ao fim da página. Use as setas ou arraste para subir."
+                    : "Post criado e publicado na categoria. Ele já aparece nas listas do site."
               );
             }}
             onUploadImage={onUploadImage}

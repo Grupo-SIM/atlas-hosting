@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type MouseEvent,
   useDeferredValue,
   useEffect,
   useLayoutEffect,
@@ -13,58 +14,111 @@ import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { FieldInput } from "./fields.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
-import { RichTextField } from "./RichTextField.js";
 import {
-  addPostToPage,
-  POST_FORMATS,
-  type PostForm,
-  type PostFormat,
-  postFormError,
-} from "./site-ops.js";
-import { findBlock } from "./tree.js";
+  type AppliedDraft,
+  applyDraft,
+  draftError,
+  draftFromBlock,
+  draftFromPost,
+  EMPTY_DRAFT,
+  isCategoryTarget,
+  type PostDraft,
+  type PostEditing,
+  postTargets,
+  simpleBody,
+} from "./post-draft.js";
+import { RichTextField } from "./RichTextField.js";
+
+/** O que o modal devolve ao salvar: o site novo e para onde o editor vai. */
+export interface SavedPost extends AppliedDraft {
+  kind: "Editado" | "Novo";
+  label: string;
+}
 
 /**
- * Modal "Novo post": a página (aba) onde ele entra e o que ele mostra (título opcional, descrição, imagem ou
- * vídeo). Só depois de criar o editor vai para a página, onde o post pode ser movido para cima ou para baixo.
- * Abre por cima de tudo (fundo escuro na tela toda); com `container` (a coluna do meio do editor), a janela tem o
- * tamanho dela: campos de um lado, prévia do outro. Abre e fecha com animação.
+ * Modal "Novo post": o post é livre (título, imagem, vídeo e texto, cada um opcional) e vai para uma categoria (post
+ * com página própria, que aparece nos cartões e listas do site) ou para uma página (bloco "Post" no fim dela). Ao
+ * lado, a prévia é o próprio site: a página do post ou onde ele aparece. Clicar num post da prévia abre ele aqui,
+ * com os campos preenchidos, para editar. Com `container` (a coluna do meio do editor) a janela tem o tamanho dela.
  */
 export function PostModal({
   container,
-  initialPageId,
+  initialTarget,
   onClose,
-  onCreate,
+  onOpen,
+  onSave,
   onUploadImage,
   site,
 }: {
   /** A coluna do meio: a janela fica do tamanho dela. Sem isso, abre no meio da tela. */
   container?: HTMLElement | null;
-  initialPageId?: string;
+  /** Destino já escolhido (`cat:<id>` ou `page:<id>`), ex.: a categoria ou a página aberta no canvas. */
+  initialTarget?: string;
   onClose: () => void;
-  onCreate: (form: PostForm) => void;
+  /** Abre um endereço do site no canvas (post com conteúdo que o modal não edita). */
+  onOpen: (path: string) => void;
+  onSave: (saved: SavedPost) => void;
   onUploadImage?: (file: File) => Promise<string>;
   site: Site;
 }) {
-  const pages = site.pages.filter(p => p.slug !== "404");
-  const [pageId, setPageId] = useState(
-    pages.find(p => p.id === initialPageId)?.id ?? pages[0]?.id ?? ""
-  );
-  const [format, setFormat] = useState<PostFormat>("text");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [media, setMedia] = useState("");
+  const targets = postTargets(site);
+  const allTargets = [...targets.categories, ...targets.pages];
+  const firstTarget =
+    allTargets.find(t => t.value === initialTarget)?.value ??
+    allTargets[0]?.value ??
+    "";
+  const [draft, setDraft] = useState<PostDraft>({
+    ...EMPTY_DRAFT,
+    target: firstTarget,
+  });
+  const [editing, setEditing] = useState<PostEditing>(null);
+  // Rascunho do post novo guardado enquanto a pessoa edita outro post que clicou na prévia.
+  const [stash, setStash] = useState<PostDraft | null>(null);
   const [tried, setTried] = useState(false);
   const firstRef = useRef<HTMLSelectElement>(null);
-  const spec = POST_FORMATS.find(f => f.value === format) ?? POST_FORMATS[0];
 
   useEffect(() => firstRef.current?.focus(), []);
 
-  // Objeto estável: a prévia só redesenha a página quando um campo muda de verdade.
-  const form: PostForm = useMemo(
-    () => ({ description, format, media, pageId, title }),
-    [description, format, media, pageId, title]
-  );
-  const error = postFormError(form, site);
+  const set = (patch: Partial<PostDraft>) => setDraft(d => ({ ...d, ...patch }));
+  const error = draftError(draft, site);
+  const editedPost =
+    editing?.kind === "post"
+      ? site.posts.find(p => p.id === editing.id)
+      : undefined;
+  // Post importado com vários blocos: o texto fica no editor (aqui só título, categoria e capa).
+  const lockedText = Boolean(editedPost && !simpleBody(editedPost));
+  const category = isCategoryTarget(draft.target);
+
+  /** Abre aqui o post (ou bloco "Post") clicado na prévia. */
+  const load = (next: PostEditing) => {
+    if (!next) return;
+    const fields =
+      next.kind === "post"
+        ? (() => {
+            const post = site.posts.find(p => p.id === next.id);
+            return post ? draftFromPost(post) : null;
+          })()
+        : draftFromBlock(site, next.id);
+    if (!fields) return;
+    if (!editing) setStash(draft);
+    setEditing(next);
+    setDraft(fields);
+    setTried(false);
+  };
+
+  const backToNew = () => {
+    setEditing(null);
+    setDraft(stash ?? { ...EMPTY_DRAFT, target: firstTarget });
+    setStash(null);
+    setTried(false);
+  };
+
+  const options = (list: { label: string; value: string }[]) =>
+    list.map(o => (
+      <option key={o.value} value={o.value}>
+        {o.label}
+      </option>
+    ));
 
   return (
     <Modal
@@ -77,10 +131,15 @@ export function PostModal({
         <>
           <header>
             <div>
-              <h3>Novo post</h3>
+              <h3>
+                {editing
+                  ? `Editar post${draft.title ? ` · ${draft.title}` : ""}`
+                  : "Novo post"}
+              </h3>
               <p>
-                Escolha a página e o conteúdo. Depois você coloca o post onde
-                quiser nela.
+                {editing
+                  ? "Mude o que quiser e salve. Clique em outro post da prévia para editá-lo."
+                  : "Monte o post como quiser e escolha onde ele aparece. Para editar um post que já existe, clique nele na prévia."}
               </p>
             </div>
             <button
@@ -95,74 +154,114 @@ export function PostModal({
           </header>
           <div className="body">
             <div className="sbe-post-form">
-              <label className="sbe-field">
-                <span>Página (a aba onde o post vai ficar)</span>
-                <select
-                  onChange={e => setPageId(e.target.value)}
-                  ref={firstRef}
-                  value={pageId}
-                >
-                  {pages.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="sbe-field">
-                <span>O que o post tem</span>
-                <div className="sbe-tabs2">
-                  {POST_FORMATS.map(f => (
-                    <button
-                      aria-pressed={format === f.value}
-                      className={format === f.value ? "on" : ""}
-                      key={f.value}
-                      onClick={() => setFormat(f.value)}
-                      type="button"
-                    >
-                      {f.label}
-                    </button>
-                  ))}
+              {editing ? (
+                <div className="sbe-post-editing">
+                  <span>
+                    Editando um post que já existe
+                    {stash ? " (o post novo ficou guardado)" : ""}.
+                  </span>
+                  <button className="sbe-btn" onClick={backToNew} type="button">
+                    Voltar para o post novo
+                  </button>
                 </div>
-              </div>
+              ) : null}
 
               <label className="sbe-field">
-                <span>Título (opcional)</span>
+                <span>Onde o post aparece</span>
+                <select
+                  onChange={e => set({ target: e.target.value })}
+                  ref={firstRef}
+                  value={draft.target}
+                >
+                  {/* Editando, o post continua do mesmo tipo (de categoria ou solto numa página). */}
+                  {targets.categories.length &&
+                  (!editing || editing.kind === "post") ? (
+                    <optgroup label="Categorias (post com página própria)">
+                      {options(targets.categories)}
+                    </optgroup>
+                  ) : null}
+                  {!editing || editing.kind === "block" ? (
+                    <optgroup label="Páginas (post solto no fim da página)">
+                      {options(targets.pages)}
+                    </optgroup>
+                  ) : null}
+                </select>
+                <small>
+                  {category
+                    ? "Vira um post do site: ganha página própria e entra nas listas e destaques da categoria."
+                    : "Entra como um bloco no fim da página; depois dá para mover."}
+                </small>
+              </label>
+
+              <label className="sbe-field">
+                <span>Título{category ? "" : " (opcional)"}</span>
                 <input
-                  onChange={e => setTitle(e.target.value)}
+                  onChange={e => set({ title: e.target.value })}
                   type="text"
-                  value={title}
+                  value={draft.title}
                 />
               </label>
-              {spec?.text ? (
+
+              <FieldInput
+                field={{
+                  key: "image",
+                  kind: "image",
+                  label: category
+                    ? "Imagem (capa do post, opcional)"
+                    : "Imagem (opcional)",
+                }}
+                onChange={v => set({ image: String(v ?? "") })}
+                onUpload={onUploadImage}
+                value={draft.image}
+              />
+              <FieldInput
+                field={{
+                  key: "video",
+                  kind: "media",
+                  label:
+                    "Vídeo (opcional: envie o arquivo ou cole o link do YouTube, Instagram…)",
+                }}
+                onChange={v => set({ video: String(v ?? "") })}
+                onUpload={onUploadImage}
+                value={draft.video}
+              />
+
+              {lockedText && editedPost ? (
+                <div className="sbe-post-locked">
+                  <span>
+                    O texto deste post tem vários blocos (imagens, títulos,
+                    listas…) e é editado direto no site.
+                  </span>
+                  <button
+                    className="sbe-btn"
+                    onClick={() =>
+                      leave(() => onOpen(`/${editedPost.slug}/`))
+                    }
+                    type="button"
+                  >
+                    Abrir o post no editor
+                  </button>
+                </div>
+              ) : (
                 <RichTextField
-                  label="Descrição"
-                  onChange={setDescription}
+                  // Outro post carregado: o editor recomeça com o texto dele.
+                  key={editing ? `${editing.kind}:${editing.id}` : "new"}
+                  label="Texto (opcional)"
+                  onChange={text => set({ text })}
                   placeholder="Escreva o texto do post. Use a barra acima para título, subtítulo, negrito, link…"
-                  value={description}
+                  value={draft.text}
                 />
-              ) : null}
-              {spec?.media ? (
-                <FieldInput
-                  field={{
-                    key: "media",
-                    kind: spec.media === "video" ? "media" : "image",
-                    label:
-                      spec.media === "video"
-                        ? "Vídeo (envie o arquivo ou cole o link do YouTube, Instagram…)"
-                        : "Imagem",
-                  }}
-                  onChange={v => setMedia(String(v ?? ""))}
-                  onUpload={onUploadImage}
-                  value={media}
-                />
-              ) : null}
+              )}
               {tried && error ? (
                 <small className="sbe-error">{error}</small>
               ) : null}
             </div>
-            <PostPreview form={form} site={site} />
+            <PostPreview
+              draft={draft}
+              editing={editing}
+              onPick={load}
+              site={site}
+            />
           </div>
           <footer>
             <button className="sbe-btn" onClick={close} type="button">
@@ -172,11 +271,22 @@ export function PostModal({
               className="sbe-btn dark"
               onClick={() => {
                 setTried(true);
-                if (!error) leave(() => onCreate(form));
+                if (error) return;
+                const res = applyDraft(site, draft, editing);
+                if (!res) return;
+                const where =
+                  allTargets.find(t => t.value === draft.target)?.label ?? "";
+                leave(() =>
+                  onSave({
+                    ...res,
+                    kind: editing ? "Editado" : "Novo",
+                    label: `Post · ${draft.title.trim() || where}`,
+                  })
+                );
               }}
               type="button"
             >
-              Criar post
+              {editing ? "Salvar alterações" : "Criar post"}
             </button>
           </footer>
         </>
@@ -185,7 +295,7 @@ export function PostModal({
   );
 }
 
-/** Id do post na prévia (fixo: o `addPostToPage` sorteia um novo a cada tecla). */
+/** Id do post novo na prévia (fixo: um id sorteado a cada tecla remontaria tudo). */
 const PREVIEW_ID = "sbe-post-preview";
 
 const DEVICES = {
@@ -195,12 +305,23 @@ const DEVICES = {
 type Device = keyof typeof DEVICES;
 
 /**
- * A página escolhida com o post no fim, desenhada pelo mesmo renderizador do site publicado (modo visitante, sem
- * as marcas do editor), na largura do computador ou do celular e reduzida para caber na coluna. Rola sozinha até
- * o post quando a página, o formato ou o aparelho mudam.
+ * O site com o post como está no formulário, desenhado pelo mesmo renderizador do site publicado (modo visitante),
+ * na largura do computador ou do celular e reduzido para caber na coluna. "Página do post" mostra o post; "Onde
+ * aparece", a categoria ou a página dele. Clicar num post (cartão, título, bloco "Post") abre ele no formulário.
  */
-function PostPreview({ form, site }: { form: PostForm; site: Site }) {
+function PostPreview({
+  draft,
+  editing,
+  onPick,
+  site,
+}: {
+  draft: PostDraft;
+  editing: PostEditing;
+  onPick: (target: PostEditing) => void;
+  site: Site;
+}) {
   const [device, setDevice] = useState<Device>("desktop");
+  const [view, setView] = useState<"list" | "post">("post");
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
@@ -215,60 +336,116 @@ function PostPreview({ form, site }: { form: PostForm; site: Site }) {
   }, []);
 
   // Digitar continua leve: a página é redesenhada com a última versão do formulário quando sobra tempo.
-  const deferred = useDeferredValue(form);
+  const deferred = useDeferredValue(draft);
+  const category = isCategoryTarget(deferred.target);
+  const shownView = category ? view : "list";
   const preview = useMemo(() => {
-    const page = site.pages.find(p => p.id === deferred.pageId);
-    if (!page) return null;
-    const res = addPostToPage(site, deferred);
-    if (res.site === site) return null;
-    // `res.site` é uma cópia: dá para marcar o post e mostrar a página mesmo se ela ainda for rascunho.
-    const block = findBlock(res.site, res.id);
-    if (block) block.id = PREVIEW_ID;
-    const copy = res.site.pages.find(p => p.id === page.id);
-    if (copy) copy.status = "published";
+    // Na prévia o post aparece mesmo sem título (o salvar é que exige).
+    const res = applyDraft(
+      site,
+      { ...deferred, title: deferred.title || (category ? "Sem título" : "") },
+      editing,
+      PREVIEW_ID
+    );
+    if (!res) return null;
+    const next = res.site;
+    // Página ainda em rascunho também aparece na prévia.
+    for (const p of next.pages) p.status = "published";
     return {
-      path: page.slug ? `/${page.slug}/` : "/",
-      site: res.site,
-      title: page.title,
+      id: res.id,
+      path: shownView === "post" && category ? res.path : res.listPath,
+      postPath: res.path,
+      site: next,
     };
-  }, [site, deferred]);
+  }, [site, deferred, editing, shownView, category]);
 
   const devW = DEVICES[device].width;
   const zoom = width ? Math.min(1, width / devW) : 0;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: rola só quando muda a página, o formato ou o aparelho
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rola quando muda o destino, a visão, o post editado ou o aparelho
   useEffect(() => {
     const wrap = wrapRef.current;
-    const post = wrap?.querySelector(`[data-block-id="${PREVIEW_ID}"]`);
-    if (!(wrap && post)) return;
+    if (!wrap) return;
+    if (shownView === "post" && category) {
+      wrap.scrollTo({ top: 0 });
+      return;
+    }
+    // O post na lista: o bloco "Post" da página ou o primeiro link para a página do post.
+    const post = preview
+      ? (wrap.querySelector(`[data-block-id="${preview.id}"]`) ??
+        wrap.querySelector(`a[href="${preview.postPath}"]`))
+      : null;
+    if (!post) return;
     const top =
       post.getBoundingClientRect().top -
       wrap.getBoundingClientRect().top +
       wrap.scrollTop;
     wrap.scrollTo({ behavior: "smooth", top: Math.max(0, top - 24) });
-  }, [deferred.pageId, deferred.format, device, zoom > 0]);
+  }, [deferred.target, shownView, editing, device, zoom > 0]);
+
+  /** Clique na prévia: nunca navega; num post (outro que não o do formulário), abre ele para editar. */
+  const pick = (e: MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const target = e.target as HTMLElement;
+    const block = target.closest<HTMLElement>('[data-block-type="postItem"]');
+    const blockId = block?.dataset.blockId;
+    if (
+      blockId &&
+      blockId !== preview?.id &&
+      site.pages.some(p => p.blocks.some(b => b.id === blockId))
+    ) {
+      onPick({ id: blockId, kind: "block" });
+      return;
+    }
+    const href = target.closest("a")?.getAttribute("href") ?? "";
+    const slug = href.replace(/^\/+|\/+$/g, "").split(/[?#]/)[0] ?? "";
+    const post = slug ? site.posts.find(p => p.slug === slug) : undefined;
+    if (post && post.id !== preview?.id) onPick({ id: post.id, kind: "post" });
+  };
 
   return (
     <section aria-label="Prévia do post" className="sbe-post-live-col">
       <div className="sbe-post-live-head">
-        <b>
-          Prévia{preview ? ` · ${preview.title}` : ""} (como o visitante vê)
-        </b>
-        <div className="sbe-tabs2">
-          {(Object.keys(DEVICES) as Device[]).map(d => (
-            <button
-              aria-pressed={device === d}
-              className={device === d ? "on" : ""}
-              key={d}
-              onClick={() => setDevice(d)}
-              type="button"
-            >
-              {DEVICES[d].label}
-            </button>
-          ))}
+        <b>Prévia (como o visitante vê) · clique num post para editá-lo</b>
+        <div className="sbe-post-live-tools">
+          {category ? (
+            <div className="sbe-tabs2">
+              <button
+                aria-pressed={view === "post"}
+                className={view === "post" ? "on" : ""}
+                onClick={() => setView("post")}
+                type="button"
+              >
+                Página do post
+              </button>
+              <button
+                aria-pressed={view === "list"}
+                className={view === "list" ? "on" : ""}
+                onClick={() => setView("list")}
+                type="button"
+              >
+                Onde aparece
+              </button>
+            </div>
+          ) : null}
+          <div className="sbe-tabs2">
+            {(Object.keys(DEVICES) as Device[]).map(d => (
+              <button
+                aria-pressed={device === d}
+                className={device === d ? "on" : ""}
+                key={d}
+                onClick={() => setDevice(d)}
+                type="button"
+              >
+                {DEVICES[d].label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
-      <div className="sbe-post-live" ref={wrapRef}>
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: atalho do mouse; os mesmos posts abrem pela aba Páginas → Posts */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a prévia é uma imagem do site; o clique só escolhe um post */}
+      <div className="sbe-post-live" onClickCapture={pick} ref={wrapRef}>
         {preview && zoom ? (
           <div
             className="sbe-post-frame"
@@ -276,6 +453,7 @@ function PostPreview({ form, site }: { form: PostForm; site: Site }) {
           >
             <SiteRenderer
               frameQueries
+              key={preview.path}
               path={preview.path}
               site={preview.site}
               skipFxRuntime

@@ -1,0 +1,140 @@
+import { describe, expect, test } from "bun:test";
+import type { Site } from "../model/index.js";
+import { getTemplate } from "../templates/index.js";
+import {
+  applyDraft,
+  draftError,
+  draftFromBlock,
+  draftFromPost,
+  EMPTY_DRAFT,
+  type PostDraft,
+  postTargets,
+} from "./post-draft.js";
+import { findBlock } from "./tree.js";
+
+const portal = (): Site => {
+  const site = getTemplate("portal-noticias")?.site;
+  if (!site) throw new Error("sem template");
+  return site;
+};
+
+const draft = (site: Site, over: Partial<PostDraft> = {}): PostDraft => ({
+  ...EMPTY_DRAFT,
+  target: `cat:${site.categories[0]?.id}`,
+  ...over,
+});
+
+describe("post de categoria", () => {
+  test("novo: post publicado com capa, texto no corpo, resumo e endereço do título", () => {
+    const site = portal();
+    const res = applyDraft(
+      site,
+      draft(site, {
+        image: "https://exemplo.com/capa.jpg",
+        text: "## Abertura\n\nTexto com **destaque** e [link](https://x.com).",
+        title: "Meu post novo",
+      }),
+      null
+    );
+    const post = res?.site.posts[0];
+    expect(post?.title).toBe("Meu post novo");
+    expect(post?.slug).toBe("meu-post-novo");
+    expect(post?.status).toBe("published");
+    expect(post?.coverImage).toBe("https://exemplo.com/capa.jpg");
+    expect(post?.categoryId).toBe(site.categories[0]?.id ?? null);
+    expect(post?.excerpt).toBe("Abertura Texto com destaque e link.");
+    expect(post?.blocks[0]?.type).toBe("postItem");
+    expect(post?.blocks[0]?.props.description).toContain("**destaque**");
+    expect(res?.path).toBe("/meu-post-novo/");
+    expect(res?.listPath).toBe(`/category/${site.categories[0]?.slug}/`);
+  });
+
+  test("editar: muda título e categoria, mas o endereço continua o mesmo", () => {
+    const site = portal();
+    const created = applyDraft(site, draft(site, { text: "Oi", title: "Primeiro" }), null);
+    if (!created) throw new Error("não criou");
+    const post = created.site.posts.find(p => p.id === created.id);
+    if (!post) throw new Error("sem post");
+    const fields = draftFromPost(post);
+    expect(fields.text).toBe("Oi");
+    const other = `cat:${site.categories[1]?.id}`;
+    const res = applyDraft(
+      created.site,
+      { ...fields, target: other, text: "Novo texto", title: "Renomeado" },
+      { id: post.id, kind: "post" }
+    );
+    const after = res?.site.posts.find(p => p.id === post.id);
+    expect(after?.title).toBe("Renomeado");
+    expect(after?.slug).toBe(post.slug);
+    expect(after?.categoryId).toBe(site.categories[1]?.id ?? null);
+    expect(after?.blocks[0]?.props.description).toBe("Novo texto");
+    expect(after?.blocks[0]?.id).toBe(post.blocks[0]?.id);
+  });
+
+  test("post com vários blocos: o modal não mexe no conteúdo nem no resumo", () => {
+    const site = portal();
+    const post = site.posts.find(p => p.blocks.length > 1);
+    if (!post) return; // o template não tem post assim
+    const res = applyDraft(
+      site,
+      { ...draftFromPost(post), title: "Outro título" },
+      { id: post.id, kind: "post" }
+    );
+    const after = res?.site.posts.find(p => p.id === post.id);
+    expect(after?.blocks).toEqual(post.blocks);
+    expect(after?.excerpt).toBe(post.excerpt);
+    expect(after?.title).toBe("Outro título");
+  });
+});
+
+describe("post solto numa página", () => {
+  test("novo: bloco Post no fim da página, com título, mídia e texto", () => {
+    const site = portal();
+    const home = site.pages.find(p => p.slug === "");
+    const res = applyDraft(
+      site,
+      draft(site, {
+        target: `page:${home?.id}`,
+        text: "Corpo",
+        title: "Aviso",
+        video: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      }),
+      null
+    );
+    const block = res?.selectId ? findBlock(res.site, res.selectId) : undefined;
+    expect(block?.type).toBe("postItem");
+    expect(block?.props.title).toBe("Aviso");
+    expect(block?.props.description).toBe("Corpo");
+    expect(String(block?.props.media)).toContain("youtube");
+    const back = res && block ? draftFromBlock(res.site, block.id) : null;
+    expect(back?.video).toContain("youtube");
+    expect(back?.image).toBe("");
+  });
+});
+
+describe("o que falta para salvar", () => {
+  test("nada preenchido, post de categoria sem título, mídia dupla na página", () => {
+    const site = portal();
+    expect(draftError(draft(site), site)).toContain("Escreva ou envie");
+    expect(draftError(draft(site, { text: "oi" }), site)).toContain("título");
+    const home = site.pages.find(p => p.slug === "");
+    expect(
+      draftError(
+        draft(site, {
+          image: "https://x.com/a.jpg",
+          target: `page:${home?.id}`,
+          video: "https://x.com/v.mp4",
+        }),
+        site
+      )
+    ).toContain("uma mídia só");
+    expect(draftError(draft(site, { title: "Ok" }), site)).toBeNull();
+  });
+
+  test("destinos: categorias quando o site tem posts, e as páginas (sem a 404)", () => {
+    const site = portal();
+    const { categories, pages } = postTargets(site);
+    expect(categories.length).toBe(site.categories.length);
+    expect(pages.some(p => p.label.includes("404"))).toBe(false);
+  });
+});
