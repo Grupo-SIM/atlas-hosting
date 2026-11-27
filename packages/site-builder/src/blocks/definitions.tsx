@@ -1933,15 +1933,29 @@ const shortDate = (iso: string | null) =>
 
 const newsFront = defineBlock(
   z.object({
+    /**
+     * O destaque mostra a capa do post que está nele (`yes`) ou só o título (`no`). `auto`: sites antigos que
+     * gravaram uma imagem em `leadImage` ficam com a capa; os outros, sem.
+     */
+    leadCover: z.enum(["auto", "yes", "no"]).default("auto").catch("auto"),
+    /**
+     * Antiga "imagem de fundo do destaque": ficava no lugar, não no post, então todo post que caía na manchete
+     * (inclusive um novo) aparecia com ela. Não é mais desenhada; só decide o `auto` de `leadCover`.
+     */
     leadImage: str(),
     relatedCount: z.coerce.number().default(3),
   }),
   {
     fields: [
       {
-        key: "leadImage",
-        kind: "image",
-        label: "Imagem de fundo do destaque (opcional)",
+        customLabel: "Automático",
+        key: "leadCover",
+        kind: "select",
+        label: "Destaque (post maior)",
+        options: [
+          { label: "Com a capa do post como fundo", value: "yes" },
+          { label: "Sem foto, só o título", value: "no" },
+        ],
       },
       {
         key: "relatedCount",
@@ -1958,15 +1972,20 @@ const newsFront = defineBlock(
       const related = rest.slice(2, 2 + p.relatedCount);
       const kicker = (post: typeof lead) =>
         categoryOf(ctx.site, post)?.name ?? "";
+      const withCover =
+        p.leadCover === "yes" ||
+        (p.leadCover === "auto" && Boolean(p.leadImage));
+      // Post sem capa fica sem foto (nunca com a imagem de outro).
+      const leadCover = withCover ? lead.coverImage : null;
       return (
         <section className="sb-container sb-news-front">
           <div
             className={
-              p.leadImage ? "sb-news-lead sb-news-lead-img" : "sb-news-lead"
+              leadCover ? "sb-news-lead sb-news-lead-img" : "sb-news-lead"
             }
-            data-sb-field="leadImage"
           >
-            {p.leadImage ? <Img alt="" src={p.leadImage} /> : null}
+            {/* A capa é do próprio post: clicar nela no editor muda a capa daquele post. */}
+            {leadCover ? <Img alt="" src={leadCover} /> : null}
             <span className="sb-news-kicker">{kicker(lead)}</span>
             <a className="sb-news-lead-title" href={href(ctx, postPath(lead))}>
               {lead.title}
