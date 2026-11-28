@@ -155,6 +155,8 @@ export function PostModal({
   /** O post aberto na prévia, como está no formulário. */
   const [form, setForm] = useState<PostForm | null>(null);
   const [tried, setTried] = useState(false);
+  /** Campo do título: com o erro "dê um título", o cursor vai para ele. */
+  const titleRef = useRef<HTMLInputElement>(null);
   const [saved, setSaved] = useState("");
   const [savedPath, setSavedPath] = useState<string | undefined>();
   // Muda a cada formulário novo: o editor de texto recomeça com o conteúdo certo.
@@ -214,7 +216,14 @@ export function PostModal({
 
   const save = () => {
     setTried(true);
-    if (error) return;
+    if (error) {
+      // O aviso fica ao lado do botão; o título vazio ganha o cursor (e a borda vermelha).
+      if (/título/i.test(error)) {
+        titleRef.current?.focus();
+        titleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
     if (post && form) {
       apply(
         {
@@ -367,7 +376,9 @@ export function PostModal({
                   <label className="sbe-field">
                     <span>Título</span>
                     <input
+                      aria-invalid={tried && !form.title.trim()}
                       onChange={e => setF({ title: e.target.value })}
+                      ref={titleRef}
                       type="text"
                       value={form.title}
                     />
@@ -487,9 +498,11 @@ export function PostModal({
                   <label className="sbe-field">
                     <span>Título{pagesMode ? " (opcional)" : ""}</span>
                     <input
+                      aria-invalid={tried && !pagesMode && !content.title.trim()}
                       onChange={e =>
                         setContent(c => ({ ...c, title: e.target.value }))
                       }
+                      ref={titleRef}
                       type="text"
                       value={content.title}
                     />
@@ -528,14 +541,17 @@ export function PostModal({
                   />
                 </>
               )}
-              {tried && error ? (
-                <small className="sbe-error">{error}</small>
-              ) : null}
             </div>
             <PostPreview draft={draft} onPick={pick} path={path} site={site} />
           </div>
           <footer>
-            {saved ? <span className="sbe-post-saved">✓ {saved}</span> : null}
+            {tried && error ? (
+              <span className="sbe-post-saved sbe-error" role="alert">
+                {error}
+              </span>
+            ) : saved ? (
+              <span className="sbe-post-saved">✓ {saved}</span>
+            ) : null}
             <button className="sbe-btn" onClick={close} type="button">
               Fechar
             </button>
