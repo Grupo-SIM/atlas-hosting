@@ -223,6 +223,7 @@ export function AdBox({
   items,
   label,
   link,
+  offset = 0,
   seconds,
   size,
   slot,
@@ -231,6 +232,11 @@ export function AdBox({
   items: AdItem[];
   label: string;
   link: string;
+  /**
+   * Começa a rotação na mídia de número `offset` (os anúncios seguidos no meio de um post mostram propagandas
+   * diferentes, em vez da mesma repetida).
+   */
+  offset?: number;
   seconds: number;
   size: "banner" | "side" | "square";
   /** Anúncio do site (vazio: faixa = topo, lateral/quadrado = 1º da lateral direita). */
@@ -258,7 +264,9 @@ export function AdBox({
   const useOwn = own.length > 0;
   const all = (useOwn ? own : shared.items).filter(i => SAFE_SRC.test(i.src));
   // Cada mídia escolhe as páginas onde aparece; nesta página só passam as dela.
-  const media = all.filter(i => adShowsHere(ctx, i));
+  const here = all.filter(i => adShowsHere(ctx, i));
+  const shift = here.length ? offset % here.length : 0;
+  const media = [...here.slice(shift), ...here.slice(0, shift)];
   const baseLink = useOwn ? link : shared.link;
   const secs = useOwn ? seconds : shared.seconds;
   if (media.length === 0 && ctx.mode !== "edit") return null;

@@ -79,3 +79,27 @@ describe("bloco Post", () => {
     expect(out).not.toContain("width:");
   });
 });
+
+describe("anúncios no meio do texto do post", () => {
+  const text = (id: string, paras: number): import("../model/index.js").Block => ({
+    id,
+    props: { text: Array.from({ length: paras }, (_, i) => `P${i}`).join("\n\n") },
+    type: "text",
+  });
+
+  test("texto curto recebe só os anúncios que cabem (nunca depois do último bloco)", async () => {
+    const { inTextAdSlots } = await import("./definitions.js");
+    // 4 parágrafos, um anúncio a cada 3: só 1 cabe, mesmo pedindo 5.
+    expect(inTextAdSlots([text("a", 2), text("b", 1), text("c", 1)], 5, 3)).toEqual([1]);
+    // Um bloco só: nada (o anúncio não vai no fim).
+    expect(inTextAdSlots([text("a", 9)], 5, 3)).toEqual([]);
+  });
+
+  test("texto longo usa todos os que o dono definiu", async () => {
+    const { inTextAdSlots } = await import("./definitions.js");
+    const blocks = Array.from({ length: 12 }, (_, i) => text(`b${i}`, 1));
+    expect(inTextAdSlots(blocks, 3, 2)).toEqual([1, 3, 5]);
+    expect(inTextAdSlots(blocks, 0, 2)).toEqual([]);
+  });
+});
+

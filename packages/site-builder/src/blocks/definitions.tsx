@@ -87,6 +87,7 @@ import {
 import { simBlocks } from "./sim.js";
 import { simPageBlocks } from "./sim-pages.js";
 import { sorveteriaBlocks } from "./sorveteria.js";
+import type { Block } from "../model/index.js";
 import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
 import { universoBlocks } from "./universo.js";
 import { viralpackBlocks } from "./viralpack.js";
@@ -2734,8 +2735,53 @@ function PostMeta({ ctx }: { ctx: RenderContext }) {
   );
 }
 
+/** Parágrafos de texto de um bloco do corpo do post (o que conta para espaçar os anúncios). */
+function paragraphsOf(block: Block): number {
+  const text =
+    block.type === "text"
+      ? block.props.text
+      : block.type === "postItem"
+        ? block.props.description
+        : "";
+  return typeof text === "string"
+    ? text.split(/\n{2,}/).filter(t => t.trim()).length
+    : 0;
+}
+
+/**
+ * Onde entram os anúncios no meio do texto: depois do bloco em que se completam `every` parágrafos desde o último
+ * anúncio, nunca depois do último bloco, e no máximo `max`. Texto curto recebe menos anúncios (os que cabem); texto
+ * longo recebe todos. Devolve os índices dos blocos após os quais vai um anúncio.
+ */
+export function inTextAdSlots(
+  blocks: Block[],
+  max: number,
+  every: number
+): number[] {
+  const out: number[] = [];
+  if (max <= 0 || every <= 0) return out;
+  let since = 0;
+  blocks.forEach((b, i) => {
+    since += paragraphsOf(b);
+    if (since >= every && i < blocks.length - 1 && out.length < max) {
+      out.push(i);
+      since = 0;
+    }
+  });
+  return out;
+}
+
 const postContent = defineBlock(
-  z.object({ showMeta: z.enum(["yes", "no"]).default("no") }),
+  z.object({
+    /** Quantos anúncios no meio do texto, no máximo (texto curto recebe só os que cabem). */
+    adCount: z.coerce.number().min(0).max(10).default(0).catch(0),
+    /** A cada quantos parágrafos entra um anúncio no meio do texto. */
+    adEvery: z.coerce.number().min(1).max(20).default(3).catch(3),
+    adLabel: str("Continua depois da publicidade"),
+    /** Anúncio 300×250 ao lado do primeiro parágrafo (como nos portais de notícia). */
+    adSide: z.enum(["yes", "no"]).default("no").catch("no"),
+    showMeta: z.enum(["yes", "no"]).default("no"),
+  }),
   {
     fields: [
       {
@@ -2744,19 +2790,76 @@ const postContent = defineBlock(
         label: "Mostrar imagem, categoria e data antes do texto",
         options: SHOW_OPTIONS,
       },
+      {
+        key: "adSide",
+        kind: "select",
+        label: "Anúncio 300×250 ao lado do 1º parágrafo (só com Anúncios ligados)",
+        options: SHOW_OPTIONS,
+      },
+      {
+        key: "adCount",
+        kind: "number",
+        label:
+          "Anúncios no meio do texto: quantidade máxima (0 = nenhum; texto curto recebe só os que cabem)",
+      },
+      {
+        key: "adEvery",
+        kind: "number",
+        label: "Anúncios no meio do texto: a cada quantos parágrafos",
+      },
+      { key: "adLabel", kind: "text", label: "Rótulo do anúncio no meio do texto" },
     ],
     group: "blog",
     label: "Conteúdo do post",
-    render: (p, ctx) => (
-      <div className="sb-post-content">
-        {p.showMeta === "yes" ? (
-          <div className="sb-post-meta">
-            <PostMeta ctx={ctx} />
-          </div>
-        ) : null}
-        {ctx.current.post ? ctx.renderBlocks(ctx.current.post.blocks) : null}
-      </div>
-    ),
+    render: (p, ctx) => {
+      const post = ctx.current.post;
+      const blocks = post?.blocks ?? [];
+      const slots = adsEnabled(ctx)
+        ? inTextAdSlots(blocks, p.adCount, p.adEvery)
+        : [];
+      return (
+        <div className="sb-post-content">
+          {p.showMeta === "yes" ? (
+            <div className="sb-post-meta">
+              <PostMeta ctx={ctx} />
+            </div>
+          ) : null}
+          {post && p.adSide === "yes" && adsEnabled(ctx) ? (
+            <div className="sb-post-adside">
+              <AdBox
+                ctx={ctx}
+                items={[]}
+                label="Publicidade"
+                link=""
+                seconds={6}
+                size="square"
+                slot="side"
+              />
+            </div>
+          ) : null}
+          {blocks.map((b, i) => (
+            <Fragment key={b.id}>
+              {ctx.renderBlocks([b])}
+              {slots.includes(i) ? (
+                <div className="sb-post-adinline">
+                  {p.adLabel ? <span>{p.adLabel}</span> : null}
+                  <AdBox
+                    ctx={ctx}
+                    items={[]}
+                    label=""
+                    link=""
+                    offset={slots.indexOf(i)}
+                    seconds={6}
+                    size="banner"
+                    slot="banner"
+                  />
+                </div>
+              ) : null}
+            </Fragment>
+          ))}
+        </div>
+      );
+    },
     type: "postContent",
   }
 );

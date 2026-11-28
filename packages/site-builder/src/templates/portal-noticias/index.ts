@@ -320,7 +320,12 @@ const site: Site = {
     block("adSlot", { size: "banner" }),
     block("postHeader", { showCover: "no", watermark: "" }),
     block("twoColumns", {}, [
-      block("postContent", { showMeta: "yes" }),
+      block("postContent", {
+        adCount: 2,
+        adEvery: 3,
+        adSide: "yes",
+        showMeta: "yes",
+      }),
       block("sidebarBanner", { image: "", url: "/" }),
     ]),
     block("adSlot", { size: "banner" }),

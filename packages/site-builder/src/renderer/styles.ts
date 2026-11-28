@@ -185,6 +185,13 @@ export const siteCss = `
 .sb-metric-link{font-weight:600;line-height:1.3;color:inherit;text-decoration:none}
 .sb-metric-link:hover{text-decoration:underline}
 .sb-metric-note{margin:12px 0 0;font-size:12px;opacity:.65}
+.sb-post-adside{float:right;width:300px;max-width:100%;margin:4px 0 16px 24px;position:relative;z-index:1}
+.sb-post-adside .sb-ad{padding-block:0}
+.sb-post-adinline{clear:both;margin:28px 0}
+.sb-post-adinline>span{display:flex;align-items:center;gap:14px;margin-bottom:10px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+.sb-post-adinline>span::before,.sb-post-adinline>span::after{content:"";flex:1;height:1px;background:currentColor;opacity:.4}
+.sb-post-adinline .sb-ad{padding-block:0}
+@media (max-width:760px){.sb-post-adside{float:none;margin:12px auto}}
 .sb-sidebar-metrics>h4{margin:0 0 14px}
 .sb-sidebar-metrics .sb-metric-list{gap:12px}
 .sb-sidebar-metrics .sb-metric-item{gap:10px;font-size:.92em}
