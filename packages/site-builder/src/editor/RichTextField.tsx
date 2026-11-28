@@ -121,6 +121,12 @@ export function RichTextField({
   };
 
   const startLink = () => {
+    // Clicar de novo em "Link" fecha o painel.
+    if (linking) {
+      setLinking(null);
+      return;
+    }
+    setInserting(null);
     const sel = document.getSelection();
     if (!(sel?.rangeCount && inEditor())) {
       ref.current?.focus();
@@ -161,6 +167,11 @@ export function RichTextField({
 
   /** Abre o painel de imagem/vídeo guardando onde o cursor estava (sem cursor no texto: entra no fim). */
   const startMedia = (kind: "image" | "video") => {
+    // Clicar de novo no mesmo botão fecha o painel.
+    if (inserting?.kind === kind) {
+      setInserting(null);
+      return;
+    }
     const sel = document.getSelection();
     const range =
       sel?.rangeCount && inEditor() ? sel.getRangeAt(0).cloneRange() : null;
@@ -293,54 +304,81 @@ export function RichTextField({
           )}
         </div>
         {linking ? (
-          <div className="sbe-rte-link">
-            <input
-              // biome-ignore lint/a11y/noAutofocus: o campo aparece porque a pessoa clicou em Link
-              autoFocus
-              onChange={e => setLinking({ ...linking, url: e.target.value })}
-              onKeyDown={e => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  applyLink();
-                }
-              }}
-              placeholder="Cole o endereço (ex.: https://site.com.br)"
-              type="url"
-              value={linking.url}
-            />
-            <button className="sbe-btn dark" onClick={() => applyLink()} type="button">
-              Aplicar
-            </button>
-            <button className="sbe-btn" onClick={() => applyLink(true)} type="button">
-              Tirar link
-            </button>
+          <div className="sbe-rte-panel">
+            <label className="sbe-rte-row">
+              <span>Link</span>
+              <input
+                // biome-ignore lint/a11y/noAutofocus: o campo aparece porque a pessoa clicou em Link
+                autoFocus
+                onChange={e => setLinking({ ...linking, url: e.target.value })}
+                onKeyDown={e => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyLink();
+                  }
+                }}
+                placeholder="https://site.com.br/pagina"
+                type="url"
+                value={linking.url}
+              />
+            </label>
+            <div className="sbe-rte-actions">
+              <button
+                className="sbe-btn"
+                onClick={() => applyLink(true)}
+                type="button"
+              >
+                Tirar link
+              </button>
+              <button
+                className="sbe-btn dark"
+                onClick={() => applyLink()}
+                type="button"
+              >
+                Aplicar link
+              </button>
+            </div>
           </div>
         ) : null}
         {inserting ? (
-          <div className="sbe-rte-link sbe-rte-insert">
-            <input
-              // biome-ignore lint/a11y/noAutofocus: o campo aparece porque a pessoa clicou em Imagem/Vídeo
-              autoFocus
-              onChange={e =>
-                setInserting({ ...inserting, error: "", url: e.target.value })
-              }
-              placeholder={
-                inserting.kind === "video"
-                  ? "Cole o link (YouTube, Instagram, TikTok, .mp4…)"
-                  : "Cole o endereço da imagem"
-              }
-              type="url"
-              value={inserting.url}
-            />
+          <div className="sbe-rte-panel">
+            <label className="sbe-rte-row">
+              <span>Link</span>
+              <input
+                // biome-ignore lint/a11y/noAutofocus: o campo aparece porque a pessoa clicou em Imagem/Vídeo
+                autoFocus
+                onChange={e =>
+                  setInserting({ ...inserting, error: "", url: e.target.value })
+                }
+                onKeyDown={e => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    insertMedia();
+                  }
+                }}
+                placeholder={
+                  inserting.kind === "video"
+                    ? "https://www.youtube.com/watch?v=… (ou Instagram, TikTok, .mp4)"
+                    : "https://site.com.br/foto.jpg"
+                }
+                type="url"
+                value={inserting.url}
+              />
+            </label>
             {onUpload ? (
-              <>
+              <div className="sbe-rte-row">
+                <span>ou</span>
                 <button
                   className="sbe-btn"
                   disabled={inserting.busy}
                   onClick={() => fileRef.current?.click()}
                   type="button"
                 >
-                  {inserting.busy ? "Enviando…" : "Enviar arquivo"}
+                  {inserting.busy
+                    ? "Enviando…"
+                    : inserting.kind === "video"
+                      ? "Enviar vídeo do computador"
+                      : "Enviar imagem do computador"}
                 </button>
                 <input
                   accept={inserting.kind === "video" ? "video/*" : "image/*"}
@@ -353,34 +391,32 @@ export function RichTextField({
                   ref={fileRef}
                   type="file"
                 />
-              </>
+              </div>
             ) : null}
-            <input
-              onChange={e =>
-                setInserting({ ...inserting, caption: e.target.value })
-              }
-              placeholder="Legenda (opcional)"
-              type="text"
-              value={inserting.caption}
-            />
-            <button
-              className="sbe-btn dark"
-              disabled={inserting.busy}
-              onClick={insertMedia}
-              type="button"
-            >
-              Inserir
-            </button>
-            <button
-              className="sbe-btn"
-              onClick={() => setInserting(null)}
-              type="button"
-            >
-              Cancelar
-            </button>
+            <label className="sbe-rte-row">
+              <span>Legenda</span>
+              <input
+                onChange={e =>
+                  setInserting({ ...inserting, caption: e.target.value })
+                }
+                placeholder="Opcional"
+                type="text"
+                value={inserting.caption}
+              />
+            </label>
             {inserting.error ? (
               <small className="sbe-error">{inserting.error}</small>
             ) : null}
+            <div className="sbe-rte-actions">
+              <button
+                className="sbe-btn dark"
+                disabled={inserting.busy}
+                onClick={insertMedia}
+                type="button"
+              >
+                {inserting.kind === "video" ? "Inserir vídeo" : "Inserir imagem"}
+              </button>
+            </div>
           </div>
         ) : null}
         {/* biome-ignore lint/a11y/useSemanticElements: editor de texto formatado precisa de contentEditable */}
