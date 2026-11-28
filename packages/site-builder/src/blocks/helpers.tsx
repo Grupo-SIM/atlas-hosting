@@ -54,19 +54,61 @@ function findType(blocks: Block[], type: string): Block | undefined {
   return undefined;
 }
 
+/** O que a Manchete mostra e o que sobra para as listas de baixo. */
+export interface FrontPlan {
+  lead?: Post;
+  photos: Post[];
+  /** Links embaixo do destaque: só posts da mesma categoria dele (relacionados de verdade). */
+  related: Post[];
+  /** Os posts que a Manchete não mostrou, na ordem (vão para o Feed). */
+  rest: Post[];
+  /** Posições que a Manchete ocupava nas contas antigas do Feed (`skip`): destaque, 2 fotos e os links. */
+  reserved: number;
+}
+
 /**
- * Ordem dos posts numa página com Manchete: a Manchete fica com os mais recentes de **foto completa** (destaque, as
- * duas fotos e os links — `3 + relatedCount`), e os de **foto pequena** (`layout: "small"`) entram na lista de baixo,
- * pela data. Assim um post novo de foto completa sobe para o destaque (os outros descem) e um de foto pequena vira o
- * primeiro card da lista sem mexer na Manchete. Sem Manchete na página, a ordem é só a data.
+ * A Manchete: o destaque e as duas fotos são os mais recentes de **foto completa** (post de foto pequena — `layout:
+ * "small"` — nunca entra nela, vai para a lista); os links embaixo do destaque são posts **da mesma categoria** dele
+ * (sem nenhum, não aparece link). Assim um post novo de foto completa sobe para o destaque (os outros descem) e um de
+ * foto pequena vira o primeiro card da lista sem mexer na Manchete.
  */
-export function frontOrder(ctx: RenderContext, posts: Post[]): Post[] {
+export function planFront(posts: Post[], relatedCount: number): FrontPlan {
+  const full = posts.filter(p => p.layout !== "small");
+  const lead = full[0];
+  const photos = full.slice(1, 3);
+  const used = new Set([lead?.id, ...photos.map(p => p.id)]);
+  const related = lead?.categoryId
+    ? posts
+        .filter(p => !used.has(p.id) && p.categoryId === lead.categoryId)
+        .slice(0, Math.max(0, relatedCount))
+    : [];
+  for (const p of related) used.add(p.id);
+  return {
+    lead,
+    photos,
+    related,
+    reserved: 3 + Math.max(0, relatedCount),
+    rest: posts.filter(p => !used.has(p.id)),
+  };
+}
+
+/** Quantos links embaixo do destaque a Manchete pede. */
+export const relatedCountOf = (front: Block) =>
+  Math.max(0, Number(front.props.relatedCount ?? 3) || 0);
+
+/**
+ * Posts de um Feed: numa página com Manchete, só os que ela não mostrou, e o `skip` do Feed passa a contar depois dela
+ * (os Feeds da home pulavam "6" = destaque, 2 fotos e 3 links). Sem Manchete na página, a lista e o `skip` de sempre.
+ */
+export function feedPosts(
+  ctx: RenderContext,
+  posts: Post[],
+  skip: number
+): { list: Post[]; skip: number } {
   const front = findType(routeBlocks(ctx), "newsFront");
-  if (!front || !posts.some(p => p.layout === "small")) return posts;
-  const count = 3 + Math.max(0, Number(front.props.relatedCount ?? 3) || 0);
-  const head = posts.filter(p => p.layout !== "small").slice(0, count);
-  const inHead = new Set(head.map(p => p.id));
-  return [...head, ...posts.filter(p => !inHead.has(p.id))];
+  if (!front) return { list: posts, skip };
+  const plan = planFront(posts, relatedCountOf(front));
+  return { list: plan.rest, skip: Math.max(0, skip - plan.reserved) };
 }
 
 export function formatDate(iso: string | null): string {

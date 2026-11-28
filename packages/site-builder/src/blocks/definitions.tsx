@@ -32,8 +32,8 @@ import {
   categoryOf,
   categoryPath,
   ExcerptCard,
+  feedPosts,
   formatDate,
-  frontOrder,
   href,
   Img,
   Inline,
@@ -41,6 +41,7 @@ import {
   MEDIA_LINE,
   newTab,
   PostCard,
+  planFront,
   postPath,
   SocialIcon,
   safeUrl,
@@ -1970,19 +1971,17 @@ const newsFront = defineBlock(
       {
         key: "relatedCount",
         kind: "number",
-        label: "Links relacionados na manchete",
+        label: "Links relacionados na manchete (só da mesma categoria do destaque)",
       },
     ],
     group: "blog",
     label: "Manchete (destaque + 2 fotos)",
     render: (p, ctx) => {
-      const [lead, ...rest] = frontOrder(
-        ctx,
-        visiblePosts(ctx.site, ctx.mode)
+      const { lead, photos, related } = planFront(
+        visiblePosts(ctx.site, ctx.mode),
+        p.relatedCount
       );
       if (!lead) return null;
-      const photos = rest.slice(0, 2);
-      const related = rest.slice(2, 2 + p.relatedCount);
       const kicker = (post: typeof lead) =>
         categoryOf(ctx.site, post)?.name ?? "";
       // Padrão: foto completa (a capa do post preenche o destaque); "só o título" é escolha do bloco.
@@ -2002,6 +2001,10 @@ const newsFront = defineBlock(
             <a className="sb-news-lead-title" href={href(ctx, postPath(lead))}>
               {lead.title}
             </a>
+            {/* A descrição do próprio post (não links de outros posts). */}
+            {lead.excerpt.trim() ? (
+              <p className="sb-news-lead-excerpt">{lead.excerpt}</p>
+            ) : null}
             {related.length ? (
               <ul>
                 {related.map(post => (
@@ -2142,16 +2145,15 @@ const newsFeed = defineBlock(
     group: "blog",
     label: "Feed de notícias + mais lidas",
     render: (p, ctx) => {
-      // Mesma ordem da Manchete: os posts de foto pequena vêm para a lista (pela data), nunca para o destaque.
-      const all = frontOrder(
-        ctx,
-        visiblePosts(ctx.site, ctx.mode).filter(
-          x =>
-            p.fromCategory !== "yes" ||
-            !ctx.current.category ||
-            x.categoryId === ctx.current.category.id
-        )
+      const all = visiblePosts(ctx.site, ctx.mode).filter(
+        x =>
+          p.fromCategory !== "yes" ||
+          !ctx.current.category ||
+          x.categoryId === ctx.current.category.id
       );
+      // Numa página com Manchete, a lista continua de onde ela parou (o que ela mostrou não se repete; post de foto
+      // pequena entra aqui pela data).
+      const { list, skip } = feedPosts(ctx, all, p.skip);
       // No portal, a coluna lateral com anúncios fica mais alta que poucas notícias: o feed mostra o
       // mínimo de linhas para acompanhá-la (senão sobra um buraco ao lado). Com a coluna "continuando"
       // sobre os blocos de baixo (`sideFlow`), ela não segura a altura e nada muda.
@@ -2163,9 +2165,9 @@ const newsFeed = defineBlock(
           ? ([0, 4, 4, 5] as const)[sideAdCount(ctx.site.theme, p.sideAds)]
           : 0;
       const limit = Math.max(p.limit, minRows);
-      const feed = all.slice(p.skip, p.skip + limit);
+      const feed = list.slice(skip, skip + limit);
       // Com botão no fim, o resto da lista já vem no HTML, escondido, e o botão revela aos poucos.
-      const extra = p.moreLabel ? all.slice(p.skip + limit) : [];
+      const extra = p.moreLabel ? list.slice(skip + limit) : [];
       // "Mais lidas": a ordem vem das visitas (métrica do sistema); sem visitas ainda, os mais recentes.
       const popular = rankedPosts(
         ctx,

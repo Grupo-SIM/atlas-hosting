@@ -16,7 +16,7 @@ const portal = (cover: string | null): Site => {
     blocks: [],
     categoryId: site.categories[0]?.id ?? null,
     coverImage: cover,
-    excerpt: "",
+    excerpt: "Resumo do post novo.",
     id: "novo",
     publishedAt: "2099-01-01",
     slug: "post-novo",
@@ -63,4 +63,31 @@ describe("destaque da Manchete", () => {
     const firstRow = feed.slice(feed.indexOf("sb-news-row"), feed.indexOf("</article>"));
     expect(firstRow).toContain("Post novo");
   });
+
+  test("embaixo do destaque: o resumo do próprio post e links só da mesma categoria", async () => {
+    const site = portal(null);
+    const out = await lead(site);
+    expect(out).toContain("Resumo do post novo.");
+    const cat = site.categories[0]?.id;
+    const links = [...out.matchAll(/<li><a href="\/([^/"]+)\/">/g)].map(m => m[1]);
+    for (const slug of links)
+      expect(site.posts.find(p => p.slug === slug)?.categoryId).toBe(cat ?? null);
+  });
+
+  test("nenhum post some da home: os que a Manchete não mostrou abrem a lista", async () => {
+    const site = portal("https://exemplo.com/capa.jpg");
+    const { prelude } = await prerender(
+      createElement(SiteRenderer, { path: "/", site, skipFxRuntime: true })
+    );
+    const html = (await new Response(prelude).text())
+      .replace(/&amp;/g, "&")
+      .replace(/&quot;/g, '"')
+      .replace(/&#x27;/g, "'");
+    const ordered = [...site.posts]
+      .filter(p => p.status === "published")
+      .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+    // Os 6 mais recentes aparecem em algum lugar da home (Manchete ou primeira lista).
+    for (const post of ordered.slice(0, 6)) expect(html).toContain(post.title);
+  });
 });
+
