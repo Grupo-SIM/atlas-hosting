@@ -5654,6 +5654,10 @@ export function SiteEditor({
             onApply={applied =>
               edit(applied.site, { kind: applied.kind, label: applied.label })
             }
+            onOpen={to => {
+              setNewPost(false);
+              goTo(to);
+            }}
             onClose={savedAt => {
               setNewPost(false);
               // Salvou algo: o canvas vai para a página em que a pessoa estava na prévia.

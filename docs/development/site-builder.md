@@ -33,14 +33,14 @@ HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada míd
 
 **Novo post** (`editor/PostModal.tsx` + regras em `editor/post-draft.ts`): o modal é um navegador do site. A prévia
 (`SiteRenderer` em modo `edit`, igual ao canvas, `frameQueries`, sem `FxRuntime`) começa na página aberta no editor
-(`currentPath`) e os cliques nela não navegam o editor: aba do menu troca a página da prévia e o seletor de aba
-(categoria) acompanha; link de post entra no post; dentro do post, clicar num bloco do corpo carrega ele no
-formulário (`contentFromBlock`: `postItem`, `text`, `heading`, `image` — `CONTENT_FIELDS` diz os campos de cada um) e
-no cabeçalho abre "Dados do post". Post novo: `applyDraft` (`cat:<id>`; imagem = capa, vídeo e texto num `postItem`
-do corpo). Conteúdo dentro do post (ou bloco `postItem` de página, quando o site não tem categorias): `applyContent`
-/ `removeContent`. Cada salvar chama `onApply` (vai para o `edit` do editor) e o modal continua aberto; a mídia é
-um seletor Nenhuma/Imagem/Vídeo (`MediaKind`). O texto é o editor visual `editor/RichTextField.tsx`, que guarda o
-mini-markdown pela conversão de `editor/rich-text.ts` (o HTML do editor nunca é salvo).
+(`currentPath`); os cliques nela não navegam o editor: aba do menu troca a página da prévia (o seletor de aba
+acompanha) e link de post abre aquele post para edição. Fora de um post, cria um post novo (`applyDraft`, `cat:<id>`;
+imagem = capa, vídeo e texto no corpo; `layout` = modelo na Manchete). Dentro de um post, edita o próprio post
+(`postToForm` / `applyPostForm`): o corpo feito só de `text`, `heading` e um `postItem` de vídeo vira um texto
+(`bodyToText`) e volta a ser blocos ao salvar (`textToBody`); corpo com outros blocos deixa o texto para o editor. Site
+sem categorias: as abas são as páginas e o post é um `postItem` no fim delas (`applyContent` / `removeContent`). Cada
+salvar chama `onApply` (vai para o `edit` do editor) e o modal continua aberto. O texto é o editor visual
+`editor/RichTextField.tsx`, que guarda o mini-markdown pela conversão de `editor/rich-text.ts`.
 
 **Colar na descrição**: `pastedHtmlToMarkdown` (`editor/rich-text.ts`) passa o HTML da área de transferência pelo mesmo
 conversor — ficam links, negrito, itálico, sublinhado, títulos, listas e parágrafos; `<style>`/`<script>` e links `javascript:`

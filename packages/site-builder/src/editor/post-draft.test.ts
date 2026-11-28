@@ -4,6 +4,10 @@ import { getTemplate } from "../templates/index.js";
 import {
   applyContent,
   applyDraft,
+  applyPostForm,
+  bodyToText,
+  postToForm,
+  textToBody,
   contentError,
   contentFromBlock,
   EMPTY_CONTENT,
@@ -203,5 +207,55 @@ describe("conteúdo dentro do post", () => {
   test("mídia escolhida sem arquivo pede o arquivo", () => {
     expect(contentError({ ...EMPTY_CONTENT, mediaKind: "image", title: "a" })).toContain("imagem");
     expect(contentError(EMPTY_CONTENT)).toContain("Escreva ou envie");
+  });
+});
+
+describe("editar o próprio post (entrou nele pela prévia)", () => {
+  test("o corpo do Portal (Texto e Título) vira um texto e volta igual", () => {
+    const site = portal();
+    const post = site.posts.find(p => p.blocks.some(b => b.type === "heading"));
+    if (!post) throw new Error("sem post com título");
+    const body = bodyToText(post.blocks);
+    expect(body?.text).toContain("## ");
+    const back = textToBody(body?.text ?? "", "");
+    expect(back.map(b => b.type)).toEqual(post.blocks.map(b => b.type));
+    expect(back.map(b => b.props.text)).toEqual(post.blocks.map(b => b.props.text));
+  });
+
+  test("corpo com imagem no meio: o texto não é editável aqui", () => {
+    const site = portal();
+    const post = site.posts[0];
+    if (!post) throw new Error("sem post");
+    post.blocks = [
+      ...post.blocks,
+      { id: "img", props: { src: "https://x.com/a.jpg" }, type: "image" },
+    ];
+    expect(postToForm(post).textEditable).toBe(false);
+    const res = applyPostForm(site, post.id, { ...postToForm(post), title: "Novo" });
+    const after = res.posts.find(p => p.id === post.id);
+    expect(after?.title).toBe("Novo");
+    expect(after?.blocks).toEqual(post.blocks);
+  });
+
+  test("salvar: título, categoria, modelo, capa e texto do próprio post (endereço igual)", () => {
+    const site = portal();
+    const post = site.posts[0];
+    if (!post) throw new Error("sem post");
+    const form = {
+      ...postToForm(post),
+      category: `cat:${site.categories[2]?.id}`,
+      layout: "small" as const,
+      media: "https://x.com/capa.jpg",
+      mediaKind: "image" as const,
+      text: "Primeiro\n\n## Meio\n\nFim",
+      title: "Título novo",
+    };
+    const after = applyPostForm(site, post.id, form).posts.find(p => p.id === post.id);
+    expect(after?.slug).toBe(post.slug);
+    expect(after?.title).toBe("Título novo");
+    expect(after?.categoryId).toBe(site.categories[2]?.id ?? null);
+    expect(after?.layout).toBe("small");
+    expect(after?.coverImage).toBe("https://x.com/capa.jpg");
+    expect(after?.blocks.map(b => b.type)).toEqual(["text", "heading", "text"]);
   });
 });

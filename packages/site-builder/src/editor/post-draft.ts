@@ -425,3 +425,144 @@ export function removeContent(
   list.splice(at, 1);
   return next;
 }
+
+// ——— Editar o próprio post (modal: entrou num post da prévia) ———
+
+/**
+ * O corpo do post como um texto só, para o editor de texto do modal: blocos "Texto" viram parágrafos, "Título" vira
+ * `## ` (ou `### ` nos níveis menores) e um bloco "Post" com vídeo vira o vídeo do post. `null` quando o corpo tem
+ * algo que o texto não representa (imagem no meio, galeria, bloco com filhos…): aí o texto se edita no editor.
+ */
+export function bodyToText(
+  blocks: Block[]
+): { text: string; video: string } | null {
+  const parts: string[] = [];
+  let video = "";
+  for (const b of blocks) {
+    if (b.children?.length) return null;
+    const p = b.props;
+    if (b.type === "text") {
+      const t = String(p.text ?? "").trim();
+      if (t) parts.push(t);
+    } else if (b.type === "heading") {
+      const t = String(p.text ?? "").trim();
+      if (t) parts.push(`${p.level === "h1" || p.level === "h2" || !p.level ? "##" : "###"} ${t}`);
+      const sub = String(p.subtitle ?? "").trim();
+      if (sub) parts.push(sub);
+    } else if (b.type === "postItem") {
+      const media = String(p.media ?? "").trim();
+      if (media) {
+        if (video || mediaKindOf(media) !== "video") return null;
+        video = media;
+      }
+      const title = String(p.title ?? "").trim();
+      if (title) parts.push(`## ${title}`);
+      const d = String(p.description ?? "").trim();
+      if (d) parts.push(d);
+    } else return null;
+  }
+  return { text: parts.join("\n\n"), video };
+}
+
+/** O texto do modal de volta para blocos do corpo: o vídeo (se houver) no começo, "Título" e "Texto" na ordem. */
+export function textToBody(text: string, video: string): Block[] {
+  const blocks: Block[] = [];
+  if (video.trim()) {
+    const b = createBlock("postItem");
+    b.props = { ...b.props, description: "", media: video.trim(), title: "" };
+    blocks.push(b);
+  }
+  let buffer: string[] = [];
+  const flush = () => {
+    if (!buffer.length) return;
+    const b = createBlock("text");
+    b.props = { ...b.props, text: buffer.join("\n\n") };
+    blocks.push(b);
+    buffer = [];
+  };
+  for (const part of text
+    .split(/\n{2,}/)
+    .map(t => t.trim())
+    .filter(Boolean)) {
+    const h = /^(#{2,3})\s+([^\n]+)$/.exec(part);
+    if (!h) {
+      buffer.push(part);
+      continue;
+    }
+    flush();
+    const b = createBlock("heading");
+    b.props = {
+      ...b.props,
+      align: "left",
+      level: h[1] === "##" ? "h2" : "h3",
+      subtitle: "",
+      text: (h[2] ?? "").trim(),
+    };
+    blocks.push(b);
+  }
+  flush();
+  return blocks;
+}
+
+/** Os campos do modal ao editar um post: dados, mídia (capa ou vídeo) e o texto inteiro do corpo. */
+export interface PostForm {
+  category: string;
+  layout: PostLayout;
+  media: string;
+  mediaKind: MediaKind;
+  text: string;
+  /** O corpo virou texto (dá para editar aqui); falso = o texto se edita no editor. */
+  textEditable: boolean;
+  title: string;
+}
+
+export function postToForm(post: Post): PostForm {
+  const body = bodyToText(post.blocks);
+  const video = body?.video ?? "";
+  const cover = post.coverImage ?? "";
+  return {
+    category: `cat:${post.categoryId ?? ""}`,
+    layout: post.layout === "small" ? "small" : "full",
+    media: video || cover,
+    mediaKind: video ? "video" : cover ? "image" : "none",
+    text: body?.text ?? "",
+    textEditable: body !== null,
+    title: post.title,
+  };
+}
+
+/** O que falta para salvar o post, ou `null`. */
+export function postFormError(form: PostForm): string | null {
+  if (!form.title.trim()) return "Dê um título ao post.";
+  if (form.mediaKind !== "none" && !form.media.trim())
+    return form.mediaKind === "video"
+      ? "Envie o vídeo ou cole o link dele (ou escolha Nenhuma mídia)."
+      : "Envie a imagem (ou escolha Nenhuma mídia).";
+  return null;
+}
+
+/**
+ * Grava o formulário no post: título, categoria, modelo e capa; com o texto editável, o corpo é refeito a partir do
+ * texto (e do vídeo). Vídeo escolhido mantém a capa que o post já tinha (ela aparece nos cartões). O endereço não muda.
+ */
+export function applyPostForm(site: Site, postId: string, form: PostForm): Site {
+  const post = site.posts.find(p => p.id === postId);
+  if (!post) return site;
+  const media = form.media.trim();
+  const patch: Partial<Post> = {
+    categoryId: form.category.slice(4) || null,
+    coverImage:
+      form.mediaKind === "image"
+        ? media || null
+        : form.mediaKind === "none"
+          ? null
+          : post.coverImage,
+    layout: form.layout === "small" ? "small" : undefined,
+    title: form.title.trim(),
+  };
+  if (form.textEditable) {
+    patch.blocks = textToBody(form.text, form.mediaKind === "video" ? media : "");
+    if (!post.excerpt.trim()) patch.excerpt = excerptCut(plainText(form.text));
+  }
+  return updatePost(site, postId, patch);
+}
