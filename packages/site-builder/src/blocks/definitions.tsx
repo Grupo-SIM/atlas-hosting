@@ -7,6 +7,8 @@ import {
   adItemFields,
   adItemsSchema,
   adsEnabled,
+  postAdMedia,
+  postAdsRule,
   sideAdCount,
 } from "./ads.js";
 import { areaflixBlocks } from "./areaflix.js";
@@ -2800,23 +2802,7 @@ const postContent = defineBlock(
         label: "Mostrar imagem, categoria e data antes do texto",
         options: SHOW_OPTIONS,
       },
-      {
-        key: "adSide",
-        kind: "select",
-        label: "Anúncio 300×250 ao lado do 1º parágrafo (só com Anúncios ligados)",
-        options: SHOW_OPTIONS,
-      },
-      {
-        key: "adCount",
-        kind: "number",
-        label:
-          "Anúncios no meio do texto: quantidade máxima (0 = nenhum; texto curto recebe só os que cabem)",
-      },
-      {
-        key: "adEvery",
-        kind: "number",
-        label: "Anúncios no meio do texto: a cada quantos parágrafos",
-      },
+      // Quantos anúncios e onde: no modal Anúncios → Dentro dos posts (todos os posts ou posts escolhidos).
       { key: "adLabel", kind: "text", label: "Rótulo do anúncio no meio do texto" },
     ],
     group: "blog",
@@ -2824,9 +2810,20 @@ const postContent = defineBlock(
     render: (p, ctx) => {
       const post = ctx.current.post;
       const blocks = post?.blocks ?? [];
-      const slots = adsEnabled(ctx)
-        ? inTextAdSlots(blocks, p.adCount, p.adEvery)
-        : [];
+      // A regra do post (se ele tem uma), senão a de todos os posts, senão o padrão do template (estes campos).
+      const rule = postAdsRule(ctx.site, post, {
+        count: p.adCount,
+        every: p.adEvery,
+        side: p.adSide === "yes",
+      });
+      // Anúncios de dentro do post têm mídias próprias; sem nenhuma, o espaço (e o rótulo) não aparece no site.
+      const media = postAdMedia(ctx.site.theme);
+      const has = (k: "postInline" | "postSide") =>
+        ctx.mode === "edit" || media[k].items.some(i => i.src.trim());
+      const slots =
+        adsEnabled(ctx) && has("postInline")
+          ? inTextAdSlots(blocks, rule.count, rule.every)
+          : [];
       return (
         <div className="sb-post-content">
           {p.showMeta === "yes" ? (
@@ -2834,7 +2831,7 @@ const postContent = defineBlock(
               <PostMeta ctx={ctx} />
             </div>
           ) : null}
-          {post && p.adSide === "yes" && adsEnabled(ctx) ? (
+          {post && rule.side && adsEnabled(ctx) && has("postSide") ? (
             <div className="sb-post-adside">
               <AdBox
                 ctx={ctx}
@@ -2843,7 +2840,7 @@ const postContent = defineBlock(
                 link=""
                 seconds={6}
                 size="square"
-                slot="side"
+                slot="postSide"
               />
             </div>
           ) : null}
@@ -2861,7 +2858,7 @@ const postContent = defineBlock(
                     offset={slots.indexOf(i)}
                     seconds={6}
                     size="banner"
-                    slot="banner"
+                    slot="postInline"
                   />
                 </div>
               ) : null}

@@ -76,6 +76,13 @@ sai só com o ranking do momento. **Métrica nova** ("mais comentados"…): acre
 (Atlas) e ela aparece nos blocos. Ao mudar a lista no HTML, `li:last-child` deixa de pegar o último item por causa do
 `<template>`: use `:last-of-type`.
 
+**Anúncios dentro do texto do post**: o bloco `postContent` põe o 300×250 ao lado do 1º parágrafo e faixas no meio
+do texto (`inTextAdSlots`: no máximo `count`, a cada `every` parágrafos, nunca no fim — texto curto recebe menos).
+A regra vem de `postAdsRule`: `post.ads` (regra própria) → `theme.postAds` (JSON, todos os posts) → props do bloco
+(padrão do template). Configura-se no modal de Anúncios, aba "Dentro dos posts" (`editor/PostAdsPanel.tsx`), com
+prévia de um post. As mídias são próprias, separadas das das páginas: chaves `postSide` e `postInline` no
+`theme.adsConfig` (`POST_AD_KEYS`, `postAdMedia`, `withAdConfig`); sem mídia, o espaço não aparece no site.
+
 **Prévias em tela cheia**: `/criador-de-sites/preview/[templateId]` e `/criador-de-sites/aprovacoes/[requestId]/previa` ficam no
 grupo `app/(site-preview)/` (fora do `(auth)`, sem menu e barra do painel; o layout só exige login) e os links abrem em nova aba.
 O `N8nChatWrapper` esconde o chat nessas rotas.

@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { z } from "zod";
 import { defineBlock } from "./define.js";
 import { href } from "./helpers.js";
-import type { Site } from "../model/index.js";
+import type { Post, PostAds, Site } from "../model/index.js";
 import type { FieldDef, RenderContext } from "./types.js";
 
 const str = (d = "") => z.string().default(d);
@@ -178,6 +178,87 @@ export const AD_TITLES: Record<AdKey, string> = {
   side3: "Lateral direita, 3º anúncio",
 };
 
+/**
+ * Regra de todos os posts para os anúncios dentro do texto (`theme.postAds`, JSON), definida no modal Anúncios →
+ * Dentro dos posts. `null` = ainda não definida (vale o padrão do template, no bloco "Conteúdo do post").
+ */
+export function themePostAds(theme: Record<string, string>): PostAds | null {
+  try {
+    const raw = JSON.parse(theme.postAds || "null") as Partial<PostAds> | null;
+    if (!raw || typeof raw !== "object") return null;
+    return cleanPostAds(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** Números dentro dos limites (0–10 anúncios, a cada 1–20 parágrafos). */
+export function cleanPostAds(raw: Partial<PostAds>): PostAds {
+  const n = (v: unknown, lo: number, hi: number, d: number) => {
+    const x = Math.round(Number(v));
+    return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d;
+  };
+  return {
+    count: n(raw.count, 0, 10, 0),
+    every: n(raw.every, 1, 20, 3),
+    side: raw.side === true,
+  };
+}
+
+/** A regra que vale num post: a dele (posts escolhidos), senão a de todos os posts, senão o padrão do template. */
+export function postAdsRule(
+  site: Site,
+  post: Post | undefined,
+  fallback: PostAds
+): PostAds {
+  return post?.ads ?? themePostAds(site.theme) ?? fallback;
+}
+
+/**
+ * Anúncios de **dentro dos posts** — separados dos das páginas (topo e lateral): cada um com as suas mídias, link e
+ * tempo, guardados no mesmo `theme.adsConfig`. Editados no modal de Anúncios, aba "Dentro dos posts".
+ */
+export const POST_AD_KEYS = ["postSide", "postInline"] as const;
+export type PostAdKey = (typeof POST_AD_KEYS)[number];
+export const isPostAdKey = (k: string): k is PostAdKey =>
+  (POST_AD_KEYS as readonly string[]).includes(k);
+
+export const POST_AD_NAMES: Record<PostAdKey, string> = {
+  postInline: "Dentro do post · no meio do texto",
+  postSide: "Dentro do post · ao lado do 1º parágrafo",
+};
+
+function adsConfigObject(theme: Record<string, string>): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(theme.adsConfig || "{}");
+    return raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Mídias, link e tempo dos anúncios de dentro dos posts. */
+export function postAdMedia(
+  theme: Record<string, string>
+): Record<PostAdKey, AdConfig> {
+  const obj = adsConfigObject(theme);
+  return {
+    postInline: adConfigSchema.parse(obj.postInline),
+    postSide: adConfigSchema.parse(obj.postSide),
+  };
+}
+
+/** `theme.adsConfig` novo, com a mudança num anúncio (os outros continuam como estão). */
+export function withAdConfig(
+  theme: Record<string, string>,
+  key: AdKey | PostAdKey,
+  patch: Partial<AdConfig>
+): string {
+  const obj = adsConfigObject(theme);
+  const current = adConfigSchema.parse(obj[key]);
+  return JSON.stringify({ ...obj, [key]: { ...current, ...patch } });
+}
+
 /** Anúncios do site inteiro (`theme.adsConfig`, JSON): valem para todo espaço que não tem mídia própria. */
 export function globalAds(
   theme: Record<string, string>
@@ -239,10 +320,15 @@ export function AdBox({
   offset?: number;
   seconds: number;
   size: "banner" | "side" | "square";
-  /** Anúncio do site (vazio: faixa = topo, lateral/quadrado = 1º da lateral direita). */
-  slot?: AdKey;
+  /**
+   * Anúncio do site (vazio: faixa = topo, lateral/quadrado = 1º da lateral direita). `postSide`/`postInline` são os
+   * de dentro dos posts, com mídias próprias.
+   */
+  slot?: AdKey | PostAdKey;
 }) {
-  const key: AdKey = slot ?? (size === "banner" ? "banner" : "side");
+  const key: AdKey | PostAdKey =
+    slot ?? (size === "banner" ? "banner" : "side");
+  const name = isPostAdKey(key) ? POST_AD_NAMES[key] : AD_NAMES[key];
   if (!adsEnabled(ctx)) {
     // No editor, explica por que o espaço está vazio; no site publicado, não ocupa lugar.
     return ctx.mode === "edit" ? (
@@ -260,7 +346,9 @@ export function AdBox({
   // No portal de notícias só vale o espaço numerado: a mesma mídia em todas as páginas.
   const numbered = ctx.site.theme.variant === "portal";
   const own = numbered ? [] : items.filter(i => SAFE_SRC.test(i.src));
-  const shared = globalAds(ctx.site.theme)[key];
+  const shared = isPostAdKey(key)
+    ? postAdMedia(ctx.site.theme)[key]
+    : globalAds(ctx.site.theme)[key];
   const useOwn = own.length > 0;
   const all = (useOwn ? own : shared.items).filter(i => SAFE_SRC.test(i.src));
   // Cada mídia escolhe as páginas onde aparece; nesta página só passam as dela.
@@ -295,8 +383,8 @@ export function AdBox({
     media.length === 0 ? (
       <div className="sb-ad-ph">
         {all.length
-          ? `${AD_NAMES[key]} — nenhuma mídia marcada para esta página; clique para escolher`
-          : `${AD_NAMES[key]} — clique para escolher a imagem ou o vídeo`}
+          ? `${name} — nenhuma mídia marcada para esta página; clique para escolher`
+          : `${name} — clique para escolher a imagem ou o vídeo`}
       </div>
     ) : (
       media.map((item, i) => {

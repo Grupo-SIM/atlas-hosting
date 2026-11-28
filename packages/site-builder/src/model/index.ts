@@ -91,6 +91,13 @@ export interface Category {
   slug: string;
 }
 
+/** Anúncios dentro do texto de um post: ao lado do 1º parágrafo e no meio do texto (no máximo `count`, a cada `every`). */
+export interface PostAds {
+  count: number;
+  every: number;
+  side: boolean;
+}
+
 export interface Post {
   blocks: Block[];
   categoryId: string | null;
@@ -102,6 +109,8 @@ export interface Post {
    * foto pequena (a Manchete pula ele, e ele entra na lista de cards de foto pequena, pela data).
    */
   layout?: "small";
+  /** Regra própria dos anúncios dentro deste post (modal Anúncios → Dentro dos posts); sem isto, a regra de todos. */
+  ads?: PostAds;
   /** Post que veio da Produção de Conteúdo (PDC): id lá e quando chegou (ISO). */
   origem?: { em: string; pdc: string };
   publishedAt: string | null;

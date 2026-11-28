@@ -47,6 +47,13 @@ export const siteSchema: z.ZodType<Site> = z.object({
       excerpt: z.string(),
       id: z.string(),
       layout: z.literal("small").optional(),
+      ads: z
+        .object({
+          count: z.number().int().min(0).max(10),
+          every: z.number().int().min(1).max(20),
+          side: z.boolean(),
+        })
+        .optional(),
       origem: z
         .object({ em: z.string().max(40), pdc: z.string().max(120) })
         .optional(),

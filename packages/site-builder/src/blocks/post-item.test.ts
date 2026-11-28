@@ -103,3 +103,56 @@ describe("anúncios no meio do texto do post", () => {
   });
 });
 
+describe("regra dos anúncios dentro do post (modal Anúncios → Dentro dos posts)", () => {
+  const postPage = async (site: Site, slug: string) => {
+    const { prelude } = await prerender(
+      createElement(SiteRenderer, { path: `/${slug}/`, site, skipFxRuntime: true })
+    );
+    return (await new Response(prelude).text()).replace(
+      /<style[\s\S]*?<\/style>/g,
+      ""
+    );
+  };
+  const count = (html: string, cls: string) => html.split(cls).length - 1;
+
+  test("a regra do post vale sobre a de todos, que vale sobre o padrão do template", async () => {
+    const site: Site = structuredClone(getTemplate("portal-noticias")?.site as Site);
+    site.theme.ads = "on";
+    // Propagandas de dentro dos posts (separadas das das páginas).
+    site.theme.adsConfig = JSON.stringify({
+      postInline: { items: [{ src: "https://x.com/meio.jpg" }], link: "", seconds: 6 },
+      postSide: { items: [{ src: "https://x.com/lado.jpg" }], link: "", seconds: 6 },
+    });
+    const [a, b] = site.posts.filter(p => p.status === "published" && p.blocks.length >= 4);
+    if (!(a && b)) return;
+    // Todos os posts: nenhum anúncio no meio, nenhum ao lado.
+    site.theme.postAds = JSON.stringify({ count: 0, every: 3, side: false });
+    // Um post escolhido: 1 no meio (a cada 1 parágrafo) e o do lado.
+    a.ads = { count: 1, every: 1, side: true };
+    const htmlA = await postPage(site, a.slug);
+    expect(count(htmlA, "sb-post-adinline")).toBe(1);
+    expect(htmlA).toContain("sb-post-adside");
+    const htmlB = await postPage(site, b.slug);
+    expect(count(htmlB, "sb-post-adinline")).toBe(0);
+    expect(htmlB).not.toContain("sb-post-adside");
+  });
+
+  test("as propagandas de dentro do post são as delas, não as das páginas; sem mídia, nada aparece", async () => {
+    const site: Site = structuredClone(getTemplate("portal-noticias")?.site as Site);
+    site.theme.ads = "on";
+    site.theme.adsConfig = JSON.stringify({
+      banner: { items: [{ src: "https://x.com/topo.jpg" }], link: "", seconds: 6 },
+      postInline: { items: [{ src: "https://x.com/meio.jpg" }], link: "", seconds: 6 },
+    });
+    site.theme.postAds = JSON.stringify({ count: 1, every: 1, side: true });
+    const post = site.posts.find(p => p.status === "published" && p.blocks.length >= 3);
+    if (!post) return;
+    const html = await postPage(site, post.slug);
+    const inline = html.slice(html.indexOf("sb-post-adinline"));
+    expect(inline).toContain("meio.jpg");
+    expect(inline.slice(0, inline.indexOf("</div></div>"))).not.toContain("topo.jpg");
+    // Sem mídia no "ao lado do 1º parágrafo": o espaço não aparece no site.
+    expect(html).not.toContain("sb-post-adside");
+  });
+});
+

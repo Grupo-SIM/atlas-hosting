@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   AD_NAMES,
   type AdItem,
@@ -9,10 +10,12 @@ import {
   isVideoUrl,
 } from "../blocks/ads.js";
 import type { FieldDef } from "../blocks/types.js";
+import type { Site } from "../model/index.js";
 import { ratioLabel } from "./ad-crop.js";
 import { FieldInput, Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
+import { PostAdsPanel } from "./PostAdsPanel.js";
 
 export interface AdValues {
   items: AdItem[];
@@ -27,18 +30,21 @@ export interface AdValues {
 export function AdModal({
   adsOn,
   container,
+  initialTab,
   kind,
   kinds,
   onChange,
   onClose,
   onKind,
   onSideCount,
+  onSite,
   onTurnOn,
   onUpload,
   places,
   previews,
   scope,
   sideCount,
+  site,
   spec,
   title,
   values,
@@ -46,6 +52,8 @@ export function AdModal({
   /** Anúncios ligados no site (`theme.ads`). Desligados, o espaço não aparece no site publicado. */
   adsOn: boolean;
   container?: HTMLElement | null;
+  /** Abre direto numa aba (clique num anúncio de dentro do post: "Dentro dos posts"). */
+  initialTab?: "posts" | "spaces";
   kind?: AdKey;
   /** Posições para escolher no próprio modal (aberto pelo botão "Anúncios"); sem isso, só a clicada. */
   kinds?: readonly AdKey[];
@@ -54,6 +62,8 @@ export function AdModal({
   onKind?: (kind: AdKey) => void;
   /** Quantos anúncios na lateral direita (só quando o template deixa escolher para o site inteiro). */
   onSideCount?: (count: 1 | 2 | 3) => void;
+  /** Grava uma mudança do site inteiro (aba "Dentro dos posts"). Sem isso a aba não aparece. */
+  onSite?: (next: Site, label: string, key: string) => void;
   onTurnOn: () => void;
   onUpload?: (file: File) => Promise<string>;
   /** Onde cada mídia pode aparecer (páginas, posts, categorias): só nos anúncios do site inteiro. */
@@ -61,6 +71,8 @@ export function AdModal({
   /** Primeira mídia de cada posição, para a página de exemplo mostrar o que já está em cada espaço. */
   previews?: Partial<Record<AdKey, string>>;
   sideCount?: 1 | 2 | 3;
+  /** O site (aba "Dentro dos posts": a regra dos anúncios no texto dos posts e a prévia de um post). */
+  site?: Site;
   /** "global" = o anúncio da posição (todas as páginas); "block" = mídia só deste espaço. */
   scope: "block" | "global";
   spec: AdSpec;
@@ -68,6 +80,9 @@ export function AdModal({
   values: AdValues;
 }) {
   const first = values.items.find(i => i.src.trim())?.src.trim() ?? "";
+  // Abas: os espaços do site (topo, lateral) ou os anúncios dentro do texto dos posts.
+  const [tab, setTab] = useState<"posts" | "spaces">(initialTab ?? "spaces");
+  const withPosts = Boolean(site && onSite && scope === "global");
   // Cada mídia: o arquivo, o link dela e (anúncio do site inteiro) as páginas onde aparece.
   const itemFields: FieldDef[] = [
     ...adItemFields,
@@ -100,12 +115,36 @@ export function AdModal({
         <>
           <header>
             <div>
-              <h3>{title}</h3>
+              <h3>
+                {tab === "posts" ? "Anúncios dentro dos posts" : title}
+              </h3>
               <p>
-                {scope === "global"
-                  ? "Cada mídia escolhe onde aparece: em todas as páginas ou só nas que você marcar."
-                  : "Mídia só deste espaço."}
+                {tab === "posts"
+                  ? "Quantos anúncios entram no texto dos posts e onde: para todos os posts, alguns ou um só."
+                  : scope === "global"
+                    ? "Cada mídia escolhe onde aparece: em todas as páginas ou só nas que você marcar."
+                    : "Mídia só deste espaço."}
               </p>
+              {withPosts ? (
+                <div className="sbe-tabs2 sbe-adm-tabs">
+                  <button
+                    aria-pressed={tab === "spaces"}
+                    className={tab === "spaces" ? "on" : ""}
+                    onClick={() => setTab("spaces")}
+                    type="button"
+                  >
+                    Espaços do site
+                  </button>
+                  <button
+                    aria-pressed={tab === "posts"}
+                    className={tab === "posts" ? "on" : ""}
+                    onClick={() => setTab("posts")}
+                    type="button"
+                  >
+                    Dentro dos posts
+                  </button>
+                </div>
+              ) : null}
             </div>
             <button
               aria-label="Fechar"
@@ -117,6 +156,17 @@ export function AdModal({
               <Icon name="x" size={16} />
             </button>
           </header>
+          {tab === "posts" && site && onSite ? (
+            <div className="body">
+              <PostAdsPanel
+                adsOn={adsOn}
+                onSite={onSite}
+                onTurnOn={onTurnOn}
+                onUpload={onUpload}
+                site={site}
+              />
+            </div>
+          ) : (
           <div className="body">
             <div className="sbe-post-form">
               {onSideCount && sideCount ? (
@@ -210,6 +260,7 @@ export function AdModal({
               />
             </section>
           </div>
+          )}
           <footer>
             <button className="sbe-btn dark" onClick={close} type="button">
               Concluir

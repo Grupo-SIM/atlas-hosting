@@ -513,6 +513,18 @@ export const editorCss = `
 .sbe-post-hint{margin:0;padding:9px 11px;border-radius:10px;background:#faf9f6;border:1px dashed var(--line);color:var(--mute);font-size:12px;line-height:1.4}
 .sbe-post-editing-actions{display:flex;gap:6px}
 .sbe-post-saved{margin-right:auto;align-self:center;color:#1f7a3d;font-size:12.5px;font-weight:500}
+.sbe-adm-tabs{margin-top:10px}
+.sbe-postads-media{padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff;gap:8px}
+.sbe-postads-media>div:last-child{display:flex;flex-direction:column;gap:10px}
+.sbe-postads .sbe-check{font-size:12.5px;color:var(--ink)}
+.sbe-postads-list{margin:6px 0 0;padding:4px;list-style:none;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff}
+.sbe-postads-list li{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:6px}
+.sbe-postads-list li:hover{background:var(--chip)}
+.sbe-postads-list label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:12.5px;color:var(--ink);cursor:pointer}
+.sbe-postads-list label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe .sbe-postads-list button{padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--mute);font-size:11px;cursor:pointer}
+.sbe .sbe-postads-list button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.sbe-post-live-head select{max-width:60%}
 .sbe-post-frame .sb-block[data-block-type=whatsappFloat]{position:sticky;bottom:0;height:0;z-index:4}
 .sbe-rte{display:flex;flex-direction:column;border:1px solid var(--field);border-radius:10px;background:#fff;overflow:hidden}
 .sbe-rte:focus-within{border-color:#1d1c1a66}

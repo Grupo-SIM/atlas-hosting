@@ -21,6 +21,7 @@ import {
   adSizeOfKey,
   adSpec,
   globalAds,
+  isPostAdKey,
   sideAdCount,
 } from "../blocks/ads.js";
 import { postPath } from "../blocks/helpers.js";
@@ -686,6 +687,8 @@ export function SiteEditor({
   const [adModal, setAdModal] = useState<{
     blockId?: string;
     kind: AdKey;
+    /** Abre direto numa aba (os anúncios de dentro dos posts têm a deles). */
+    tab?: "posts";
     /** Aberto pelo botão "Anúncios": o modal deixa escolher a posição. */
     pick?: boolean;
   } | null>(null);
@@ -3021,8 +3024,14 @@ export function SiteEditor({
 
   /** Abre o modal do anúncio clicado: a mídia própria do espaço (se tiver) ou o anúncio da posição. */
   const openAd = (adEl: HTMLElement) => {
+    const raw = adEl.getAttribute("data-ad-key") ?? "";
+    // Anúncio de dentro do post: mídias próprias, editadas na aba "Dentro dos posts".
+    if (isPostAdKey(raw)) {
+      setAdModal({ kind: "banner", pick: true, tab: "posts" });
+      return;
+    }
     const kind =
-      (adEl.getAttribute("data-ad-key") as AdKey | null) ??
+      (raw as AdKey | "") ||
       (adEl.classList.contains("sb-ad-banner") ? "banner" : "side");
     const host = adEl.closest<HTMLElement>("[data-block-id]");
     const block = host?.dataset.blockId
@@ -5602,6 +5611,11 @@ export function SiteEditor({
               return (
                 <AdModal
                   adsOn={site.theme.ads === "on"}
+                  initialTab={adModal.tab}
+                  onSite={(next, label, key) =>
+                    edit(next, { key, kind: "Editado", label })
+                  }
+                  site={site}
                   container={centerRef.current}
                   kind={adModal.kind}
                   kinds={AD_KEYS}
