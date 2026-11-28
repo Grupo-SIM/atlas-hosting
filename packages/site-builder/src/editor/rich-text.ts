@@ -255,10 +255,36 @@ function blocksMd(root: NodeLike): string[] {
       const t = clean(inlineMd(node)).replace(/\n/g, " ");
       if (t) out.push(`### ${t}`);
     } else if (tag === "UL" || tag === "OL") {
-      const items = kids(node)
-        .map(li => clean(inlineMd(li)).replace(/\n/g, " "))
-        .filter(Boolean);
-      if (items.length) out.push(items.map(i => `• ${i}`).join("\n"));
+      // Item de lista só leva texto. Vídeo, imagem ou parágrafo dentro de um item (o navegador põe ali quando a
+      // lista está ligada) sai da lista, no mesmo lugar — antes, ia junto como texto e a mídia sumia.
+      let items: string[] = [];
+      const flushItems = () => {
+        if (items.length) out.push(items.map(i => `• ${i}`).join("\n"));
+        items = [];
+      };
+      for (const li of kids(node)) {
+        if (li.nodeType !== 1) continue;
+        const parts = kids(li);
+        const first = parts.findIndex(k => {
+          const t = tagOf(k);
+          return BLOCKS.has(t) || (t !== "" && !SKIP.has(t) && hasBlock(k));
+        });
+        const inline = first < 0 ? parts : parts.slice(0, first);
+        const text = clean(inline.map(inlineMd).join("")).replace(/\n/g, " ");
+        if (text) items.push(text);
+        if (first >= 0) {
+          flushItems();
+          out.push(
+            ...blocksMd({
+              childNodes: parts.slice(first),
+              nodeType: 1,
+              tagName: "DIV",
+              textContent: null,
+            })
+          );
+        }
+      }
+      flushItems();
     } else if (kids(node).some(k => BLOCKS.has(k.tagName?.toUpperCase() ?? ""))) {
       // `<div>` com blocos dentro (colagem, Enter em alguns navegadores): cada bloco é um parágrafo.
       out.push(...blocksMd(node));

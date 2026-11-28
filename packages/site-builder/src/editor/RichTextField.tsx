@@ -227,6 +227,9 @@ export function RichTextField({
       end.collapse(false);
       sel?.addRange(end);
     }
+    // Imagem e vídeo não entram dentro de um item de lista: sai da lista antes.
+    if (document.queryCommandState("insertUnorderedList"))
+      document.execCommand("insertUnorderedList");
     document.execCommand(
       "insertHTML",
       false,

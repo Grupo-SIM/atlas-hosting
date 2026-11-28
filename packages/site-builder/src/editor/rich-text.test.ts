@@ -137,6 +137,14 @@ describe("editor de texto formatado ↔ texto guardado", () => {
     expect(md(html)).toBe(md0);
   });
 
+  test("vídeo e parágrafos dentro de uma lista saem dela (a mídia não some)", () => {
+    expect(
+      md(
+        '<ul><li>a<figure data-media="https://x.com/v.mp4" data-caption="c"><video></video><figcaption>c</figcaption></figure><p>depois</p></li><li>b</li></ul>'
+      )
+    ).toBe("• a\n\n![c](https://x.com/v.mp4)\n\ndepois\n\n• b");
+  });
+
   test("endereço sem protocolo ganha https://", () => {
     expect(normalizeLink("site.com.br")).toBe("https://site.com.br");
     expect(normalizeLink("/contato/")).toBe("/contato/");
