@@ -230,6 +230,40 @@ export function Inline({ text }: { text: string }) {
   return <>{parts}</>;
 }
 
+/**
+ * Mídia no meio do texto: um parágrafo só com `![legenda](endereço)` (imagem, arquivo de vídeo ou link do YouTube,
+ * Instagram, TikTok…). O editor de texto insere com os botões "Imagem" e "Vídeo".
+ */
+export const MEDIA_LINE = /^!\[([^\]\n]*)\]\((\S+)\)$/;
+
+/** A mídia de uma linha `![legenda](endereço)`, com o vídeo com controles (no meio do texto ninguém quer loop mudo). */
+export function TextMedia({ caption, src }: { caption: string; src: string }) {
+  const media = parseMediaSource(src);
+  const tall =
+    media?.kind === "embed" && (media.ratio === "9/16" || media.ratio === "4/5");
+  return (
+    <figure className={tall ? "sb-text-media is-tall" : "sb-text-media"}>
+      {media?.kind === "file" ? (
+        <video controls playsInline preload="metadata" src={media.src} />
+      ) : media?.kind === "embed" ? (
+        <iframe
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowFullScreen
+          className="sb-media-embed"
+          loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+          src={media.src}
+          style={{ aspectRatio: media.ratio }}
+          title={caption || media.title}
+        />
+      ) : (
+        <img alt={caption} loading="lazy" src={safeUrl(src)} />
+      )}
+      {caption ? <figcaption>{caption}</figcaption> : null}
+    </figure>
+  );
+}
+
 export function Img({
   alt = "",
   className,

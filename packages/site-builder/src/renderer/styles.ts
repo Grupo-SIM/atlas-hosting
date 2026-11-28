@@ -174,6 +174,11 @@ export const siteCss = `
 .sb-heading.sb-align-center:has(.sb-watermark){padding-top:20px}
 .sb-text.sb-container{padding-block:3px}
 .sb-text p{margin:0 0 .6em}
+.sb-text-media{margin:1.2em 0}
+.sb-text-media img,.sb-text-media video,.sb-text-media iframe{display:block;width:100%;height:auto;border:0;border-radius:8px;background:#000}
+.sb-text-media img{background:none}
+.sb-text-media.is-tall{max-width:420px;margin-inline:auto}
+.sb-text-media figcaption{margin-top:6px;font-size:.82em;line-height:1.4;opacity:.7}
 .sb-metric-title{margin:0 0 14px}
 .sb-metric-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
 .sb-metric-item{display:flex;align-items:center;gap:12px;min-width:0}

@@ -1,6 +1,7 @@
-import { excerptCut } from "../blocks/helpers.js";
+import { excerptCut, MEDIA_LINE } from "../blocks/helpers.js";
 import { createBlock, newBlockId } from "../blocks/registry.js";
 import type { Block, Post, Site } from "../model/index.js";
+import { mediaLine } from "./rich-text.js";
 import { addPostToPage, uniqueSlug, updatePost } from "./site-ops.js";
 import { findBlock, insertBlock, removeBlock, updateBlockProps } from "./tree.js";
 
@@ -67,6 +68,7 @@ export function postTargets(site: Site): {
 /** Texto corrido do mini-markdown (para o resumo do post nos cartões). */
 export function plainText(markdown: string): string {
   return markdown
+    .replace(/!\[[^\]]*\]\([^)\s]+\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1")
     .replace(/^#{2,3}\s+/gm, "")
     .replace(/^•\s+/gm, "")
@@ -449,6 +451,11 @@ export function bodyToText(
       if (t) parts.push(`${p.level === "h1" || p.level === "h2" || !p.level ? "##" : "###"} ${t}`);
       const sub = String(p.subtitle ?? "").trim();
       if (sub) parts.push(sub);
+    } else if (b.type === "image") {
+      // Imagem do corpo vira mídia no meio do texto; com link próprio, fica no editor (o texto não guarda o link).
+      const src = String(p.src ?? "").trim();
+      if (String(p.url ?? "").trim()) return null;
+      if (src) parts.push(mediaLine(src, String(p.alt ?? "")));
     } else if (b.type === "postItem") {
       const media = String(p.media ?? "").trim();
       if (media) {
@@ -484,6 +491,15 @@ export function textToBody(text: string, video: string): Block[] {
     .split(/\n{2,}/)
     .map(t => t.trim())
     .filter(Boolean)) {
+    // Imagem sozinha no parágrafo volta a ser bloco "Imagem"; vídeo fica no texto (desenhado com controles).
+    const media = MEDIA_LINE.exec(part);
+    if (media && mediaKindOf(media[2] ?? "") === "image") {
+      flush();
+      const b = createBlock("image");
+      b.props = { ...b.props, alt: media[1] ?? "", src: media[2] ?? "", url: "" };
+      blocks.push(b);
+      continue;
+    }
     const h = /^(#{2,3})\s+([^\n]+)$/.exec(part);
     if (!h) {
       buffer.push(part);

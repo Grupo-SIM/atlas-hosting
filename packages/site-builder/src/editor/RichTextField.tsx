@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   htmlToMarkdown,
   markdownToHtml,
+  mediaHtml,
   normalizeLink,
   pastedHtmlToMarkdown,
 } from "./rich-text.js";
@@ -29,16 +30,20 @@ const NONE: Active = {
 /**
  * Campo de texto formatado (como num editor de documentos): título, subtítulo e texto (tamanhos diferentes),
  * negrito, itálico, sublinhado, link e lista. Guarda o mini-markdown que o site desenha (`rich-text.ts`), então
- * o que aparece aqui é o que vai para o site. Colar mantém links e a formatação que o site mostra.
+ * o que aparece aqui é o que vai para o site. Colar mantém links e a formatação que o site mostra. "Imagem" e
+ * "Vídeo" põem uma mídia no meio do texto, onde está o cursor (arquivo enviado ou link do YouTube, Instagram…).
  */
 export function RichTextField({
   label,
   onChange,
+  onUpload,
   placeholder,
   value,
 }: {
   label: string;
   onChange: (markdown: string) => void;
+  /** Envia um arquivo e devolve o endereço (imagem ou vídeo no meio do texto). Sem isso, só por link. */
+  onUpload?: (file: File) => Promise<string>;
   placeholder?: string;
   value: string;
 }) {
@@ -49,6 +54,16 @@ export function RichTextField({
   const [linking, setLinking] = useState<{ range: Range; url: string } | null>(
     null
   );
+  // Imagem ou vídeo no meio do texto: a posição do cursor fica guardada enquanto a pessoa escolhe o arquivo.
+  const [inserting, setInserting] = useState<{
+    busy: boolean;
+    caption: string;
+    error: string;
+    kind: "image" | "video";
+    range: Range | null;
+    url: string;
+  } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   // Abre com o texto guardado uma vez só; depois o editor é a fonte (reescrever o HTML a cada tecla tira o cursor).
   // biome-ignore lint/correctness/useExhaustiveDependencies: só na montagem
@@ -144,6 +159,72 @@ export function RichTextField({
     run("createLink", url);
   };
 
+  /** Abre o painel de imagem/vídeo guardando onde o cursor estava (sem cursor no texto: entra no fim). */
+  const startMedia = (kind: "image" | "video") => {
+    const sel = document.getSelection();
+    const range =
+      sel?.rangeCount && inEditor() ? sel.getRangeAt(0).cloneRange() : null;
+    setLinking(null);
+    setInserting({ busy: false, caption: "", error: "", kind, range, url: "" });
+  };
+
+  const upload = async (file: File) => {
+    if (!(onUpload && inserting)) return;
+    setInserting(i => (i ? { ...i, busy: true, error: "" } : i));
+    try {
+      const url = await onUpload(file);
+      setInserting(i => (i ? { ...i, busy: false, url } : i));
+    } catch (error) {
+      setInserting(i =>
+        i
+          ? {
+              ...i,
+              busy: false,
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Não deu para enviar o arquivo.",
+            }
+          : i
+      );
+    }
+  };
+
+  /** Põe a mídia onde o cursor estava, como um bloco próprio, e deixa uma linha vazia depois para continuar escrevendo. */
+  const insertMedia = () => {
+    if (!inserting) return;
+    const url = inserting.url.trim();
+    if (!url) {
+      setInserting({
+        ...inserting,
+        error:
+          inserting.kind === "video"
+            ? "Envie o vídeo ou cole o link dele."
+            : "Envie a imagem ou cole o endereço dela.",
+      });
+      return;
+    }
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    const sel = document.getSelection();
+    sel?.removeAllRanges();
+    if (inserting.range) sel?.addRange(inserting.range);
+    else {
+      const end = document.createRange();
+      end.selectNodeContents(el);
+      end.collapse(false);
+      sel?.addRange(end);
+    }
+    document.execCommand(
+      "insertHTML",
+      false,
+      `${mediaHtml(normalizeLink(url), inserting.caption.trim())}<p><br></p>`
+    );
+    setInserting(null);
+    emit();
+  };
+
   const tool = (
     on: boolean,
     title: string,
@@ -193,6 +274,18 @@ export function RichTextField({
           <i aria-hidden="true" />
           {tool(Boolean(linking), "Link", startLink, "Link")}
           {tool(
+            inserting?.kind === "image",
+            "Imagem no meio do texto (onde está o cursor)",
+            () => startMedia("image"),
+            "Imagem"
+          )}
+          {tool(
+            inserting?.kind === "video",
+            "Vídeo no meio do texto (arquivo ou link do YouTube, Instagram…)",
+            () => startMedia("video"),
+            "Vídeo"
+          )}
+          {tool(
             active.list,
             "Lista com marcadores",
             () => run("insertUnorderedList"),
@@ -221,6 +314,73 @@ export function RichTextField({
             <button className="sbe-btn" onClick={() => applyLink(true)} type="button">
               Tirar link
             </button>
+          </div>
+        ) : null}
+        {inserting ? (
+          <div className="sbe-rte-link sbe-rte-insert">
+            <input
+              // biome-ignore lint/a11y/noAutofocus: o campo aparece porque a pessoa clicou em Imagem/Vídeo
+              autoFocus
+              onChange={e =>
+                setInserting({ ...inserting, error: "", url: e.target.value })
+              }
+              placeholder={
+                inserting.kind === "video"
+                  ? "Cole o link (YouTube, Instagram, TikTok, .mp4…)"
+                  : "Cole o endereço da imagem"
+              }
+              type="url"
+              value={inserting.url}
+            />
+            {onUpload ? (
+              <>
+                <button
+                  className="sbe-btn"
+                  disabled={inserting.busy}
+                  onClick={() => fileRef.current?.click()}
+                  type="button"
+                >
+                  {inserting.busy ? "Enviando…" : "Enviar arquivo"}
+                </button>
+                <input
+                  accept={inserting.kind === "video" ? "video/*" : "image/*"}
+                  hidden
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void upload(file);
+                  }}
+                  ref={fileRef}
+                  type="file"
+                />
+              </>
+            ) : null}
+            <input
+              onChange={e =>
+                setInserting({ ...inserting, caption: e.target.value })
+              }
+              placeholder="Legenda (opcional)"
+              type="text"
+              value={inserting.caption}
+            />
+            <button
+              className="sbe-btn dark"
+              disabled={inserting.busy}
+              onClick={insertMedia}
+              type="button"
+            >
+              Inserir
+            </button>
+            <button
+              className="sbe-btn"
+              onClick={() => setInserting(null)}
+              type="button"
+            >
+              Cancelar
+            </button>
+            {inserting.error ? (
+              <small className="sbe-error">{inserting.error}</small>
+            ) : null}
           </div>
         ) : null}
         {/* biome-ignore lint/a11y/useSemanticElements: editor de texto formatado precisa de contentEditable */}

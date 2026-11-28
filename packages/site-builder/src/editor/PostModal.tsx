@@ -385,6 +385,7 @@ export function PostModal({
                       key={`${path}:${formKey}`}
                       label="Texto do post"
                       onChange={text => setF({ text })}
+                      onUpload={onUploadImage}
                       placeholder="Escreva o texto. Use a barra acima para título, subtítulo, negrito, link…"
                       value={form.text}
                     />
@@ -467,6 +468,7 @@ export function PostModal({
                     key={`${path}:${formKey}`}
                     label="Texto (opcional)"
                     onChange={text => setContent(c => ({ ...c, text }))}
+                    onUpload={onUploadImage}
                     placeholder="Escreva o texto. Use a barra acima para título, subtítulo, negrito, link…"
                     value={content.text}
                   />

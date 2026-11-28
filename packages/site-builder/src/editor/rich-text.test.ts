@@ -42,7 +42,9 @@ function parse(html: string): FakeNode {
       continue;
     }
     const attrs = m[3] ?? "";
-    const href = /href="([^"]*)"/.exec(attrs)?.[1];
+    const all = Object.fromEntries(
+      [...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2]])
+    );
     const style: Record<string, string> = {};
     for (const decl of (/style="([^"]*)"/.exec(attrs)?.[1] ?? "").split(";")) {
       const [k, v] = decl.split(":").map(x => x.trim());
@@ -50,7 +52,7 @@ function parse(html: string): FakeNode {
     }
     const el: FakeNode = {
       childNodes: [],
-      getAttribute: n => (n === "href" && href ? unescape(href) : null),
+      getAttribute: n => (all[n] !== undefined ? unescape(all[n] ?? "") : null),
       nodeType: 1,
       style,
       tagName: (m[2] ?? "").toUpperCase(),
@@ -125,6 +127,14 @@ describe("editor de texto formatado ↔ texto guardado", () => {
     expect(md("<h1>Manchete</h1><p>corpo com <strong>forte</strong></p>")).toBe(
       "## Manchete\n\ncorpo com **forte**"
     );
+  });
+
+  test("mídia no meio do texto: vira bloco no editor e volta a ser a linha", () => {
+    const md0 = "Antes\n\n![Legenda](https://x.com/v.mp4)\n\nDepois";
+    const html = markdownToHtml(md0);
+    expect(html).toContain('data-media="https://x.com/v.mp4"');
+    expect(html).toContain('contenteditable="false"');
+    expect(md(html)).toBe(md0);
   });
 
   test("endereço sem protocolo ganha https://", () => {

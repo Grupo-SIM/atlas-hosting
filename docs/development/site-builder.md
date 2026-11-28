@@ -40,7 +40,10 @@ imagem = capa, vídeo e texto no corpo; `layout` = modelo na Manchete). Dentro d
 (`bodyToText`) e volta a ser blocos ao salvar (`textToBody`); corpo com outros blocos deixa o texto para o editor. Site
 sem categorias: as abas são as páginas e o post é um `postItem` no fim delas (`applyContent` / `removeContent`). Cada
 salvar chama `onApply` (vai para o `edit` do editor) e o modal continua aberto. O texto é o editor visual
-`editor/RichTextField.tsx`, que guarda o mini-markdown pela conversão de `editor/rich-text.ts`.
+`editor/RichTextField.tsx`, que guarda o mini-markdown pela conversão de `editor/rich-text.ts`. Mídia no meio do
+texto: os botões Imagem/Vídeo inserem `![legenda](endereço)` num parágrafo próprio (`MEDIA_LINE`); no editor é um
+`<figure data-media contenteditable=false>` (`mediaHtml`), no site o `TextMedia` (vídeo com controles, embed do
+YouTube/Instagram/TikTok, imagem e `figcaption`). No corpo do post, bloco `image` sem link ↔ linha de mídia.
 
 **Colar na descrição**: `pastedHtmlToMarkdown` (`editor/rich-text.ts`) passa o HTML da área de transferência pelo mesmo
 conversor — ficam links, negrito, itálico, sublinhado, títulos, listas e parágrafos; `<style>`/`<script>` e links `javascript:`

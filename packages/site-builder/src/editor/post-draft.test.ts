@@ -222,13 +222,18 @@ describe("editar o próprio post (entrou nele pela prévia)", () => {
     expect(back.map(b => b.props.text)).toEqual(post.blocks.map(b => b.props.text));
   });
 
-  test("corpo com imagem no meio: o texto não é editável aqui", () => {
+  test("corpo com imagem com link no meio: o texto não é editável aqui", () => {
     const site = portal();
     const post = site.posts[0];
     if (!post) throw new Error("sem post");
     post.blocks = [
       ...post.blocks,
-      { id: "img", props: { src: "https://x.com/a.jpg" }, type: "image" },
+      // Imagem com link próprio: o texto não guarda o link, então fica no editor.
+      {
+        id: "img",
+        props: { src: "https://x.com/a.jpg", url: "https://anunciante.com" },
+        type: "image",
+      },
     ];
     expect(postToForm(post).textEditable).toBe(false);
     const res = applyPostForm(site, post.id, { ...postToForm(post), title: "Novo" });
@@ -259,3 +264,17 @@ describe("editar o próprio post (entrou nele pela prévia)", () => {
     expect(after?.blocks.map(b => b.type)).toEqual(["text", "heading", "text"]);
   });
 });
+
+describe("imagem e vídeo no meio do texto do post", () => {
+  test("imagem do corpo vira mídia no texto e volta a ser bloco Imagem; vídeo fica no texto", () => {
+    const blocks = textToBody(
+      "Antes\n\n![Foto do evento](https://x.com/a.jpg)\n\nMeio\n\n![Reportagem](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\nDepois",
+      ""
+    );
+    expect(blocks.map(b => b.type)).toEqual(["text", "image", "text"]);
+    expect(blocks[1]?.props.alt).toBe("Foto do evento");
+    expect(String(blocks[2]?.props.text)).toContain("![Reportagem](https://www.youtube.com/watch?v=dQw4w9WgXcQ)");
+    expect(bodyToText(blocks)?.text).toContain("![Foto do evento](https://x.com/a.jpg)");
+  });
+});
+

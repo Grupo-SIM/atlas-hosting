@@ -531,6 +531,12 @@ export const editorCss = `
 .sbe-rte-area>:first-child{margin-top:0}
 .sbe-rte-area ul{padding-left:1.3em}
 .sbe-rte-area a{color:#2f5bd3;text-decoration:underline}
+.sbe-rte-media{margin:.6em 0 .9em;padding:6px;border:1px solid var(--line);border-radius:10px;background:#faf9f6;cursor:default;user-select:none}
+.sbe-rte-media img,.sbe-rte-media video{display:block;max-width:100%;max-height:260px;margin:0 auto;border-radius:6px}
+.sbe-rte-media figcaption{margin-top:4px;font-size:12px;color:var(--mute);text-align:center}
+.sbe-rte-embed{display:flex;align-items:center;justify-content:center;height:120px;border-radius:6px;background:#1d1c1a;color:#fff;font-size:13px}
+.sbe-rte-insert{flex-wrap:wrap}
+.sbe-rte-insert input[type=text]{flex:1 1 160px}
 @container (max-width:760px){.sbe-modal-area .sbe-newpost .body{grid-template-rows:none;overflow:auto}.sbe-modal-area .sbe-newpost .sbe-post-form{overflow:visible}.sbe-modal-area .sbe-newpost .sbe-post-live{flex:none;height:520px}}
 .sbe-check{display:flex;align-items:center;gap:8px;font-size:12px;color:#55524c;cursor:pointer}
 .sbe-check input{width:auto;flex:none}

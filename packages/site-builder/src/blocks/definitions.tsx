@@ -38,11 +38,13 @@ import {
   Img,
   Inline,
   LinkButton,
+  MEDIA_LINE,
   newTab,
   PostCard,
   postPath,
   SocialIcon,
   safeUrl,
+  TextMedia,
   visiblePosts,
   wpDate,
 } from "./helpers.js";
@@ -790,6 +792,12 @@ function Paragraphs({ breaks, text }: { breaks?: boolean; text: string }) {
               </li>
             ))}
           </ul>
+        ) : MEDIA_LINE.test(part.trim()) ? (
+          <TextMedia
+            caption={MEDIA_LINE.exec(part.trim())?.[1] ?? ""}
+            key={part}
+            src={MEDIA_LINE.exec(part.trim())?.[2] ?? ""}
+          />
         ) : part.startsWith("### ") ? (
           <h4 className="sb-text-sub" key={part}>
             <Inline text={part.slice(4).trim()} />
