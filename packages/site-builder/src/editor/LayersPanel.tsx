@@ -324,7 +324,8 @@ export function LayersPanel({
 
       <div className="sbe-pad" style={{ paddingTop: 0 }}>
         <button
-          className="sbe-btn round"
+          aria-expanded={adding}
+          className="sbe-addlink"
           onClick={() => setAdding(a => !a)}
           type="button"
         >

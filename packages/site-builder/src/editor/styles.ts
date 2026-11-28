@@ -514,6 +514,8 @@ export const editorCss = `
 .sbe-post-editing-actions{display:flex;gap:6px}
 .sbe-post-saved{margin-right:auto;align-self:center;color:#1f7a3d;font-size:12.5px;font-weight:500}
 .sbe-adm-tabs{margin-top:10px}
+.sbe .sbe-addlink{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--mute);font-size:13px;font-weight:500;cursor:pointer}
+.sbe .sbe-addlink:hover,.sbe .sbe-addlink[aria-expanded=true]{background:var(--chip);color:var(--ink)}
 .sbe-postads-media{padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff;gap:8px}
 .sbe-postads-media>div:last-child{display:flex;flex-direction:column;gap:10px}
 .sbe-postads .sbe-check{font-size:12.5px;color:var(--ink)}
