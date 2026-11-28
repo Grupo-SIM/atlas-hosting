@@ -71,7 +71,14 @@ const toPostDraft = (
 
 /** O que a prévia aplica ao site: o post novo, o post aberto (editado) ou o post solto da página. */
 type PreviewDraft =
-  | { content: ContentDraft; kind: "new"; layout: PostLayout; tab: string }
+  | {
+      content: ContentDraft;
+      /** A prévia mostra a página do próprio post novo (falso = a pessoa está vendo outra página pelo menu). */
+      drafting: boolean;
+      kind: "new";
+      layout: PostLayout;
+      tab: string;
+    }
   | { form: PostForm; kind: "post"; postId: string }
   | {
       blockId: string | null;
@@ -121,6 +128,8 @@ export function PostModal({
   const front = hasFront(site);
 
   const [path, setPath] = useState(currentPath);
+  /** Criando um post: a prévia mostra outra página (clicou em Início no menu) em vez do post novo. */
+  const [browsing, setBrowsing] = useState(false);
   const route = resolveRoute(site, path, "edit");
   const post = route.kind === "post" ? route.post : undefined;
 
@@ -170,6 +179,11 @@ export function PostModal({
 
   const goTab = (value: string) => {
     setTab(value);
+    // Criando um post: a aba é a categoria dele, e a prévia continua mostrando o post novo.
+    if (!pagesMode) {
+      setBrowsing(false);
+      return;
+    }
     if (value.startsWith("cat:")) {
       const cat = site.categories.find(c => c.id === value.slice(4));
       if (cat) setPath(`/category/${cat.slug}/`);
@@ -271,13 +285,20 @@ export function PostModal({
     if (!href.startsWith("/")) return;
     const next = href.split(/[?#]/)[0] ?? "/";
     const r = resolveRoute(site, next, "edit");
-    if (r.kind === "post") setPath(next);
-    else if (r.kind === "category") {
+    if (r.kind === "post") {
+      setBrowsing(false);
       setPath(next);
+    } else if (r.kind === "category") {
       setTab(`cat:${r.category.id}`);
+      // Criando um post, a aba do menu só escolhe a categoria dele (a prévia continua no post novo).
+      if (browsing || post) {
+        setPath(next);
+        setBrowsing(true);
+      }
     } else if (r.kind === "page") {
       setPath(next);
       if (pagesMode) setTab(`page:${r.page.id}`);
+      else setBrowsing(true);
     }
   };
 
@@ -290,9 +311,9 @@ export function PostModal({
         : pageHost
           ? { blockId, content, host: pageHost, kind: "page" }
           : !post
-            ? { content, kind: "new", layout, tab }
+            ? { content, drafting: !browsing, kind: "new", layout, tab }
             : { kind: "none" },
-    [post?.id, form, blockId, content, layout, tab, pagesMode]
+    [post?.id, form, blockId, content, layout, tab, pagesMode, browsing]
   );
 
   const category = post
@@ -335,15 +356,13 @@ export function PostModal({
                 <>
                   <button
                     className="sbe-post-back"
-                    onClick={() =>
-                      setPath(
-                        category ? `/category/${category.slug}/` : currentPath
-                      )
-                    }
+                    onClick={() => {
+                      setBrowsing(false);
+                      setPath(category ? `/category/${category.slug}/` : "/");
+                    }}
                     type="button"
                   >
-                    ← Voltar para {category?.name ?? "a lista"} (criar outro
-                    post)
+                    ← Criar outro post
                   </button>
                   <label className="sbe-field">
                     <span>Título</span>
@@ -367,18 +386,19 @@ export function PostModal({
                     </select>
                   </label>
                   {front ? (
-                    <LayoutField
+                    <LayoutPicker
+                      cover={form.media}
                       onChange={v => setF({ layout: v })}
+                      title={form.title}
                       value={form.layout}
                     />
                   ) : null}
-                  <MediaField
-                    allowVideo={form.textEditable}
-                    imageLabel="Imagem (capa do post)"
-                    media={form.media}
-                    mediaKind={form.mediaKind}
-                    onChange={(mediaKind, media) => setF({ media, mediaKind })}
+                  <CoverField
+                    onChange={v =>
+                      setF({ media: v, mediaKind: v ? "image" : "none" })
+                    }
                     onUpload={onUploadImage}
+                    value={form.media}
                   />
                   {form.textEditable ? (
                     <RichTextField
@@ -441,8 +461,28 @@ export function PostModal({
                       </span>
                     </div>
                   ) : null}
+                  {!pagesMode && browsing ? (
+                    <div className="sbe-post-editing">
+                      <span>
+                        A prévia mostra outra página: clique num post para
+                        editá-lo.
+                      </span>
+                      <button
+                        className="sbe-btn"
+                        onClick={() => setBrowsing(false)}
+                        type="button"
+                      >
+                        Voltar para o post novo
+                      </button>
+                    </div>
+                  ) : null}
                   {!pagesMode && front ? (
-                    <LayoutField onChange={setLayout} value={layout} />
+                    <LayoutPicker
+                      cover={content.mediaKind === "image" ? content.media : ""}
+                      onChange={setLayout}
+                      title={content.title}
+                      value={layout}
+                    />
                   ) : null}
                   <label className="sbe-field">
                     <span>Título{pagesMode ? " (opcional)" : ""}</span>
@@ -454,16 +494,30 @@ export function PostModal({
                       value={content.title}
                     />
                   </label>
-                  <MediaField
-                    allowVideo
-                    imageLabel={pagesMode ? "Imagem" : "Imagem (capa do post)"}
-                    media={content.media}
-                    mediaKind={content.mediaKind}
-                    onChange={(mediaKind, media) =>
-                      setContent(c => ({ ...c, media, mediaKind }))
-                    }
-                    onUpload={onUploadImage}
-                  />
+                  {pagesMode ? (
+                    <MediaField
+                      allowVideo
+                      imageLabel="Imagem"
+                      media={content.media}
+                      mediaKind={content.mediaKind}
+                      onChange={(mediaKind, media) =>
+                        setContent(c => ({ ...c, media, mediaKind }))
+                      }
+                      onUpload={onUploadImage}
+                    />
+                  ) : (
+                    <CoverField
+                      onChange={v =>
+                        setContent(c => ({
+                          ...c,
+                          media: v,
+                          mediaKind: v ? "image" : "none",
+                        }))
+                      }
+                      onUpload={onUploadImage}
+                      value={content.mediaKind === "image" ? content.media : ""}
+                    />
+                  )}
                   <RichTextField
                     key={`${path}:${formKey}`}
                     label="Texto (opcional)"
@@ -495,34 +549,86 @@ export function PostModal({
   );
 }
 
-/** Modelo do post nas páginas com Manchete. */
-function LayoutField({
+/** Capa do post: a foto dos cartões e destaques (não aparece no texto; fotos e vídeos do conteúdo vão no texto). */
+function CoverField({
   onChange,
+  onUpload,
   value,
 }: {
-  onChange: (v: PostLayout) => void;
-  value: PostLayout;
+  onChange: (v: string) => void;
+  onUpload?: (file: File) => Promise<string>;
+  value: string;
 }) {
   return (
-    <label className="sbe-field">
-      <span>Modelo do post</span>
-      <select
-        onChange={e => onChange(e.target.value as PostLayout)}
-        value={value}
-      >
-        <option value="full">
-          Foto completa — sobe para o destaque (os outros descem)
-        </option>
-        <option value="small">
-          Foto pequena — primeiro card da lista, sem mexer no destaque
-        </option>
-      </select>
-      <small>
-        Foto completa: a capa preenche o cartão grande; o último cartão de foto
-        completa desce e vira card de foto pequena. Foto pequena: imagem ao lado
-        do título, como os cards da lista.
-      </small>
-    </label>
+    <FieldInput
+      field={{
+        help: "É a foto dos cartões e do destaque. Fotos e vídeos do conteúdo vão no texto (botões Imagem e Vídeo).",
+        key: "cover",
+        kind: "image",
+        label: "Imagem de capa (opcional)",
+      }}
+      onChange={v => onChange(String(v ?? ""))}
+      onUpload={onUpload}
+      value={value}
+    />
+  );
+}
+
+/**
+ * Como o post aparece nas páginas com Manchete, em dois cartões desenhados (com a capa e o título do próprio post):
+ * **em destaque** (foto completa, entra no cartão grande e os outros descem) ou **na lista** (imagem pequena ao lado
+ * do título, o primeiro card da lista).
+ */
+function LayoutPicker({
+  cover,
+  onChange,
+  title,
+  value,
+}: {
+  cover: string;
+  onChange: (v: PostLayout) => void;
+  title: string;
+  value: PostLayout;
+}) {
+  const img = cover ? { backgroundImage: `url("${cover.replace(/"/g, "%22")}")` } : undefined;
+  const name = title.trim() || "Título do post";
+  return (
+    <div className="sbe-field">
+      <span>Como o post aparece</span>
+      <div className="sbe-layout-pick">
+        <button
+          aria-pressed={value === "full"}
+          className={value === "full" ? "on" : ""}
+          onClick={() => onChange("full")}
+          type="button"
+        >
+          <span className="sbe-lp-full" style={img}>
+            <b>{name}</b>
+          </span>
+          <strong>Em destaque</strong>
+          <small>
+            Foto completa no cartão grande; os outros posts descem.
+          </small>
+        </button>
+        <button
+          aria-pressed={value === "small"}
+          className={value === "small" ? "on" : ""}
+          onClick={() => onChange("small")}
+          type="button"
+        >
+          <span className="sbe-lp-row">
+            <i style={img} />
+            <span>
+              <b>{name}</b>
+              <em />
+              <em />
+            </span>
+          </span>
+          <strong>Na lista</strong>
+          <small>Imagem pequena ao lado do título, primeiro da lista.</small>
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -638,7 +744,7 @@ function PostPreview({
           site: res.site,
         };
     }
-    if (d.kind === "new" && hasContent(d.content)) {
+    if (d.kind === "new" && (d.drafting || hasContent(d.content))) {
       const res = applyDraft(
         site,
         toPostDraft(
@@ -649,15 +755,21 @@ function PostPreview({
         null,
         PREVIEW_ID
       );
+      // Criando: a prévia é a página do próprio post novo. Vendo outra página: o post novo contornado nela.
       if (res)
-        return {
-          mark: `.sbe-post-frame a[href="${res.path}"]`,
-          markKey: `new-post:${d.layout}`,
-          site: res.site,
-        };
+        return d.drafting
+          ? { mark: "", markKey: "", path: res.path, site: res.site }
+          : {
+              mark: `.sbe-post-frame a[href="${res.path}"]`,
+              markKey: `new-post:${d.layout}`,
+              site: res.site,
+            };
     }
     return { mark: "", markKey: "", site };
   }, [site, d]);
+  // O post novo muda de endereço a cada letra do título: a moldura não remonta por isso.
+  const shownPath = "path" in shown && shown.path ? shown.path : path;
+  const frameKey = "path" in shown && shown.path ? "novo-post" : path;
 
   const devW = DEVICES[device].width;
   const zoom = width ? Math.min(1, width / devW) : 0;
@@ -677,7 +789,7 @@ function PostPreview({
       wrap.getBoundingClientRect().top +
       wrap.scrollTop;
     wrap.scrollTo({ behavior: "smooth", top: Math.max(0, top - 40) });
-  }, [path, shown.markKey, device, zoom > 0]);
+  }, [frameKey, shown.markKey, device, zoom > 0]);
 
   const click = (e: MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -688,7 +800,7 @@ function PostPreview({
     <section aria-label="Prévia" className="sbe-post-live-col">
       <div className="sbe-post-live-head">
         <b>
-          Prévia · {routeName(shown.site, path)} · clique numa aba do menu ou
+          Prévia · {routeName(shown.site, shownPath)} · clique numa aba do menu ou
           num post para editá-lo
         </b>
         <div className="sbe-tabs2">
@@ -719,9 +831,9 @@ function PostPreview({
             {/* Mesmo modo do canvas: rascunhos, espaços de anúncio e avisos aparecem como no editor. */}
             <SiteRenderer
               frameQueries
-              key={path}
+              key={frameKey}
               mode="edit"
-              path={path}
+              path={shownPath}
               site={shown.site}
             />
           </div>

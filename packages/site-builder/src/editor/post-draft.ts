@@ -534,14 +534,15 @@ export interface PostForm {
 
 export function postToForm(post: Post): PostForm {
   const body = bodyToText(post.blocks);
-  const video = body?.video ?? "";
   const cover = post.coverImage ?? "";
+  // A capa é só a foto dos cartões; vídeo (e fotos) do conteúdo ficam no texto, como mídia no lugar deles.
+  const video = body?.video ? mediaLine(body.video, "") : "";
   return {
     category: `cat:${post.categoryId ?? ""}`,
     layout: post.layout === "small" ? "small" : "full",
-    media: video || cover,
-    mediaKind: video ? "video" : cover ? "image" : "none",
-    text: body?.text ?? "",
+    media: cover,
+    mediaKind: cover ? "image" : "none",
+    text: [video, body?.text ?? ""].filter(Boolean).join("\n\n"),
     textEditable: body !== null,
     title: post.title,
   };

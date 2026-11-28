@@ -514,6 +514,21 @@ export const editorCss = `
 .sbe-post-editing-actions{display:flex;gap:6px}
 .sbe-post-saved{margin-right:auto;align-self:center;color:#1f7a3d;font-size:12.5px;font-weight:500}
 .sbe-adm-tabs{margin-top:10px}
+.sbe-layout-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sbe .sbe-layout-pick>button{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:10px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);text-align:left;cursor:pointer}
+.sbe .sbe-layout-pick>button:hover{border-color:#1d1c1a55}
+.sbe .sbe-layout-pick>button.on{border-color:#6a5ad8;box-shadow:0 0 0 3px #6a5ad826}
+.sbe-layout-pick strong{font-size:13px;font-weight:600}
+.sbe-layout-pick small{font-size:11.5px;line-height:1.35;color:var(--mute)}
+.sbe-lp-full{position:relative;display:flex;align-items:flex-end;height:92px;padding:8px;border-radius:8px;background:#3a3833 center/cover no-repeat;overflow:hidden}
+.sbe-lp-full::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.75),rgba(0,0,0,.1))}
+.sbe-lp-full b{position:relative;color:#fff;font-size:12px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sbe-lp-row{display:flex;gap:8px;height:92px;align-items:center;padding:8px;border-radius:8px;background:#f3f1ec}
+.sbe-lp-row>i{flex:none;width:64px;height:48px;border-radius:6px;background:#c9c5bc center/cover no-repeat}
+.sbe-lp-row>span{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
+.sbe-lp-row b{font-size:12px;line-height:1.2;color:#b3261e;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sbe-lp-row em{display:block;height:5px;border-radius:3px;background:#d9d5cc}
+.sbe-lp-row em+em{width:70%}
 .sbe .sbe-addlink{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--mute);font-size:13px;font-weight:500;cursor:pointer}
 .sbe .sbe-addlink:hover,.sbe .sbe-addlink[aria-expanded=true]{background:var(--chip);color:var(--ink)}
 .sbe-postads-media{padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff;gap:8px}

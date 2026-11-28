@@ -2726,14 +2726,21 @@ const postHeader = defineBlock(
   }
 );
 
-function PostMeta({ ctx }: { ctx: RenderContext }) {
+function PostMeta({
+  cover = true,
+  ctx,
+}: {
+  /** Mostra a capa (no Portal ela é só dos cartões e destaques, não do conteúdo do post). */
+  cover?: boolean;
+  ctx: RenderContext;
+}) {
   const post = ctx.current.post;
   if (!post) return null;
   const cat = categoryOf(ctx.site, post);
   const variant = ctx.site.theme.variant;
   return (
     <>
-      <Img src={post.coverImage} />
+      {cover ? <Img src={post.coverImage} /> : null}
       {cat ? <span className="sb-tag">{cat.name}</span> : null}
       {variant === "central" ? (
         <h2 className="sb-ct-post-title">{post.title}</h2>
@@ -2792,6 +2799,11 @@ const postContent = defineBlock(
     adLabel: str("Continua depois da publicidade"),
     /** Anúncio 300×250 ao lado do primeiro parágrafo (como nos portais de notícia). */
     adSide: z.enum(["yes", "no"]).default("no").catch("no"),
+    /**
+     * A capa aparece dentro do post (com a categoria e a data)? `auto`: no Portal não — a capa é a foto dos cartões e
+     * destaques, e as fotos do conteúdo vão no texto —; nos outros temas sim (como no original deles).
+     */
+    metaCover: z.enum(["auto", "yes", "no"]).default("auto").catch("auto"),
     showMeta: z.enum(["yes", "no"]).default("no"),
   }),
   {
@@ -2799,7 +2811,14 @@ const postContent = defineBlock(
       {
         key: "showMeta",
         kind: "select",
-        label: "Mostrar imagem, categoria e data antes do texto",
+        label: "Mostrar categoria e data antes do texto",
+        options: SHOW_OPTIONS,
+      },
+      {
+        customLabel: "Automático (Portal: não; outros: sim)",
+        key: "metaCover",
+        kind: "select",
+        label: "Imagem de capa dentro do post (a capa é a foto dos cartões)",
         options: SHOW_OPTIONS,
       },
       // Quantos anúncios e onde: no modal Anúncios → Dentro dos posts (todos os posts ou posts escolhidos).
@@ -2828,7 +2847,14 @@ const postContent = defineBlock(
         <div className="sb-post-content">
           {p.showMeta === "yes" ? (
             <div className="sb-post-meta">
-              <PostMeta ctx={ctx} />
+              <PostMeta
+                cover={
+                  p.metaCover === "yes" ||
+                  (p.metaCover === "auto" &&
+                    ctx.site.theme.variant !== "portal")
+                }
+                ctx={ctx}
+              />
             </div>
           ) : null}
           {post && rule.side && adsEnabled(ctx) && has("postSide") ? (
