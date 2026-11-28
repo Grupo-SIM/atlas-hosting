@@ -185,6 +185,12 @@ export const siteCss = `
 .sb-metric-link{font-weight:600;line-height:1.3;color:inherit;text-decoration:none}
 .sb-metric-link:hover{text-decoration:underline}
 .sb-metric-note{margin:12px 0 0;font-size:12px;opacity:.65}
+.sb-sidebar-metrics>h4{margin:0 0 14px}
+.sb-sidebar-metrics .sb-metric-list{gap:12px}
+.sb-sidebar-metrics .sb-metric-item{gap:10px;font-size:.92em}
+.sb-sidebar-metrics .sb-metric-img{width:64px}
+.sb-sidebar-metrics .sb-metric-n{font-size:1.4em}
+.sb-sidebar-metrics>a{display:block;margin-top:16px}
 .sb-footer a.sb-footer-sub{padding-left:12px;font-size:.92em;opacity:.85}
 .sb-text .sb-text-title{margin:.9em 0 .35em}
 .sb-text .sb-text-sub{margin:.8em 0 .3em;font-size:clamp(1.15rem,1.5vw,1.35rem);line-height:1.2}

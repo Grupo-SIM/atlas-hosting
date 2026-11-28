@@ -54,6 +54,7 @@ import { instafanBlocks } from "./instafan.js";
 import { kitBlocks } from "./kit.js";
 import {
   METRIC_OPTIONS,
+  MetricList,
   metricAttrs,
   metricBlocks,
   metricSchema,
@@ -2760,31 +2761,89 @@ const postContent = defineBlock(
   }
 );
 
+/** A barra lateral mostra métricas? `auto`: no Portal de Notícias sim (mais lidos), nos outros temas a busca. */
+const sidebarShowsMetrics = (content: string, ctx: RenderContext) =>
+  content === "metrics" ||
+  (content === "auto" && ctx.site.theme.variant === "portal");
+
 const sidebarBanner = defineBlock(
   z.object({
     buttonLabel: str("Pesquisar"),
     categoriesTitle: str("Categorias"),
+    /** O que a lateral mostra: métricas do site (mais lidos…) ou busca + categorias. */
+    content: z
+      .enum(["auto", "metrics", "search"])
+      .default("auto")
+      .catch("auto"),
     image: str(),
+    metric: metricSchema,
+    metricLimit: z.coerce.number().min(1).max(10).default(5).catch(5),
+    metricPeriod: periodSchema,
+    metricTitle: str("Mais lidos"),
     placeholder: str("Digite aqui..."),
     selectLabel: str("Selecionar categoria"),
     url: str("#"),
   }),
   {
     fields: [
-      { key: "placeholder", kind: "text", label: "Texto do campo de busca" },
-      { key: "buttonLabel", kind: "text", label: "Texto do botão" },
-      { key: "categoriesTitle", kind: "text", label: "Título das categorias" },
+      {
+        customLabel: "Automático (Portal: métricas; outros: busca)",
+        key: "content",
+        kind: "select",
+        label: "O que a lateral mostra",
+        options: [
+          { label: "Métricas do site (mais lidos…)", value: "metrics" },
+          { label: "Busca e categorias", value: "search" },
+        ],
+      },
+      { key: "metricTitle", kind: "text", label: "Métricas: título" },
+      {
+        key: "metric",
+        kind: "select",
+        label: "Métricas: o que listar",
+        options: METRIC_OPTIONS,
+      },
+      {
+        key: "metricPeriod",
+        kind: "select",
+        label: "Métricas: período",
+        options: PERIOD_OPTIONS,
+      },
+      { key: "metricLimit", kind: "number", label: "Métricas: quantidade (1–10)" },
+      { key: "placeholder", kind: "text", label: "Busca: texto do campo" },
+      { key: "buttonLabel", kind: "text", label: "Busca: texto do botão" },
+      { key: "categoriesTitle", kind: "text", label: "Busca: título das categorias" },
       {
         key: "selectLabel",
         kind: "text",
-        label: "Texto do seletor de categoria",
+        label: "Busca: texto do seletor de categoria",
       },
       { key: "image", kind: "image", label: "Banner" },
       { key: "url", kind: "url", label: "Link" },
     ],
     group: "blog",
-    label: "Barra lateral (busca + categorias + banner)",
-    render: (p, ctx) => (
+    label: "Barra lateral (métricas ou busca + banner)",
+    render: (p, ctx) =>
+      sidebarShowsMetrics(p.content, ctx) ? (
+        <aside className="sb-sidebar sb-sidebar-metrics">
+          {p.metricTitle ? <h4>{p.metricTitle}</h4> : null}
+          <MetricList
+            ctx={ctx}
+            limit={p.metricLimit}
+            metric={p.metric}
+            period={p.metricPeriod}
+            // O post aberto não entra na lista dele mesmo.
+            pool={visiblePosts(ctx.site, ctx.mode).filter(
+              x => x.id !== ctx.current.post?.id
+            )}
+          />
+          {p.image ? (
+            <a href={safeUrl(p.url)}>
+              <Img src={p.image} />
+            </a>
+          ) : null}
+        </aside>
+      ) : (
       <aside className="sb-sidebar">
         <form
           action={href(ctx, "/pesquisa/")}
@@ -2813,7 +2872,7 @@ const sidebarBanner = defineBlock(
           </a>
         ) : null}
       </aside>
-    ),
+      ),
     type: "sidebarBanner",
   }
 );

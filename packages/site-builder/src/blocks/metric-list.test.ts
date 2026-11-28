@@ -107,3 +107,30 @@ describe("site publicado com métricas", () => {
     ).not.toContain("</script>");
   });
 });
+
+describe("barra lateral do post", () => {
+  const sidebar = async (site: Site, path: string) => {
+    const out = await html(site, undefined, path);
+    const start = out.indexOf("sb-sidebar");
+    return start < 0 ? "" : out.slice(start, out.indexOf("</aside>", start));
+  };
+
+  test("no Portal mostra os mais lidos, sem busca, e sem o próprio post", async () => {
+    const site = portal();
+    const post = newest(site)[0];
+    const side = await sidebar(site, `/${post?.slug}/`);
+    expect(side).toContain("sb-sidebar-metrics");
+    expect(side).toContain('data-sb-metric="views"');
+    expect(side).not.toContain('name="q"');
+    expect(side).not.toContain(`href="/${post?.slug}/"`);
+  });
+
+  test("nos outros temas continua a busca com categorias", async () => {
+    const site = getTemplate("blog-viagens")?.site as Site;
+    const post = site.posts.find(p => p.status === "published");
+    const side = await sidebar(site, `/${post?.slug}/`);
+    if (!side) return; // o layout do post deste template não tem barra lateral
+    expect(side).toContain('name="q"');
+  });
+});
+

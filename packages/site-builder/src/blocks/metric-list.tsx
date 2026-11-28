@@ -128,6 +128,52 @@ function Item({
   );
 }
 
+/**
+ * Lista de métricas pronta (a mesma do bloco "Lista automática"): os posts na ordem da métrica, com os atributos e o
+ * molde que o site publicado usa para se reordenar ao vivo. Usada também pela barra lateral do post.
+ */
+export function MetricList({
+  categoryId,
+  ctx,
+  image = true,
+  limit,
+  metric,
+  number = true,
+  period,
+  pool,
+}: {
+  categoryId?: string;
+  ctx: RenderContext;
+  image?: boolean;
+  limit: number;
+  metric: string;
+  number?: boolean;
+  period: string;
+  pool?: Post[];
+}) {
+  const posts = rankedPosts(ctx, metric, period, limit, pool);
+  return (
+    <ol
+      className="sb-metric-list"
+      {...metricAttrs(metric, period, limit, categoryId)}
+    >
+      {posts.map((post, i) => (
+        <Item
+          ctx={ctx}
+          image={image}
+          key={post.id}
+          n={i + 1}
+          number={number}
+          post={post}
+        />
+      ))}
+      <template data-sb-metric-item="">
+        <Item ctx={ctx} image={image} n={0} number={number} post={null} />
+      </template>
+    </ol>
+  );
+}
+
 const metricList = defineBlock(
   z.object({
     fromCategory: yesNo("no"),
@@ -197,30 +243,16 @@ const metricList = defineBlock(
       return (
         <section className="sb-container sb-metric">
           {p.title ? <h3 className="sb-metric-title">{p.title}</h3> : null}
-          <ol
-            className="sb-metric-list"
-            {...metricAttrs(p.metric, p.period, p.limit, category?.id)}
-          >
-            {posts.map((post, i) => (
-              <Item
-                ctx={ctx}
-                image={image}
-                key={post.id}
-                n={i + 1}
-                number={number}
-                post={post}
-              />
-            ))}
-            <template data-sb-metric-item="">
-              <Item
-                ctx={ctx}
-                image={image}
-                n={0}
-                number={number}
-                post={null}
-              />
-            </template>
-          </ol>
+          <MetricList
+            categoryId={category?.id}
+            ctx={ctx}
+            image={image}
+            limit={p.limit}
+            metric={p.metric}
+            number={number}
+            period={p.period}
+            pool={pool}
+          />
           {ctx.mode === "edit" ? (
             <p className="sb-metric-note">
               {posts.length === 0
