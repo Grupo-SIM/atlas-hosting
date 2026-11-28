@@ -89,5 +89,27 @@ describe("destaque da Manchete", () => {
     // Os 6 mais recentes aparecem em algum lugar da home (Manchete ou primeira lista).
     for (const post of ordered.slice(0, 6)) expect(html).toContain(post.title);
   });
+
+  test("foto pequena da mesma categoria do destaque não vira link dele: vai para a lista", async () => {
+    const site = portal("https://exemplo.com/capa.jpg");
+    const novo = site.posts.find(p => p.id === "novo");
+    if (!novo) throw new Error("sem post");
+    novo.layout = "small";
+    // O destaque passa a ser outro post da mesma categoria do novo.
+    const leadPost = site.posts.find(p => p.id !== "novo" && p.status === "published");
+    if (leadPost) {
+      leadPost.publishedAt = "2098-01-01";
+      leadPost.categoryId = novo.categoryId;
+    }
+    const out = await lead(site);
+    expect(out).not.toContain("Post novo");
+    const { prelude } = await prerender(
+      createElement(SiteRenderer, { path: "/", site, skipFxRuntime: true })
+    );
+    const html = await new Response(prelude).text();
+    const feed = html.slice(html.indexOf("sb-news-feed"));
+    const firstRow = feed.slice(feed.indexOf("sb-news-row"), feed.indexOf("</article>"));
+    expect(firstRow).toContain("Post novo");
+  });
 });
 

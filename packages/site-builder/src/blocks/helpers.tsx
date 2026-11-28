@@ -78,7 +78,8 @@ export function planFront(posts: Post[], relatedCount: number): FrontPlan {
   const photos = full.slice(1, 3);
   const used = new Set([lead?.id, ...photos.map(p => p.id)]);
   const related = lead?.categoryId
-    ? posts
+    ? full
+        // Post de foto pequena nunca entra na Manchete, nem como link: ele é o card da lista.
         .filter(p => !used.has(p.id) && p.categoryId === lead.categoryId)
         .slice(0, Math.max(0, relatedCount))
     : [];
