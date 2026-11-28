@@ -1,4 +1,11 @@
-import { INLINE_RE, MEDIA_LINE } from "../blocks/helpers.js";
+import {
+  DEFAULT_MEDIA_LAYOUT,
+  INLINE_RE,
+  MEDIA_LINE,
+  type MediaLayout,
+  mediaLayoutText,
+  parseMediaLayout,
+} from "../blocks/helpers.js";
 import { parseMediaSource } from "../blocks/youtube.js";
 
 /**
@@ -44,7 +51,11 @@ const lineHtml = (text: string) =>
  * Mídia no meio do texto, como aparece no editor: um bloco que não se edita por dentro (apaga inteiro), com a prévia
  * da imagem ou do vídeo e a legenda. O endereço e a legenda ficam em `data-media` / `data-caption`.
  */
-export function mediaHtml(src: string, caption: string): string {
+export function mediaHtml(
+  src: string,
+  caption: string,
+  layout: MediaLayout = DEFAULT_MEDIA_LAYOUT
+): string {
   const media = parseMediaSource(src);
   const inner =
     media?.kind === "file"
@@ -52,12 +63,24 @@ export function mediaHtml(src: string, caption: string): string {
       : media?.kind === "embed"
         ? `<div class="sbe-rte-embed">▶ ${escapeHtml(media.title || "Vídeo")}</div>`
         : `<img src="${escapeHtml(src)}" alt="">`;
-  return `<figure class="sbe-rte-media" contenteditable="false" data-caption="${escapeHtml(caption)}" data-media="${escapeHtml(src)}">${inner}${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
+  // Largura e alinhamento escolhidos (painel "Mídia selecionada"): o editor já mostra como fica no site.
+  const style = `${layout.width < 100 ? `width:${layout.width}%;` : ""}${
+    layout.align === "left"
+      ? "margin-right:auto;"
+      : layout.align === "right"
+        ? "margin-left:auto;"
+        : "margin-inline:auto;"
+  }`;
+  return `<figure class="sbe-rte-media" contenteditable="false" data-align="${layout.align}" data-caption="${escapeHtml(caption)}" data-media="${escapeHtml(src)}" data-width="${layout.width}" style="${style}">${inner}${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
 }
 
 /** Linha `![legenda](endereço)` do texto guardado. */
-export const mediaLine = (src: string, caption: string) =>
-  `![${caption.replace(/[\]\n]/g, " ").trim()}](${src.trim().replace(/\s/g, "%20")})`;
+export const mediaLine = (
+  src: string,
+  caption: string,
+  layout: MediaLayout = DEFAULT_MEDIA_LAYOUT
+) =>
+  `![${caption.replace(/[\]\n]/g, " ").trim()}](${src.trim().replace(/\s/g, "%20")})${mediaLayoutText(layout)}`;
 
 /** Texto guardado → HTML para abrir no editor. */
 export function markdownToHtml(md: string): string {
@@ -67,7 +90,12 @@ export function markdownToHtml(md: string): string {
     .filter(Boolean)
     .map(part => {
       const media = MEDIA_LINE.exec(part);
-      if (media) return mediaHtml(media[2] ?? "", media[1] ?? "");
+      if (media)
+        return mediaHtml(
+          media[2] ?? "",
+          media[1] ?? "",
+          parseMediaLayout(media[3])
+        );
       if (part.startsWith("### "))
         return `<h4>${lineHtml(part.slice(4).trim())}</h4>`;
       if (part.startsWith("## "))
@@ -234,7 +262,15 @@ function blocksMd(root: NodeLike): string[] {
     const mediaSrc = node.getAttribute?.("data-media");
     if (tag === "FIGURE" && mediaSrc) {
       flush();
-      out.push(mediaLine(mediaSrc, node.getAttribute?.("data-caption") ?? ""));
+      out.push(
+        mediaLine(
+          mediaSrc,
+          node.getAttribute?.("data-caption") ?? "",
+          parseMediaLayout(
+            `w=${node.getAttribute?.("data-width") ?? ""} a=${node.getAttribute?.("data-align") ?? ""}`
+          )
+        )
+      );
       continue;
     }
     // Elemento de texto com parágrafos dentro (o `<b>` que embrulha tudo no Google Docs): conta como contêiner.

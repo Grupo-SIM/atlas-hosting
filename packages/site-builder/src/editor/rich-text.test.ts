@@ -145,6 +145,15 @@ describe("editor de texto formatado ↔ texto guardado", () => {
     ).toBe("• a\n\n![c](https://x.com/v.mp4)\n\ndepois\n\n• b");
   });
 
+  test("tamanho e posição da mídia vão e voltam (largura toda no centro não escreve nada)", () => {
+    const md0 = "![c](https://x.com/v.mp4){w=60 a=left}\n\n![d](https://x.com/a.jpg)";
+    const html = markdownToHtml(md0);
+    expect(html).toContain('data-width="60"');
+    expect(html).toContain('data-align="left"');
+    expect(html).toContain("width:60%");
+    expect(md(html)).toBe(md0);
+  });
+
   test("endereço sem protocolo ganha https://", () => {
     expect(normalizeLink("site.com.br")).toBe("https://site.com.br");
     expect(normalizeLink("/contato/")).toBe("/contato/");

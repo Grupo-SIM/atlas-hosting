@@ -572,6 +572,12 @@ export const editorCss = `
 .sbe-rte-row>span{flex:none;width:58px;font-size:12px;font-weight:600;color:var(--ink)}
 .sbe-rte-row>input{flex:1;min-width:0}
 .sbe-rte-actions{display:flex;justify-content:flex-end;gap:6px}
+.sbe-rte-media{cursor:pointer;box-sizing:border-box}
+.sbe-rte-media:hover{border-color:#6a5ad866}
+.sbe-rte-media.is-selected{border-color:#6a5ad8;box-shadow:0 0 0 3px #6a5ad826}
+.sbe-rte-row input[type=range]{flex:1;min-width:80px;accent-color:#6a5ad8}
+.sbe-rte-size{flex:none;width:40px;font-size:12px;text-align:right}
+.sbe-rte-row .sbe-tabs2{flex-wrap:wrap}
 @container (max-width:760px){.sbe-modal-area .sbe-newpost .body{grid-template-rows:none;overflow:auto}.sbe-modal-area .sbe-newpost .sbe-post-form{overflow:visible}.sbe-modal-area .sbe-newpost .sbe-post-live{flex:none;height:520px}}
 .sbe-check{display:flex;align-items:center;gap:8px;font-size:12px;color:#55524c;cursor:pointer}
 .sbe-check input{width:auto;flex:none}

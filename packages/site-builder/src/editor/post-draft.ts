@@ -493,7 +493,7 @@ export function textToBody(text: string, video: string): Block[] {
     .filter(Boolean)) {
     // Imagem sozinha no parágrafo volta a ser bloco "Imagem"; vídeo fica no texto (desenhado com controles).
     const media = MEDIA_LINE.exec(part);
-    if (media && mediaKindOf(media[2] ?? "") === "image") {
+    if (media && !media[3] && mediaKindOf(media[2] ?? "") === "image") {
       flush();
       const b = createBlock("image");
       b.props = { ...b.props, alt: media[1] ?? "", src: media[2] ?? "", url: "" };

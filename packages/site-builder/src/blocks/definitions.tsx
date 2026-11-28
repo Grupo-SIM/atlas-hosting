@@ -42,6 +42,7 @@ import {
   LinkButton,
   MEDIA_LINE,
   newTab,
+  parseMediaLayout,
   PostCard,
   planFront,
   postPath,
@@ -799,6 +800,7 @@ function Paragraphs({ breaks, text }: { breaks?: boolean; text: string }) {
           <TextMedia
             caption={MEDIA_LINE.exec(part.trim())?.[1] ?? ""}
             key={part}
+            layout={parseMediaLayout(MEDIA_LINE.exec(part.trim())?.[3])}
             src={MEDIA_LINE.exec(part.trim())?.[2] ?? ""}
           />
         ) : part.startsWith("### ") ? (

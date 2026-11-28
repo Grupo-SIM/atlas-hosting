@@ -64,6 +64,13 @@ export function RichTextField({
     url: string;
   } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** Imagem ou vídeo do texto selecionado (clique nele): alinhamento, tamanho e legenda. */
+  const [picked, setPicked] = useState<{
+    align: "center" | "left" | "right";
+    caption: string;
+    el: HTMLElement;
+    width: number;
+  } | null>(null);
 
   // Abre com o texto guardado uma vez só; depois o editor é a fonte (reescrever o HTML a cada tecla tira o cursor).
   // biome-ignore lint/correctness/useExhaustiveDependencies: só na montagem
@@ -239,6 +246,61 @@ export function RichTextField({
     emit();
   };
 
+  /** Clique numa mídia do texto: seleciona (abre o painel); clicar de novo nela ou no texto fecha. */
+  const pickMedia = (target: HTMLElement) => {
+    const fig = target.closest<HTMLElement>("figure[data-media]");
+    for (const el of Array.from(
+      ref.current?.querySelectorAll(".sbe-rte-media.is-selected") ?? []
+    ))
+      el.classList.remove("is-selected");
+    if (!fig || fig === picked?.el) {
+      setPicked(null);
+      return;
+    }
+    fig.classList.add("is-selected");
+    setLinking(null);
+    setInserting(null);
+    setPicked({
+      align:
+        (fig.dataset.align as "center" | "left" | "right" | undefined) ??
+        "center",
+      caption: fig.dataset.caption ?? "",
+      el: fig,
+      width: Math.min(100, Math.max(20, Number(fig.dataset.width) || 100)),
+    });
+  };
+
+  /** Muda a mídia selecionada no próprio editor (o texto guardado sai dela) e na prévia. */
+  const updatePicked = (
+    patch: Partial<{ align: "center" | "left" | "right"; caption: string; width: number }>
+  ) => {
+    if (!picked) return;
+    const next = { ...picked, ...patch };
+    const { el } = next;
+    el.dataset.align = next.align;
+    el.dataset.width = String(next.width);
+    el.dataset.caption = next.caption;
+    el.style.width = next.width < 100 ? `${next.width}%` : "";
+    el.style.marginLeft = next.align === "left" ? "" : "auto";
+    el.style.marginRight = next.align === "right" ? "" : "auto";
+    let cap = el.querySelector("figcaption");
+    if (next.caption.trim()) {
+      if (!cap) {
+        cap = document.createElement("figcaption");
+        el.appendChild(cap);
+      }
+      cap.textContent = next.caption;
+    } else cap?.remove();
+    setPicked(next);
+    emit();
+  };
+
+  const removePicked = () => {
+    picked?.el.remove();
+    setPicked(null);
+    emit();
+  };
+
   const tool = (
     on: boolean,
     title: string,
@@ -306,6 +368,71 @@ export function RichTextField({
             "• Lista"
           )}
         </div>
+        {picked ? (
+          <div className="sbe-rte-panel">
+            <div className="sbe-rte-row">
+              <span>Posição</span>
+              <div className="sbe-tabs2">
+                {(
+                  [
+                    ["left", "Esquerda"],
+                    ["center", "Centro"],
+                    ["right", "Direita"],
+                  ] as const
+                ).map(([value, text]) => (
+                  <button
+                    aria-pressed={picked.align === value}
+                    className={picked.align === value ? "on" : ""}
+                    key={value}
+                    onClick={() => updatePicked({ align: value })}
+                    type="button"
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="sbe-rte-row">
+              <span>Tamanho</span>
+              <input
+                aria-label="Tamanho da mídia em % da largura do texto"
+                max={100}
+                min={20}
+                onChange={e => updatePicked({ width: Number(e.target.value) })}
+                step={5}
+                type="range"
+                value={picked.width}
+              />
+              <b className="sbe-rte-size">{picked.width}%</b>
+              <div className="sbe-tabs2">
+                {[25, 50, 75, 100].map(w => (
+                  <button
+                    className={picked.width === w ? "on" : ""}
+                    key={w}
+                    onClick={() => updatePicked({ width: w })}
+                    type="button"
+                  >
+                    {w}%
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="sbe-rte-row">
+              <span>Legenda</span>
+              <input
+                onChange={e => updatePicked({ caption: e.target.value })}
+                placeholder="Opcional"
+                type="text"
+                value={picked.caption}
+              />
+            </label>
+            <div className="sbe-rte-actions">
+              <button className="sbe-btn danger" onClick={removePicked} type="button">
+                Remover mídia
+              </button>
+            </div>
+          </div>
+        ) : null}
         {linking ? (
           <div className="sbe-rte-panel">
             <label className="sbe-rte-row">
@@ -434,6 +561,7 @@ export function RichTextField({
           onFocus={() =>
             document.execCommand("defaultParagraphSeparator", false, "p")
           }
+          onClick={e => pickMedia(e.target as HTMLElement)}
           onInput={emit}
           onKeyUp={refresh}
           onPaste={e => {

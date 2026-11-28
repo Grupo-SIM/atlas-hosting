@@ -277,15 +277,60 @@ export function Inline({ text }: { text: string }) {
  * Mídia no meio do texto: um parágrafo só com `![legenda](endereço)` (imagem, arquivo de vídeo ou link do YouTube,
  * Instagram, TikTok…). O editor de texto insere com os botões "Imagem" e "Vídeo".
  */
-export const MEDIA_LINE = /^!\[([^\]\n]*)\]\((\S+)\)$/;
+export const MEDIA_LINE = /^!\[([^\]\n]*)\]\((\S+)\)(?:\{([^}\n]*)\})?$/;
+
+/** Como a mídia fica no texto: largura (% do texto, 20–100) e alinhamento. */
+export interface MediaLayout {
+  align: "center" | "left" | "right";
+  width: number;
+}
+
+export const DEFAULT_MEDIA_LAYOUT: MediaLayout = { align: "center", width: 100 };
+
+/** Os ajustes do fim da linha (`{w=60 a=left}`); o que faltar fica no padrão (largura toda, no centro). */
+export function parseMediaLayout(raw: string | undefined): MediaLayout {
+  const w = /(?:^|\s)w=(\d{1,3})(?:\s|$)/.exec(raw ?? "")?.[1];
+  const a = /(?:^|\s)a=(left|center|right)(?:\s|$)/.exec(raw ?? "")?.[1];
+  const width = Math.min(100, Math.max(20, Number(w) || 100));
+  return {
+    align: (a as MediaLayout["align"] | undefined) ?? "center",
+    width,
+  };
+}
+
+/** Os ajustes como texto (`{w=60 a=left}`), ou vazio quando é o padrão. */
+export function mediaLayoutText(layout: MediaLayout): string {
+  const parts = [
+    layout.width < 100 ? `w=${Math.round(layout.width)}` : "",
+    layout.align !== "center" ? `a=${layout.align}` : "",
+  ].filter(Boolean);
+  return parts.length ? `{${parts.join(" ")}}` : "";
+}
 
 /** A mídia de uma linha `![legenda](endereço)`, com o vídeo com controles (no meio do texto ninguém quer loop mudo). */
-export function TextMedia({ caption, src }: { caption: string; src: string }) {
+export function TextMedia({
+  caption,
+  layout = DEFAULT_MEDIA_LAYOUT,
+  src,
+}: {
+  caption: string;
+  layout?: MediaLayout;
+  src: string;
+}) {
   const media = parseMediaSource(src);
   const tall =
     media?.kind === "embed" && (media.ratio === "9/16" || media.ratio === "4/5");
   return (
-    <figure className={tall ? "sb-text-media is-tall" : "sb-text-media"}>
+    <figure
+      className={[
+        "sb-text-media",
+        tall ? "is-tall" : "",
+        `is-${layout.align}`,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      style={layout.width < 100 ? { width: `${layout.width}%` } : undefined}
+    >
       {media?.kind === "file" ? (
         <video controls playsInline preload="metadata" src={media.src} />
       ) : media?.kind === "embed" ? (
