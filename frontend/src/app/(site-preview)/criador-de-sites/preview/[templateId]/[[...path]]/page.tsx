@@ -1,7 +1,13 @@
-import { isWordpressTemplate, SiteRenderer } from "@repo/site-builder";
+import {
+  isAdminTemplate,
+  isWordpressTemplate,
+  SiteRenderer,
+} from "@repo/site-builder";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ExclusivityAction } from "@/app/(auth)/criador-de-sites/exclusividades/components/ExclusivityControls";
+import UseTemplateButton from "@/app/(auth)/criador-de-sites/novo/components/UseTemplateButton";
 import { hasAreaAccess } from "@/lib/permissions/access";
 import {
   canUseWordpressTemplates,
@@ -13,8 +19,6 @@ import {
 } from "@/lib/site-builder/templates";
 import { blocksOthers } from "@/lib/template-exclusivity/rules";
 import { getTemplateState } from "@/lib/template-exclusivity/status";
-import { ExclusivityAction } from "@/app/(auth)/criador-de-sites/exclusividades/components/ExclusivityControls";
-import UseTemplateButton from "@/app/(auth)/criador-de-sites/novo/components/UseTemplateButton";
 
 export const metadata: Metadata = {
   title: "Prévia do template - Atlas Hosting",
@@ -30,7 +34,7 @@ export default async function TemplatePreviewPage({
   const user = await requireBuilderUser();
   const { path = [], templateId } = await params;
   const template = await getEffectiveTemplate(templateId);
-  if (!template) notFound();
+  if (!template || (isAdminTemplate(template.id) && !user.isAdmin)) notFound();
   if (
     isWordpressTemplate(template.id) &&
     !(await canUseWordpressTemplates(user))

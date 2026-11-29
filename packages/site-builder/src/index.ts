@@ -55,16 +55,6 @@ export {
   themeFont,
 } from "./renderer/fonts.js";
 export {
-  isSlugTaken,
-  type Route,
-  resolveRoute,
-  slugify,
-} from "./renderer/routes.js";
-export {
-  SiteRenderer,
-  type SiteRendererProps,
-} from "./renderer/SiteRenderer.js";
-export {
   isMetricKey,
   isMetricPeriod,
   METRIC_PERIODS,
@@ -74,10 +64,22 @@ export {
   type MetricsLive,
   type SiteMetrics,
 } from "./renderer/metrics.js";
+export {
+  isSlugTaken,
+  type Route,
+  resolveRoute,
+  slugify,
+} from "./renderer/routes.js";
+export {
+  SiteRenderer,
+  type SiteRendererProps,
+} from "./renderer/SiteRenderer.js";
 export { thumbnailHash, thumbnailSite } from "./renderer/thumbnail.js";
 export {
   getTemplate,
+  isAdminTemplate,
   isWordpressTemplate,
+  listAdminTemplates,
   listTemplates,
   listWordpressTemplates,
   peekTemplate,

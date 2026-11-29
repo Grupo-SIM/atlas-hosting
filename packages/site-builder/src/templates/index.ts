@@ -74,10 +74,13 @@ const templates: SiteTemplate[] = [
 ];
 
 /**
- * Fora da lista, mas ainda resolvidos por `getTemplate`: sites já criados guardam o
- * `templateId` e o editor usa o template original para "restaurar".
+ * Só contas admin veem na galeria, na prévia e na criação (a checagem é do servidor). Fora de `listTemplates`, mas
+ * resolvidos por `getTemplate`: o editor usa o template original para "restaurar" sites já criados.
  */
-const legacyTemplates: SiteTemplate[] = [spyhacker];
+const adminTemplates: SiteTemplate[] = [spyhacker];
+
+export const isAdminTemplate = (id: string): boolean =>
+  adminTemplates.some(t => t.id === id);
 
 /** Prefixo do id das cópias para sites importados do WordPress (`wp-<id do original>`). */
 export const WORDPRESS_PREFIX = "wp-";
@@ -124,10 +127,14 @@ export const listTemplates = (): TemplateMeta[] => templates.map(metaOf);
 export const listWordpressTemplates = (): TemplateMeta[] =>
   wordpressTemplates.map(metaOf);
 
+/** Os templates de admin (não liste para quem não é admin). */
+export const listAdminTemplates = (): TemplateMeta[] =>
+  adminTemplates.map(metaOf);
+
 const everything = () => [
   ...templates,
   ...wordpressTemplates,
-  ...legacyTemplates,
+  ...adminTemplates,
 ];
 
 /**

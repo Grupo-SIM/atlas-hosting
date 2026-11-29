@@ -3,6 +3,7 @@
 import {
   type Category,
   imageFormatError,
+  isAdminTemplate,
   isWordpressTemplate,
   mediaKindOf,
   type Post,
@@ -92,7 +93,9 @@ export async function createSite(input: {
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
 
   const template = await getEffectiveTemplate(input.templateId);
-  if (!template) return { error: "Template não encontrado.", ok: false };
+  if (!template || (isAdminTemplate(template.id) && !user.isAdmin)) {
+    return { error: "Template não encontrado.", ok: false };
+  }
   // Cópias para sites importados do WordPress: só o admin master e quem ele liberou.
   if (
     isWordpressTemplate(template.id) &&

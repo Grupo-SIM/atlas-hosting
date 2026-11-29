@@ -1,4 +1,5 @@
 import {
+  listAdminTemplates,
   listTemplates,
   listWordpressTemplates,
   peekTemplate,
@@ -45,6 +46,9 @@ export default async function NewSitePage() {
   const wordpress = await canUseWordpressTemplates(user);
   const metas = [
     ...listTemplates().map(meta => ({ meta, wordpress: false })),
+    ...(user.isAdmin
+      ? listAdminTemplates().map(meta => ({ meta, wordpress: false }))
+      : []),
     ...(wordpress
       ? listWordpressTemplates().map(meta => ({ meta, wordpress: true }))
       : []),
