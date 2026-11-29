@@ -46,6 +46,7 @@ const Footer = dynamic(
   { ssr: false }
 );
 
+import { QuietBoundary } from "@/components/QuietBoundary";
 import { LazySection } from "./landing/components/LazySection";
 import { SmoothScroll } from "./landing/components/SmoothScroll";
 
@@ -76,12 +77,14 @@ export default function Home() {
           </div>
 
           <div className="pointer-events-none absolute inset-0 z-0 opacity-10">
-            <Threads
-              amplitude={0.5}
-              color={[0, 0, 0]}
-              distance={1.8}
-              enableMouseInteraction={false}
-            />
+            <QuietBoundary name="fundo animado">
+              <Threads
+                amplitude={0.5}
+                color={[0, 0, 0]}
+                distance={1.8}
+                enableMouseInteraction={false}
+              />
+            </QuietBoundary>
           </div>
 
           <div className="relative z-20">

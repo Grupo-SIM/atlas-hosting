@@ -20,6 +20,34 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { isStaleBuildError, reportClientError } from "@/lib/client-error";
+
+/**
+ * Chama o login sem deixar uma falha de rede ou do servidor derrubar a tela inteira ("Algo deu errado"): o erro
+ * vira mensagem no formulário. Redirecionamento do Next segue o caminho normal.
+ */
+async function safeLogin(
+  prev: ActionResponse,
+  data: LoginFormInputs
+): Promise<ActionResponse> {
+  try {
+    return await login(prev, data);
+  } catch (error) {
+    const digest = (error as { digest?: unknown } | null)?.digest;
+    if (typeof digest === "string" && digest.startsWith("NEXT_")) throw error;
+    reportClientError(error, "login");
+    if (isStaleBuildError(error)) {
+      // A página é de antes de uma atualização do sistema: recarrega para pegar a versão nova.
+      window.location.reload();
+      return { message: "Atualizando a página...", status: "error" };
+    }
+    return {
+      message:
+        "Não foi possível entrar agora. Verifique sua conexão e tente novamente.",
+      status: "error",
+    };
+  }
+}
 
 interface LoginFormProps {
   redirectTo?: string;
@@ -45,7 +73,7 @@ export default function LoginForm({ redirectTo }: LoginFormProps) {
   const [actionState, doLogin, isPending] = useActionState<
     ActionResponse,
     LoginFormInputs
-  >(login, {
+  >(safeLogin, {
     message: "",
     status: "idle",
   });

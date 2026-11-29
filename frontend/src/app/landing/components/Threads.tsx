@@ -128,6 +128,15 @@ void main() {
 }
 `;
 
+function createRenderer(): Renderer | null {
+  try {
+    const renderer = new Renderer({ alpha: true });
+    return renderer.gl ? renderer : null;
+  } catch {
+    return null;
+  }
+}
+
 const Threads: React.FC<ThreadsProps> = ({
   color = [1, 1, 1], // White by default
   amplitude = 1,
@@ -143,6 +152,14 @@ const Threads: React.FC<ThreadsProps> = ({
     if (!containerRef.current) return;
     const container = containerRef.current;
 
+    // Fundo decorativo: sem WebGL (aceleração de hardware desligada, driver bloqueado) o `ogl` quebra ao criar o
+    // contexto e levava a home inteira para a tela de erro. Sem contexto, a página segue sem as linhas.
+    const created = createRenderer();
+    if (!created) return;
+    // Nova const já sem `null`: as funções internas (`resize`, `update`) não herdam a checagem acima.
+    const renderer: Renderer = created;
+    const gl = renderer.gl;
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         isVisible.current = entry.isIntersecting;
@@ -157,8 +174,6 @@ const Threads: React.FC<ThreadsProps> = ({
     );
     observer.observe(container);
 
-    const renderer = new Renderer({ alpha: true });
-    const gl = renderer.gl;
     gl.clearColor(0, 0, 0, 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

@@ -260,6 +260,30 @@ async function sendWelcomePasswordEmailIfGuest(invoice: Invoice, user: User) {
   }
 }
 
+/** IP de quem fez login, só se for público. `x-forwarded-for` pode vir como lista ("cliente, proxy"): vale o primeiro. */
+function loginIp(raw: string | null): string | null {
+  const ip = raw?.split(",")[0]?.trim();
+  if (!ip) return null;
+  try {
+    return ipaddrJs.parse(ip).range() === "unicast" ? ip : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cidade e país do IP para o aviso de login, com no máximo 2,5s de espera; qualquer falha vira `null`. */
+async function loginLocation(ip: string) {
+  try {
+    return await Promise.race([
+      ip2Location.getLocation(ip),
+      new Promise<null>(resolve => setTimeout(() => resolve(null), 2500)),
+    ]);
+  } catch (error) {
+    console.error("Login: localização do IP indisponível:", error);
+    return null;
+  }
+}
+
 export async function login(
   prevState: unknown,
   { email, password, redirectTo }: LoginFormInputs
@@ -269,12 +293,9 @@ export async function login(
   }
 
   const reqHeaders = await headers();
-  let userIp: string | null =
-    reqHeaders.get("x-forwarded-for") || reqHeaders.get("x-real-ip");
-
-  if (!userIp || ipaddrJs.parse(userIp).range() !== "unicast") {
-    userIp = null;
-  }
+  const userIp = loginIp(
+    reqHeaders.get("x-forwarded-for") || reqHeaders.get("x-real-ip")
+  );
 
   try {
     const user = await authenticateUser(email, password);
@@ -322,11 +343,12 @@ export async function login(
     let severity: "success" | "info" | "warning" | "danger" = "info";
 
     if (userIp) {
-      const location = await ip2Location.getLocation(userIp);
-
-      if (location) {
-        description += ` de ${location.cityName}, ${location.countryName} (IP: ${userIp})`;
-      }
+      // A localização só enfeita o aviso de segurança: IP novo consulta uma API externa, e ela lenta ou fora do
+      // ar não pode segurar nem derrubar o login (foi o que travou o login numa rede nova).
+      const location = await loginLocation(userIp);
+      description += location
+        ? ` de ${location.cityName}, ${location.countryName} (IP: ${userIp})`
+        : ` (IP: ${userIp})`;
     } else {
       description += " (localização desconhecida)";
       severity = "warning";

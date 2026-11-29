@@ -2,6 +2,7 @@
 
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import { QuietBoundary } from "@/components/QuietBoundary";
 
 interface LazySectionProps {
   children: React.ReactNode;
@@ -39,7 +40,11 @@ export function LazySection({
 
   return (
     <div className={className} ref={sectionRef}>
-      {isIntersecting ? children : <div className="min-h-[200px] w-full" />}
+      {isIntersecting ? (
+        <QuietBoundary name="seção da landing">{children}</QuietBoundary>
+      ) : (
+        <div className="min-h-[200px] w-full" />
+      )}
     </div>
   );
 }

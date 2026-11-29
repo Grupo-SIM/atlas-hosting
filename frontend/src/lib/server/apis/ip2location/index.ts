@@ -64,7 +64,8 @@ export class Ip2Location {
 
   private async getFreshLocation(ip: string): Promise<IpInfo> {
     const { data } = await axios.get<RawIpInfo>(
-      `https://api.ip2location.io/?key=${this.apiKey}&ip=${ip}`
+      `https://api.ip2location.io/?key=${this.apiKey}&ip=${encodeURIComponent(ip)}`,
+      { timeout: 5000 }
     );
 
     return this.parseRawIpInfo(data);

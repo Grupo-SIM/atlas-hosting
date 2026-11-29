@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 import type { Metadata } from "next";
 import { N8nChatWrapper } from "@/components/N8nChatWrapper";
+import { QuietBoundary } from "@/components/QuietBoundary";
 import { LocalInteractionFeedback } from "@/components/ui/LocalInteractionFeedback";
 import { NavigationIndicator } from "@/components/ui/NavigationIndicator";
 import { Toaster } from "@/components/ui/sonner";
@@ -33,7 +34,7 @@ export default async function RootLayout({
   children: ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning={true}>
+    <html lang="pt-BR" suppressHydrationWarning={true}>
       <body
         className={`${roboto.className} ${roboto.variable} antialiased`}
         suppressHydrationWarning={true}
@@ -45,12 +46,18 @@ export default async function RootLayout({
           enableSystem={false}
         >
           {children}
-          <LocalInteractionFeedback />
-          <Suspense fallback={null}>
-            <NavigationIndicator />
-          </Suspense>
+          <QuietBoundary name="feedback de clique">
+            <LocalInteractionFeedback />
+          </QuietBoundary>
+          <QuietBoundary name="indicador de navegação">
+            <Suspense fallback={null}>
+              <NavigationIndicator />
+            </Suspense>
+          </QuietBoundary>
           <Toaster />
-          <N8nChatWrapper />
+          <QuietBoundary name="chat Atlas IA">
+            <N8nChatWrapper />
+          </QuietBoundary>
         </ThemeProvider>
       </body>
     </html>

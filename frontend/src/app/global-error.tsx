@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
+import { reloadIfStale } from "@/components/RouteError";
+import { reportClientError } from "@/lib/client-error";
 
 export default function GlobalError({
   error,
-  reset,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
 }) {
   useEffect(() => {
     console.error(error);
+    if (reloadIfStale(error)) return;
+    reportClientError(error, "global");
   }, [error]);
 
   return (
@@ -36,13 +38,13 @@ export default function GlobalError({
             Algo deu errado!
           </h2>
           <p className="mb-6 text-slate-600">
-            Ocorreu um erro crítico. Nossa equipe técnica já foi notificada.
+            Ocorreu um erro inesperado. Recarregue a página para continuar.
           </p>
           <button
             className="w-full rounded-lg bg-blue-600 px-6 py-3 font-bold text-white shadow-md transition-colors hover:bg-blue-700"
-            onClick={() => reset()}
+            onClick={() => window.location.reload()}
           >
-            Tentar novamente
+            Recarregar página
           </button>
         </div>
       </body>
