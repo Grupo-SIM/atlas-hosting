@@ -29,6 +29,15 @@ export {
   youtubeThumb,
 } from "./blocks/channel-videos.js";
 export {
+  botKinds,
+  readVideoBot,
+  readVideoChannel,
+  runVideoBot,
+  type VideoBot,
+  type VideoBotResult,
+  type VideoBotRule,
+} from "./editor/video-bot.js";
+export {
   parseYoutubeFeed,
   SHORT_FEED_TTL_MS,
   type ShortFeed,

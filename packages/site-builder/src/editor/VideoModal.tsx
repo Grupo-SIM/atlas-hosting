@@ -16,6 +16,8 @@ import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
 import type { PostLayout } from "./post-draft.js";
 import { setTheme } from "./site-ops.js";
+import { readVideoChannel } from "./video-bot.js";
+import { VideoBotPanel } from "./VideoBotPanel.js";
 import {
   placeVideo,
   type VideoPlace,
@@ -54,14 +56,7 @@ interface ListState {
 type Filter = "all" | "new" | "used";
 
 /** Canal do YouTube do site, guardado no tema (`theme.videoChannel`, JSON). */
-export function siteVideoChannel(site: Site): YouTubeChannel {
-  try {
-    const raw = JSON.parse(site.theme.videoChannel || "{}") as Partial<YouTubeChannel>;
-    return { id: raw.id ?? "", input: raw.input ?? "", name: raw.name ?? "" };
-  } catch {
-    return { id: "", input: "", name: "" };
-  }
-}
+export const siteVideoChannel = (site: Site): YouTubeChannel => readVideoChannel(site.theme);
 
 const shortDate = (iso: string) => {
   const d = new Date(iso);
@@ -122,6 +117,7 @@ export function VideoModal({
   const [lists, setLists] = useState<Partial<Record<ChannelVideoKind, ListState>>>({});
   const [picked, setPicked] = useState<ChannelVideo[]>([]);
   const [editTitles, setEditTitles] = useState(false);
+  const [mode, setMode] = useState<"bot" | "now">("now");
   const [filter, setFilter] = useState<Filter>("all");
   const [result, setResult] = useState<{ done: string[]; path?: string; skipped: string[] } | null>(
     null
@@ -417,13 +413,48 @@ export function VideoModal({
           <header>
             <div>
               <h3>Vídeos no site</h3>
-              <p>Escolha os vídeos e diga onde eles aparecem. Dá para escolher vários de uma vez.</p>
+              <p>
+                {mode === "now"
+                  ? "Escolha os vídeos e diga onde eles aparecem. Dá para escolher vários de uma vez."
+                  : "Deixe o robô colocar sozinho os vídeos novos do canal no site."}
+              </p>
+              <div className="sbe-vd-modes">
+                <button
+                  aria-pressed={mode === "now"}
+                  className={mode === "now" ? "on" : ""}
+                  onClick={() => setMode("now")}
+                  type="button"
+                >
+                  <Icon name="video" size={14} />
+                  Colocar agora
+                </button>
+                <button
+                  aria-pressed={mode === "bot"}
+                  className={mode === "bot" ? "on" : ""}
+                  onClick={() => setMode("bot")}
+                  type="button"
+                >
+                  <Icon name="sparkles" size={14} />
+                  Automático (robô)
+                </button>
+              </div>
             </div>
             <button aria-label="Fechar" className="sbe-ibtn" onClick={close} title="Fechar" type="button">
               <Icon name="x" size={16} />
             </button>
           </header>
 
+          {mode === "bot" ? (
+            <div className="body">
+              <VideoBotPanel
+                channelName={saved.name || saved.input || saved.id}
+                hasChannel={Boolean(saved.id)}
+                onApply={onApply}
+                options={options}
+                site={site}
+              />
+            </div>
+          ) : (
           <div className="body">
             {/* ——— Passo 1: os vídeos ——— */}
             <div className="sbe-post-form sbe-vid-pick">
@@ -918,9 +949,14 @@ export function VideoModal({
               )}
             </section>
           </div>
+          )}
 
           <footer>
-            {result ? (
+            {mode === "bot" ? (
+              <button className="sbe-btn dark" onClick={close} type="button">
+                Concluir
+              </button>
+            ) : result ? (
               <button className="sbe-btn dark" onClick={close} type="button">
                 Concluir
               </button>

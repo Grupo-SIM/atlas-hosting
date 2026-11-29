@@ -6,6 +6,7 @@ interface ScheduledJob {
 }
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
+const THIRTY_MINUTES = 30 * 60 * 1000;
 const THIRTY_SECONDS = 30 * 1000;
 
 declare global {
@@ -48,6 +49,10 @@ async function invokeInternalGet(path: string): Promise<void> {
       case "/api/internal/domain-payments/reconcile":
         return (
           await import("@/app/api/internal/domain-payments/reconcile/route")
+        ).GET;
+      case "/api/internal/site-builder/video-bot":
+        return (
+          await import("@/app/api/internal/site-builder/video-bot/route")
         ).GET;
       case "/api/internal/namecheap-verification":
         return (await import("@/app/api/internal/namecheap-verification/route"))
@@ -183,7 +188,14 @@ export function startInternalScheduler() {
       ),
   };
 
+  // Robô de vídeos do Criador de Sites (botão "Vídeos" → "Automático").
+  const videoBot: ScheduledJob = {
+    name: "site-builder-video-bot",
+    run: () => invokeInternalGet("/api/internal/site-builder/video-bot"),
+  };
+
   scheduleEvery(pixReconciliation, THIRTY_SECONDS);
+  scheduleEvery(videoBot, THIRTY_MINUTES);
   scheduleEvery(cloudflareActivation, FIFTEEN_MINUTES);
   scheduleEvery(vpsRenewal, FIFTEEN_MINUTES);
   scheduleEvery(subscriptionReminders, FIFTEEN_MINUTES);

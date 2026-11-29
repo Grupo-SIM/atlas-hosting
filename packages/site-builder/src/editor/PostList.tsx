@@ -144,7 +144,13 @@ export function PostList({
                             <em className="draft">rascunho</em>
                           ) : null}
                           {p.origem ? (
-                            <em title="Veio da Produção de Conteúdo">PDC</em>
+                            p.origem.pdc.startsWith("video:") ? (
+                              <em title="Criado pelo robô de vídeos (botão Vídeos → Automático)">
+                                Robô
+                              </em>
+                            ) : (
+                              <em title="Veio da Produção de Conteúdo">PDC</em>
+                            )
                           ) : null}
                         </small>
                       </span>
