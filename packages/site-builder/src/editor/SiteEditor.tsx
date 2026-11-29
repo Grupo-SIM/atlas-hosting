@@ -83,6 +83,11 @@ import { type LiveColors, readLiveColors } from "./live-colors.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
 import { PostModal } from "./PostModal.js";
 import {
+  type LoadChannelVideos,
+  type LoadVideoInfo,
+  VideoModal,
+} from "./VideoModal.js";
+import {
   type Arrange,
   type LiveText,
   QuickBar,
@@ -184,6 +189,10 @@ export interface SiteEditorProps {
   onUploadImage?: (file: File) => Promise<string>;
   /** Últimos Shorts de um canal do YouTube (bloco "Vídeos curtos" no modo automático). Sem isso, o modo não busca. */
   onLoadShorts?: (channelId: string) => Promise<ShortFeedItem[]>;
+  /** Vídeos, Shorts ou lives do canal do YouTube do site (botão "Vídeos"). Sem isso, o modal só aceita links colados. */
+  onLoadVideos?: LoadChannelVideos;
+  /** Título, capa e descrição de um link de vídeo colado no botão "Vídeos". Sem isso, a pessoa preenche. */
+  onVideoInfo?: LoadVideoInfo;
   /** Envia um arquivo de fonte e devolve nome + URL pública. Sem isso, só as fontes da lista. */
   onUploadFont?: (file: File) => Promise<{ name: string; url: string }>;
   /** Site de origem (template) para "Restaurar original". Sem isso o botão some. */
@@ -577,6 +586,8 @@ export function SiteEditor({
   onSave,
   onUploadImage,
   onLoadShorts,
+  onLoadVideos,
+  onVideoInfo,
   onUploadFont,
   originalSite,
   publish,
@@ -617,6 +628,7 @@ export function SiteEditor({
     }
   };
   const [newPost, setNewPost] = useState(false);
+  const [videos, setVideos] = useState(false);
   // Largura dos painéis (arrastando a borda). Sem valor, vale a largura padrão do CSS.
   const [panelW, setPanelW] = useState<{ left?: number; right?: number }>({});
   const panelWRef = useRef(panelW);
@@ -5106,6 +5118,15 @@ export function SiteEditor({
             <Icon name="image" size={14} />
             Anúncios
           </button>
+          <button
+            className="sbe-btn round"
+            onClick={() => setVideos(true)}
+            title="Vídeos do YouTube (vídeos, Shorts e lives) ou de outras plataformas: coloque em posts, Vídeos curtos e anúncios"
+            type="button"
+          >
+            <Icon name="video" size={14} />
+            Vídeos
+          </button>
         </div>
       </aside>
 
@@ -5677,6 +5698,22 @@ export function SiteEditor({
               // Salvou algo: o canvas vai para a página em que a pessoa estava na prévia.
               if (savedAt && savedAt !== path) goTo(savedAt);
             }}
+            onUploadImage={onUploadImage}
+            site={site}
+          />
+        ) : null}
+
+        {videos ? (
+          <VideoModal
+            container={centerRef.current}
+            onApply={(next, label) =>
+              edit(next, { kind: "Editado", label })
+            }
+            onClose={() => setVideos(false)}
+            onInfo={onVideoInfo}
+            onLoad={onLoadVideos}
+            onOpen={to => goTo(to)}
+            onResolveChannel={onResolveChannel}
             onUploadImage={onUploadImage}
             site={site}
           />

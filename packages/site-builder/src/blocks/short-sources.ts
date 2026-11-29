@@ -115,6 +115,9 @@ const decode = (s: string) =>
     .replace(/&(?:amp|lt|gt|quot|apos|#39);/g, m => ENTITIES[m] ?? m)
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
 
+/** Entidades XML do feed do YouTube (`&amp;`, `&#39;`…) de volta para texto. */
+export const decodeXmlEntities = decode;
+
 /** Vídeos do feed RSS do YouTube, do mais novo para o mais antigo, com a capa vertical dos Shorts. */
 export function parseYoutubeFeed(xml: string, limit = 12): ShortFeedItem[] {
   const out: ShortFeedItem[] = [];

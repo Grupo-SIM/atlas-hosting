@@ -582,7 +582,8 @@ function ImageField({
 }
 
 /** Canal do YouTube: cola o link, @usuario ou ID e o editor confere e mostra o nome do canal. */
-function ChannelField({
+/** Campo do canal do YouTube (link, @usuario ou ID): confere no YouTube e guarda ID e nome. */
+export function ChannelField({
   field,
   onChange,
   onResolve,

@@ -40,6 +40,12 @@ import {
   HOVER_MS,
   TILT,
 } from "../model/fx.js";
+import { linkVideo } from "../blocks/channel-videos.js";
+import {
+  placeVideo,
+  type VideoPlace,
+  videoPlaceOptions,
+} from "../editor/video-places.js";
 import { BLOCK_ANCHOR, type Block, type Site } from "../model/index.js";
 import { siteSchema } from "../model/schema.js";
 import { BLOCK_STYLE_KEYS, cleanStyle, ELEMENT_PATH } from "../model/style.js";
@@ -284,6 +290,49 @@ export const AI_TOOLS: AiToolDef[] = [
       "ligar",
     ]),
     name: "anuncios",
+  },
+  {
+    description:
+      'Onde um vídeo pode entrar (botão "Vídeos" do editor): destinos de post (abas), blocos "Vídeos curtos" e espaços de anúncio, com os ids para colocar_video.',
+    inputSchema: obj(""),
+    name: "lugares_de_video",
+  },
+  {
+    description:
+      'Coloca um vídeo (link do YouTube — vídeo, Short ou live —, Instagram, TikTok, Facebook, Vimeo ou .mp4) em um ou mais lugares de uma vez: post, "Vídeos curtos" e anúncios. Veja os ids em lugares_de_video. A IA não lista os vídeos do canal: peça o link ao usuário (ou ele usa o botão "Vídeos").',
+    inputSchema: obj(
+      "",
+      {
+        anuncios: {
+          description:
+            "Espaços de anúncio que recebem o vídeo (mudo, em laço): banner, side, side2, side3, postInline, postSide.",
+          items: { type: "string" },
+          type: "array",
+        },
+        capa: str(
+          "URL da capa do post (sem isso, a do YouTube; nas outras plataformas o post fica sem capa)."
+        ),
+        link: str("Link do vídeo."),
+        post: str(
+          'Cria um post com o vídeo nesta aba: "cat:<id da categoria>" ou "page:<id da página>" (ids em lugares_de_video).'
+        ),
+        post_formato: oneOf(
+          "Com Manchete: destaque (foto completa, padrão) ou lista (foto pequena).",
+          ["destaque", "lista"]
+        ),
+        rascunho: bool("true cria o post como rascunho (padrão: publicado)."),
+        texto: str("Texto do post (mini-markdown); vazio = só o vídeo."),
+        titulo: str("Título (do post e do cartão)."),
+        videos_curtos: {
+          description: 'Ids dos blocos "Vídeos curtos" que recebem o vídeo.',
+          items: { type: "string" },
+          type: "array",
+        },
+        vertical: bool("true se o vídeo é em pé (Shorts, Reels, TikTok)."),
+      },
+      ["link", "titulo"]
+    ),
+    name: "colocar_video",
   },
   {
     description: "Muda o nome do site.",
@@ -867,6 +916,80 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
         on ? withAdBlocks(themed) : themed,
         on ? "Ligou os anúncios" : "Desligou os anúncios"
       );
+    }
+
+    case "lugares_de_video": {
+      const o = videoPlaceOptions(site);
+      return read({
+        anuncios: o.ads,
+        manchete: o.front,
+        post: o.posts,
+        videos_curtos: o.shorts.map(x => ({
+          id: x.value,
+          nome: x.label,
+          puxa_do_canal: x.auto,
+        })),
+      });
+    }
+
+    case "colocar_video": {
+      const base = linkVideo(text(input, "link"));
+      if (!base)
+        throw new ToolError(
+          "Esse link não é de um vídeo que o site sabe tocar (YouTube, Instagram, TikTok, Facebook, Vimeo ou .mp4)."
+        );
+      const capa = text(input, "capa", false);
+      if (capa && !URLISH.test(capa))
+        throw new ToolError("A capa precisa ser uma URL http(s).");
+      const video = {
+        ...base,
+        description: text(input, "texto", false),
+        image: capa || base.image,
+        title: text(input, "titulo"),
+        vertical:
+          typeof input.vertical === "boolean" ? input.vertical : base.vertical,
+      };
+      const list = (key: string) =>
+        Array.isArray(input[key]) ? (input[key] as unknown[]).map(String) : [];
+      const options = videoPlaceOptions(site);
+      const places: VideoPlace[] = [];
+      const alvo = text(input, "post", false);
+      if (alvo) {
+        if (!options.posts.some(p => p.value === alvo))
+          throw new ToolError(
+            `"${alvo}" não é uma aba de post. Opções: ${options.posts.map(p => p.value).join(", ") || "nenhuma"}.`
+          );
+        places.push({
+          kind: "post",
+          layout: input.post_formato === "lista" ? "small" : "full",
+          status: input.rascunho === true ? "draft" : "published",
+          target: alvo,
+          withText: true,
+        });
+      }
+      for (const id of list("videos_curtos")) {
+        if (!options.shorts.some(x => x.value === id))
+          throw new ToolError(`"${id}" não é um bloco "Vídeos curtos".`);
+        places.push({ blockId: id, kind: "short" });
+      }
+      for (const slot of list("anuncios")) {
+        const ad = options.ads.find(a => a.value === slot);
+        if (!ad)
+          throw new ToolError(
+            `"${slot}" não é um espaço de anúncio. Opções: ${options.ads.map(a => a.value).join(", ")}.`
+          );
+        places.push({ kind: "ad", slot: ad.value });
+      }
+      if (!places.length)
+        throw new ToolError(
+          "Diga pelo menos um lugar: post, videos_curtos ou anuncios."
+        );
+      const res = placeVideo(site, video, places);
+      return done(res.site, `Colocou o vídeo "${video.title}"`, {
+        feito: res.done,
+        post: res.postPath,
+        pulado: res.skipped,
+      });
     }
 
     case "editar_site": {

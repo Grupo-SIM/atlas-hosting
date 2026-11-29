@@ -1,3 +1,4 @@
+import type { ChannelVideoKind, ChannelVideoPage } from "@repo/site-builder";
 import { SESSION_EXPIRED_MESSAGE } from "./editor-route";
 
 /**
@@ -103,6 +104,48 @@ export async function loadShorts(
   }>(res);
   if (!out.ok) throw new Error(out.error);
   return out.items;
+}
+
+/** Uma página dos vídeos, Shorts ou lives do canal (botão "Vídeos" do editor). Lança `Error` com a mensagem. */
+export async function loadChannelVideos(
+  channelId: string,
+  kind: ChannelVideoKind,
+  page?: string
+): Promise<ChannelVideoPage> {
+  let res: Response;
+  try {
+    res = await fetch(
+      `/api/site-builder/videos?channel=${encodeURIComponent(channelId)}&kind=${kind}${
+        page ? `&page=${encodeURIComponent(page)}` : ""
+      }`,
+      { credentials: "same-origin" }
+    );
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  const out = await readEditorResponse<ChannelVideoPage & { ok: true }>(res);
+  if (!out.ok) throw new Error(out.error);
+  return { items: out.items, next: out.next, total: out.total };
+}
+
+/** Título, capa e descrição de um link de vídeo colado no botão "Vídeos". Lança `Error` com a mensagem. */
+export async function loadVideoInfo(
+  url: string
+): Promise<{ description: string; image: string; title: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/site-builder/videos?url=${encodeURIComponent(url)}`, {
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  const out = await readEditorResponse<{
+    info: { description: string; image: string; title: string };
+    ok: true;
+  }>(res);
+  if (!out.ok) throw new Error(out.error);
+  return out.info;
 }
 
 /** Um arquivo da biblioteca de mídias da conta. */

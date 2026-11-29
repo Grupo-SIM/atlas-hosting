@@ -3,7 +3,12 @@
 import type { Site, SiteMetrics } from "@repo/site-builder";
 import { type AiConfig, SiteEditor } from "@repo/site-builder/editor";
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { loadShorts, postEditorJson } from "@/lib/site-builder/editor-client";
+import {
+  loadChannelVideos,
+  loadShorts,
+  loadVideoInfo,
+  postEditorJson,
+} from "@/lib/site-builder/editor-client";
 import { friendlyError } from "@/lib/site-builder/stale-action";
 import { resolveYoutubeChannel, type SaveSiteResult } from "../../actions";
 import {
@@ -125,6 +130,8 @@ export default function SiteEditorClient({
         library={library}
         metrics={metrics}
         onLoadShorts={loadShorts}
+        onLoadVideos={loadChannelVideos}
+        onVideoInfo={loadVideoInfo}
         onPublish={async (_site, password) => {
           try {
             return await republishSite({ password, siteId });

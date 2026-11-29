@@ -15,6 +15,20 @@ export {
   newBlockId,
 } from "./blocks/registry.js";
 export {
+  CHANNEL_PAGE_SIZE,
+  CHANNEL_VIDEO_KINDS,
+  type ChannelVideo,
+  type ChannelVideoKind,
+  type ChannelVideoPage,
+  channelVideoFeed,
+  isChannelVideoKind,
+  parseChannelVideos,
+  parseYoutubeApiPage,
+  videoPlatform,
+  youtubeApiPlaylistUrl,
+  youtubeThumb,
+} from "./blocks/channel-videos.js";
+export {
   parseYoutubeFeed,
   SHORT_FEED_TTL_MS,
   type ShortFeed,

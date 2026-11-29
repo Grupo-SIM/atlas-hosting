@@ -1,8 +1,17 @@
 import {
+  type ChannelVideo,
+  type ChannelVideoKind,
+  type ChannelVideoPage,
+  channelVideoFeed,
   isYouTubeChannelId,
+  parseChannelVideos,
+  parseYoutubeApiPage,
   parseYoutubeFeed,
   type ShortFeedItem,
+  videoPlatform,
+  youtubeApiPlaylistUrl,
   youtubeShortsFeeds,
+  youtubeThumb,
 } from "@repo/site-builder";
 
 const HANDLE = /^[\w.-]{3,30}$/;
@@ -156,4 +165,164 @@ export async function fetchYoutubeShorts(
   }
   if (reached) return [];
   throw new Error(UNAVAILABLE);
+}
+
+/** Capa em alta resolução (`maxresdefault`) quando o vídeo tem; senão fica a `hqdefault`. */
+async function bestThumb(video: ChannelVideo): Promise<ChannelVideo> {
+  const id = /\/vi\/([\w-]{11})\//.exec(video.image)?.[1];
+  if (!id || video.vertical) return video;
+  try {
+    const res = await fetch(youtubeThumb(id, "maxresdefault"), {
+      method: "HEAD",
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok ? { ...video, image: youtubeThumb(id, "maxresdefault") } : video;
+  } catch {
+    return video;
+  }
+}
+
+/** Os 15 mais recentes pelo feed público (sem chave). Canal sem aquela lista devolve vazio. */
+async function feedVideos(
+  channelId: string,
+  kind: ChannelVideoKind
+): Promise<ChannelVideo[]> {
+  let res: Response;
+  try {
+    res = await youtubeGet(channelVideoFeed(channelId, kind));
+  } catch (error) {
+    console.error("Erro ao buscar vídeos do YouTube:", error);
+    throw new Error(UNAVAILABLE);
+  }
+  // A lista automática não existe quando o canal não tem aquele tipo de vídeo.
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(UNAVAILABLE);
+  const items = parseChannelVideos(await res.text(), kind);
+  return Promise.all(items.map(bestThumb));
+}
+
+/**
+ * Uma página da lista do canal pela API oficial (`YOUTUBE_API_KEY`). `null` quando não dá para usar a API (sem chave,
+ * cota esgotada, chave recusada): quem chama volta para o feed público.
+ */
+async function apiVideos(
+  channelId: string,
+  kind: ChannelVideoKind,
+  page?: string
+): Promise<ChannelVideoPage | null> {
+  const key = process.env.YOUTUBE_API_KEY?.trim();
+  if (!key) return null;
+  try {
+    const res = await fetch(youtubeApiPlaylistUrl(channelId, kind, key, page), {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    // Lista que não existe (canal sem lives, por exemplo): página vazia, não erro.
+    if (res.status === 404) return { items: [], total: 0 };
+    if (!res.ok) {
+      console.error(
+        "[vídeos] API do YouTube recusou:",
+        res.status,
+        (await res.text()).slice(0, 300)
+      );
+      return null;
+    }
+    return parseYoutubeApiPage(await res.json(), kind);
+  } catch (error) {
+    console.error("[vídeos] API do YouTube indisponível:", error);
+    return null;
+  }
+}
+
+/**
+ * Vídeos, Shorts ou lives do canal, do mais novo para o mais antigo. Com `YOUTUBE_API_KEY`, todos, em páginas
+ * (`page` = o `next` da página anterior); sem chave (ou com a API fora), os 15 mais recentes pelo feed público.
+ * Lança `Error` com mensagem em português.
+ */
+export async function fetchChannelVideos(
+  channelId: string,
+  kind: ChannelVideoKind,
+  page?: string
+): Promise<ChannelVideoPage> {
+  if (!isYouTubeChannelId(channelId)) throw new Error(NOT_FOUND);
+  const api = await apiVideos(channelId, kind, page);
+  if (api) return api;
+  // Pedido da página 2 em diante sem API: não há mais o que trazer.
+  if (page) return { items: [] };
+  return { items: await feedVideos(channelId, kind) };
+}
+
+/** oEmbed público de cada plataforma que informa título e capa sem chave. */
+const OEMBED: { endpoint: string; hosts: string[]; platform: string }[] = [
+  {
+    endpoint: "https://www.youtube.com/oembed?format=json&url=",
+    hosts: ["www.youtube.com", "youtube.com"],
+    platform: "YouTube",
+  },
+  {
+    endpoint: "https://vimeo.com/api/oembed.json?url=",
+    hosts: ["vimeo.com"],
+    platform: "Vimeo",
+  },
+  {
+    endpoint: "https://www.tiktok.com/oembed?url=",
+    hosts: ["www.tiktok.com"],
+    platform: "TikTok",
+  },
+];
+
+export interface VideoInfo {
+  description: string;
+  image: string;
+  title: string;
+}
+
+const EMPTY_INFO: VideoInfo = { description: "", image: "", title: "" };
+
+/**
+ * Título, capa e descrição de um link de vídeo colado no botão "Vídeos". YouTube, Vimeo e TikTok informam pelo oEmbed
+ * público; Instagram e Facebook só com app aprovado (volta vazio e a pessoa preenche).
+ */
+export async function fetchVideoInfo(url: string): Promise<VideoInfo> {
+  const value = url.trim();
+  const platform = videoPlatform(value);
+  if (!platform)
+    throw new Error("Esse link não é de um vídeo que o site sabe tocar.");
+  const source = OEMBED.find(o => o.platform === platform);
+  if (!source) return EMPTY_INFO;
+  try {
+    const res = await fetch(`${source.endpoint}${encodeURIComponent(value)}`, {
+      headers: { "user-agent": "Mozilla/5.0 (compatible; AtlasSiteBuilder/1.0)" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!source.hosts.includes(new URL(res.url).hostname.toLowerCase()) || !res.ok)
+      return EMPTY_INFO;
+    const data = (await res.json()) as {
+      description?: unknown;
+      thumbnail_url?: unknown;
+      title?: unknown;
+    };
+    const text = (v: unknown, max: number) =>
+      typeof v === "string" ? v.trim().slice(0, max) : "";
+    const image = text(data.thumbnail_url, 1000);
+    const info: VideoInfo = {
+      description: text(data.description, 5000),
+      image: /^https:\/\//i.test(image) ? image : "",
+      title: text(data.title, 300),
+    };
+    if (platform !== "YouTube") return info;
+    const better = await bestThumb({
+      description: "",
+      image: info.image,
+      kind: "link",
+      platform,
+      publishedAt: "",
+      title: "",
+      url: value,
+      vertical: /\/shorts\//.test(value),
+    });
+    return { ...info, image: better.image };
+  } catch (error) {
+    console.warn("[vídeos] sem dados do link:", error);
+    return EMPTY_INFO;
+  }
 }

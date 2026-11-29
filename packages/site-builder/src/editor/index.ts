@@ -1,4 +1,5 @@
 export type { PublishConfig } from "./ReviewDialog.js";
+export type { LoadChannelVideos, LoadVideoInfo } from "./VideoModal.js";
 export {
   type SaveResult,
   SiteEditor,
