@@ -7,6 +7,8 @@ import {
   type AdKey,
   type AdSpec,
   adItemFields,
+  adEmbed,
+  adEmbedThumb,
   isVideoUrl,
 } from "../blocks/ads.js";
 import type { FieldDef } from "../blocks/types.js";
@@ -314,6 +316,10 @@ function AdMap({
         {src ? (
           isVideoUrl(src) ? (
             <video muted playsInline preload="metadata" src={`${src}#t=0.1`} />
+          ) : adEmbed(src) ? (
+            adEmbedThumb(src) ? (
+              <img alt="" src={adEmbedThumb(src) ?? ""} />
+            ) : null
           ) : (
             <img alt="" src={src} />
           )

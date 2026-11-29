@@ -77,6 +77,12 @@ export const siteCss = `
 .sb-ad-item.on{opacity:1}
 .sb-ad-a.on{pointer-events:auto}
 .sb-ad-a>img,.sb-ad-a>video{display:block;width:100%;height:100%;object-fit:cover}
+.sb-ad-embed{display:block;overflow:hidden;background:#000;container-type:size}
+.sb-ad-a>.sb-ad-embed{position:absolute;inset:0}
+.sb-ad-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+.sb-ad-embed.fill iframe{inset:auto;top:50%;left:50%;width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);transform:translate(-50%,-50%)}
+.sb-ad-embed>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sb-ad-item.on.sb-ad-embed.play iframe,.sb-ad-a.on .sb-ad-embed.play iframe{pointer-events:auto}
 .sb-ad-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;text-align:center;font-size:14px;opacity:.6;border:2px dashed currentColor;border-radius:8px}
 .sb-news-sidecol{display:flex;flex-direction:column;gap:16px;min-width:0}
 .sb-news-sidecol[data-ads="2"] .sb-ad-side .sb-ad-box{aspect-ratio:1}

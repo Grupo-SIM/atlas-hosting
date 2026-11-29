@@ -4,6 +4,11 @@ import { defineBlock } from "./define.js";
 import { href } from "./helpers.js";
 import type { Post, PostAds, Site } from "../model/index.js";
 import type { FieldDef, RenderContext } from "./types.js";
+import {
+  backgroundVideoEmbed,
+  parseMediaSource,
+  parseYouTubeVideoId,
+} from "./youtube.js";
 
 const str = (d = "") => z.string().default(d);
 
@@ -12,6 +17,31 @@ export const adsEnabled = (ctx: RenderContext) => ctx.site.theme.ads === "on";
 
 const VIDEO_URL = /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;
 export const isVideoUrl = (url: string) => VIDEO_URL.test(url);
+
+/**
+ * Vídeo de plataforma num anúncio (link do YouTube, Vimeo, TikTok, Instagram, Facebook). YouTube e Vimeo tocam como
+ * vídeo de fundo (`fill`: mudo, em laço, sem controles, cobrindo o espaço); os outros, no player oficial deles.
+ */
+export function adEmbed(src: string): { fill: boolean; src: string } | null {
+  const value = src.trim();
+  if (!value || isVideoUrl(value)) return null;
+  const bg = backgroundVideoEmbed(value);
+  if (bg) return { fill: true, src: bg };
+  const media = parseMediaSource(value);
+  if (media?.kind !== "embed" || media.title === "X") return null;
+  if (media.src.startsWith("https://player.vimeo.com"))
+    return {
+      fill: true,
+      src: `${media.src}${media.src.includes("?") ? "&" : "?"}background=1`,
+    };
+  return { fill: false, src: media.src };
+}
+
+/** Capa de um anúncio de vídeo de plataforma (miniatura do editor e prévias): só o YouTube tem. */
+export function adEmbedThumb(src: string): string | null {
+  const id = parseYouTubeVideoId(src);
+  return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+}
 
 /**
  * Uma mídia de anúncio. `link` vazio = usa o link do anúncio; `pages` vazio = aparece em todas as páginas
@@ -364,8 +394,39 @@ export function AdBox({
   const linkUrl = links.every(l => l === links[0]) ? (links[0] ?? "") : null;
   const target = (url: string) => (/^https?:/i.test(url) ? "_blank" : undefined);
 
-  const mediaEl = (item: AdItem, className: string | undefined) =>
-    isVideoUrl(item.src) ? (
+  const mediaEl = (
+    item: AdItem,
+    className: string | undefined,
+    linked: boolean
+  ) => {
+    const embed = adEmbed(item.src);
+    if (embed) {
+      // Com link (ou no editor, onde clicar seleciona o anúncio) o vídeo não recebe o clique; sem link, o player
+      // das redes (TikTok, Instagram) fica clicável para dar o play.
+      const play = !(embed.fill || linked || ctx.mode === "edit");
+      const cls = [className, "sb-ad-embed", embed.fill ? "fill" : "", play ? "play" : ""]
+        .filter(Boolean)
+        .join(" ");
+      const thumb = adEmbedThumb(item.src);
+      return (
+        <span className={cls}>
+          {ctx.thumbnail ? (
+            thumb ? (
+              <img alt="" loading="lazy" src={thumb} />
+            ) : null
+          ) : (
+            <iframe
+              allow="autoplay; encrypted-media; picture-in-picture"
+              loading="lazy"
+              src={embed.src}
+              tabIndex={-1}
+              title="Vídeo do anúncio"
+            />
+          )}
+        </span>
+      );
+    }
+    return isVideoUrl(item.src) ? (
       <video
         autoPlay={!ctx.thumbnail}
         className={className}
@@ -378,6 +439,7 @@ export function AdBox({
     ) : (
       <img alt="" className={className} loading="lazy" src={item.src} />
     );
+  };
 
   const inner =
     media.length === 0 ? (
@@ -390,7 +452,11 @@ export function AdBox({
       media.map((item, i) => {
         const cls = i === 0 ? "sb-ad-item on" : "sb-ad-item";
         if (linkUrl !== null)
-          return <Fragment key={item.src}>{mediaEl(item, cls)}</Fragment>;
+          return (
+            <Fragment key={item.src}>
+              {mediaEl(item, cls, Boolean(linkUrl))}
+            </Fragment>
+          );
         // Links diferentes: cada mídia leva o seu (a rotação troca a mídia e o link juntos).
         const url = links[i] ?? "";
         return url ? (
@@ -401,11 +467,11 @@ export function AdBox({
             rel="noopener sponsored"
             target={target(url)}
           >
-            {mediaEl(item, undefined)}
+            {mediaEl(item, undefined, true)}
           </a>
         ) : (
           <div className={`${cls} sb-ad-a`} key={item.src}>
-            {mediaEl(item, undefined)}
+            {mediaEl(item, undefined, false)}
           </div>
         );
       })
