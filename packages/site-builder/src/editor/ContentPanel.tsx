@@ -37,6 +37,8 @@ const SECTIONS: { id: Section; label: string }[] = [
 
 interface Props {
   confirm: (request: ConfirmRequest) => void;
+  /** Categoria aberta no editor (rota `/category/…`), para marcar na lista. */
+  currentCategoryId?: string;
   currentPage?: Page;
   currentPost?: Post;
   edit: (next: Site, meta?: EditMeta) => void;
@@ -52,6 +54,7 @@ interface Props {
 
 /** Páginas, posts, categorias e menu do site (o que não é bloco da página aberta). */
 export function ContentPanel({
+  currentCategoryId,
   currentPage,
   currentPost,
   confirm,
@@ -138,6 +141,32 @@ export function ContentPanel({
               </li>
             ))}
           </ul>
+          {site.categories.length ? (
+            <>
+              <h4 className="sbe-h sbe-items-h">Páginas das categorias</h4>
+              <p className="sbe-hint">
+                As abas de notícias do menu (cada categoria tem a sua página,
+                com os posts dela). O visual de todas é o Layout das categorias
+                (aba Modelos); nome e endereço, na aba Categorias.
+              </p>
+              <ul className="sbe-items">
+                {site.categories.map(c => (
+                  <li
+                    className={currentCategoryId === c.id ? "on" : ""}
+                    key={c.id}
+                  >
+                    <button
+                      onClick={() => goTo(`/category/${c.slug}/`)}
+                      type="button"
+                    >
+                      {c.name}
+                      <em> categoria</em>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           {currentPage && (
             <Drop title="Configurações da página">
               <FieldInput

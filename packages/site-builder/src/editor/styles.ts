@@ -399,6 +399,7 @@ export const editorCss = `
 .sbe-items button{width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:7px 10px}
 .sbe-items li.on button{background:var(--violet-bg);color:#3f33a3}
 .sbe-items em{color:var(--soft);font-size:11px}
+.sbe-items-h{margin:10px 0 0}
 .sbe-box{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:flex;flex-direction:column;gap:8px}
 .sbe-drop-body{display:flex;flex-direction:column;gap:8px;padding-top:4px}
 .sbe-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#55524c}
