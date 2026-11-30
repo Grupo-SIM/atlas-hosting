@@ -5,8 +5,11 @@ import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
 import { FieldInput } from "./fields.js";
 import { Icon } from "./icons.js";
+import { linkProblem, normalizeLink } from "./link-rules.js";
 import { findLinkRefs, relinkSite } from "./links.js";
 import {
+  isExternalLink,
+  linkTargets,
   menuOnlyItems,
   menuPath,
   menuPlaces,
@@ -14,6 +17,8 @@ import {
   ownLinks,
   removeMenuAt,
   renameMenuAt,
+  targetForLabel,
+  targetOf,
 } from "./menu-places.js";
 import { PostList } from "./PostList.js";
 import {
@@ -643,6 +648,7 @@ function MenuSection({
                 name="Menu"
                 onChange={(next, meta) => edit(setMenu(site, next), meta)}
                 set={(m, v) => ({ ...m, href: v.url, label: v.label })}
+                site={site}
               />
             </section>
           );
@@ -668,6 +674,7 @@ function MenuSection({
                 )
               }
               set={(_, v) => v}
+              site={site}
             />
             <button
               className="sbe-btn"
@@ -695,6 +702,95 @@ function MenuSection({
   );
 }
 
+/**
+ * Para onde o item do menu leva. Normal: a lista "Abre" com as páginas e categorias do site (o endereço o sistema monta
+ * sozinho). Com o switch "Link externo" ligado: um campo para colar o endereço de fora (outro site, WhatsApp…).
+ * Desligar volta para a página ou categoria com o mesmo nome do item (ou a inicial).
+ */
+function LinkField({
+  label,
+  onChange,
+  site,
+  value,
+}: {
+  /** Texto do item: ao desligar o externo, o sistema acha a página com esse nome. */
+  label: string;
+  onChange: (href: string) => void;
+  site: Site;
+  value: string;
+}) {
+  const [external, setExternal] = useState(() => isExternalLink(value));
+  const targets = linkTargets(site);
+  const target = targetOf(site, value);
+  const problem = external ? linkProblem(value) : undefined;
+  return (
+    <div className="sbe-field sbe-linkfield">
+      <span>Abre</span>
+      {external ? (
+        <>
+          <input
+            aria-invalid={Boolean(problem)}
+            onBlur={() => {
+              const fixed = normalizeLink(value);
+              if (fixed !== value) onChange(fixed);
+            }}
+            onChange={e => onChange(e.target.value)}
+            placeholder="https://… (outro site, WhatsApp, Instagram…)"
+            type="text"
+            value={value}
+          />
+          {problem ? <small className="sbe-fielderr">{problem}</small> : null}
+        </>
+      ) : (
+        <select
+          onChange={e => onChange(e.target.value)}
+          value={target ? target.href : value}
+        >
+          {(["Páginas", "Categorias"] as const).map(group =>
+            targets.some(t => t.group === group) ? (
+              <optgroup key={group} label={group}>
+                {targets
+                  .filter(t => t.group === group)
+                  .map(t => (
+                    <option key={t.href} value={t.href}>
+                      {t.label}
+                    </option>
+                  ))}
+              </optgroup>
+            ) : null
+          )}
+          {target ? null : (
+            <option value={value}>
+              Outro endereço do site: {value || "—"}
+            </option>
+          )}
+        </select>
+      )}
+      <div className="sbe-line sbe-linkfield-ext">
+        <span>Link externo</span>
+        <button
+          aria-checked={external}
+          aria-label="Link externo"
+          className={external ? "sbe-toggle on" : "sbe-toggle"}
+          onClick={() => {
+            if (external) {
+              setExternal(false);
+              onChange(targetForLabel(site, label));
+            } else {
+              setExternal(true);
+              onChange("https://");
+            }
+          }}
+          role="switch"
+          type="button"
+        >
+          <span />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Lista de links editável (texto, link, ordem, remover, adicionar), para o menu do site e para as listas próprias. */
 function LinkListEditor<T>({
   addLabel,
@@ -704,6 +800,7 @@ function LinkListEditor<T>({
   name,
   onChange,
   set,
+  site,
 }: {
   addLabel: string;
   get: (item: T) => OwnLink;
@@ -713,6 +810,7 @@ function LinkListEditor<T>({
   name: string;
   onChange: (next: T[], meta: EditMeta) => void;
   set: (item: T, value: OwnLink) => T;
+  site: Site;
 }) {
   const move = (i: number, by: -1 | 1) => {
     const copy = [...items];
@@ -739,14 +837,15 @@ function LinkListEditor<T>({
               }
               value={v.label}
             />
-            <FieldInput
-              field={{ key: "href", kind: "url", label: "Link" }}
-              onChange={x =>
-                onChange(patch({ ...v, url: String(x) }), {
+            <LinkField
+              label={v.label}
+              onChange={url =>
+                onChange(patch({ ...v, url }), {
                   key: `${name}-u-${i}`,
                   label: `${name} · ${v.label}`,
                 })
               }
+              site={site}
               value={v.url}
             />
             <div className="sbe-list-row">

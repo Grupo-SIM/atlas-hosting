@@ -341,6 +341,8 @@ export const editorCss = `
 .sbe-vd-hubs li small{color:var(--mute);font-size:11.5px}
 .sbe-pinned{display:flex;flex-direction:column;gap:10px;margin:0 12px 4px;padding:12px;border:1px solid var(--violet-bg);border-radius:12px;background:#faf9ff}
 .sbe-postsrc{display:flex;flex-direction:column;gap:8px}
+.sbe-linkfield{display:flex;flex-direction:column;gap:6px}
+.sbe-linkfield-ext{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mute)}
 .sbe-postsrc .sbe-link{align-self:flex-start}
 .sbq-posts{width:270px;display:flex;flex-direction:column;gap:8px}
 .sbe-pinned-h{color:var(--violet);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}

@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { Block, Site } from "../model/index.js";
 import {
+  isExternalLink,
+  linkTargets,
   menuOnlyItems,
   menuPlaces,
   ownLinks,
   removeMenuAt,
   renameMenuAt,
+  targetForLabel,
+  targetOf,
 } from "./menu-places.js";
 
 const header = (props: Record<string, unknown> = {}): Block => ({
@@ -111,5 +115,39 @@ describe("remover do menu (lista de Páginas)", () => {
     expect(removeMenuAt(menu, [1, 0])[1]?.children).toEqual([
       { href: "/b/", label: "B" },
     ]);
+  });
+});
+
+describe("link dos itens do menu", () => {
+  const s = {
+    categories: [{ id: "c1", name: "Política", slug: "politica" }],
+    pages: [
+      { slug: "", title: "Início" },
+      { slug: "sobre", title: "Sobre nós" },
+      { slug: "404", title: "Não encontrada" },
+    ],
+  } as unknown as Site;
+
+  test("destinos: páginas (sem a 404) e categorias, com o endereço montado", () => {
+    expect(linkTargets(s).map(t => t.href)).toEqual([
+      "/",
+      "/sobre/",
+      "/category/politica/",
+    ]);
+  });
+
+  test("externo: outro domínio, e-mail, telefone; caminho do site não", () => {
+    expect(isExternalLink("https://diario.gov.br")).toBe(true);
+    expect(isExternalLink("//cdn.site.com/x")).toBe(true);
+    expect(isExternalLink("mailto:a@b.com")).toBe(true);
+    expect(isExternalLink("/sobre/")).toBe(false);
+    expect(isExternalLink("#contato")).toBe(false);
+  });
+
+  test("acha o destino pelo endereço e pelo nome (sem acento e maiúscula)", () => {
+    expect(targetOf(s, "/sobre")?.label).toBe("Sobre nós");
+    expect(targetOf(s, "/nada/")).toBeUndefined();
+    expect(targetForLabel(s, "politica")).toBe("/category/politica/");
+    expect(targetForLabel(s, "Qualquer")).toBe("/");
   });
 });

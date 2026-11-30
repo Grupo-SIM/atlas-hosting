@@ -148,3 +148,53 @@ export function removeMenuAt(
       : { ...item, children: item.children?.filter((_, n) => n !== j) }
   );
 }
+
+/** Destino do site que um item de menu pode abrir (lista "Abre" da aba Menu). */
+export interface LinkTarget {
+  group: "Categorias" | "Páginas";
+  href: string;
+  label: string;
+}
+
+/** Páginas (menos a 404) e categorias do site, com o endereço que o sistema monta sozinho. */
+export function linkTargets(site: Site): LinkTarget[] {
+  return [
+    ...site.pages
+      .filter(p => p.slug !== "404")
+      .map(p => ({
+        group: "Páginas" as const,
+        href: p.slug ? `/${p.slug}/` : "/",
+        label: p.title,
+      })),
+    ...site.categories.map(c => ({
+      group: "Categorias" as const,
+      href: `/category/${c.slug}/`,
+      label: c.name,
+    })),
+  ];
+}
+
+/** Link para fora do site (outro domínio, e-mail, telefone, WhatsApp): o switch "Link externo" começa ligado. */
+export const isExternalLink = (href: string) =>
+  /^(https?:)?\/\/|^(mailto|tel|sms|whatsapp):/i.test(href.trim());
+
+/** O destino da lista que corresponde ao endereço (`/sobre`, `/sobre/`, `/sobre/?x` = a mesma página). */
+export function targetOf(site: Site, href: string): LinkTarget | undefined {
+  const path = menuPath(href);
+  return linkTargets(site).find(t => menuPath(t.href) === path);
+}
+
+/**
+ * Ao desligar o "Link externo": a página ou categoria com o mesmo nome do item (o sistema acha sozinho); sem nenhuma,
+ * a página inicial.
+ */
+export function targetForLabel(site: Site, label: string): string {
+  const norm = (v: string) =>
+    v
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+  const want = norm(label);
+  return linkTargets(site).find(t => norm(t.label) === want)?.href ?? "/";
+}
