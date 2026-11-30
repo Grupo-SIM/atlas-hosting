@@ -58,6 +58,11 @@ import { formatTranslate, parseTranslate } from "./free-move.js";
 import { Icon, type IconName } from "./icons.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import type { LiveColors } from "./live-colors.js";
+import {
+  closeSections,
+  toggleSection,
+  useOpenSection,
+} from "./section-state.js";
 import { resolveSiteItem } from "./site-items.js";
 
 type StyleValue = string | number | undefined;
@@ -314,8 +319,6 @@ function Slider({
   );
 }
 
-/** Seções abertas/fechadas pelo usuário: lembradas entre seleções (por escopo + título). */
-const sectionMemory = new Map<string, boolean>();
 
 /** Seção recolhível (dropdown) do painel. Só o conteúdo começa aberto. */
 const sameColors = (a?: LiveColors, b?: LiveColors) =>
@@ -389,26 +392,21 @@ function ColorRow({
 
 function Section({
   children,
-  defaultOpen = false,
   scope = "block",
   title,
 }: {
   children: ReactNode;
-  defaultOpen?: boolean;
   scope?: string;
   title: string;
 }) {
-  const memo = `${scope}:${title}`;
-  const [open, setOpen] = useState(sectionMemory.get(memo) ?? defaultOpen);
+  const id = `${scope}:${title}`;
+  const open = useOpenSection() === id;
   return (
     <div className={open ? "sbe-sec open" : "sbe-sec closed"}>
       <button
         aria-expanded={open}
         className="sbe-sec-head"
-        onClick={() => {
-          sectionMemory.set(memo, !open);
-          setOpen(!open);
-        }}
+        onClick={() => toggleSection(id)}
         type="button"
       >
         <h4 className="sbe-h">{title}</h4>
@@ -1219,6 +1217,12 @@ export function Inspector({
     });
     return () => cancelAnimationFrame(frame);
   }, [selected, elPath, site.theme, getLiveColors]);
+  const openSection = useOpenSection();
+  // Outro bloco ou item selecionado: o painel recomeça com todas as seções fechadas.
+  useEffect(() => {
+    closeSections();
+  }, [selected?.id, elPath]);
+
   // Clique num item do site: leva o foco ao campo que guarda aquele texto/imagem/link.
   useEffect(() => {
     if (!focusHint?.value) return;
@@ -1235,7 +1239,8 @@ export function Inspector({
     hit.scrollIntoView({ block: "center" });
     hit.focus();
     hit.select();
-  }, [focusHint?.n]);
+    // As seções começam fechadas: ao abrir a do conteúdo, o campo do item clicado recebe o foco.
+  }, [focusHint?.n, openSection]);
 
   // Campos que pertencem ao item clicado: decididos no clique (o texto muda enquanto se digita).
   const itemDef = selected ? getBlockDefinition(selected.type) : undefined;
@@ -1400,7 +1405,7 @@ export function Inspector({
           </div>
         </div>
         <div className="sbe-scroll">
-          <Section defaultOpen scope="page" title="Identidade do site">
+          <Section scope="page" title="Identidade do site">
             <div className="sbe-field">
               <span>Nome do site</span>
               <input
@@ -1420,7 +1425,7 @@ export function Inspector({
               value={site.theme.favicon ?? ""}
             />
           </Section>
-          <Section defaultOpen scope="page" title="Fundo e cores">
+          <Section scope="page" title="Fundo e cores">
             {THEME_ORDER.map(key => (
               <div
                 key={key}
@@ -1503,7 +1508,6 @@ export function Inspector({
             />
           </Section>
           <Section
-            defaultOpen={site.theme.ads === "on"}
             scope="page"
             title="Anúncios"
           >
@@ -1715,7 +1719,7 @@ export function Inspector({
         )}
 
         {elPath ? (
-          <Section defaultOpen scope="el" title="Conteúdo do item">
+          <Section scope="el" title="Conteúdo do item">
             {repeatCount ? (
               <RepeatCount
                 field={repeatCount.field}
@@ -1837,7 +1841,7 @@ export function Inspector({
             ) : null}
           </Section>
         ) : def && def.fields.length > 0 ? (
-          <Section defaultOpen title="Conteúdo">
+          <Section title="Conteúdo">
             {def.fields
               .filter(f => !(numberedAds && isOwnAdField(selected.type, f.key)))
               .filter(f =>
@@ -1891,7 +1895,6 @@ export function Inspector({
           ((elLabel === "link" || menuHit) &&
             !itemMatches.some(m => m.kind === "item"))) ? (
           <Section
-            defaultOpen={Boolean(elPath)}
             scope={elPath ? "el" : "block"}
             title="Menu do site"
           >
@@ -1945,7 +1948,7 @@ export function Inspector({
           </Section>
         ) : null}
 
-        <Section defaultOpen scope={elPath ? "el" : "block"} title="Cores">
+        <Section scope={elPath ? "el" : "block"} title="Cores">
           <ColorRow
             colors={BOX_PALETTE}
             label="Fundo"
@@ -2095,7 +2098,7 @@ export function Inspector({
         </Section>
 
         {elPath && elLabel === "imagem" ? (
-          <Section defaultOpen scope="el" title="Enquadrar imagem">
+          <Section scope="el" title="Enquadrar imagem">
             {(() => {
               const f = parseFrame(st.frame);
               const save = (patch: Partial<Frame>) => {

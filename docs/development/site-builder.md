@@ -128,7 +128,11 @@ quando cabeçalho e rodapé seguem o menu; com `topBar: "own"` no cabeçalho ou 
 
 ## Cores do item no painel
 
-Seção **Cores** (aberta por padrão no `Inspector`) para qualquer bloco/item selecionado: mostra de cara o fundo e a cor do texto
+As seções do `Inspector` começam fechadas e só uma abre por vez (`editor/section-state.ts`: `toggleSection`, `useOpenSection`,
+e `closeSections` quando a seleção muda). O foco no campo do item clicado (`focusHint`) roda de novo ao abrir uma seção,
+porque seção fechada não desenha os campos.
+
+Seção **Cores** para qualquer bloco/item selecionado: mostra de cara o fundo e a cor do texto
 que o canvas está **realmente** mostrando, inclusive a cor vinda do CSS do template (antes o painel só mostrava o que o usuário
 definira à mão). `SiteEditor` lê do DOM com `readLiveColors` (`editor/live-colors.ts`, passa por `getLiveColors`): o fundo é o do
 elemento; se for transparente, o do filho que o cobre (até 4 níveis) ou o do elemento de fora; `parseCssColor` entende o
