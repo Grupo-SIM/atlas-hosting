@@ -1853,9 +1853,11 @@ export function Inspector({
                   field={field}
                   key={field.key}
                   onChange={v => onProp(field.key, v)}
+                  onProp={onProp}
                   onResolveChannel={onResolveChannel}
                   onUpload={onUploadImage}
                   value={selected.props[field.key] ?? def.defaults[field.key]}
+                  values={{ ...def.defaults, ...selected.props }}
                 />
               ))}
             {numberedAds && selected.type === "newsFeed" ? (

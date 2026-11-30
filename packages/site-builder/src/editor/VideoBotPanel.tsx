@@ -5,8 +5,10 @@ import { CHANNEL_VIDEO_KINDS, type ChannelVideoKind } from "../blocks/channel-vi
 import type { Site } from "../model/index.js";
 import { Icon } from "./icons.js";
 import { newBlockId } from "../blocks/registry.js";
+import { hubVideosPlaces, setHubVideosAuto } from "./hub-videos-places.js";
 import {
   readVideoBot,
+  readVideoChannel,
   type VideoBot,
   type VideoBotRule,
   writeVideoBot,
@@ -55,6 +57,16 @@ export function VideoBotPanel({
   const [withText, setWithText] = useState(true);
 
   const save = (next: VideoBot, label: string) => onApply(writeVideoBot(site, next), label);
+
+  // "Vídeos em alta" de cada página: automático ou manual, uma a uma ou todas de uma vez.
+  const hubs = hubVideosPlaces(site);
+  const setHubs = (ids: string[], on: boolean) =>
+    onApply(
+      setHubVideosAuto(site, ids, on, readVideoChannel(site.theme)),
+      ids.length
+        ? `Vídeos em alta · ${on ? "automático" : "manual"}`
+        : `Vídeos em alta · todas ${on ? "automáticas" : "manuais"}`
+    );
   const patchRule = (id: string, patch: Partial<VideoBotRule>, label: string) =>
     save({ ...bot, rules: bot.rules.map(r => (r.id === id ? { ...r, ...patch } : r)) }, label);
 
@@ -192,6 +204,51 @@ export function VideoBotPanel({
             ) : null}
             {bot.last.error ? <small className="sbe-error">{bot.last.error}</small> : null}
           </div>
+        ) : null}
+
+        {hubs.length ? (
+          <section className="sbe-vd-hubs">
+            <b className="sbe-vd-h">“Vídeos em alta” das páginas</b>
+            <small>
+              Cada página escolhe: <b>automático</b> (os últimos vídeos do canal entram sozinhos) ou <b>manual</b> (os
+              links que você colou). Os detalhes de cada uma (canal, vídeos, Shorts ou lives) ficam no painel da direita,
+              com o bloco selecionado.
+            </small>
+            <div className="sbe-row">
+              <button className="sbe-btn" onClick={() => setHubs([], true)} type="button">
+                Todas automáticas
+              </button>
+              <button className="sbe-btn" onClick={() => setHubs([], false)} type="button">
+                Todas manuais
+              </button>
+            </div>
+            <ul>
+              {hubs.map(h => (
+                <li key={h.blockId}>
+                  <span>
+                    <b>{h.where}</b>
+                    <small>
+                      {h.auto
+                        ? h.channel
+                          ? `Automático · ${h.channel}`
+                          : "Automático · falta o canal"
+                        : "Manual · links colados"}
+                    </small>
+                  </span>
+                  <button
+                    aria-checked={h.auto}
+                    aria-label={`Automático em ${h.where}`}
+                    className={h.auto ? "sbe-toggle on" : "sbe-toggle"}
+                    onClick={() => setHubs([h.blockId], !h.auto)}
+                    role="switch"
+                    type="button"
+                  >
+                    <span />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         ) : null}
       </div>
 

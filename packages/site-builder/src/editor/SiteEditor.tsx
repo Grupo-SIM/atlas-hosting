@@ -24,7 +24,9 @@ import {
   isPostAdKey,
   sideAdCount,
 } from "../blocks/ads.js";
+import { isChannelVideoKind } from "../blocks/channel-videos.js";
 import { postPath } from "../blocks/helpers.js";
+import { hubFeedStale } from "../blocks/hub-videos.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import { type ShortFeedItem, shortFeedStale } from "../blocks/short-sources.js";
 import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
@@ -1023,6 +1025,64 @@ export function SiteEditor({
             if (items.length === 0)
               flash(
                 "Esse canal ainda não tem vídeos: aparecem os colados no painel."
+              );
+          })
+          .catch((error: unknown) =>
+            flash(
+              error instanceof Error
+                ? error.message
+                : "Não deu para buscar os vídeos do canal."
+            )
+          );
+      }
+    }
+  }, [site, edit, flash]);
+
+  // "Vídeos em alta" no automático: busca os últimos vídeos, Shorts ou lives do canal quando o canal ou o tipo muda,
+  // ou o guardado tem mais de 6 h (mesmo carregador do botão "Vídeos"). Uma tentativa por bloco, canal e tipo.
+  const onLoadVideosRef = useRef(onLoadVideos);
+  onLoadVideosRef.current = onLoadVideos;
+  const hubTried = useRef(new Set<string>());
+  useEffect(() => {
+    const load = onLoadVideosRef.current;
+    if (!load) return;
+    const walk = (blocks: Block[]): Block[] =>
+      blocks.flatMap(b => [b, ...walk(b.children ?? [])]);
+    for (const [, blocks] of allRoots(site)) {
+      for (const b of walk(blocks)) {
+        if (b.type !== "hubVideos" || b.props.auto !== "yes") continue;
+        const id = (b.props.channel as { id?: string } | undefined)?.id ?? "";
+        const kind = String(b.props.kind ?? "videos");
+        if (
+          !(
+            isYouTubeChannelId(id) &&
+            isChannelVideoKind(kind) &&
+            hubFeedStale(b.props.feed as never, id, kind)
+          )
+        )
+          continue;
+        const key = `${b.id}:${id}:${kind}`;
+        if (hubTried.current.has(key)) continue;
+        hubTried.current.add(key);
+        load(id, kind)
+          .then(page => {
+            if (!findBlock(siteRef.current, b.id)) return;
+            const items = page.items
+              .slice(0, 6)
+              .map(v => ({ image: v.image, title: v.title, url: v.url }));
+            edit(
+              updateBlockProps(siteRef.current, b.id, {
+                feed: { at: new Date().toISOString(), channel: id, items, kind },
+              }),
+              {
+                id: b.id,
+                key: `hub-feed:${b.id}`,
+                label: "Vídeos em alta · últimos vídeos do canal",
+              }
+            );
+            if (items.length === 0)
+              flash(
+                "Esse canal ainda não tem vídeos desse tipo: aparecem os colados no painel."
               );
           })
           .catch((error: unknown) =>

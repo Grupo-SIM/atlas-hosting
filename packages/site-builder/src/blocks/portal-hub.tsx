@@ -8,6 +8,7 @@ import {
   postPath,
   visiblePosts,
 } from "./helpers.js";
+import { hubVideoList } from "./hub-videos.js";
 import type { RenderContext } from "./types.js";
 
 const str = (d = "") => z.string().default(d);
@@ -399,8 +400,29 @@ const hubWidgets = defineBlock(
   }
 );
 
+const VIDEO_KIND_OPTIONS = [
+  { label: "Vídeos do canal", value: "videos" },
+  { label: "Shorts", value: "shorts" },
+  { label: "Lives (ao vivo e gravadas)", value: "lives" },
+];
+
 const hubVideos = defineBlock(
   z.object({
+    /** "yes" = os últimos vídeos do canal (`channel`/`kind`, guardados em `feed`); "no" = os links colados (`items`). */
+    auto: z.enum(["yes", "no"]).default("no").catch("no"),
+    channel: z.object({ id: str(), input: str(), name: str() }).default({}),
+    count: z.coerce.number().min(1).max(6).default(6).catch(6),
+    /** Últimos vídeos buscados do canal (o site publicado usa estes, sem depender do YouTube). */
+    feed: z
+      .object({
+        at: str(),
+        channel: str(),
+        items: z
+          .array(z.object({ image: str(), title: str(), url: str() }))
+          .default([]),
+        kind: str(),
+      })
+      .default({}),
     items: z
       .array(
         z.object({
@@ -411,33 +433,112 @@ const hubVideos = defineBlock(
         })
       )
       .default([]),
+    kind: z.enum(["videos", "shorts", "lives"]).default("videos").catch("videos"),
     title: str("Vídeos em alta"),
   }),
   {
     fields: [
       { key: "title", kind: "text", label: "Título" },
       {
+        help: "Ligado: os últimos vídeos do canal entram sozinhos. Desligado: você cola os links um por um.",
+        key: "auto",
+        kind: "switch",
+        label: "Automático (do canal do YouTube)",
+      },
+      {
+        key: "channel",
+        kind: "youtubeChannel",
+        label: "Canal do YouTube (nome, @canal ou link)",
+        showWhen: { equals: "yes", key: "auto" },
+      },
+      {
         itemFields: [
-          { key: "image", kind: "image", label: "Imagem" },
+          { key: "url", kind: "url", label: "Link do vídeo" },
           { key: "title", kind: "text", label: "Título" },
-          { key: "duration", kind: "text", label: "Duração" },
-          { key: "url", kind: "url", label: "Link" },
+          {
+            key: "image",
+            kind: "image",
+            label: "Capa (vazio = a thumbnail do YouTube)",
+          },
+          { key: "duration", kind: "text", label: "Duração (ex.: 3 min)" },
         ],
         key: "items",
         kind: "list",
         label: "Vídeos (o primeiro vira o destaque)",
+        showWhen: { equals: "no", key: "auto" },
+      },
+      {
+        guide: [
+          {
+            items: [
+              "No painel da direita, com o bloco selecionado: ligue “Automático” e escreva o canal no campo que aparece.",
+              "Vale o nome do canal, o @ dele (ex.: @meucanal) ou o link (youtube.com/@meucanal ou youtube.com/channel/UC…).",
+              "Desligado, você cola cada vídeo em “Vídeos”: o link do YouTube basta — o título você escreve e a capa vem sozinha do YouTube.",
+            ],
+            title: "Onde fica",
+          },
+          {
+            items: [
+              "Vídeos do canal: os vídeos comuns (horizontais).",
+              "Shorts: os vídeos curtos, em pé.",
+              "Lives: transmissões ao vivo, agendadas e gravadas.",
+              "O primeiro da lista vira o destaque grande; os outros entram na lista ao lado (até 5).",
+            ],
+            title: "O que puxar do canal",
+          },
+          {
+            items: [
+              "No editor, os vídeos são buscados ao escolher o canal e de novo a cada 6 horas; ao publicar, o site sai com os mais recentes.",
+              "Cada página tem o seu “Vídeos em alta”: uma pode ser automática e outra manual. Para ligar ou desligar todas de uma vez: botão Vídeos → Automático (robô).",
+              "Sem nenhum vídeo no canal (ou antes da primeira busca), aparecem os vídeos colados à mão.",
+            ],
+            title: "Como funciona",
+          },
+        ],
+        help: "Escolha se o automático puxa vídeos, Shorts ou lives, e quantos mostrar.",
+        itemFields: [
+          {
+            key: "kind",
+            kind: "select",
+            label: "O que puxar do canal",
+            options: VIDEO_KIND_OPTIONS,
+          },
+          {
+            key: "count",
+            kind: "number",
+            label: "Quantos vídeos mostrar (1 a 6; o 1º é o destaque)",
+          },
+        ],
+        key: "details",
+        kind: "modal",
+        label: "Mais detalhes (vídeos, Shorts ou lives)",
+        showWhen: { equals: "yes", key: "auto" },
       },
     ],
     group: "media",
     label: "Vídeos em alta (destaque + lista)",
     render: (p, ctx) => {
-      const [main, ...rest] = p.items;
-      if (!main) return null;
+      const { auto, items } = hubVideoList(p);
+      const [main, ...rest] = items;
+      // No editor, o automático sem vídeos ainda diz o que falta (o site publicado mostra os colados, ou nada).
+      const note =
+        ctx.mode === "edit" && p.auto === "yes" && !auto
+          ? p.channel.id
+            ? "Automático: buscando os vídeos do canal… (enquanto isso, aparecem os colados à mão)"
+            : "Automático: escreva o canal do YouTube no painel da direita."
+          : "";
+      if (!main)
+        return note ? (
+          <section className="sb-container sb-hub-videos">
+            <p className="sb-shorts-note">{note}</p>
+          </section>
+        ) : null;
       return (
         <section className="sb-container sb-hub-videos">
           <div className="sb-hub-title sb-hub-title-grey">
             <h2>{p.title}</h2>
           </div>
+          {note ? <p className="sb-shorts-note">{note}</p> : null}
           <div className="sb-hub-player">
             <a className="sb-hub-stage" href={href(ctx, main.url)}>
               <Img alt="" src={main.image} />
@@ -445,11 +546,12 @@ const hubVideos = defineBlock(
               <strong>{main.title}</strong>
             </a>
             <div className="sb-hub-playlist">
-              {rest.slice(0, 5).map(v => (
-                <a href={href(ctx, v.url)} key={v.title + v.url}>
+              {rest.slice(0, 5).map((v, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: o mesmo link pode repetir na lista
+                <a href={href(ctx, v.url)} key={`${v.url}-${i}`}>
                   <span className="sb-hub-thumb">
                     <Img alt="" src={v.image} />
-                    <em>{v.duration}</em>
+                    {v.duration ? <em>{v.duration}</em> : null}
                   </span>
                   <b>{v.title}</b>
                 </a>

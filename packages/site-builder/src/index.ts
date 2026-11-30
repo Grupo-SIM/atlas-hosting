@@ -38,6 +38,12 @@ export {
   type VideoBotRule,
 } from "./editor/video-bot.js";
 export {
+  type HubVideosFeed,
+  hubFeedStale,
+  hubVideoList,
+  videoThumb,
+} from "./blocks/hub-videos.js";
+export {
   parseYoutubeFeed,
   SHORT_FEED_TTL_MS,
   type ShortFeed,

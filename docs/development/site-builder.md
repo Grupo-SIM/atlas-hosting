@@ -31,6 +31,14 @@ HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada míd
 `fx-runtime` acha o vídeo dentro do item. O modal do anúncio (`editor/AdModal.tsx`) monta os campos com o tipo `checklist` do
 `FieldInput` ("Onde aparece"), só nos anúncios do site inteiro.
 
+**Vídeos em alta** (`hubVideos`, Portal): `auto` ("yes"/"no", campo `switch`) escolhe entre os links colados (`items`) e
+os últimos vídeos do canal (`channel` + `kind` videos/shorts/lives + `count`), guardados em `feed` como o "Vídeos curtos".
+A regra pura fica em `blocks/hub-videos.ts` (`hubVideoList`, `hubFeedStale`, `videoThumb` — capa vazia de link do YouTube vira
+`youtubeThumb`). O editor busca pelo `onLoadVideos` (o mesmo do botão "Vídeos") e a publicação por `withFreshHubVideos`
+(`frontend/src/lib/site-builder/hub-videos.ts`). "Mais detalhes" é um campo `modal` (`itemFields` + `guide`, renderizado
+pelo `FieldInput` com `values`/`onProp`). Automático por página: `editor/hub-videos-places.ts`, na aba Automático do botão
+"Vídeos".
+
 **Novo post** (`editor/PostModal.tsx` + regras em `editor/post-draft.ts`): o modal é um navegador do site. A prévia
 (`SiteRenderer` em modo `edit`, igual ao canvas, `frameQueries`, sem `FxRuntime`) começa na página aberta no editor
 (`currentPath`); os cliques nela não navegam o editor: aba do menu troca a página da prévia (o seletor de aba

@@ -20,6 +20,7 @@ import {
 import { AdPreviewDialog } from "./AdPreviewDialog.js";
 import { ratioLabel } from "./ad-crop.js";
 import { ColorPickerButton } from "./ColorPicker.js";
+import { Modal } from "./Modal.js";
 import { Icon } from "./icons.js";
 import { linkProblem, mediaUrlProblem, normalizeLink } from "./link-rules.js";
 
@@ -81,20 +82,60 @@ export function FieldInput({
   adSpec,
   field,
   onChange,
+  onProp,
   onResolveChannel,
   onUpload,
   value,
+  values,
 }: {
   /** Mídia de espaço de anúncio: mostra o tamanho ideal e a prévia do corte antes de enviar. */
   adSpec?: AdSpec;
   field: FieldDef;
   onChange: (value: unknown) => void;
+  /** Campo `modal`: grava outro campo do bloco (os do modal). Sem isso (e `values`), o botão do modal não aparece. */
+  onProp?: (key: string, value: unknown) => void;
   onResolveChannel?: ResolveChannel;
   onUpload?: (file: File) => Promise<string>;
   value: unknown;
+  /** Campo `modal`: todos os valores do bloco (com os padrões). */
+  values?: Values;
 }) {
   const str =
     typeof value === "string" ? value : value == null ? "" : String(value);
+
+  if (field.kind === "switch") {
+    const on = str === "yes";
+    return (
+      <div className="sbe-field sbe-switch">
+        <div className="sbe-line">
+          <span>{field.label}</span>
+          <button
+            aria-checked={on}
+            aria-label={field.label}
+            className={on ? "sbe-toggle on" : "sbe-toggle"}
+            onClick={() => onChange(on ? "no" : "yes")}
+            role="switch"
+            type="button"
+          >
+            <span />
+          </button>
+        </div>
+        {field.help ? <small>{field.help}</small> : null}
+      </div>
+    );
+  }
+
+  if (field.kind === "modal") {
+    return onProp && values ? (
+      <FieldsModal
+        field={field}
+        onProp={onProp}
+        onResolveChannel={onResolveChannel}
+        onUpload={onUpload}
+        values={values}
+      />
+    ) : null;
+  }
 
   if (field.kind === "list") {
     const items = Array.isArray(value) ? (value as Values[]) : [];
@@ -334,6 +375,85 @@ export function FieldInput({
 }
 
 /** Imagem: arrastar e soltar ou clicar para enviar, ou colar a URL. */
+/** Campo `modal`: botão que abre um modal com explicações (`guide`) e outros campos do bloco (`itemFields`). */
+function FieldsModal({
+  field,
+  onProp,
+  onResolveChannel,
+  onUpload,
+  values,
+}: {
+  field: FieldDef;
+  onProp: (key: string, value: unknown) => void;
+  onResolveChannel?: ResolveChannel;
+  onUpload?: (file: File) => Promise<string>;
+  values: Values;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        className="sbe-btn sbe-modal-open"
+        onClick={() => setOpen(true)}
+        type="button"
+      >
+        {field.label}
+      </button>
+      {open ? (
+        <Modal
+          className="sbe-confirm sbe-fieldsmodal"
+          label={field.label}
+          onClose={() => setOpen(false)}
+        >
+          {({ leave }) => (
+            <>
+              <header>
+                <div>
+                  <h3>{field.label}</h3>
+                  {field.help ? <p>{field.help}</p> : null}
+                </div>
+              </header>
+              <div className="body">
+                {(field.guide ?? []).map(g => (
+                  <section className="sbe-guide" key={g.title}>
+                    <h4>{g.title}</h4>
+                    <ul>
+                      {g.items.map(item => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+                {(field.itemFields ?? [])
+                  .filter(f => fieldVisible(f, values))
+                  .map(f => (
+                    <FieldInput
+                      field={f}
+                      key={f.key}
+                      onChange={v => onProp(f.key, v)}
+                      onResolveChannel={onResolveChannel}
+                      onUpload={onUpload}
+                      value={values[f.key]}
+                    />
+                  ))}
+              </div>
+              <footer>
+                <button
+                  className="sbe-btn"
+                  onClick={() => leave(() => undefined)}
+                  type="button"
+                >
+                  Pronto
+                </button>
+              </footer>
+            </>
+          )}
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
 function ImageField({
   adSpec,
   field,

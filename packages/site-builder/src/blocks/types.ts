@@ -29,8 +29,12 @@ export type FieldKind =
   | "image"
   | "list"
   | "media"
+  /** Botão que abre um modal com outros campos do bloco (`itemFields`) e explicações (`guide`). */
+  | "modal"
   | "number"
   | "select"
+  /** Liga/desliga: guarda "yes" ou "no". */
+  | "switch"
   | "text"
   | "textarea"
   | "url"
@@ -43,6 +47,8 @@ export interface FieldDef {
   itemFields?: FieldDef[];
   /** Select: nome da opção extra que aparece quando o valor guardado não é nenhuma das listadas (ex.: um corte feito arrastando). */
   customLabel?: string;
+  /** Modal: blocos de explicação ("onde está", "o que colocar"), mostrados acima dos campos. */
+  guide?: { items: string[]; title: string }[];
   key: string;
   kind: FieldKind;
   label: string;

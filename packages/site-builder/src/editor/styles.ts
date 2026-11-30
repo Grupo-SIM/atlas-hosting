@@ -321,6 +321,21 @@ export const editorCss = `
 .sbe-sw>button.none{background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 50%/8px 8px}
 .sbe-toggle{width:34px;height:20px;border-radius:999px;border:0;padding:2px;background:#dcd9d1;display:flex;justify-content:flex-start}
 .sbe-toggle.on{background:var(--ink);justify-content:flex-end}
+.sbe-vd-hubs{display:flex;flex-direction:column;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.sbe-vd-hubs>small{color:var(--mute);font-size:12px;line-height:1.45}
+.sbe-vd-hubs ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.sbe-vd-hubs li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.sbe-vd-hubs li span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sbe-vd-hubs li small{color:var(--mute);font-size:11.5px}
+.sbe-switch .sbe-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sbe-switch .sbe-line span{font-weight:600}
+.sbe-switch small{color:var(--mute);font-size:11.5px;line-height:1.4}
+.sbe-modal-open{justify-content:center}
+.sbe-fieldsmodal{width:480px}
+.sbe-fieldsmodal .body{display:flex;flex-direction:column;gap:12px}
+.sbe-guide{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.sbe-guide h4{margin:0 0 6px;font-size:12.5px}
+.sbe-guide ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.45;color:var(--ink)}
 .sbe-toggle span{width:16px;height:16px;border-radius:50%;background:#fff;display:block}
 
 .sbe-selbox{display:none;position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border:2px solid var(--violet)}
