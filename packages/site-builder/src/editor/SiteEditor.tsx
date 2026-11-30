@@ -50,7 +50,12 @@ import { ContentPanel } from "./ContentPanel.js";
 import { deleteTargetFor, duplicateItemsPatch } from "./delete-target.js";
 import { elementTree } from "./dom-tree.js";
 import { clearDraft, readDraft, saveDraft } from "./draft-backup.js";
-import { ElementsPanel } from "./ElementsPanel.js";
+import {
+  type DraggedElement,
+  ELEMENT_DRAG_TYPE,
+  ElementsPanel,
+} from "./ElementsPanel.js";
+import { type BlockBox, pointTarget } from "./insert-point.js";
 import type { ResolveChannel } from "./fields.js";
 import {
   collectSnapLines,
@@ -130,9 +135,8 @@ import {
   type DropTarget,
   duplicateBlock,
   findBlock,
-  insertBlock,
   insertBlockAt,
-  insertBlockCopy,
+  insertBlockCopyAt,
   moveBlock,
   moveBlockTo,
   pinToBlock,
@@ -2117,18 +2121,81 @@ export function SiteEditor({
     });
   };
 
-  const addBlock = (type: string) => {
-    const key = (selectedId && rootOf(site, selectedId)) || mainRoot;
-    if (!rootBlocks(site, key)) return;
-    const res = insertBlock(site, key, type, selectedId ?? undefined);
+  /** Último clique na página: onde um elemento novo entra quando nada está selecionado. */
+  const clickTarget = useRef<{ path: string; target: DropTarget } | null>(
+    null
+  );
+
+  /**
+   * Onde entra um bloco novo a partir de um ponto da tela (px). `drop`: sobre um bloco, encaixa acima ou abaixo dele
+   * (pela metade); `click`: logo abaixo do bloco clicado. Num espaço entre blocos, entre eles; página vazia, no fim.
+   */
+  const insertTargetAt = (
+    x: number,
+    y: number,
+    mode: "click" | "drop"
+  ): DropTarget => {
+    const box = (id: string): BlockBox | undefined => {
+      const r = blockEl(id)?.getBoundingClientRect();
+      return r ? { bottom: r.bottom, id, top: r.top } : undefined;
+    };
+    const hostId = hostAt(x, y)?.dataset.blockId;
+    const hit = hostId && rootOf(site, hostId) ? box(hostId) : undefined;
+    const blocks = (rootBlocks(site, mainRoot) ?? []).flatMap(b => {
+      const r = box(b.id);
+      return r ? [r] : [];
+    });
+    return pointTarget(blocks, y, mode, hit) ?? { end: true, root: mainRoot };
+  };
+
+  /**
+   * Onde entra o que for adicionado por clique (painel Elementos, Meus elementos, Ctrl+V): abaixo do bloco
+   * selecionado; sem seleção, abaixo do ponto clicado na página aberta; sem nenhum dos dois, no fim da página.
+   */
+  const insertTarget = (): DropTarget => {
+    if (selectedId && rootOf(site, selectedId))
+      return { id: selectedId, place: "after" };
+    const click = clickTarget.current;
+    if (click?.path === path) return click.target;
+    return { end: true, root: mainRoot };
+  };
+
+  /** Seleciona o bloco que acabou de entrar e leva o olhar até ele. */
+  const showNew = (id: string) => {
+    setMulti(null);
+    setElPath("");
+    setElName("");
+    setSelectedId(id);
+    setTimeout(() => revealInCanvas(id), 200);
+  };
+
+  const addBlock = (type: string, target = insertTarget()) => {
+    let res = insertBlockAt(site, type, target);
+    // O lugar sumiu (bloco excluído depois do clique): vai para o fim da página.
+    if (res.site === site)
+      res = insertBlockAt(site, type, { end: true, root: mainRoot });
+    if (res.site === site) return;
     edit(res.site, {
       id: res.id,
       kind: "Novo",
       label: `Adicionou · ${labelOf(type)}`,
     });
-    setSelectedId(res.id);
-    // O elemento entra depois do selecionado (ou no fim da página): leva o olhar até ele.
-    setTimeout(() => revealInCanvas(res.id), 200);
+    showNew(res.id);
+  };
+
+  /** Cópia de um bloco pronto (Meus elementos, Ctrl+V) no lugar; devolve o id novo, ou null se não entrou. */
+  const addCopy = (
+    block: Block,
+    label: string,
+    target = insertTarget()
+  ): string | null => {
+    let res = insertBlockCopyAt(site, block, target);
+    if (res.site === site)
+      res = insertBlockCopyAt(site, block, { end: true, root: mainRoot });
+    if (res.site === site) return null;
+    edit(res.site, { id: res.id, kind: "Novo", label });
+    showNew(res.id);
+    return res.id;
   };
 
   /** Arrastar e soltar nas camadas: mover um bloco existente. */
@@ -2458,7 +2525,53 @@ export function SiteEditor({
   const isMediaDrag = (e: DragEvent<HTMLDivElement>) =>
     e.dataTransfer.types.includes(MEDIA_DRAG_TYPE) ||
     e.dataTransfer.types.includes("Files");
+  /** Elemento arrastado do painel Elementos (bloco novo ou um dos Meus elementos). */
+  const draggingElement = useRef<DraggedElement | null>(null);
+  const dropLineRef = useRef<HTMLDivElement | null>(null);
+  const isElementDrag = (e: DragEvent<HTMLDivElement>) =>
+    e.dataTransfer.types.includes(ELEMENT_DRAG_TYPE);
+
+  /** Linha onde o elemento arrastado vai entrar (em cima ou embaixo do bloco); `null` esconde. */
+  const paintDropLine = (target: DropTarget | null) => {
+    const line = dropLineRef.current;
+    if (!line) return;
+    let r: DOMRect | undefined;
+    let place: "after" | "before" = "after";
+    if (target && "id" in target) {
+      r = blockEl(target.id)?.getBoundingClientRect();
+      if (target.place === "before") place = "before";
+    } else if (target) {
+      const list = rootBlocks(site, mainRoot) ?? [];
+      const last = list[list.length - 1];
+      r = last ? blockEl(last.id)?.getBoundingClientRect() : undefined;
+    }
+    if (!r) {
+      line.style.display = "none";
+      return;
+    }
+    line.style.display = "block";
+    line.style.left = `${r.left}px`;
+    line.style.width = `${r.width}px`;
+    line.style.top = `${place === "before" ? r.top : r.bottom}px`;
+    const item = draggingElement.current;
+    const name = item
+      ? "type" in item
+        ? labelOf(item.type)
+        : item.saved.name
+      : "";
+    const label = line.firstElementChild;
+    if (label)
+      label.textContent = `${name ? `${name} · ` : ""}entra ${place === "before" ? "acima" : "abaixo"} daqui`;
+  };
+
   const onCanvasDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (isElementDrag(e)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      if (hoverRef.current) clearHover();
+      paintDropLine(insertTargetAt(e.clientX, e.clientY, "drop"));
+      return;
+    }
     if (!isMediaDrag(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
@@ -2482,6 +2595,17 @@ export function SiteEditor({
       label.textContent = `Soltar dentro de: ${labelOf(host.dataset.blockType ?? "")}`;
   };
   const onCanvasDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (isElementDrag(e)) {
+      e.preventDefault();
+      const item = draggingElement.current;
+      draggingElement.current = null;
+      paintDropLine(null);
+      if (!item) return;
+      const target = insertTargetAt(e.clientX, e.clientY, "drop");
+      if ("type" in item) addBlock(item.type, target);
+      else insertSaved(item.saved, target);
+      return;
+    }
     if (!isMediaDrag(e)) return;
     e.preventDefault();
     // Só encaixa se a prévia estava valendo (1,5 s sobre o lugar); senão fica solta onde caiu.
@@ -2934,7 +3058,7 @@ export function SiteEditor({
     );
   };
 
-  /** Ctrl+V: cola o que foi copiado depois do bloco selecionado ou, sem seleção, no fim da página aberta. */
+  /** Ctrl+V: cola o que foi copiado abaixo do bloco selecionado (ou do ponto clicado; sem nenhum, no fim da página). */
   const pasteClip = () => {
     const clip = readClip(browserStore());
     if (!clip) {
@@ -2945,35 +3069,13 @@ export function SiteEditor({
       flash("O que foi copiado não existe neste editor.");
       return;
     }
-    const key = (selectedId && rootOf(site, selectedId)) || mainRoot;
-    const res = insertBlockCopy(
-      site,
-      key,
-      clip.block,
-      selectedId ?? undefined
-    );
-    if (res.site === site) return;
-    edit(res.site, { id: res.id, kind: "Novo", label: `Colou · ${clip.name}` });
-    setMulti(null);
-    setElPath("");
-    setElName("");
-    setSelectedId(res.id);
-    setTimeout(() => revealInCanvas(res.id), 200);
-    flash(`Colado: ${clip.name}.`);
+    if (addCopy(clip.block, `Colou · ${clip.name}`))
+      flash(`Colado: ${clip.name}.`);
   };
 
-  /** Insere uma cópia de um elemento salvo depois do selecionado (ou no fim da página). */
-  const insertSaved = (el: SavedElement) => {
-    const key = (selectedId && rootOf(site, selectedId)) || mainRoot;
-    const res = insertBlockCopy(site, key, el.block, selectedId ?? undefined);
-    if (res.site === site) return;
-    edit(res.site, {
-      id: res.id,
-      kind: "Novo",
-      label: `Adicionou · ${el.name}`,
-    });
-    setSelectedId(res.id);
-    setTimeout(() => revealInCanvas(res.id), 200);
+  /** Insere uma cópia de um elemento salvo (por clique: `insertTarget`; arrastando: o ponto onde soltou). */
+  const insertSaved = (el: SavedElement, target?: DropTarget) => {
+    addCopy(el.block, `Adicionou · ${el.name}`, target);
   };
 
   const blockAction = (
@@ -5079,7 +5181,11 @@ export function SiteEditor({
             library={elementLibrary}
             onAdd={type => addBlock(type)}
             onConfirm={setConfirm}
-            onInsertSaved={insertSaved}
+            onDrag={item => {
+              draggingElement.current = item;
+              if (!item) paintDropLine(null);
+            }}
+            onInsertSaved={el => insertSaved(el)}
             version={elementsVersion}
           />
         )}
@@ -5105,7 +5211,7 @@ export function SiteEditor({
             elementHidden={elementHidden}
             elPath={elPath}
             getElements={getElements}
-            onAdd={addBlock}
+            onAdd={type => addBlock(type)}
             onInsert={insertAt}
             onLayer={changeLayer}
             onMove={moveTo}
@@ -5487,6 +5593,7 @@ export function SiteEditor({
             if (!e.currentTarget.contains(e.relatedTarget as Node)) {
               endDwell();
               clearHover();
+              paintDropLine(null);
             }
           }}
           onDragOver={onCanvasDragOver}
@@ -5511,6 +5618,12 @@ export function SiteEditor({
               }
               setFraming(null);
             }
+            // Ponto clicado: sem nada selecionado, o próximo elemento adicionado entra abaixo daqui.
+            if (e.button === 0)
+              clickTarget.current = {
+                path,
+                target: insertTargetAt(e.clientX, e.clientY, "click"),
+              };
             onLogoPointerDown(e);
             onMovePointerDown(e);
           }}
@@ -5524,6 +5637,9 @@ export function SiteEditor({
           ref={canvasRef}
         >
           <div className="sbe-hoverbox" ref={hoverBoxRef}>
+            <span />
+          </div>
+          <div className="sbe-dropline" ref={dropLineRef}>
             <span />
           </div>
           <div className="sbe-selbox" ref={selBoxRef} />

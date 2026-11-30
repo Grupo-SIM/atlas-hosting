@@ -2,6 +2,7 @@
 
 import {
   type CSSProperties,
+  type DragEvent,
   type ReactNode,
   useEffect,
   useMemo,
@@ -270,14 +271,22 @@ function Thumb({ type }: { type: string }) {
 const plain = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+/** Tipo do arrasto de um elemento do painel (o canvas só reconhece o arrasto por ele; o elemento vai em `onDrag`). */
+export const ELEMENT_DRAG_TYPE = "application/x-sb-element";
+
+/** O que está sendo arrastado do painel: um bloco novo ou um dos "Meus elementos". */
+export type DraggedElement = { saved: SavedElement } | { type: string };
+
 /**
  * Biblioteca de elementos (como a do Canva): busca, categorias e uma grade de miniaturas. Um clique coloca o
- * elemento na página, depois do bloco selecionado.
+ * elemento na página, abaixo do bloco selecionado (ou do ponto clicado na página); arrastar até a página encaixa
+ * onde soltar.
  */
 export function ElementsPanel({
   library,
   onAdd,
   onConfirm,
+  onDrag,
   onInsertSaved,
   version = 0,
 }: {
@@ -290,12 +299,24 @@ export function ElementsPanel({
     onConfirm: () => void;
     title: string;
   }) => void;
+  /** Começo (com o elemento) e fim (`null`) do arrasto de um elemento até a página. */
+  onDrag?: (item: DraggedElement | null) => void;
   onInsertSaved?: (el: SavedElement) => void;
   /** Muda quando um elemento é salvo: recarrega a lista. */
   version?: number;
 }) {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<BlockGroup | "all" | "mine">("all");
+  /** Props de arrasto de um item do painel até a página. */
+  const dragProps = (item: DraggedElement) => ({
+    draggable: true,
+    onDragEnd: () => onDrag?.(null),
+    onDragStart: (e: DragEvent<HTMLElement>) => {
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData(ELEMENT_DRAG_TYPE, "1");
+      onDrag?.(item);
+    },
+  });
   const defs = useMemo(() => listBlockDefinitions(), []);
   const q = plain(query.trim());
   const [mine, setMine] = useState<SavedElement[] | null>(null);
@@ -397,8 +418,9 @@ export function ElementsPanel({
                 {mineShown.map(el => (
                   <div className="sbl-mine" key={el.key}>
                     <button
+                      {...dragProps({ saved: el })}
                       onClick={() => onInsertSaved?.(el)}
-                      title={`Adicionar: ${el.name}`}
+                      title={`Adicionar: ${el.name} (clique, ou arraste até a página)`}
                       type="button"
                     >
                       <span className="sbl-thumb">
@@ -460,9 +482,10 @@ export function ElementsPanel({
                 <div className="sbl-grid">
                   {s.items.map(d => (
                     <button
+                      {...dragProps({ type: d.type })}
                       key={d.type}
                       onClick={() => onAdd(d.type)}
-                      title={`Adicionar: ${d.label}`}
+                      title={`Adicionar: ${d.label} (clique, ou arraste até a página)`}
                       type="button"
                     >
                       <span className="sbl-thumb">

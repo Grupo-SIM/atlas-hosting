@@ -260,6 +260,8 @@ export const editorCss = `
 .sbe .sbe-edge.right{right:0;border-right:0;border-radius:10px 0 0 10px}
 .sbe-hoverbox{display:none;position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border:2px solid #8b7ff0;background:rgba(139,127,240,.08)}
 .sbe-hoverbox span{position:absolute;left:-2px;top:-20px;background:#8b7ff0;color:#fff;font-size:11px;line-height:18px;padding:0 6px;border-radius:4px 4px 0 0;white-space:nowrap}
+.sbe-dropline{display:none;position:fixed;z-index:6;height:0;border-top:3px solid var(--violet);margin-top:-1.5px;pointer-events:none;box-shadow:0 0 0 1px #fff}
+.sbe-dropline span{position:absolute;left:0;top:-23px;background:var(--violet);color:#fff;font-size:11px;line-height:18px;padding:0 6px;border-radius:4px;white-space:nowrap}
 .sbe-canvas .sb-block[data-selected]{outline:2px solid var(--violet);outline-offset:-2px}
 
 .sbe-tabs2{display:flex;gap:4px;flex-wrap:wrap}

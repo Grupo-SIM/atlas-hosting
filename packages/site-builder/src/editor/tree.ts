@@ -586,6 +586,19 @@ export function insertBlockAt(
     : { id: block.id, site };
 }
 
+/** Cópia de um bloco pronto (Meus elementos, Ctrl+V) no destino, com ids novos. */
+export function insertBlockCopyAt(
+  site: Site,
+  saved: Block,
+  target: DropTarget
+): { id: string; site: Site } {
+  const next = clone(site);
+  const block = withNewIds(structuredClone(saved));
+  return place(next, block, target)
+    ? { id: block.id, site: next }
+    : { id: block.id, site };
+}
+
 /**
  * Grava a ordem dos irmãos (CSS `order`) e, se preciso, o `display:flex` do pai para a ordem valer.
  * `parentPath` vazio = o próprio bloco.

@@ -53,6 +53,12 @@ saem, e o `<b style="font-weight:normal">` que o Google Docs põe em volta de tu
 A aba Páginas → **Modelos** lista cada uma com o alcance e abre no canvas (`openPart` no `SiteEditor`); o `Inspector` mostra o
 aviso "Faz parte do …" quando o bloco selecionado está numa delas.
 
+**Onde entra um elemento novo**: `insertTarget` (`SiteEditor`) decide para clique (Elementos, Meus elementos, Ctrl+V):
+depois do bloco selecionado; sem seleção, o `clickTarget` (gravado no `pointerdown` do canvas); senão, o fim da página.
+Arrastar do painel (`ELEMENT_DRAG_TYPE`; o elemento vai por `onDrag`, porque o `dataTransfer` só se lê no `drop`) usa
+`insertTargetAt(x, y, "drop")` e mostra `.sbe-dropline`. A regra do ponto é pura, em `editor/insert-point.ts`
+(`pointTarget`); a cópia entra com `insertBlockCopyAt` (`tree.ts`).
+
 **Copiar e colar (Ctrl+C / Ctrl+V)**: `selectionBlock` (`SiteEditor`) transforma a seleção em bloco: o inteiro ou, com
 itens, o recorte do `cropBlock` (o mesmo de "Salvar em Meus elementos"). `editor/clipboard.ts` guarda em `localStorage`
 (`sbe:clipboard`), sem tocar na área de transferência do sistema, então cola em qualquer página, em outro site e depois de
