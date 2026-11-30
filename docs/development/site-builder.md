@@ -170,6 +170,11 @@ está ao lado, e as setas giram para ← →). No item, `stepOrder` (`editor/mov
 que agem sobre a seleção (barra flutuante, setas, seletor de cor, modais, menus), alças de redimensionar nem na barra de
 rolagem; dentro do canvas quem decide é o próprio editor.
 
+**Caixa que só embrulha outra** (`outerBox` no `SiteEditor`): no clique, hover e arrasto, uma caixa sem texto próprio com um
+filho só é a mesma coisa que a de fora (ex.: `sb-subbar` > `sb-container` > link do Portal) — fica a de fora, até o limite
+do bloco. Conteúdo (`CONTENT_TAGS`: texto, link, mídia, campo) nunca junta. `pressOnBackground` usa
+`pickElement(…, false)`, para a seleção por área continuar começando no fundo exato.
+
 **Card em dois cliques** (`pickElement` no `SiteEditor`): `<a>`/`<button>` é um item só no 1º clique (o card de notícia
 é um `<a>` em volta da imagem e do texto); com ele, ou algo de dentro dele, selecionado (`selectedItemEl`), o clique, o
 hover e o arrasto pegam o elemento sob o ponteiro. Seleção por área e `pressOnBackground` continuam vendo o card.

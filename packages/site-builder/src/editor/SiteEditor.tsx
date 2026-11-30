@@ -329,9 +329,41 @@ function layoutParent(el: HTMLElement): HTMLElement | null {
  * imagem e do texto) é pego inteiro no 1º clique. Com o card (ou algo de dentro dele) já selecionado (`selected`), o
  * clique pega o que está dentro: o texto, a caixa do texto; no fundo do próprio card, continua o card.
  */
+/** Tags que são conteúdo (texto, link, mídia, campo): nunca são "só uma caixa". */
+const CONTENT_TAGS =
+  "a,button,img,video,iframe,svg,picture,canvas,input,textarea,select,label,h1,h2,h3,h4,h5,h6,p,li,figure";
+
+/**
+ * Caixa que só embrulha outra caixa (um filho só, nenhum texto próprio) é a mesma coisa que ela na tela — ex.: a
+ * faixa "Especial" do cabeçalho do Portal (sb-subbar > sb-container > link). Fica sempre a de fora, até o limite
+ * do bloco: clicar em qualquer ponto da faixa pega o mesmo item, e excluir não some com "dois". Conteúdo (texto,
+ * link, mídia) continua sendo pego sozinho.
+ */
+function outerBox(el: HTMLElement, block: HTMLElement): HTMLElement {
+  const own = (x: Element) =>
+    Array.from(x.childNodes).some(
+      n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
+    );
+  const isBox = (x: Element) =>
+    !(x.matches(CONTENT_TAGS) || own(x) || x.hasAttribute("data-block-id"));
+  if (!isBox(el)) return el;
+  let cur = el;
+  for (let p = cur.parentElement; p && p !== block; p = cur.parentElement) {
+    const kids = Array.from(p.children).filter(
+      c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
+    );
+    if (kids.length !== 1 || !isBox(p) || p.classList.contains("sb-free"))
+      break;
+    cur = p as HTMLElement;
+  }
+  return cur;
+}
+
 function pickElement(
   target: HTMLElement,
-  selected?: HTMLElement | null
+  selected?: HTMLElement | null,
+  /** `false`: a caixa exata (para saber se o clique foi no fundo vazio), sem juntar as caixas que só embrulham. */
+  collapse = true
 ): HTMLElement | null {
   const block = target.closest<HTMLElement>("[data-block-id]");
   if (!block) return null;
@@ -342,7 +374,8 @@ function pickElement(
   // Imagem dentro de link continua sendo a imagem (para poder redimensionar).
   if (target instanceof HTMLImageElement) return target;
   const wrap = target.closest<HTMLElement>("a,button,.sb-header-search");
-  if (!(wrap && block.contains(wrap))) return target;
+  if (!(wrap && block.contains(wrap)))
+    return collapse ? outerBox(target, block) : target;
   if (
     selected &&
     target !== wrap &&
@@ -4673,7 +4706,7 @@ export function SiteEditor({
       memberEls(block, multiPaths).some(m => m.contains(target))
     )
       return false;
-    if (pickElement(target) !== target) return false;
+    if (pickElement(target, null, false) !== target) return false;
     if (
       target.matches(
         "img,video,iframe,svg,svg *,input,textarea,select,button,a,canvas,.sb-fig"
