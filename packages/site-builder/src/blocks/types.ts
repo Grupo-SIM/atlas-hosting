@@ -107,6 +107,15 @@ export interface BlockDefinition {
   /** Âncora que o bloco ganha ao ser inserido, se o site ainda não tiver uma igual (links `#…` já funcionam). */
   anchor?: string;
   defaults: Record<string, unknown>;
+  /**
+   * Ao mudar um campo no painel: props a gravar junto (ex.: ao desligar "Usar as categorias do site", copiar as
+   * categorias para a lista própria, para o visual não mudar). Recebe as props já com a mudança; `undefined` = nada.
+   */
+  derive?: (
+    key: string,
+    props: Record<string, unknown>,
+    site: Site
+  ) => Record<string, unknown> | undefined;
   /** Schema das props: a IA valida o que grava, porque prop inválida faz o bloco voltar aos defaults ao renderizar. */
   schema: z.ZodTypeAny;
   fields: FieldDef[];
@@ -119,6 +128,8 @@ export interface BlockDefinition {
 export interface BlockSpec<S extends z.ZodTypeAny> {
   /** Ver `BlockDefinition.anchor`. */
   anchor?: string;
+  /** Ver `BlockDefinition.derive`. */
+  derive?: BlockDefinition["derive"];
   fields: FieldDef[];
   group: BlockGroup;
   label: string;

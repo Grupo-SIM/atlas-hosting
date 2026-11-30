@@ -13,6 +13,7 @@ export function defineBlock<S extends z.ZodTypeAny>(
   return {
     anchor: spec.anchor,
     defaults,
+    derive: spec.derive,
     fields: spec.fields,
     group: spec.group,
     label: spec.label,

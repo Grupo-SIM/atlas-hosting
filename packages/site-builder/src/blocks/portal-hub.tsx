@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Site } from "../model/index.js";
 import { defineBlock } from "./define.js";
 import {
   categoryOf,
@@ -804,30 +805,82 @@ const mosaic = defineBlock(z.object({ categorySlug: str() }), {
   type: "mosaic",
 });
 
+/** Círculos de hoje a partir das categorias (com a capa do post mais recente de cada uma). */
+const categoryRounds = (site: Site, mode: "edit" | "view") => {
+  const all = visiblePosts(site, mode);
+  return site.categories
+    .map(c => ({ c, post: all.find(x => x.categoryId === c.id) }))
+    .filter(x => x.post)
+    .map(({ c, post }) => ({
+      image: post?.coverImage ?? "",
+      label: c.name,
+      url: categoryPath(c),
+    }));
+};
+
 const roundChips = defineBlock(
-  z.object({ title: str("Navegue por categoria") }),
+  z.object({
+    /** "yes" = cada círculo é uma categoria do site; "no" = os círculos próprios do bloco (`items`). */
+    auto: z.enum(["yes", "no"]).default("yes").catch("yes"),
+    items: z
+      .array(z.object({ image: str(), label: str(), url: str("#") }))
+      .default([]),
+    title: str("Navegue por categoria"),
+  }),
   {
-    fields: [{ key: "title", kind: "text", label: "Título" }],
+    // Desligar "Usar as categorias do site" com a lista vazia copia os círculos de hoje: o visual não muda, e daí em
+    // diante eles são só deste bloco (mudar um não mexe nas categorias nem nas outras cópias do elemento).
+    derive: (key, props, site) =>
+      key === "auto" &&
+      props.auto === "no" &&
+      !(Array.isArray(props.items) && props.items.length)
+        ? { items: categoryRounds(site, "edit") }
+        : undefined,
+    fields: [
+      { key: "title", kind: "text", label: "Título" },
+      {
+        help: "Ligado: cada círculo é uma categoria do site (nome e foto vêm dela, e mudar o nome muda a categoria). Desligado: círculos próprios deste bloco — mudar um não mexe nas categorias nem nas outras cópias.",
+        key: "auto",
+        kind: "switch",
+        label: "Usar as categorias do site",
+        pin: true,
+      },
+      {
+        itemFields: [
+          { key: "image", kind: "image", label: "Foto" },
+          { key: "label", kind: "text", label: "Nome" },
+          { key: "url", kind: "url", label: "Link" },
+        ],
+        key: "items",
+        kind: "list",
+        label: "Círculos",
+        pin: true,
+        showWhen: { equals: "no", key: "auto" },
+      },
+    ],
     group: "blog",
     label: "Categorias em círculos",
     render: (p, ctx) => {
-      const all = visiblePosts(ctx.site, ctx.mode);
-      const rounds = ctx.site.categories
-        .map(c => ({ c, post: all.find(x => x.categoryId === c.id) }))
-        .filter(x => x.post);
+      const own = p.auto === "no";
+      const rounds = own ? p.items : categoryRounds(ctx.site, ctx.mode);
       if (rounds.length === 0) return null;
       return (
         <section className="sb-container sb-rounds">
           <h2>{p.title}</h2>
           <div className="sb-rounds-row">
-            {rounds.map(({ c, post }) => (
+            {rounds.map((r, i) => (
               <a
                 className="sb-round"
-                href={href(ctx, categoryPath(c))}
-                key={c.id}
+                // No editor, clicar num círculo próprio abre os campos dele (não os da categoria).
+                data-sb-field={
+                  own && ctx.mode === "edit" ? `items.${i}` : undefined
+                }
+                href={href(ctx, r.url || "#")}
+                // biome-ignore lint/suspicious/noArrayIndexKey: círculos próprios podem repetir nome e link
+                key={`${r.url}-${i}`}
               >
-                <Img alt="" src={post?.coverImage ?? ""} />
-                {c.name}
+                <Img alt="" src={r.image} />
+                {r.label}
               </a>
             ))}
           </div>

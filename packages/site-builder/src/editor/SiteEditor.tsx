@@ -6519,14 +6519,24 @@ export function SiteEditor({
               label: `${what} do post · ${site.posts.find(p => p.id === id)?.title ?? ""}`,
             })
           }
-          onProp={(key, value) =>
-            selected &&
-            edit(updateBlockProps(site, selected.id, { [key]: value }), {
-              id: selected.id,
-              key: `${selected.id}-${key}`,
-              label: `Editou · ${labelOf(selected.type)}`,
-            })
-          }
+          onProp={(key, value) => {
+            if (!selected) return;
+            // O bloco pode gravar outros campos junto (`derive`), ex.: copiar as categorias para a lista própria.
+            const def = getBlockDefinition(selected.type);
+            const extra = def?.derive?.(
+              key,
+              { ...def.defaults, ...selected.props, [key]: value },
+              site
+            );
+            edit(
+              updateBlockProps(site, selected.id, { [key]: value, ...extra }),
+              {
+                id: selected.id,
+                key: `${selected.id}-${key}`,
+                label: `Editou · ${labelOf(selected.type)}`,
+              }
+            );
+          }}
           onReplicate={
             pendingReplica
               ? {
