@@ -135,6 +135,13 @@ elemento; se for transparente, o do filho que o cobre (até 4 níveis) ou o do e
 `rgb()`, `rgba()` e `color(srgb …)` (como o navegador devolve `color-mix`). Escolher uma cor grava no estilo do item (mesmas
 chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** limpa e volta a valer a do modelo.
 
+**Cor e fonte valem para o bloco inteiro** (`inheritedCss` em `model/style.ts`): a cor do texto e a fonte de um bloco ou
+item vão para todos os filhos (`… :where(*)`), e o fundo do bloco também para as caixas de cima do conteúdo
+(`>:where(:not(style,script,.sb-free))`, `background-color` para cor lisa). O `:where` deixa a regra com o peso de um
+atributo: um item com cor própria (seletor por caminho em `elementStylesCss`) continua com a dele. Bloco dentro de
+contêiner com cor própria perde para a do contêiner (mesmo peso, e o `<style>` do pai vem depois) — como já acontecia
+com a fonte.
+
 ## Acesso
 
 Por enquanto o recurso é **só do admin**: item `adminOnly` na sidebar (`navigation.ts`), `layout.tsx` e páginas

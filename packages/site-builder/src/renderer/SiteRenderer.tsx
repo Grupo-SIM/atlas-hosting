@@ -7,8 +7,8 @@ import { BLOCK_ANCHOR, type Block, type Site } from "../model/index.js";
 import {
   cleanStyle,
   elementStylesCss,
-  fontFamilyCss,
   hoverCss,
+  inheritedCss,
   translateCss,
 } from "../model/style.js";
 import { areaflixCss, areaflixVars, isAreaflix } from "./areaflix.js";
@@ -547,11 +547,16 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
             )}
           </style>
         ) : null}
-        {block.style?.fontFamily ? (
+        {block.style?.fontFamily ||
+        block.style?.color ||
+        block.style?.background ? (
           <style>
-            {fontFamilyCss(
-              `[data-block-id="${block.id.replace(/["<>]/g, "")}"] *`,
-              cleanStyle(block.style)
+            {css(
+              inheritedCss(
+                `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
+                cleanStyle(block.style),
+                true
+              )
             )}
           </style>
         ) : null}

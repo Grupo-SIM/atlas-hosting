@@ -154,19 +154,40 @@ export function elementStylesCss(
       `[data-block-id="${id}"]${selector.split(">:nth-child").slice(0, -1).join(">:nth-child")}`,
       style.frame
     );
-    if (style.fontFamily)
-      css += fontFamilyCss(`[data-block-id="${id}"]${selector} *`, style);
+    css += inheritedCss(`[data-block-id="${id}"]${selector}`, style);
   }
   return css;
 }
 
-/** A fonte escolhida vale também para os filhos, que costumam ter `font-family` próprio. */
-export function fontFamilyCss(
-  selector: string,
-  style: BlockStyle | undefined
+/**
+ * O que se escolhe para um bloco ou item vale para tudo dentro dele, que costuma ter `font-family` e `color` próprios
+ * do template: a fonte e a cor do texto vão para todos os filhos; com `block`, a cor de fundo vai também para as caixas
+ * de cima do conteúdo (a seção do bloco cobre o fundo do invólucro). Os seletores dos filhos ficam em `:where()`, com
+ * o peso de um atributo só: um item que tem cor própria (`elementStylesCss`, seletor por caminho) continua com a dele.
+ * `root` é o seletor do próprio bloco ou item.
+ */
+export function inheritedCss(
+  root: string,
+  style: BlockStyle | undefined,
+  block = false
 ): string {
-  const family = style?.fontFamily;
-  return family ? `${selector}{font-family:${family}!important}` : "";
+  if (!style) return "";
+  const decls = [
+    style.fontFamily ? `font-family:${style.fontFamily}!important` : "",
+    style.color ? `color:${style.color}!important` : "",
+  ]
+    .filter(Boolean)
+    .join(";");
+  let css = decls ? `${root} :where(*){${decls}}` : "";
+  const bg = block ? style.background : undefined;
+  if (bg !== undefined && String(bg).trim() !== "") {
+    // Cor lisa vira `background-color`, para não apagar a imagem de fundo da seção; degradê precisa do `background`.
+    const prop = /gradient|url\(/i.test(String(bg))
+      ? "background"
+      : "background-color";
+    css += `${root}>:where(:not(style,script,.sb-free)){${prop}:${bg}!important}`;
+  }
+  return css;
 }
 
 const TRANSLATE_VALUE = /^-?\d+(\.\d+)?px -?\d+(\.\d+)?px$/;
