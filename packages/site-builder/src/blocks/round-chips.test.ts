@@ -29,8 +29,14 @@ describe("Categorias em círculos: categorias do site ou círculos próprios", (
 
   test("lista própria já preenchida, religar ou outro campo: não mexe", () => {
     const own = [{ image: "", label: "Meu", url: "#" }];
-    expect(def?.derive?.("auto", { auto: "no", items: own }, site)).toBeUndefined();
-    expect(def?.derive?.("auto", { auto: "yes", items: [] }, site)).toBeUndefined();
-    expect(def?.derive?.("title", { auto: "no", items: [] }, site)).toBeUndefined();
+    expect(
+      def?.derive?.("auto", { auto: "no", items: own }, site)
+    ).toBeUndefined();
+    expect(
+      def?.derive?.("auto", { auto: "yes", items: [] }, site)
+    ).toBeUndefined();
+    expect(
+      def?.derive?.("title", { auto: "no", items: [] }, site)
+    ).toBeUndefined();
   });
 });
