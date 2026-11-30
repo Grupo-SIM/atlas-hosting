@@ -3,7 +3,7 @@ import type { RenderContext } from "../blocks/types.js";
 import { setBlockPosts } from "../editor/tree.js";
 import type { Site } from "../model/index.js";
 import { repairSite } from "../model/repair.js";
-import { withPostSource } from "./post-source.js";
+import { NO_CATEGORY, PAGE_CATEGORY, withPostSource } from "./post-source.js";
 
 const post = (id: string, cat: string, day: number) => ({
   blocks: [],
@@ -40,7 +40,7 @@ const site = {
   posts: [post("a", "c-pol", 1), post("b", "c-esp", 2), post("c", "c-pol", 3)],
   theme: {},
 } as unknown as Site;
-const ctx = { mode: "view", site } as unknown as RenderContext;
+const ctx = { current: {}, mode: "view", site } as unknown as RenderContext;
 const ids = (c: RenderContext) => c.site.posts.map(p => p.id).sort();
 
 describe("de onde vêm os posts do bloco", () => {
@@ -88,5 +88,35 @@ describe("de onde vêm os posts do bloco", () => {
     };
     const fixed = repairSite(bad).content as Site;
     expect(fixed.pages[0]?.blocks[0]?.posts).toBeUndefined();
+  });
+});
+
+describe("elemento do layout das categorias: seguir ou não a categoria da página", () => {
+  const politica = site.categories[0] as Site["categories"][number];
+  const onCategory = {
+    ...ctx,
+    current: { category: politica },
+  } as RenderContext;
+
+  test("seguir: só os posts da categoria aberta; fora de categoria, todos", () => {
+    expect(
+      ids(withPostSource(onCategory, { category: PAGE_CATEGORY }))
+    ).toEqual(["a", "c"]);
+    expect(ids(withPostSource(ctx, { category: PAGE_CATEGORY }))).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+  });
+
+  test("não seguir: o bloco não vê categoria da página nenhuma", () => {
+    const out = withPostSource(onCategory, { category: NO_CATEGORY });
+    expect(out.current.category).toBeUndefined();
+    expect(ids(out)).toEqual(["a", "b", "c"]);
+  });
+
+  test("categoria escolhida vira a categoria da página para o bloco", () => {
+    const out = withPostSource(ctx, { category: "esporte" });
+    expect(out.current.category?.slug).toBe("esporte");
   });
 });

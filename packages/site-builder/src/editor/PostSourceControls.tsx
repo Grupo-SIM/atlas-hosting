@@ -1,14 +1,24 @@
 "use client";
 
 import type { PostSource, Site } from "../model/index.js";
+import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
 
 /** Frase do que o bloco está mostrando com esta origem. */
 export function describePostSource(site: Site, value?: PostSource): string {
-  const cat = value?.category
-    ? site.categories.find(c => c.slug === value.category)
+  const category = value?.category;
+  const cat = category
+    ? site.categories.find(c => c.slug === category)
     : undefined;
+  const from =
+    category === PAGE_CATEGORY
+      ? "da categoria da página aberta (numa página que não é de categoria, de todas)"
+      : category === NO_CATEGORY
+        ? "de todas as categorias, sem seguir a categoria da página"
+        : cat
+          ? `da categoria ${cat.name}`
+          : "do padrão do bloco";
   const skip = value?.skip ?? 0;
-  return `Mostra os posts mais recentes ${cat ? `da categoria ${cat.name}` : "de todas as categorias"}${
+  return `Mostra os posts mais recentes ${from}${
     skip ? `, pulando os ${skip} mais novos` : ""
   }.`;
 }
@@ -28,7 +38,10 @@ export function PostSourceControls({
 }) {
   const category = value?.category ?? "";
   const skip = value?.skip ?? 0;
-  const known = site.categories.some(c => c.slug === category);
+  const known =
+    category === PAGE_CATEGORY ||
+    category === NO_CATEGORY ||
+    site.categories.some(c => c.slug === category);
   const count = (id: string) =>
     site.posts.filter(p => p.categoryId === id).length;
   return (
@@ -41,7 +54,13 @@ export function PostSourceControls({
           }
           value={category}
         >
-          <option value="">Todas as categorias ({site.posts.length})</option>
+          <option value="">Padrão do bloco</option>
+          <option value={PAGE_CATEGORY}>
+            A categoria da página aberta (layout de categoria)
+          </option>
+          <option value={NO_CATEGORY}>
+            Todas ({site.posts.length}), sem seguir a categoria da página
+          </option>
           {site.categories.map(c => (
             <option key={c.id} value={c.slug}>
               {c.name} ({count(c.id)})

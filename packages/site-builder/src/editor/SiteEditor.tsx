@@ -42,6 +42,7 @@ import {
 } from "../model/style.js";
 import { customFonts } from "../renderer/fonts.js";
 import type { SiteMetrics } from "../renderer/metrics.js";
+import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
@@ -772,6 +773,8 @@ export function SiteEditor({
   /** Salvando em Meus elementos: o bloco (inteiro ou recortado) e o nome sugerido. */
   const [saving, setSaving] = useState<{
     block: Block;
+    /** Veio do Layout das categorias: o modal pergunta se o elemento segue a categoria da página. */
+    fromCategory: boolean;
     name: string;
     partial: boolean;
   } | null>(null);
@@ -3268,7 +3271,14 @@ export function SiteEditor({
     }
     const cut = selectionBlock();
     if (!cut) return;
-    setSaving({ block: cut.block, name: cut.name, partial: cut.count > 0 });
+    setSaving({
+      block: cut.block,
+      fromCategory: Boolean(
+        selectedId && rootOf(site, selectedId) === "categoryLayout"
+      ),
+      name: cut.name,
+      partial: cut.count > 0,
+    });
   };
 
   /**
@@ -6211,10 +6221,23 @@ export function SiteEditor({
 
         {saving && elementLibrary ? (
           <SaveElementModal
+            categoryChoice={saving.fromCategory}
             defaultName={saving.name}
             onClose={() => setSaving(null)}
-            onSave={async name => {
-              await elementLibrary.save(name, saving.block);
+            onSave={async (name, followCategory) => {
+              // Do Layout das categorias: grava se o elemento segue a categoria da página (ou age como comum), a não
+              // ser que ele já tenha uma origem de posts escolhida.
+              const block =
+                saving.fromCategory && !saving.block.posts?.category
+                  ? {
+                      ...saving.block,
+                      posts: {
+                        ...saving.block.posts,
+                        category: followCategory ? PAGE_CATEGORY : NO_CATEGORY,
+                      },
+                    }
+                  : saving.block;
+              await elementLibrary.save(name, block);
               setElementsVersion(v => v + 1);
               flash(`“${name}” salvo em Meus elementos (aba Elementos).`);
             }}

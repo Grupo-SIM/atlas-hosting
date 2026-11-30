@@ -6,24 +6,31 @@ import { Modal } from "./Modal.js";
 
 /** "Salvar em Meus elementos": só pede o nome; o elemento fica na conta, para usar em qualquer site. */
 export function SaveElementModal({
+  categoryChoice = false,
   defaultName,
   onClose,
   onSave,
   partial,
   rename,
 }: {
+  /**
+   * O que está sendo salvo veio do Layout das categorias (mostra os posts da categoria aberta): aparece o switch
+   * "Seguir a categoria da página", para o elemento continuar sendo de categoria ou virar comum nas outras páginas.
+   */
+  categoryChoice?: boolean;
   defaultName: string;
   /** Renomeando um elemento já salvo (título, botão e dicas próprios). */
   rename?: boolean;
   onClose: () => void;
-  /** Grava; lança `Error` com a mensagem para a pessoa. */
-  onSave: (name: string) => Promise<void>;
+  /** Grava; lança `Error` com a mensagem para a pessoa. `followCategory` só vale com `categoryChoice`. */
+  onSave: (name: string, followCategory: boolean) => Promise<void>;
   /** Salvando só alguns itens de um bloco (recorte). */
   partial: boolean;
 }) {
   const [name, setName] = useState(defaultName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [follow, setFollow] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => inputRef.current?.select(), []);
   return (
@@ -42,7 +49,7 @@ export function SaveElementModal({
           setBusy(true);
           setError("");
           try {
-            await onSave(clean.slice(0, 80));
+            await onSave(clean.slice(0, 80), follow);
             leave(() => undefined);
           } catch (e) {
             setError(
@@ -79,6 +86,30 @@ export function SaveElementModal({
                   value={name}
                 />
               </label>
+              {categoryChoice && !rename ? (
+                <div className="sbe-field sbe-switch">
+                  <div className="sbe-line">
+                    <span>Seguir a categoria da página</span>
+                    <button
+                      aria-checked={follow}
+                      aria-label="Seguir a categoria da página"
+                      className={follow ? "sbe-toggle on" : "sbe-toggle"}
+                      onClick={() => setFollow(f => !f)}
+                      role="switch"
+                      type="button"
+                    >
+                      <span />
+                    </button>
+                  </div>
+                  <small>
+                    {follow
+                      ? "Ligado: o elemento continua sendo de categoria — mostra os posts da categoria da página onde for usado."
+                      : "Desligado: nas outras páginas ele mostra todos os posts, como um bloco comum."}{" "}
+                    Dá para trocar depois em “De onde vêm os posts”, com o
+                    elemento selecionado.
+                  </small>
+                </div>
+              ) : null}
               {rename ? null : (
                 <Tip
                   items={[
