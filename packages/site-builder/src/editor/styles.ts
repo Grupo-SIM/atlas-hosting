@@ -269,6 +269,8 @@ export const editorCss = `
 .sbe-tabs2 button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 
 .sbe-pad{padding:12px;display:flex;flex-direction:column;gap:10px}
+.sbe-menu-place{display:flex;flex-direction:column;gap:10px}
+.sbe-menu-place+.sbe-menu-place{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
 .sbe-h{font-size:11px;font-weight:500;color:var(--mute);letter-spacing:.06em;text-transform:uppercase;margin:0}
 .sbe-hint{color:var(--mute);font-size:12px;margin:0;line-height:1.5}
 .sbe-sec{padding:14px 16px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:12px}

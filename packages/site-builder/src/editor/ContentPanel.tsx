@@ -5,6 +5,7 @@ import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
 import { FieldInput } from "./fields.js";
 import { findLinkRefs, relinkSite } from "./links.js";
+import { menuPlaces, type OwnLink, ownLinks } from "./menu-places.js";
 import { PostList } from "./PostList.js";
 import {
   addCategory,
@@ -19,7 +20,7 @@ import {
   updatePage,
   updatePost,
 } from "./site-ops.js";
-import type { SharedPart } from "./tree.js";
+import { type SharedPart, updateBlockProps } from "./tree.js";
 import type { EditMeta } from "./types.js";
 
 type Section = "categorias" | "menu" | "modelos" | "paginas" | "posts";
@@ -528,106 +529,198 @@ export function ContentPanel({
       )}
 
       {section === "menu" && (
-        <>
-          <p className="sbe-models-intro">
-            Este menu aparece no cabeçalho (e no menu do celular), na faixa de
-            links do topo quando ela segue o menu e na coluna Menu do rodapé,
-            com os submenus. Mudou aqui, muda em todos.
-          </p>
-          {site.menu.map((item, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: itens do menu não têm id
-            <div className="sbe-box" key={i}>
-              <FieldInput
-                field={{ key: "label", kind: "text", label: "Texto" }}
-                onChange={v =>
-                  edit(
-                    setMenu(
-                      site,
-                      site.menu.map((m, j) =>
-                        j === i ? { ...m, label: String(v) } : m
-                      )
-                    ),
-                    { key: `ml-${i}`, label: `Menu · ${item.label}` }
-                  )
-                }
-                value={item.label}
-              />
-              <FieldInput
-                field={{ key: "href", kind: "url", label: "Link" }}
-                onChange={v =>
-                  edit(
-                    setMenu(
-                      site,
-                      site.menu.map((m, j) =>
-                        j === i ? { ...m, href: String(v) } : m
-                      )
-                    ),
-                    { key: `mh-${i}`, label: `Menu · ${item.label}` }
-                  )
-                }
-                value={item.href}
-              />
-              <div className="sbe-list-row">
-                <button
-                  disabled={i === 0}
-                  onClick={() => {
-                    const copy = [...site.menu];
-                    const [moved] = copy.splice(i, 1);
-                    if (moved) copy.splice(i - 1, 0, moved);
-                    edit(setMenu(site, copy), { label: "Menu · ordem" });
-                  }}
-                  type="button"
-                >
-                  ↑
-                </button>
-                <button
-                  disabled={i === site.menu.length - 1}
-                  onClick={() => {
-                    const copy = [...site.menu];
-                    const [moved] = copy.splice(i, 1);
-                    if (moved) copy.splice(i + 1, 0, moved);
-                    edit(setMenu(site, copy), { label: "Menu · ordem" });
-                  }}
-                  type="button"
-                >
-                  ↓
-                </button>
-                <button
-                  className="sbe-btn danger"
-                  onClick={() =>
-                    edit(
-                      setMenu(
-                        site,
-                        site.menu.filter((_, j) => j !== i)
-                      ),
-                      { kind: "Removido", label: `Menu · ${item.label}` }
-                    )
-                  }
-                  type="button"
-                >
-                  Remover
-                </button>
-              </div>
-            </div>
-          ))}
-          <button
-            className="sbe-btn"
-            onClick={() =>
-              edit(
-                setMenu(site, [
-                  ...site.menu,
-                  { href: "/", label: "Novo item" },
-                ]),
-                { kind: "Novo", label: "Menu · novo item" }
-              )
-            }
-            type="button"
-          >
-            + Item de menu
-          </button>
-        </>
+        <MenuSection edit={edit} site={site} />
       )}
     </div>
+  );
+}
+
+/**
+ * Aba Menu: as listas que o cabeçalho e o rodapé mostram de verdade (`menuPlaces`). Com os dois no menu do site,
+ * uma lista só; quando um deles tem lista própria (faixa do topo em "Lista própria", rodapé personalizado), uma por
+ * lugar, cada uma com o botão de voltar ao menu do site.
+ */
+function MenuSection({
+  edit,
+  site,
+}: {
+  edit: (next: Site, meta?: EditMeta) => void;
+  site: Site;
+}) {
+  const places = menuPlaces(site);
+  const single = places.length === 1;
+  return (
+    <>
+      <p className="sbe-models-intro">
+        {single
+          ? "Este menu aparece no cabeçalho (e no menu do celular), na faixa de links do topo quando ela segue o menu e na coluna Menu do rodapé, com os submenus. Mudou aqui, muda em todos."
+          : "O cabeçalho e o rodapé estão com listas diferentes: cada lugar mostra a sua, e cada uma se edita no seu grupo."}
+      </p>
+      {places.map(place => {
+        if (place.kind === "menu")
+          return (
+            <section className="sbe-menu-place" key={place.kind}>
+              {single ? null : (
+                <>
+                  <h4 className="sbe-h">{place.title}</h4>
+                  <p className="sbe-hint">{place.note}</p>
+                </>
+              )}
+              <LinkListEditor
+                addLabel="+ Item de menu"
+                get={m => ({ label: m.label, url: m.href })}
+                items={site.menu}
+                make={() => ({ href: "/", label: "Novo item" })}
+                name="Menu"
+                onChange={(next, meta) => edit(setMenu(site, next), meta)}
+                set={(m, v) => ({ ...m, href: v.url, label: v.label })}
+              />
+            </section>
+          );
+        const key = place.kind === "topLinks" ? "topLinks" : "menuLinks";
+        const block = [...site.header, ...site.footer].find(
+          b => b.id === place.blockId
+        );
+        const name = place.kind === "topLinks" ? "Faixa do topo" : "Rodapé";
+        return (
+          <section className="sbe-menu-place" key={place.kind}>
+            <h4 className="sbe-h">{place.title}</h4>
+            <p className="sbe-hint">{place.note}</p>
+            <LinkListEditor
+              addLabel="+ Link"
+              get={l => l}
+              items={ownLinks(block, key)}
+              make={() => ({ label: "Novo item", url: "/" })}
+              name={name}
+              onChange={(next, meta) =>
+                edit(updateBlockProps(site, place.blockId, { [key]: next }), meta)
+              }
+              set={(_, v) => v}
+            />
+            <button
+              className="sbe-btn"
+              onClick={() =>
+                edit(
+                  updateBlockProps(
+                    site,
+                    place.blockId,
+                    place.kind === "topLinks"
+                      ? { topBar: "menu" }
+                      : { menuLinks: [] }
+                  ),
+                  { label: `${name} · volta ao menu do site` }
+                )
+              }
+              title="A lista própria deixa de valer e este lugar passa a mostrar o menu do site"
+              type="button"
+            >
+              Usar o menu do site aqui
+            </button>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+/** Lista de links editável (texto, link, ordem, remover, adicionar), para o menu do site e para as listas próprias. */
+function LinkListEditor<T>({
+  addLabel,
+  get,
+  items,
+  make,
+  name,
+  onChange,
+  set,
+}: {
+  addLabel: string;
+  get: (item: T) => OwnLink;
+  items: T[];
+  make: () => T;
+  /** Nome da lista no histórico ("Menu", "Rodapé"…). */
+  name: string;
+  onChange: (next: T[], meta: EditMeta) => void;
+  set: (item: T, value: OwnLink) => T;
+}) {
+  const move = (i: number, by: -1 | 1) => {
+    const copy = [...items];
+    const [moved] = copy.splice(i, 1);
+    if (moved !== undefined) copy.splice(i + by, 0, moved);
+    onChange(copy, { label: `${name} · ordem` });
+  };
+  return (
+    <>
+      {items.map((item, i) => {
+        const v = get(item);
+        const patch = (value: OwnLink) =>
+          items.map((m, j) => (j === i ? set(m, value) : m));
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: itens de menu não têm id
+          <div className="sbe-box" key={i}>
+            <FieldInput
+              field={{ key: "label", kind: "text", label: "Texto" }}
+              onChange={x =>
+                onChange(patch({ ...v, label: String(x) }), {
+                  key: `${name}-l-${i}`,
+                  label: `${name} · ${v.label}`,
+                })
+              }
+              value={v.label}
+            />
+            <FieldInput
+              field={{ key: "href", kind: "url", label: "Link" }}
+              onChange={x =>
+                onChange(patch({ ...v, url: String(x) }), {
+                  key: `${name}-u-${i}`,
+                  label: `${name} · ${v.label}`,
+                })
+              }
+              value={v.url}
+            />
+            <div className="sbe-list-row">
+              <button
+                disabled={i === 0}
+                onClick={() => move(i, -1)}
+                type="button"
+              >
+                ↑
+              </button>
+              <button
+                disabled={i === items.length - 1}
+                onClick={() => move(i, 1)}
+                type="button"
+              >
+                ↓
+              </button>
+              <button
+                className="sbe-btn danger"
+                onClick={() =>
+                  onChange(
+                    items.filter((_, j) => j !== i),
+                    { kind: "Removido", label: `${name} · ${v.label}` }
+                  )
+                }
+                type="button"
+              >
+                Remover
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      <button
+        className="sbe-btn"
+        onClick={() =>
+          onChange([...items, make()], {
+            kind: "Novo",
+            label: `${name} · novo item`,
+          })
+        }
+        type="button"
+      >
+        {addLabel}
+      </button>
+    </>
   );
 }
 

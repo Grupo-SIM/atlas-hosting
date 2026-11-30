@@ -122,6 +122,10 @@ O bloco `footer` (`blocks/definitions.tsx`) tem listas próprias: `menuLinks` (c
 lista (nome + endereço), pelo `matchItem` de sempre. Links externos de `menuLinks`/`legalLinks` abrem em nova aba.
 Sem `menuLinks`/`legalLinks` o HTML do rodapé é o mesmo de antes.
 
+A aba Páginas → **Menu** mostra as listas que o site usa de verdade (`editor/menu-places.ts`, `menuPlaces`): só `site.menu`
+quando cabeçalho e rodapé seguem o menu; com `topBar: "own"` no cabeçalho ou `menuLinks` no rodapé, um grupo por lugar
+(editando `topLinks`/`menuLinks` do bloco) com "Usar o menu do site aqui". Só olha os blocos genéricos `header` e `footer`.
+
 ## Cores do item no painel
 
 Seção **Cores** (aberta por padrão no `Inspector`) para qualquer bloco/item selecionado: mostra de cara o fundo e a cor do texto
