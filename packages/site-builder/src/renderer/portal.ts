@@ -356,6 +356,8 @@ ${S} .sb-hub-title-grey h2{color:var(--hub-grey);padding-bottom:10px;margin-bott
 ${S} .sb-hub-title-blue{color:#1456f5!important}
 ${S} .sb-hub-pill{padding:8px 14px;border-radius:6px;background:var(--hub-grey);color:#fff;font-size:14px;font-weight:700}
 ${S} .sb-hub-sections{padding-top:48px}
+${S} .sb-hub-rolou-sec{padding-top:48px}
+${S} .sb-hub-rolou-sec .sb-hub-rolou{margin-bottom:0}
 ${S} .sb-hub-rolou{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-bottom:56px}
 ${S} .sb-hub-rolou-card{display:flex;flex-direction:column;background:#fff;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08);overflow:hidden}
 ${S} .sb-hub-rolou-card img{width:100%;aspect-ratio:16/10;object-fit:cover}

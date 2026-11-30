@@ -119,6 +119,7 @@ import {
   updatePost,
   withAdBlocks,
 } from "./site-ops.js";
+import { splitStackedBlocks } from "./split-sections.js";
 import { startSort } from "./sort-drag.js";
 import { editorCss } from "./styles.js";
 import {
@@ -3168,14 +3169,20 @@ export function SiteEditor({
     };
   }, []);
 
-  // Site que já estava com anúncios ligados: cria os blocos de anúncio que faltam (uma vez, ao abrir).
+  // Ajustes de uma vez, ao abrir (um `edit` só: dois seguidos partiriam do mesmo site e o segundo apagaria o
+  // primeiro). (1) Blocos antigos que juntavam duas seções (ex.: faixa "Rolou no fim de semana" + colunas do
+  // Portal) viram dois. (2) Site que já estava com anúncios ligados: cria os blocos de anúncio que faltam.
   useEffect(() => {
     const first = siteRef.current;
-    if (first.theme.ads !== "on") return;
-    const next = withAdBlocks(first);
-    if (next !== first) {
-      edit(next, { key: "theme-ads", kind: "Tema", label: "Tema · Anúncios" });
-    }
+    const split = splitStackedBlocks(first);
+    const next = first.theme.ads === "on" ? withAdBlocks(split) : split;
+    if (next === first) return;
+    edit(
+      next,
+      next !== split
+        ? { key: "theme-ads", kind: "Tema", label: "Tema · Anúncios" }
+        : { label: "Seções separadas em blocos" }
+    );
   }, []);
 
   const onCanvasClick = (e: MouseEvent<HTMLDivElement>) => {

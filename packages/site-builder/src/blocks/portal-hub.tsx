@@ -102,9 +102,80 @@ const hubFront = defineBlock(z.object({}), {
   type: "hubFront",
 });
 
+/** Faixa "Rolou no fim de semana": título com botão e 4 cards (bloco `hubRolou`, e o `hubSections` antigo). */
+const RolouStrip = ({
+  ctx,
+  label,
+  title,
+  url,
+}: {
+  ctx: RenderContext;
+  label: string;
+  title: string;
+  url: string;
+}) => (
+  <>
+    <div className="sb-hub-title sb-hub-title-grey">
+      <h2>{title}</h2>
+      <a className="sb-hub-pill" href={href(ctx, url)}>
+        {label}
+      </a>
+    </div>
+    <div className="sb-hub-rolou">
+      {cycle(visiblePosts(ctx.site, ctx.mode), 3, 4).map(post => (
+        <a
+          className="sb-hub-rolou-card"
+          href={href(ctx, postPath(post))}
+          key={post.id}
+        >
+          <Img alt="" src={post.coverImage} />
+          <span>{post.title}</span>
+        </a>
+      ))}
+    </div>
+  </>
+);
+
+const hubRolou = defineBlock(
+  z.object({
+    buttonLabel: str("Mais notícias"),
+    buttonUrl: str("/editorias/"),
+    title: str("Rolou no fim de semana: você viu?"),
+  }),
+  {
+    fields: [
+      { key: "title", kind: "text", label: "Título" },
+      { key: "buttonLabel", kind: "text", label: "Botão — texto" },
+      { key: "buttonUrl", kind: "url", label: "Botão — link" },
+    ],
+    group: "blog",
+    label: "Faixa de destaques (4 notícias)",
+    render: (p, ctx) =>
+      visiblePosts(ctx.site, ctx.mode).length === 0 ? null : (
+        <section className="sb-container sb-hub-rolou-sec">
+          <RolouStrip
+            ctx={ctx}
+            label={p.buttonLabel}
+            title={p.title}
+            url={p.buttonUrl}
+          />
+        </section>
+      ),
+    type: "hubRolou",
+  }
+);
+
+/** O `hubSections` antigo trazia a faixa de destaques em cima das colunas; agora ela é o bloco `hubRolou`. */
+const ROLOU_ONLY = { equals: "yes", key: "rolou" };
+
 const hubSections = defineBlock(
   z.object({
     columns: z.array(columnSchema).default([]),
+    /**
+     * `yes` = o bloco antigo, com a faixa de destaques em cima (sites salvos antes da separação, até o editor abrir
+     * e separar com `splitStackedBlocks`); `no` = só as colunas.
+     */
+    rolou: z.enum(["yes", "no"]).default("yes"),
     rolouLabel: str("Mais notícias"),
     rolouTitle: str("Rolou no fim de semana: você viu?"),
     rolouUrl: str("/editorias/"),
@@ -115,9 +186,20 @@ const hubSections = defineBlock(
         key: "rolouTitle",
         kind: "text",
         label: "Título da faixa de destaques",
+        showWhen: ROLOU_ONLY,
       },
-      { key: "rolouLabel", kind: "text", label: "Botão da faixa — texto" },
-      { key: "rolouUrl", kind: "url", label: "Botão da faixa — link" },
+      {
+        key: "rolouLabel",
+        kind: "text",
+        label: "Botão da faixa — texto",
+        showWhen: ROLOU_ONLY,
+      },
+      {
+        key: "rolouUrl",
+        kind: "url",
+        label: "Botão da faixa — link",
+        showWhen: ROLOU_ONLY,
+      },
       {
         itemFields: [...COLUMN_FIELDS],
         key: "columns",
@@ -128,28 +210,17 @@ const hubSections = defineBlock(
     group: "blog",
     label: "Seções por editoria (3 colunas)",
     render: (p, ctx) => {
-      const all = visiblePosts(ctx.site, ctx.mode);
-      if (all.length === 0) return null;
+      if (visiblePosts(ctx.site, ctx.mode).length === 0) return null;
       return (
         <section className="sb-container sb-hub-sections">
-          <div className="sb-hub-title sb-hub-title-grey">
-            <h2>{p.rolouTitle}</h2>
-            <a className="sb-hub-pill" href={href(ctx, p.rolouUrl)}>
-              {p.rolouLabel}
-            </a>
-          </div>
-          <div className="sb-hub-rolou">
-            {cycle(all, 3, 4).map(post => (
-              <a
-                className="sb-hub-rolou-card"
-                href={href(ctx, postPath(post))}
-                key={post.id}
-              >
-                <Img alt="" src={post.coverImage} />
-                <span>{post.title}</span>
-              </a>
-            ))}
-          </div>
+          {p.rolou === "yes" ? (
+            <RolouStrip
+              ctx={ctx}
+              label={p.rolouLabel}
+              title={p.rolouTitle}
+              url={p.rolouUrl}
+            />
+          ) : null}
           <div className="sb-hub-cols">
             {p.columns.map((col, i) => {
               const { cat, list } = pool(ctx, col.categorySlug);
@@ -754,6 +825,7 @@ const tvHero = defineBlock(z.object({ categorySlug: str() }), {
 
 export const portalHubBlocks = [
   hubFront,
+  hubRolou,
   hubSections,
   hubWidgets,
   hubVideos,

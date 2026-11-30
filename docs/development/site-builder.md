@@ -53,6 +53,13 @@ saem, e o `<b style="font-weight:normal">` que o Google Docs põe em volta de tu
 A aba Páginas → **Modelos** lista cada uma com o alcance e abre no canvas (`openPart` no `SiteEditor`); o `Inspector` mostra o
 aviso "Faz parte do …" quando o bloco selecionado está numa delas.
 
+**Uma seção por bloco**: cada faixa visual da página é um bloco (no editor, clicar numa não pode selecionar a de baixo junto).
+Bloco antigo que juntava duas seções empilhadas é separado em `editor/split-sections.ts` (`SPLITS`: tipo e props de cada
+parte e o filho da raiz que inicia a segunda, para renumerar `elStyles`/`fx`/`groups`). O `SiteEditor` aplica
+`splitStackedBlocks` uma vez ao abrir, no mesmo `edit` do `withAdBlocks`; o renderer continua desenhando o formato antigo,
+então o site publicado só muda na próxima publicação. Primeiro caso: `hubSections` (Portal) → `hubRolou` + `hubSections`
+com `rolou: "no"`.
+
 **Página inicial**: a home é a página com `slug` vazio (não um id fixo; `page-home` é só o id dos templates).
 `setHomePage` (`editor/site-ops.ts`) troca a home: a escolhida fica com `slug ""` e publicada, a de antes ganha
 `uniqueSlug` pelo título e `relinkSite` leva os links do endereço antigo para `/`. Na UI é o botão **Definir como

@@ -188,14 +188,17 @@ const site: Site = {
     page("portal", "Portal", [
       block("adSlot", { size: "banner" }),
       block("hubFront", {}),
+      block("hubRolou", {
+        buttonUrl: "/editorias/",
+        title: "Rolou no fim de semana: você viu?",
+      }),
       block("hubSections", {
         columns: [
           { categorySlug: "politica", title: "Notícias" },
           { categorySlug: "esporte", title: "Esporte" },
           { categorySlug: "cultura", title: "Entretenimento" },
         ],
-        rolouTitle: "Rolou no fim de semana: você viu?",
-        rolouUrl: "/editorias/",
+        rolou: "no",
       }),
       block("hubWidgets", {}),
       block("hubVideos", {
@@ -247,14 +250,17 @@ const site: Site = {
       skin("gnt"),
       block("adSlot", { size: "banner" }),
       block("hubFront", {}),
+      block("hubRolou", {
+        buttonUrl: "/editorias/",
+        title: "Em alta no lifestyle",
+      }),
       block("hubSections", {
         columns: [
           { categorySlug: "saude", title: "Bem-estar" },
           { categorySlug: "cultura", title: "Cultura" },
           { categorySlug: "tecnologia", title: "Casa e tecnologia" },
         ],
-        rolouTitle: "Em alta no lifestyle",
-        rolouUrl: "/editorias/",
+        rolou: "no",
       }),
       block("adSlot", { size: "banner" }),
       block("shortVideos", {
