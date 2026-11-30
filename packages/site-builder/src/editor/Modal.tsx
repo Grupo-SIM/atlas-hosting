@@ -137,5 +137,10 @@ export function Modal({
 
   return typeof document === "undefined"
     ? modal
-    : createPortal(<div className="sbe sbe-layer">{modal}</div>, document.body);
+    : createPortal(
+        <div className="sbe sbe-layer" data-local-feedback="off">
+          {modal}
+        </div>,
+        document.body
+      );
 }

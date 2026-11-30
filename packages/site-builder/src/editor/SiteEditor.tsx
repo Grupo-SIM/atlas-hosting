@@ -5334,7 +5334,12 @@ export function SiteEditor({
   })();
 
   return (
-    <div className={aiBusy ? "sbe sbe-ailock" : "sbe"}>
+    // `data-local-feedback="off"`: o Atlas escurece todo botão tocado por até 2 s; no editor cada clique é instantâneo e
+    // o item escolhido já fica marcado, então o escurecimento só deixava vários itens cinza ao mesmo tempo.
+    <div
+      className={aiBusy ? "sbe sbe-ailock" : "sbe"}
+      data-local-feedback="off"
+    >
       <style>{editorCss}</style>
 
       {/* Os painéis ficam montados: recolher e expandir é uma animação da largura (`.collapsed`). */}

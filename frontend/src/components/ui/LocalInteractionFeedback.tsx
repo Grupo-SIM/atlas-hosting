@@ -5,6 +5,11 @@ import { useEffect } from "react";
 const FEEDBACK_DURATION_MS = 2_000;
 const REQUEST_ASSOCIATION_WINDOW_MS = 2_000;
 const INTERACTIVE_SELECTOR = 'button, a[href], [role="button"]';
+/**
+ * Área que dá o próprio retorno do clique e não quer o escurecimento (ex.: o editor de sites, onde cada clique é
+ * instantâneo e o item escolhido já fica marcado; o escurecimento de 2 s deixava vários itens cinza ao mesmo tempo).
+ */
+const OPT_OUT_SELECTOR = '[data-local-feedback="off"]';
 
 /** Clears feedback early when an asynchronous local action has concluded. */
 export function clearLocalInteractionFeedback(control: HTMLElement) {
@@ -92,6 +97,12 @@ export function LocalInteractionFeedback() {
       if (!control || control.matches(":disabled, [aria-disabled='true']")) {
         return;
       }
+      if (control.closest(OPT_OUT_SELECTOR)) return;
+
+      // Um retorno por vez: tocar em outro controle apaga o do anterior na hora (antes, cada um ficava até 2 s, e
+      // cliques seguidos deixavam vários escurecidos juntos).
+      if (lastInteraction && lastInteraction.control !== control)
+        clearIfCurrent(lastInteraction.control, lastInteraction.id);
 
       const id = ++nextInteractionId;
       activeInteractionIds.set(control, id);
