@@ -53,6 +53,12 @@ saem, e o `<b style="font-weight:normal">` que o Google Docs põe em volta de tu
 A aba Páginas → **Modelos** lista cada uma com o alcance e abre no canvas (`openPart` no `SiteEditor`); o `Inspector` mostra o
 aviso "Faz parte do …" quando o bloco selecionado está numa delas.
 
+**Copiar e colar (Ctrl+C / Ctrl+V)**: `selectionBlock` (`SiteEditor`) transforma a seleção em bloco: o inteiro ou, com
+itens, o recorte do `cropBlock` (o mesmo de "Salvar em Meus elementos"). `editor/clipboard.ts` guarda em `localStorage`
+(`sbe:clipboard`), sem tocar na área de transferência do sistema, então cola em qualquer página, em outro site e depois de
+recarregar. O Ctrl+V insere com `insertBlockCopy` (ids novos) depois do bloco selecionado ou no fim da página aberta. Botão
+Copiar nas barras de ação do `Inspector`.
+
 **Uma seção por bloco**: cada faixa visual da página é um bloco (no editor, clicar numa não pode selecionar a de baixo junto).
 Bloco antigo que juntava duas seções empilhadas é separado em `editor/split-sections.ts` (`SPLITS`: tipo e props de cada
 parte e o filho da raiz que inicia a segunda, para renumerar `elStyles`/`fx`/`groups`). O `SiteEditor` aplica

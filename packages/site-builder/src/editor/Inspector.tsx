@@ -807,7 +807,7 @@ interface Props {
   /** Abre uma página/post do site no canvas (ex.: o post inteiro, para editar o texto). */
   onOpenPath: (path: string) => void;
   onAction: (
-    action: "delete" | "down" | "duplicate" | "hide" | "save" | "up"
+    action: "copy" | "delete" | "down" | "duplicate" | "hide" | "save" | "up"
   ) => void;
   /** Mostra o botão "Salvar em Meus elementos". */
   canSaveElement?: boolean;
@@ -1655,6 +1655,13 @@ export function Inspector({
               </button>
             ) : null}
             <button
+              onClick={() => onAction("copy")}
+              title="Copiar este item (Ctrl+C) para colar em qualquer página (Ctrl+V)"
+              type="button"
+            >
+              <Icon name="clipboard-copy" size={14} />
+            </button>
+            <button
               className="danger"
               onClick={() => onAction("delete")}
               title="Excluir só este item (Delete); o bloco fica"
@@ -1674,6 +1681,13 @@ export function Inspector({
                 <Icon name="bookmark-plus" size={14} />
               </button>
             ) : null}
+            <button
+              onClick={() => onAction("copy")}
+              title="Copiar este bloco (Ctrl+C) para colar em qualquer página (Ctrl+V)"
+              type="button"
+            >
+              <Icon name="clipboard-copy" size={14} />
+            </button>
             {(
               [
                 ["duplicate", "Duplicar (Ctrl+D)", "copy"],

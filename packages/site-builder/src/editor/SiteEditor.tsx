@@ -110,6 +110,7 @@ import {
   replicaTargets,
 } from "./replicate.js";
 import { SaveElementModal } from "./SaveElementModal.js";
+import { readClip, writeClip } from "./clipboard.js";
 import { cropBlock, cropPaths, suggestName } from "./save-element.js";
 import {
   duplicatePost,
@@ -2879,11 +2880,26 @@ export function SiteEditor({
    * tudo o que foi customizado e só aqueles itens à mostra).
    */
   const openSaveElement = () => {
-    if (!selected) return;
     if (!elementLibrary) {
       flash("Salvar elementos não está disponível aqui.");
       return;
     }
+    const cut = selectionBlock();
+    if (!cut) return;
+    setSaving({ block: cut.block, name: cut.name, partial: cut.count > 0 });
+  };
+
+  /**
+   * O que está selecionado como um bloco: o bloco inteiro ou, com itens selecionados (um ou vários), um recorte dele
+   * — o bloco com tudo o que foi customizado e só aqueles itens à mostra. Usado por "Salvar em Meus elementos" e
+   * pelo Ctrl+C.
+   */
+  const selectionBlock = (): {
+    block: Block;
+    count: number;
+    name: string;
+  } | null => {
+    if (!selected) return null;
     const node = blockEl(selected.id);
     const keep = multiPaths ?? (elPath ? [elPath] : []);
     let block: Block;
@@ -2898,11 +2914,52 @@ export function SiteEditor({
     } else block = { ...structuredClone(selected), anchor: undefined };
     // O template de onde veio: em outro template o elemento leva este visual (sem mudar o resto da página).
     if (site.theme.variant) block.origin = block.origin ?? site.theme.variant;
-    setSaving({
+    return {
       block,
+      count: keep.length,
       name: suggestName(labelOf(selected.type), keep.length),
-      partial: keep.length > 0,
-    });
+    };
+  };
+
+  /** Ctrl+C (ou o botão Copiar): guarda a seleção para colar em qualquer página com Ctrl+V. */
+  const copySelection = () => {
+    const cut = selectionBlock();
+    if (!cut) return;
+    if (!writeClip(browserStore(), cut)) {
+      flash("Não deu para copiar: o navegador não deixou guardar a cópia.");
+      return;
+    }
+    flash(
+      `Copiado: ${cut.name}. Abra qualquer página e use Ctrl+V para colar.`
+    );
+  };
+
+  /** Ctrl+V: cola o que foi copiado depois do bloco selecionado ou, sem seleção, no fim da página aberta. */
+  const pasteClip = () => {
+    const clip = readClip(browserStore());
+    if (!clip) {
+      flash("Nada copiado ainda. Selecione um bloco ou item e use Ctrl+C.");
+      return;
+    }
+    if (!getBlockDefinition(clip.block.type)) {
+      flash("O que foi copiado não existe neste editor.");
+      return;
+    }
+    const key = (selectedId && rootOf(site, selectedId)) || mainRoot;
+    const res = insertBlockCopy(
+      site,
+      key,
+      clip.block,
+      selectedId ?? undefined
+    );
+    if (res.site === site) return;
+    edit(res.site, { id: res.id, kind: "Novo", label: `Colou · ${clip.name}` });
+    setMulti(null);
+    setElPath("");
+    setElName("");
+    setSelectedId(res.id);
+    setTimeout(() => revealInCanvas(res.id), 200);
+    flash(`Colado: ${clip.name}.`);
   };
 
   /** Insere uma cópia de um elemento salvo depois do selecionado (ou no fim da página). */
@@ -2920,10 +2977,14 @@ export function SiteEditor({
   };
 
   const blockAction = (
-    action: "delete" | "down" | "duplicate" | "hide" | "save" | "up"
+    action: "copy" | "delete" | "down" | "duplicate" | "hide" | "save" | "up"
   ) => {
     if (action === "save") {
       openSaveElement();
+      return;
+    }
+    if (action === "copy") {
+      copySelection();
       return;
     }
     if (!selected) return;
@@ -3127,6 +3188,14 @@ export function SiteEditor({
         e.preventDefault();
         if (e.shiftKey) ungroupSelection();
         else groupSelection();
+      } else if (mod && k === "c" && selectedId) {
+        // Texto marcado com o mouse (no canvas ou num painel): deixa o navegador copiar o texto.
+        if (window.getSelection()?.toString()) return;
+        e.preventDefault();
+        copySelection();
+      } else if (mod && k === "v" && !e.shiftKey) {
+        e.preventDefault();
+        pasteClip();
       } else if (mod && k === "d" && selectedId) {
         e.preventDefault();
         if (multiPaths) duplicateMembers();
@@ -4336,7 +4405,7 @@ export function SiteEditor({
       }
       selectMany(block, paths);
       flash(
-        `${paths.length} itens selecionados. Arraste para mover juntos · Ctrl+G agrupa · Ctrl+D duplica · Delete exclui.`
+        `${paths.length} itens selecionados. Arraste para mover juntos · Ctrl+G agrupa · Ctrl+D duplica · Ctrl+C copia · Delete exclui.`
       );
     };
     window.addEventListener("pointermove", move);
@@ -5386,7 +5455,7 @@ export function SiteEditor({
             <span className="sbe-muted">
               {handActive
                 ? "Arraste para mover a tela · V volta para a seta"
-                : "Clique seleciona · Duplo clique edita o texto · H mão · Ctrl+Z desfaz"}
+                : "Clique seleciona · Duplo clique edita o texto · Ctrl+C / Ctrl+V copia e cola · H mão · Ctrl+Z desfaz"}
             </span>
           ) : null}
           {originalSite ? (
