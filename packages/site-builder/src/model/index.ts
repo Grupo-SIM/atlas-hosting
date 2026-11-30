@@ -34,6 +34,12 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
       .regex(/^[a-z0-9-]{1,40}$/)
       .optional(),
     place: placeSchema.optional(),
+    posts: z
+      .object({
+        category: z.string().max(200).optional(),
+        skip: z.number().int().min(0).max(500).optional(),
+      })
+      .optional(),
     props: z.record(z.unknown()),
     style: z
       .record(z.union([z.string().max(STYLE_VALUE_MAX), z.number()]))
@@ -42,6 +48,12 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
     type: z.string(),
   })
 );
+
+/** Origem dos posts de um bloco (ver `Block.posts`): `category` = endereço da categoria; `skip` = pular os N mais recentes. */
+export interface PostSource {
+  category?: string;
+  skip?: number;
+}
 
 export interface Block {
   /** `id` do bloco no HTML, para links `#ancora` (ver `BLOCK_ANCHOR`). Não é copiado ao duplicar. */
@@ -61,6 +73,11 @@ export interface Block {
    * de origem (`lookOf` no renderer), sem mudar o resto da página.
    */
   origin?: string;
+  /**
+   * De onde o bloco puxa os posts ("De onde vêm os posts", no painel e na barra do item): só os de uma categoria e/ou
+   * pulando os N mais recentes. Vale para qualquer bloco que liste posts (o renderer entrega a ele só esses posts).
+   */
+  posts?: PostSource;
   /** Item solto (imagem ou vídeo) por cima do bloco pai, na posição dada; ver `model/place.ts`. */
   place?: Place;
   props: Record<string, unknown>;

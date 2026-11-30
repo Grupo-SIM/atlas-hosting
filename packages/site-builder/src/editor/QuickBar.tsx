@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { FieldDef } from "../blocks/types.js";
+import type { PostSource, Site } from "../model/index.js";
 import { fontStack, SITE_FONTS } from "../renderer/fonts.js";
 import { mediaKindOf, uploadSizeError } from "../upload-limits.js";
 import { ColorPickerButton } from "./ColorPicker.js";
@@ -16,6 +17,7 @@ import { Icon } from "./icons.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import { linkProblem, normalizeLink } from "./link-rules.js";
 import type { LiveColors } from "./live-colors.js";
+import { PostSourceControls } from "./PostSourceControls.js";
 import type { MediaMode } from "./quick-target.js";
 
 const RECENT_KEY = "sbe:recent-colors";
@@ -61,6 +63,42 @@ const PALETTE = [
 ];
 
 /** Fecha ao clicar fora ou apertar Esc. */
+/** Origem dos posts do bloco do item (menu "Posts"). */
+export interface QuickPosts {
+  onChange: (next: PostSource | undefined) => void;
+  site: Site;
+  value?: PostSource;
+}
+
+function PostsMenu({ posts }: { posts: QuickPosts }) {
+  const { open, ref, setOpen } = usePopover();
+  return (
+    <div className="sbq-menu" ref={ref}>
+      <button
+        aria-expanded={open}
+        className={open ? "sbq-btn on" : "sbq-btn"}
+        onClick={() => setOpen(o => !o)}
+        title="De onde este bloco puxa os posts (categoria, pular os mais recentes)"
+        type="button"
+      >
+        <Icon name="file" size={13} />
+        Posts
+        <Icon name="chevron-down" size={12} />
+      </button>
+      {open ? (
+        <div className="sbq-pop sbq-posts">
+          <b>De onde vêm os posts</b>
+          <PostSourceControls
+            onChange={posts.onChange}
+            site={posts.site}
+            value={posts.value}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function usePopover(startOpen = false) {
   const [open, setOpen] = useState(startOpen);
   const ref = useRef<HTMLDivElement>(null);
@@ -764,6 +802,7 @@ export function QuickBar({
   onLayer,
   onPickLayer,
   onStyle,
+  posts,
   resolve,
   style,
 }: {
@@ -789,6 +828,8 @@ export function QuickBar({
   onLayer: (op: LayerOp) => void;
   onPickLayer: (blockId: string, path: string, label: string) => void;
   onStyle: (patch: Record<string, string | number>, what: string) => void;
+  /** O bloco lista posts: aparece o menu "Posts" (de onde vêm os posts). */
+  posts?: QuickPosts;
   resolve: (color: string) => string;
   style: Record<string, string | number | undefined>;
 }) {
@@ -998,6 +1039,7 @@ export function QuickBar({
         </>
       )}
       {link ? <LinkMenu link={link} /> : null}
+      {posts ? <PostsMenu posts={posts} /> : null}
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />
       <ArrangeMenu arrange={arrange} />
       <LayersMenu layers={layers} onLayer={onLayer} onPick={onPickLayer} />

@@ -30,7 +30,7 @@ import { hubFeedStale } from "../blocks/hub-videos.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import { type ShortFeedItem, shortFeedStale } from "../blocks/short-sources.js";
 import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
-import type { Block, Site } from "../model/index.js";
+import type { Block, PostSource, Site } from "../model/index.js";
 import { dropPlace, movePlace, type Place } from "../model/place.js";
 import {
   FRAME_ZOOM_MAX,
@@ -152,6 +152,7 @@ import {
   setBlockGroups,
   setBlockHidden,
   setBlockPlace,
+  setBlockPosts,
   setElementOrders,
   type SharedPart,
   sharedNote,
@@ -3577,6 +3578,44 @@ export function SiteEditor({
     );
   }, []);
 
+  /**
+   * "De onde vêm os posts" do bloco selecionado, quando ele lista posts: tem link para algum post do site (qualquer
+   * bloco: vitrine, feed, carrossel…) ou já tem uma origem escolhida (categoria vazia não pode esconder os controles).
+   */
+  const postSourceOf = (
+    block: Block | undefined
+  ):
+    | { onChange: (next: PostSource | undefined) => void; value?: PostSource }
+    | undefined => {
+    if (!block) return undefined;
+    let lists = Boolean(block.posts);
+    const node = lists ? null : blockEl(block.id);
+    if (node) {
+      const norm = (h: string) =>
+        h.split(/[?#]/)[0]?.replace(/\/+$/, "").toLowerCase() ?? "";
+      const paths = new Set(site.posts.map(p => norm(postPath(p))));
+      for (const a of Array.from(node.querySelectorAll("a[href]"))) {
+        let h = a.getAttribute("href") ?? "";
+        if (basePath && h.startsWith(basePath))
+          h = h.slice(basePath.length) || "/";
+        if (paths.has(norm(h))) {
+          lists = true;
+          break;
+        }
+      }
+    }
+    if (!lists) return undefined;
+    return {
+      onChange: next =>
+        edit(setBlockPosts(siteRef.current, block.id, next), {
+          id: block.id,
+          key: `posts-src:${block.id}`,
+          label: `De onde vêm os posts · ${labelOf(block.type)}`,
+        }),
+      value: block.posts,
+    };
+  };
+
   /** Item selecionado no canvas (não o bloco): com um card selecionado, o próximo clique entra nele (`pickElement`). */
   const selectedItemEl = (): HTMLElement | null => {
     const node = selectedId ? blockEl(selectedId) : null;
@@ -6062,6 +6101,10 @@ export function SiteEditor({
               revealInCanvas(blockId, path);
             }}
             onStyle={applyStyle}
+            posts={(() => {
+              const src = postSourceOf(selected);
+              return src ? { ...src, site } : undefined;
+            })()}
             resolve={quick.resolve}
             style={quick.style}
           />
@@ -6312,6 +6355,7 @@ export function SiteEditor({
       >
         <Inspector
           canSaveElement={Boolean(elementLibrary)}
+          postSource={postSourceOf(selected ?? undefined)}
           crumbs={crumbs}
           sharedNote={
             selected

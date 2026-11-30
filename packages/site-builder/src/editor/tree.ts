@@ -4,6 +4,7 @@ import {
   BLOCK_ANCHOR,
   type Block,
   type Fx,
+  type PostSource,
   type Site,
 } from "../model/index.js";
 import { cleanPlace, type Place } from "../model/place.js";
@@ -182,6 +183,27 @@ function locate(site: Site, id: string): Located | undefined {
 export function findBlock(site: Site, id: string): Block | undefined {
   const at = locate(site, id);
   return at?.list[at.index];
+}
+
+/** Grava de onde o bloco puxa os posts (`Block.posts`); vazio (sem categoria e sem pular) = o padrão do bloco. */
+export function setBlockPosts(
+  site: Site,
+  id: string,
+  posts: PostSource | undefined
+): Site {
+  const next = clone(site);
+  const at = locate(next, id);
+  const block = at?.list[at.index];
+  if (!block) return site;
+  const category = posts?.category?.trim();
+  const skip = Math.max(0, Math.floor(posts?.skip ?? 0));
+  const clean: PostSource = {
+    ...(category ? { category } : {}),
+    ...(skip ? { skip } : {}),
+  };
+  if (Object.keys(clean).length) block.posts = clean;
+  else delete block.posts;
+  return next;
 }
 
 /** Raiz que contém o bloco — para o canvas saber qual lista destacar. */
@@ -455,6 +477,7 @@ export function withNewIds(block: Block): Block {
     hidden: block.hidden,
     origin: block.origin,
     place: block.place ? { ...block.place } : undefined,
+    posts: block.posts ? { ...block.posts } : undefined,
     props: structuredClone(block.props),
     style: block.style ? structuredClone(block.style) : undefined,
   };

@@ -52,6 +52,7 @@ import {
 import { isPortal, portalCss, portalVars } from "./portal.js";
 import { isPousada, pousadaCss, pousadaVars } from "./pousada.js";
 import { isPresets, presetsCss, presetsVars } from "./presets.js";
+import { withPostSource } from "./post-source.js";
 import { previewCss } from "./preview-css.js";
 import { isRaiz, raizCss, raizVars } from "./raiz.js";
 import { isResolvit, resolvitCss, resolvitVars } from "./resolvit.js";
@@ -463,12 +464,14 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         </div>
       ) : null;
     }
+    // De onde vêm os posts (`block.posts`): o bloco (e o que estiver dentro dele) só enxerga esses posts.
+    const bctx = withPostSource(ctx, block.posts);
     // Itens soltos (com `place`) ficam por cima do bloco, onde foram soltos; os outros filhos vão para o bloco.
     const kids = block.children ?? [];
     const free = kids.filter(c => c.place && !c.hidden);
     const children = kids
       .filter(c => !c.place)
-      .map(child => renderBlocks([child], ctx));
+      .map(child => renderBlocks([child], bctx));
     const fxData = fxRuntimeData(block.fx);
     const fxStyles = fxCss(block.id, block.fx);
     const {
@@ -516,7 +519,7 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         key={block.id}
         style={blockStyle as CSSProperties}
       >
-        {def.render(block.props, ctx, children)}
+        {def.render(block.props, bctx, children)}
         {free.map(item => (
           <div
             className={isTopFree(item) ? "sb-free sb-free-top" : "sb-free"}

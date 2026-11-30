@@ -27,6 +27,7 @@ import {
   HOVER_MS,
   type MenuItem,
   type Post,
+  type PostSource,
   type Site,
   TILT,
 } from "../model/index.js";
@@ -63,6 +64,7 @@ import {
   toggleSection,
   useOpenSection,
 } from "./section-state.js";
+import { PostSourceControls } from "./PostSourceControls.js";
 import { resolveSiteItem } from "./site-items.js";
 
 type StyleValue = string | number | undefined;
@@ -822,6 +824,11 @@ interface Props {
   onLayer?: (op: LayerOp) => void;
   onFx: (patch: Partial<Record<keyof Fx, Fx[keyof Fx]>>, what: string) => void;
   onProp: (key: string, value: unknown) => void;
+  /** O bloco selecionado lista posts: quadro "De onde vêm os posts" no topo do painel. */
+  postSource?: {
+    onChange: (next: PostSource | undefined) => void;
+    value?: PostSource;
+  };
   onSelect: (id: string) => void;
   onSiteName: (name: string) => void;
   onStyle: (patch: Record<string, StyleValue>, what: string) => void;
@@ -1196,6 +1203,7 @@ export function Inspector({
   onOpenPath,
   onPost,
   onProp,
+  postSource,
   onSelect,
   onSiteName,
   onStyle,
@@ -1730,6 +1738,17 @@ export function Inspector({
             ))}
           </div>
         )}
+
+        {postSource ? (
+          <div className="sbe-pinned">
+            <small className="sbe-pinned-h">De onde vêm os posts</small>
+            <PostSourceControls
+              onChange={postSource.onChange}
+              site={site}
+              value={postSource.value}
+            />
+          </div>
+        ) : null}
 
         {pinned.length ? (
           <div className="sbe-pinned">

@@ -180,6 +180,17 @@ function repairBlocks(raw: unknown, note: (what: string) => void): Obj[] {
       }
       if (block.hidden !== undefined && typeof block.hidden !== "boolean")
         delete block.hidden;
+      if (block.posts !== undefined) {
+        const src = isObj(block.posts) ? block.posts : {};
+        const clean: Record<string, unknown> = {};
+        if (typeof src.category === "string" && src.category.length <= 200)
+          clean.category = src.category;
+        const skip = Number(src.skip);
+        if (Number.isFinite(skip) && skip > 0)
+          clean.skip = Math.min(500, Math.floor(skip));
+        if (Object.keys(clean).length) block.posts = clean;
+        else delete block.posts;
+      }
 
       const style = cleanStyleMap(block.style, note);
       if (style) block.style = style;

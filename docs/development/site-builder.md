@@ -31,6 +31,13 @@ HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada míd
 `fx-runtime` acha o vídeo dentro do item. O modal do anúncio (`editor/AdModal.tsx`) monta os campos com o tipo `checklist` do
 `FieldInput` ("Onde aparece"), só nos anúncios do site inteiro.
 
+**De onde vêm os posts** (`Block.posts`: `category` = slug, `skip`): campo do bloco, não das props, para valer em
+**qualquer** bloco que lista posts sem mexer em cada um — o `renderBlocks` entrega ao bloco (e aos filhos) um `ctx` com só
+esses posts (`renderer/post-source.ts`, `withPostSource`; categoria que não existe é ignorada). Esquema, `repairSite` e
+`withNewIds` conhecem o campo; `setBlockPosts` (`tree.ts`) grava. No editor, `postSourceOf` (`SiteEditor`) acha os blocos de
+posts pelos links para posts no DOM (ou `posts` já definido) e liga o quadro no topo do `Inspector` e o menu "Posts" da
+`QuickBar`, os dois com `PostSourceControls`.
+
 **Vídeos em alta** (`hubVideos`, Portal): `auto` ("yes"/"no", campo `switch`) escolhe entre os links colados (`items`) e
 os últimos vídeos do canal (`channel` + `kind` videos/shorts/lives + `count`), guardados em `feed` como o "Vídeos curtos".
 A regra pura fica em `blocks/hub-videos.ts` (`hubVideoList`, `hubFeedStale`, `videoThumb` — capa vazia de link do YouTube vira
