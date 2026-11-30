@@ -1392,14 +1392,13 @@ export function SiteEditor({
   const moveBarRef = useRef<HTMLDivElement | null>(null);
 
   /**
-   * O que as setinhas da seleção movem: o bloco, ou o item com os irmãos dele (sobe até um nível que tenha irmãos,
-   * como o arrasto; sem nenhum, move o bloco). `horizontal`: os irmãos estão lado a lado (setas ← →).
+   * O que as setinhas da seleção movem: o bloco, ou um elemento grande (da largura da página) com os irmãos dele
+   * (sobe até um nível que tenha irmãos, como o arrasto; sem nenhum, move o bloco). `null` = sem setas.
    */
   const moveScope = ():
     | { kind: "block" }
     | {
         el: HTMLElement;
-        horizontal: boolean;
         items: HTMLElement[];
         kind: "item";
         node: HTMLElement;
@@ -1410,6 +1409,13 @@ export function SiteEditor({
     if (!node) return null;
     let el = elPath ? elementAt(node, elPath) : null;
     if (!el) return { kind: "block" };
+    // Só elementos grandes, da largura da página (como uma faixa ou um banner): item pequeno (botão, texto, imagem
+    // dentro de uma coluna) não ganha setas — trocar a ordem dele embaralhava a montagem do bloco.
+    if (
+      el.getBoundingClientRect().width <
+      node.getBoundingClientRect().width * 0.8
+    )
+      return null;
     const siblingsOf = (x: HTMLElement) =>
       Array.from(x.parentElement?.children ?? []).filter(
         c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
@@ -1422,6 +1428,14 @@ export function SiteEditor({
     )
       el = el.parentElement;
     if (el === node) return { kind: "block" };
+    const r = el.getBoundingClientRect();
+    // Vizinho lado a lado (colunas, grade): a ordem mexeria nas colunas, não em cima/embaixo — sem setas.
+    const sideBySide = siblingsOf(el).some(x => {
+      if (x === el || !shown(x)) return false;
+      const b = x.getBoundingClientRect();
+      return b.top < r.bottom - 1 && r.top < b.bottom - 1;
+    });
+    if (sideBySide) return null;
     // Ordem visual de hoje (CSS `order` salvo, senão a do DOM), igual ao arrasto.
     const orderOf = (x: HTMLElement) =>
       Number.parseInt(getComputedStyle(x).order, 10) || 0;
@@ -1429,18 +1443,7 @@ export function SiteEditor({
       .map((x, i) => ({ i, o: orderOf(x), x }))
       .sort((a, b) => a.o - b.o || a.i - b.i)
       .map(v => v.x);
-    const at = items.indexOf(el);
-    const near = [items[at - 1], items[at + 1]].find((x): x is HTMLElement =>
-      Boolean(x && shown(x))
-    );
-    const r = el.getBoundingClientRect();
-    const n = near?.getBoundingClientRect();
-    const horizontal = Boolean(
-      n &&
-        Math.abs(n.top - r.top) < Math.min(r.height, n.height) / 2 &&
-        Math.abs(n.left - r.left) > 1
-    );
-    return { el, horizontal, items, kind: "item", node };
+    return { el, items, kind: "item", node };
   };
 
   /** Setinhas da seleção (e Alt+↑/↓): leva o bloco ou o item um lugar para antes (−1) ou para depois (1). */
@@ -1517,8 +1520,6 @@ export function SiteEditor({
       bar.style.display = "none";
       return;
     }
-    const horizontal = scope.kind === "item" && scope.horizontal;
-    bar.classList.toggle("h", horizontal);
     bar.style.display = "flex";
     const w = bar.offsetWidth;
     const h = bar.offsetHeight;
@@ -1528,10 +1529,8 @@ export function SiteEditor({
     bar.style.top = `${Math.round((top + bottom) / 2 - h / 2)}px`;
     const [back, forward] = Array.from(bar.children) as HTMLElement[];
     const what = scope.kind === "block" ? "o bloco" : "o item";
-    if (back)
-      back.title = `Mover ${what} para ${horizontal ? "a esquerda" : "cima"} (Alt+${horizontal ? "←" : "↑"})`;
-    if (forward)
-      forward.title = `Mover ${what} para ${horizontal ? "a direita" : "baixo"} (Alt+${horizontal ? "→" : "↓"})`;
+    if (back) back.title = `Mover ${what} para cima (Alt+↑)`;
+    if (forward) forward.title = `Mover ${what} para baixo (Alt+↓)`;
   };
   useEffect(paintSelection);
 

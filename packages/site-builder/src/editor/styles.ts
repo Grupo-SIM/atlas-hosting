@@ -361,8 +361,6 @@ export const editorCss = `
 .sbe-selbox{display:none;position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border:2px solid var(--violet)}
 .sbe-selbox.multi{border-style:dashed}
 .sbe-movebar{display:none;position:fixed;z-index:60;flex-direction:column;gap:2px;padding:3px;background:#fff;border:1px solid var(--field);border-radius:10px;box-shadow:0 6px 18px rgba(30,28,24,.18)}
-.sbe-movebar.h{flex-direction:row}
-.sbe-movebar.h svg{transform:rotate(-90deg)}
 .sbe .sbe-movebar button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
 .sbe .sbe-movebar button:hover{background:var(--violet-bg);color:var(--violet)}
 .sbe-slotprev{display:none;position:fixed;z-index:8;overflow:hidden;pointer-events:none;box-shadow:0 0 0 2px var(--violet),0 10px 30px #0000004d}

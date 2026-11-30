@@ -160,10 +160,11 @@ elemento; se for transparente, o do filho que o cobre (até 4 níveis) ou o do e
 chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** limpa e volta a valer a do modelo.
 
 **Setinhas da seleção** (`.sbe-movebar`, fora do canvas para o clique não virar arrasto): `moveScope` decide o que andam —
-o bloco (`moveBlock`) ou o item e os irmãos (sobe até um nível com irmãos, como o arrasto; `horizontal` quando o vizinho
-está ao lado, e as setas giram para ← →). No item, `stepOrder` (`editor/move-step.ts`, pula ocultos) dá a ordem nova e
-`setElementOrders` grava o CSS `order`, virando o pai uma coluna flex quando ele não é flex/grid. Alt+setas fazem o mesmo.
-`paintMoveBar` roda no `paintSelection`.
+o bloco (`moveBlock`) ou um elemento **grande** (pelo menos 80% da largura do bloco) com os irmãos (sobe até um nível com
+irmãos, como o arrasto). Item menor ou com vizinho lado a lado (colunas, grade) fica sem setas: trocar o CSS `order` ali
+embaralhava a montagem do bloco (ex.: o "Mostrar mais" do feed trocando de lugar com a coluna lateral). No item,
+`stepOrder` (`editor/move-step.ts`, pula ocultos) dá a ordem nova e `setElementOrders` grava o `order`, virando o pai uma
+coluna flex quando ele não é flex/grid. Alt+setas fazem o mesmo. `paintMoveBar` roda no `paintSelection`.
 
 **Clique no vazio tira a seleção**, também fora do canvas (barras laterais, barra do Atlas): ouvinte de `pointerdown` no
 `document` no `SiteEditor`, com a regra em `editor/empty-click.ts` (`isEmptyClick`): nunca em controles, textos, mídia, áreas
