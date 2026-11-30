@@ -56,6 +56,7 @@ import {
   ElementsPanel,
 } from "./ElementsPanel.js";
 import { type BlockBox, pointTarget } from "./insert-point.js";
+import { stepOrder } from "./move-step.js";
 import type { ResolveChannel } from "./fields.js";
 import {
   collectSnapLines,
@@ -1285,6 +1286,145 @@ export function SiteEditor({
     paintSelectionBox();
     paintMedia();
     paintQuick();
+    paintMoveBar();
+  };
+
+  const moveBarRef = useRef<HTMLDivElement | null>(null);
+
+  /**
+   * O que as setinhas da seleção movem: o bloco, ou o item com os irmãos dele (sobe até um nível que tenha irmãos,
+   * como o arrasto; sem nenhum, move o bloco). `horizontal`: os irmãos estão lado a lado (setas ← →).
+   */
+  const moveScope = ():
+    | { kind: "block" }
+    | {
+        el: HTMLElement;
+        horizontal: boolean;
+        items: HTMLElement[];
+        kind: "item";
+        node: HTMLElement;
+      }
+    | null => {
+    if (!selectedId || multiPaths) return null;
+    const node = blockEl(selectedId);
+    if (!node) return null;
+    let el = elPath ? elementAt(node, elPath) : null;
+    if (!el) return { kind: "block" };
+    const siblingsOf = (x: HTMLElement) =>
+      Array.from(x.parentElement?.children ?? []).filter(
+        c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
+      ) as HTMLElement[];
+    const shown = (x: HTMLElement) => x.getClientRects().length > 0;
+    while (el !== node && siblingsOf(el).filter(shown).length < 2 && el.parentElement)
+      el = el.parentElement;
+    if (el === node) return { kind: "block" };
+    // Ordem visual de hoje (CSS `order` salvo, senão a do DOM), igual ao arrasto.
+    const orderOf = (x: HTMLElement) =>
+      Number.parseInt(getComputedStyle(x).order, 10) || 0;
+    const items = siblingsOf(el)
+      .map((x, i) => ({ i, o: orderOf(x), x }))
+      .sort((a, b) => a.o - b.o || a.i - b.i)
+      .map(v => v.x);
+    const at = items.indexOf(el);
+    const near = [items[at - 1], items[at + 1]].find(
+      (x): x is HTMLElement => Boolean(x && shown(x))
+    );
+    const r = el.getBoundingClientRect();
+    const n = near?.getBoundingClientRect();
+    const horizontal = Boolean(
+      n &&
+        Math.abs(n.top - r.top) < Math.min(r.height, n.height) / 2 &&
+        Math.abs(n.left - r.left) > 1
+    );
+    return { el, horizontal, items, kind: "item", node };
+  };
+
+  /** Setinhas da seleção (e Alt+↑/↓): leva o bloco ou o item um lugar para antes (−1) ou para depois (1). */
+  const moveSelected = (dir: -1 | 1) => {
+    const scope = moveScope();
+    if (!(scope && selected)) return;
+    const name = labelOf(selected.type);
+    if (scope.kind === "block") {
+      const next = moveBlock(site, selected.id, dir);
+      if (next === site) {
+        flash(
+          dir < 0
+            ? "Este bloco já é o primeiro aqui."
+            : "Este bloco já é o último aqui."
+        );
+        return;
+      }
+      edit(next, {
+        id: selected.id,
+        label: `${dir < 0 ? "Moveu para cima" : "Moveu para baixo"} · ${name}`,
+      });
+      setTimeout(() => revealInCanvas(selected.id, elPath), 60);
+      return;
+    }
+    const { el, items, node } = scope;
+    const order = stepOrder(items, el, dir, x => x.getClientRects().length > 0);
+    if (!order) {
+      flash(dir < 0 ? "Este item já é o primeiro aqui." : "Este item já é o último aqui.");
+      return;
+    }
+    const parent = el.parentElement;
+    if (!parent) return;
+    // A ordem (CSS `order`) só vale em flex ou grid: num pai comum, ele vira uma coluna flex (como no arrasto).
+    const convert = !/flex|grid/.test(getComputedStyle(parent).display);
+    edit(
+      setElementOrders(
+        site,
+        selected.id,
+        order.map((x, k) => ({ order: k, path: pathWithin(x, node) })),
+        convert
+          ? {
+              patch: { display: "flex", flexDirection: "column" },
+              path: pathWithin(parent, node),
+            }
+          : undefined
+      ),
+      {
+        id: selected.id,
+        label: `${dir < 0 ? "Moveu para antes" : "Moveu para depois"} · ${name}`,
+      }
+    );
+  };
+
+  /** Desenha as setinhas na lateral direita do que está selecionado (no meio da parte que aparece na tela). */
+  const paintMoveBar = () => {
+    const bar = moveBarRef.current;
+    if (!bar) return;
+    const scope = inlineEdit.current || framing ? null : moveScope();
+    const node = selectedId ? blockEl(selectedId) : null;
+    const target = scope?.kind === "item" ? scope.el : node;
+    const view = canvasRef.current?.getBoundingClientRect();
+    if (!(scope && target && view)) {
+      bar.style.display = "none";
+      return;
+    }
+    const r = target.getBoundingClientRect();
+    const top = Math.max(r.top, view.top);
+    const bottom = Math.min(r.bottom, view.bottom);
+    if (bottom <= top) {
+      bar.style.display = "none";
+      return;
+    }
+    const horizontal = scope.kind === "item" && scope.horizontal;
+    bar.classList.toggle("h", horizontal);
+    bar.style.display = "flex";
+    const w = bar.offsetWidth;
+    const h = bar.offsetHeight;
+    // Fora da caixa, à direita; sem espaço (bloco da largura toda), por dentro da borda.
+    const left =
+      r.right + 8 + w <= view.right ? r.right + 8 : r.right - w - 8;
+    bar.style.left = `${Math.max(view.left + 4, left)}px`;
+    bar.style.top = `${Math.round((top + bottom) / 2 - h / 2)}px`;
+    const [back, forward] = Array.from(bar.children) as HTMLElement[];
+    const what = scope.kind === "block" ? "o bloco" : "o item";
+    if (back)
+      back.title = `Mover ${what} para ${horizontal ? "a esquerda" : "cima"} (Alt+${horizontal ? "←" : "↑"})`;
+    if (forward)
+      forward.title = `Mover ${what} para ${horizontal ? "a direita" : "baixo"} (Alt+${horizontal ? "→" : "↓"})`;
   };
   useEffect(paintSelection);
 
@@ -3319,6 +3459,13 @@ export function SiteEditor({
       } else if ((k === "delete" || k === "backspace") && selectedId) {
         e.preventDefault();
         blockAction("delete");
+      } else if (
+        selectedId &&
+        e.altKey &&
+        ["arrowleft", "arrowright", "arrowup", "arrowdown"].includes(k)
+      ) {
+        e.preventDefault();
+        moveSelected(k === "arrowup" || k === "arrowleft" ? -1 : 1);
       } else if (
         selectedId &&
         device === "desktop" &&
@@ -5763,6 +5910,23 @@ export function SiteEditor({
               );
             })()
           : null}
+
+        <div className="sbe-movebar" ref={moveBarRef}>
+          <button
+            aria-label="Mover para antes"
+            onClick={() => moveSelected(-1)}
+            type="button"
+          >
+            <Icon name="arrow-up" size={15} />
+          </button>
+          <button
+            aria-label="Mover para depois"
+            onClick={() => moveSelected(1)}
+            type="button"
+          >
+            <Icon name="arrow-down" size={15} />
+          </button>
+        </div>
 
         {quick ? (
           <QuickBar

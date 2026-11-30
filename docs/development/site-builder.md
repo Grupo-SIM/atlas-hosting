@@ -135,6 +135,12 @@ elemento; se for transparente, o do filho que o cobre (até 4 níveis) ou o do e
 `rgb()`, `rgba()` e `color(srgb …)` (como o navegador devolve `color-mix`). Escolher uma cor grava no estilo do item (mesmas
 chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** limpa e volta a valer a do modelo.
 
+**Setinhas da seleção** (`.sbe-movebar`, fora do canvas para o clique não virar arrasto): `moveScope` decide o que andam —
+o bloco (`moveBlock`) ou o item e os irmãos (sobe até um nível com irmãos, como o arrasto; `horizontal` quando o vizinho
+está ao lado, e as setas giram para ← →). No item, `stepOrder` (`editor/move-step.ts`, pula ocultos) dá a ordem nova e
+`setElementOrders` grava o CSS `order`, virando o pai uma coluna flex quando ele não é flex/grid. Alt+setas fazem o mesmo.
+`paintMoveBar` roda no `paintSelection`.
+
 **Card em dois cliques** (`pickElement` no `SiteEditor`): `<a>`/`<button>` é um item só no 1º clique (o card de notícia
 é um `<a>` em volta da imagem e do texto); com ele, ou algo de dentro dele, selecionado (`selectedItemEl`), o clique, o
 hover e o arrasto pegam o elemento sob o ponteiro. Seleção por área e `pressOnBackground` continuam vendo o card.
