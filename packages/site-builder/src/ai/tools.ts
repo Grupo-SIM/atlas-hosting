@@ -1,3 +1,4 @@
+import { linkVideo } from "../blocks/channel-videos.js";
 import {
   createBlock,
   getBlockDefinition,
@@ -36,18 +37,17 @@ import {
   updateElementStyle,
 } from "../editor/tree.js";
 import {
+  placeVideo,
+  type VideoPlace,
+  videoPlaceOptions,
+} from "../editor/video-places.js";
+import {
   ENTER_EFFECTS,
   ENTER_SCREEN_VALUES,
   HOVER_EFFECTS,
   HOVER_MS,
   TILT,
 } from "../model/fx.js";
-import { linkVideo } from "../blocks/channel-videos.js";
-import {
-  placeVideo,
-  type VideoPlace,
-  videoPlaceOptions,
-} from "../editor/video-places.js";
 import { BLOCK_ANCHOR, type Block, type Site } from "../model/index.js";
 import { siteSchema } from "../model/schema.js";
 import { BLOCK_STYLE_KEYS, cleanStyle, ELEMENT_PATH } from "../model/style.js";
@@ -325,12 +325,12 @@ export const AI_TOOLS: AiToolDef[] = [
         rascunho: bool("true cria o post como rascunho (padrão: publicado)."),
         texto: str("Texto do post (mini-markdown); vazio = só o vídeo."),
         titulo: str("Título (do post e do cartão)."),
+        vertical: bool("true se o vídeo é em pé (Shorts, Reels, TikTok)."),
         videos_curtos: {
           description: 'Ids dos blocos "Vídeos curtos" que recebem o vídeo.',
           items: { type: "string" },
           type: "array",
         },
-        vertical: bool("true se o vídeo é em pé (Shorts, Reels, TikTok)."),
       },
       ["link", "titulo"]
     ),
@@ -373,7 +373,7 @@ export const AI_TOOLS: AiToolDef[] = [
   },
   {
     description:
-      "Duplica uma página: a cópia (rascunho, título \"… (cópia)\", endereço próprio) entra logo depois dela, com os mesmos blocos. Devolve o id e a raiz da cópia.",
+      'Duplica uma página: a cópia (rascunho, título "… (cópia)", endereço próprio) entra logo depois dela, com os mesmos blocos. Devolve o id e a raiz da cópia.',
     inputSchema: obj("", { id: str("Id da página a duplicar.") }, ["id"]),
     name: "duplicar_pagina",
   },
@@ -1043,7 +1043,8 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
 
     case "duplicar_pagina": {
       const res = duplicatePage(site, text(input, "id"));
-      if (!res) throw new ToolError(`Página "${text(input, "id")}" não existe.`);
+      if (!res)
+        throw new ToolError(`Página "${text(input, "id")}" não existe.`);
       return done(res.site, `Duplicou a página como ${res.page.title}`, {
         endereco: `/${res.page.slug}/`,
         id: res.page.id,

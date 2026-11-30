@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { CHANNEL_VIDEO_KINDS, type ChannelVideoKind } from "../blocks/channel-videos.js";
-import type { Site } from "../model/index.js";
-import { Icon } from "./icons.js";
+import {
+  CHANNEL_VIDEO_KINDS,
+  type ChannelVideoKind,
+} from "../blocks/channel-videos.js";
 import { newBlockId } from "../blocks/registry.js";
+import type { Site } from "../model/index.js";
 import { hubVideosPlaces, setHubVideosAuto } from "./hub-videos-places.js";
+import { Icon } from "./icons.js";
 import {
   readVideoBot,
   readVideoChannel,
@@ -25,7 +28,12 @@ const when = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleString("pt-BR", { day: "2-digit", hour: "2-digit", minute: "2-digit", month: "2-digit" });
+    : d.toLocaleString("pt-BR", {
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        month: "2-digit",
+      });
 };
 
 /**
@@ -48,7 +56,8 @@ export function VideoBotPanel({
 }) {
   const bot = readVideoBot(site.theme);
   const cats = options.posts.filter(p => p.value.startsWith("cat:"));
-  const catName = (target: string) => cats.find(c => c.value === target)?.label ?? "aba removida";
+  const catName = (target: string) =>
+    cats.find(c => c.value === target)?.label ?? "aba removida";
 
   const [kind, setKind] = useState<ChannelVideoKind>("videos");
   const [layout, setLayout] = useState<"full" | "small">("full");
@@ -56,7 +65,8 @@ export function VideoBotPanel({
   const [status, setStatus] = useState<"draft" | "published">("draft");
   const [withText, setWithText] = useState(true);
 
-  const save = (next: VideoBot, label: string) => onApply(writeVideoBot(site, next), label);
+  const save = (next: VideoBot, label: string) =>
+    onApply(writeVideoBot(site, next), label);
 
   // "Vídeos em alta" de cada página: automático ou manual, uma a uma ou todas de uma vez.
   const hubs = hubVideosPlaces(site);
@@ -68,7 +78,13 @@ export function VideoBotPanel({
         : `Vídeos em alta · todas ${on ? "automáticas" : "manuais"}`
     );
   const patchRule = (id: string, patch: Partial<VideoBotRule>, label: string) =>
-    save({ ...bot, rules: bot.rules.map(r => (r.id === id ? { ...r, ...patch } : r)) }, label);
+    save(
+      {
+        ...bot,
+        rules: bot.rules.map(r => (r.id === id ? { ...r, ...patch } : r)),
+      },
+      label
+    );
 
   const addRule = () => {
     if (!target) return;
@@ -82,18 +98,32 @@ export function VideoBotPanel({
       target,
       withText,
     };
-    save({ ...bot, rules: [...bot.rules, rule] }, "Vídeos · nova regra do robô");
+    save(
+      { ...bot, rules: [...bot.rules, rule] },
+      "Vídeos · nova regra do robô"
+    );
   };
 
   const sentence = (r: VideoBotRule) => (
     <>
-      {r.kind === "lives" ? "Toda" : "Todo"} <b>{KIND_ONE[r.kind]}</b> do canal vira <b>notícia {r.layout === "full" ? "em destaque" : "na lista"}</b>{" "}
-      em <b>{catName(r.target)}</b>,{" "}
-      {r.status === "published" ? <b>publicada direto</b> : <b>em rascunho para você revisar</b>}.
+      {r.kind === "lives" ? "Toda" : "Todo"} <b>{KIND_ONE[r.kind]}</b> do canal
+      vira <b>notícia {r.layout === "full" ? "em destaque" : "na lista"}</b> em{" "}
+      <b>{catName(r.target)}</b>,{" "}
+      {r.status === "published" ? (
+        <b>publicada direto</b>
+      ) : (
+        <b>em rascunho para você revisar</b>
+      )}
+      .
     </>
   );
 
-  const chip = (on: boolean, label: string, onClick: () => void, key: string) => (
+  const chip = (
+    on: boolean,
+    label: string,
+    onClick: () => void,
+    key: string
+  ) => (
     <button
       aria-pressed={on}
       className={on ? "sbe-vd-chip on" : "sbe-vd-chip"}
@@ -117,7 +147,8 @@ export function VideoBotPanel({
             <small>
               {hasChannel ? (
                 <>
-                  Confere o canal <b>{channelName}</b> a cada 30 minutos e coloca sozinho os vídeos novos no site.
+                  Confere o canal <b>{channelName}</b> a cada 30 minutos e
+                  coloca sozinho os vídeos novos no site.
                 </>
               ) : (
                 "Informe o canal do YouTube do site na aba “Colocar agora” para ligar o robô."
@@ -127,13 +158,27 @@ export function VideoBotPanel({
         </div>
 
         <ul className="sbe-vd-howto">
-          <li>Só entram os vídeos publicados <b>depois</b> que a regra é criada — o que já está no canal não é importado.</li>
-          <li>Cada vídeo entra uma vez só: se você apagar a notícia, ele não volta.</li>
-          <li>As notícias do robô aparecem com o selo <b>Robô</b> na lista de posts.</li>
-          <li>Regra “publicada direto” republica o site sozinha; “rascunho” espera você publicar.</li>
+          <li>
+            Só entram os vídeos publicados <b>depois</b> que a regra é criada —
+            o que já está no canal não é importado.
+          </li>
+          <li>
+            Cada vídeo entra uma vez só: se você apagar a notícia, ele não
+            volta.
+          </li>
+          <li>
+            As notícias do robô aparecem com o selo <b>Robô</b> na lista de
+            posts.
+          </li>
+          <li>
+            Regra “publicada direto” republica o site sozinha; “rascunho” espera
+            você publicar.
+          </li>
         </ul>
 
-        <b className="sbe-vd-h">Regras {bot.rules.length ? `(${bot.rules.length})` : ""}</b>
+        <b className="sbe-vd-h">
+          Regras {bot.rules.length ? `(${bot.rules.length})` : ""}
+        </b>
         {bot.rules.length ? (
           <ul className="sbe-vd-rules">
             {bot.rules.map(r => (
@@ -159,13 +204,18 @@ export function VideoBotPanel({
                     onClick={() =>
                       patchRule(
                         r.id,
-                        { status: r.status === "published" ? "draft" : "published" },
+                        {
+                          status:
+                            r.status === "published" ? "draft" : "published",
+                        },
                         "Vídeos · regra do robô"
                       )
                     }
                     type="button"
                   >
-                    {r.status === "published" ? "Passar a rascunho" : "Passar a publicar direto"}
+                    {r.status === "published"
+                      ? "Passar a rascunho"
+                      : "Passar a publicar direto"}
                   </button>
                   <button
                     className="sbe-btn danger"
@@ -202,7 +252,9 @@ export function VideoBotPanel({
                 ))}
               </ul>
             ) : null}
-            {bot.last.error ? <small className="sbe-error">{bot.last.error}</small> : null}
+            {bot.last.error ? (
+              <small className="sbe-error">{bot.last.error}</small>
+            ) : null}
           </div>
         ) : null}
 
@@ -210,15 +262,24 @@ export function VideoBotPanel({
           <section className="sbe-vd-hubs">
             <b className="sbe-vd-h">“Vídeos em alta” das páginas</b>
             <small>
-              Cada página escolhe: <b>automático</b> (os últimos vídeos do canal entram sozinhos) ou <b>manual</b> (os
-              links que você colou). Os detalhes de cada uma (canal, vídeos, Shorts ou lives) ficam no painel da direita,
-              com o bloco selecionado.
+              Cada página escolhe: <b>automático</b> (os últimos vídeos do canal
+              entram sozinhos) ou <b>manual</b> (os links que você colou). Os
+              detalhes de cada uma (canal, vídeos, Shorts ou lives) ficam no
+              painel da direita, com o bloco selecionado.
             </small>
             <div className="sbe-row">
-              <button className="sbe-btn" onClick={() => setHubs([], true)} type="button">
+              <button
+                className="sbe-btn"
+                onClick={() => setHubs([], true)}
+                type="button"
+              >
                 Todas automáticas
               </button>
-              <button className="sbe-btn" onClick={() => setHubs([], false)} type="button">
+              <button
+                className="sbe-btn"
+                onClick={() => setHubs([], false)}
+                type="button"
+              >
                 Todas manuais
               </button>
             </div>
@@ -252,7 +313,10 @@ export function VideoBotPanel({
         ) : null}
       </div>
 
-      <section aria-label="Nova regra" className="sbe-post-preview sbe-vid-side">
+      <section
+        aria-label="Nova regra"
+        className="sbe-post-preview sbe-vid-side"
+      >
         <div className="sbe-vd-step">
           <span>
             <Icon name="plus" size={14} />
@@ -265,8 +329,8 @@ export function VideoBotPanel({
 
         {!cats.length ? (
           <div className="sbe-vid-warn">
-            O robô cria notícias dentro de uma aba (categoria). Este site ainda não tem categorias: crie uma em
-            Páginas → Categorias.
+            O robô cria notícias dentro de uma aba (categoria). Este site ainda
+            não tem categorias: crie uma em Páginas → Categorias.
           </div>
         ) : (
           <>
@@ -274,19 +338,43 @@ export function VideoBotPanel({
               <b>Quando sair…</b>
               <div className="sbe-vd-chips">
                 {CHANNEL_VIDEO_KINDS.map(k =>
-                  chip(kind === k.value, KIND_ONE[k.value].replace(/^./, c => c.toUpperCase()), () => setKind(k.value), k.value)
+                  chip(
+                    kind === k.value,
+                    KIND_ONE[k.value].replace(/^./, c => c.toUpperCase()),
+                    () => setKind(k.value),
+                    k.value
+                  )
                 )}
               </div>
             </div>
             <div className="sbe-vd-opts">
               <b>…vira notícia</b>
               <div className="sbe-vd-chips">
-                {chip(layout === "full", "Em destaque", () => setLayout("full"), "full")}
-                {options.front ? chip(layout === "small", "Na lista", () => setLayout("small"), "small") : null}
+                {chip(
+                  layout === "full",
+                  "Em destaque",
+                  () => setLayout("full"),
+                  "full"
+                )}
+                {options.front
+                  ? chip(
+                      layout === "small",
+                      "Na lista",
+                      () => setLayout("small"),
+                      "small"
+                    )
+                  : null}
               </div>
               <b>na aba</b>
               <div className="sbe-vd-chips">
-                {cats.map(c => chip(target === c.value, c.label, () => setTarget(c.value), c.value))}
+                {cats.map(c =>
+                  chip(
+                    target === c.value,
+                    c.label,
+                    () => setTarget(c.value),
+                    c.value
+                  )
+                )}
               </div>
             </div>
             <div className="sbe-vd-opts">
@@ -299,7 +387,9 @@ export function VideoBotPanel({
                   type="button"
                 >
                   <strong>Deixa em rascunho</strong>
-                  <small>Você revisa e publica. Nada vai ao ar sem você ver.</small>
+                  <small>
+                    Você revisa e publica. Nada vai ao ar sem você ver.
+                  </small>
                 </button>
                 <button
                   aria-pressed={status === "published"}
@@ -308,16 +398,31 @@ export function VideoBotPanel({
                   type="button"
                 >
                   <strong>Publica direto</strong>
-                  <small>A notícia vai ao ar sozinha, e o site é republicado.</small>
+                  <small>
+                    A notícia vai ao ar sozinha, e o site é republicado.
+                  </small>
                 </button>
               </div>
               <label className="sbe-check">
-                <input checked={withText} onChange={e => setWithText(e.target.checked)} type="checkbox" />
+                <input
+                  checked={withText}
+                  onChange={e => setWithText(e.target.checked)}
+                  type="checkbox"
+                />
                 Usar a descrição do vídeo como texto da notícia
               </label>
             </div>
             <div className="sbe-vd-preview">
-              {sentence({ id: "", kind, layout, on: true, since: "", status, target, withText })}
+              {sentence({
+                id: "",
+                kind,
+                layout,
+                on: true,
+                since: "",
+                status,
+                target,
+                withText,
+              })}
             </div>
             <button
               className="sbe-btn dark"

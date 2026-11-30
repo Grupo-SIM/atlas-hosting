@@ -433,7 +433,10 @@ const hubVideos = defineBlock(
         })
       )
       .default([]),
-    kind: z.enum(["videos", "shorts", "lives"]).default("videos").catch("videos"),
+    kind: z
+      .enum(["videos", "shorts", "lives"])
+      .default("videos")
+      .catch("videos"),
     title: str("Vídeos em alta"),
   }),
   {
@@ -443,8 +446,8 @@ const hubVideos = defineBlock(
         help: "Ligado: os últimos vídeos do canal entram sozinhos. Desligado: você cola os links um por um.",
         key: "auto",
         kind: "switch",
-        pin: true,
         label: "Automático (do canal do YouTube)",
+        pin: true,
       },
       {
         key: "channel",
@@ -514,8 +517,8 @@ const hubVideos = defineBlock(
         ],
         key: "details",
         kind: "modal",
-        pin: true,
         label: "Mais detalhes (vídeos, Shorts ou lives)",
+        pin: true,
         showWhen: { equals: "yes", key: "auto" },
       },
     ],

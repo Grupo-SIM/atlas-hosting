@@ -29,7 +29,8 @@ export function PostSourceControls({
   const category = value?.category ?? "";
   const skip = value?.skip ?? 0;
   const known = site.categories.some(c => c.slug === category);
-  const count = (id: string) => site.posts.filter(p => p.categoryId === id).length;
+  const count = (id: string) =>
+    site.posts.filter(p => p.categoryId === id).length;
   return (
     <div className="sbe-postsrc">
       <label className="sbe-field">
@@ -57,7 +58,10 @@ export function PostSourceControls({
           max={500}
           min={0}
           onChange={e =>
-            onChange({ ...value, skip: Math.max(0, Number(e.target.value) || 0) })
+            onChange({
+              ...value,
+              skip: Math.max(0, Number(e.target.value) || 0),
+            })
           }
           type="number"
           value={skip}

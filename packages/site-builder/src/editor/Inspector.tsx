@@ -59,12 +59,12 @@ import { formatTranslate, parseTranslate } from "./free-move.js";
 import { Icon, type IconName } from "./icons.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import type { LiveColors } from "./live-colors.js";
+import { PostSourceControls } from "./PostSourceControls.js";
 import {
   closeSections,
   toggleSection,
   useOpenSection,
 } from "./section-state.js";
-import { PostSourceControls } from "./PostSourceControls.js";
 import { resolveSiteItem } from "./site-items.js";
 
 type StyleValue = string | number | undefined;
@@ -320,7 +320,6 @@ function Slider({
     </div>
   );
 }
-
 
 /** Seção recolhível (dropdown) do painel. Só o conteúdo começa aberto. */
 const sameColors = (a?: LiveColors, b?: LiveColors) =>
@@ -1523,10 +1522,7 @@ export function Inspector({
               value={site.theme.seoDescription ?? ""}
             />
           </Section>
-          <Section
-            scope="page"
-            title="Anúncios"
-          >
+          <Section scope="page" title="Anúncios">
             <div className="sbe-line">
               <span>Anúncios no site</span>
               <button
@@ -1947,10 +1943,7 @@ export function Inspector({
         (!elPath ||
           ((elLabel === "link" || menuHit) &&
             !itemMatches.some(m => m.kind === "item"))) ? (
-          <Section
-            scope={elPath ? "el" : "block"}
-            title="Menu do site"
-          >
+          <Section scope={elPath ? "el" : "block"} title="Menu do site">
             <Tip items={["Mudar aqui vale para o cabeçalho e o rodapé."]} />
             {selected.type === "footer" && elPath ? (
               <div className="sbe-list-item">

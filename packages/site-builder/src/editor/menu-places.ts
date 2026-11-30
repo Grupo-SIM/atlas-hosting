@@ -10,7 +10,12 @@ import type { Block, Site } from "../model/index.js";
  */
 export type MenuPlace =
   | { kind: "menu"; note: string; title: string }
-  | { blockId: string; kind: "footerLinks" | "topLinks"; note: string; title: string };
+  | {
+      blockId: string;
+      kind: "footerLinks" | "topLinks";
+      note: string;
+      title: string;
+    };
 
 /** Link de uma lista própria (faixa do topo, coluna do rodapé). */
 export interface OwnLink {

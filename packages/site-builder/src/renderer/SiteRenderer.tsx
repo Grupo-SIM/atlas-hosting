@@ -1,4 +1,3 @@
-import type { SiteMetrics } from "./metrics.js";
 import type { CSSProperties, ReactNode } from "react";
 import { getBlockDefinition } from "../blocks/registry.js";
 import type { RenderContext } from "../blocks/types.js";
@@ -41,6 +40,7 @@ import {
   marketplaceCss,
   marketplaceVars,
 } from "./marketplace.js";
+import type { SiteMetrics } from "./metrics.js";
 import { isMotorista, motoristaCss, motoristaVars } from "./motorista.js";
 import { isOutroLado, outroladoCss, outroladoVars } from "./outrolado.js";
 import { isPagaTg, pagatgCss, pagatgVars } from "./pagatg.js";
@@ -50,9 +50,9 @@ import {
   patrimonialVars,
 } from "./patrimonial.js";
 import { isPortal, portalCss, portalVars } from "./portal.js";
+import { withPostSource } from "./post-source.js";
 import { isPousada, pousadaCss, pousadaVars } from "./pousada.js";
 import { isPresets, presetsCss, presetsVars } from "./presets.js";
-import { withPostSource } from "./post-source.js";
 import { previewCss } from "./preview-css.js";
 import { isRaiz, raizCss, raizVars } from "./raiz.js";
 import { isResolvit, resolvitCss, resolvitVars } from "./resolvit.js";

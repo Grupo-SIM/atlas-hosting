@@ -39,9 +39,9 @@ describe("cor e fonte do bloco valem para tudo dentro dele", () => {
     expect(css).toContain(
       `${root}>:where(:not(style,script,.sb-free)){background-color:#123456!important}`
     );
-    expect(inheritedCss(root, { background: "linear-gradient(red,blue)" }, true)).toContain(
-      "{background:linear-gradient(red,blue)!important}"
-    );
+    expect(
+      inheritedCss(root, { background: "linear-gradient(red,blue)" }, true)
+    ).toContain("{background:linear-gradient(red,blue)!important}");
   });
 
   test("fundo de item não se espalha; sem estilo, nada", () => {
@@ -51,7 +51,11 @@ describe("cor e fonte do bloco valem para tudo dentro dele", () => {
 
   test("item com cor própria vence a do bloco (seletor por caminho, mais específico)", () => {
     const item = elementStylesCss("b", { "1.2": { color: "#000" } });
-    expect(item).toContain(`${root}>:nth-child(1)>:nth-child(2){color:#000!important}`);
-    expect(item).toContain(`${root}>:nth-child(1)>:nth-child(2) :where(*){color:#000!important}`);
+    expect(item).toContain(
+      `${root}>:nth-child(1)>:nth-child(2){color:#000!important}`
+    );
+    expect(item).toContain(
+      `${root}>:nth-child(1)>:nth-child(2) :where(*){color:#000!important}`
+    );
   });
 });

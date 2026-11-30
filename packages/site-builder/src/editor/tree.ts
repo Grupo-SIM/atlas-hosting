@@ -59,7 +59,9 @@ export function sharedParts(site: Site, current?: Route): SharedPart[] {
     site.categories.length ? "nas categorias" : "",
   ].filter(Boolean);
   const chromeScope = `em ${plural(withChrome.length, "página", "páginas")}${
-    extras.length ? `${extras.length > 1 ? ", " : " e "}${extras.join(" e ")}` : ""
+    extras.length
+      ? `${extras.length > 1 ? ", " : " e "}${extras.join(" e ")}`
+      : ""
   }`;
   // Cabeçalho e rodapé abrem na página aberta, se ela os mostra; senão na home.
   const here =
@@ -75,8 +77,7 @@ export function sharedParts(site: Site, current?: Route): SharedPart[] {
   const latest = [...site.posts].sort((a, b) =>
     (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "")
   )[0];
-  const post =
-    current?.kind === "post" ? current.post : latest;
+  const post = current?.kind === "post" ? current.post : latest;
   const category =
     current?.kind === "category" ? current.category : site.categories[0];
   return [

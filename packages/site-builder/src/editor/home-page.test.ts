@@ -21,7 +21,10 @@ const site = (): Site =>
     name: "Teste",
     pages: [
       page("page-home", "", "Início"),
-      { ...page("p-sobre", "sobre", "Sobre", [button("/sobre/")]), status: "draft" },
+      {
+        ...page("p-sobre", "sobre", "Sobre", [button("/sobre/")]),
+        status: "draft",
+      },
       page("p-404", "404", "Não encontrada"),
     ],
     postLayout: [],
@@ -54,7 +57,9 @@ describe("setHomePage", () => {
   });
 
   test("a home não muda de endereço pelo updatePage, e a antiga home pode", () => {
-    expect(updatePage(site(), "page-home", { slug: "x" }).pages[0]?.slug).toBe("");
+    expect(updatePage(site(), "page-home", { slug: "x" }).pages[0]?.slug).toBe(
+      ""
+    );
     const next = updatePage(setHomePage(site(), "p-sobre"), "page-home", {
       slug: "404",
     });

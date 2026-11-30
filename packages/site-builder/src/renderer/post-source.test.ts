@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { RenderContext } from "../blocks/types.js";
 import { setBlockPosts } from "../editor/tree.js";
-import { repairSite } from "../model/repair.js";
 import type { Site } from "../model/index.js";
+import { repairSite } from "../model/repair.js";
 import { withPostSource } from "./post-source.js";
 
 const post = (id: string, cat: string, day: number) => ({
@@ -49,23 +49,39 @@ describe("de onde vêm os posts do bloco", () => {
   });
 
   test("categoria: só os posts dela", () => {
-    expect(ids(withPostSource(ctx, { category: "politica" }))).toEqual(["a", "c"]);
+    expect(ids(withPostSource(ctx, { category: "politica" }))).toEqual([
+      "a",
+      "c",
+    ]);
   });
 
   test("pular: tira os N mais recentes (depois da categoria)", () => {
     expect(ids(withPostSource(ctx, { skip: 1 }))).toEqual(["a", "b"]);
-    expect(ids(withPostSource(ctx, { category: "politica", skip: 1 }))).toEqual(["a"]);
+    expect(ids(withPostSource(ctx, { category: "politica", skip: 1 }))).toEqual(
+      ["a"]
+    );
   });
 
   test("categoria removida é ignorada (não some com o conteúdo)", () => {
-    expect(ids(withPostSource(ctx, { category: "nao-existe" }))).toEqual(["a", "b", "c"]);
+    expect(ids(withPostSource(ctx, { category: "nao-existe" }))).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 
   test("gravar e limpar no bloco; o salvar mantém e conserta", () => {
     const next = setBlockPosts(site, "b", { category: "esporte", skip: 2 });
-    expect(next.pages[0]?.blocks[0]?.posts).toEqual({ category: "esporte", skip: 2 });
-    expect(setBlockPosts(next, "b", { skip: 0 }).pages[0]?.blocks[0]?.posts).toBeUndefined();
-    const bad = structuredClone(next) as unknown as { pages: { blocks: { posts: unknown }[] }[] };
+    expect(next.pages[0]?.blocks[0]?.posts).toEqual({
+      category: "esporte",
+      skip: 2,
+    });
+    expect(
+      setBlockPosts(next, "b", { skip: 0 }).pages[0]?.blocks[0]?.posts
+    ).toBeUndefined();
+    const bad = structuredClone(next) as unknown as {
+      pages: { blocks: { posts: unknown }[] }[];
+    };
     (bad.pages[0] as { blocks: { posts: unknown }[] }).blocks[0] = {
       ...(bad.pages[0]?.blocks[0] as object),
       posts: { category: 5, skip: -3 },

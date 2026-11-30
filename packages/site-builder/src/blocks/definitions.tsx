@@ -1,5 +1,6 @@
 import { type CSSProperties, Fragment } from "react";
 import { z } from "zod";
+import type { Block } from "../model/index.js";
 import { cssUrl } from "../renderer/central.js";
 import {
   AdBox,
@@ -42,8 +43,8 @@ import {
   LinkButton,
   MEDIA_LINE,
   newTab,
-  parseMediaLayout,
   PostCard,
+  parseMediaLayout,
   planFront,
   postPath,
   SocialIcon,
@@ -58,6 +59,8 @@ import { igrejaBlocks } from "./igreja.js";
 import { igrejaPageBlocks } from "./igreja-pages.js";
 import { instafanBlocks } from "./instafan.js";
 import { kitBlocks } from "./kit.js";
+import { margemBlocks } from "./margem.js";
+import { marketplaceBlocks } from "./marketplace.js";
 import {
   METRIC_OPTIONS,
   MetricList,
@@ -68,8 +71,6 @@ import {
   periodSchema,
   rankedPosts,
 } from "./metric-list.js";
-import { margemBlocks } from "./margem.js";
-import { marketplaceBlocks } from "./marketplace.js";
 import { motoristaBlocks } from "./motorista.js";
 import { outroladoBlocks } from "./outrolado.js";
 import { pagatgBlocks } from "./pagatg.js";
@@ -93,7 +94,6 @@ import {
 import { simBlocks } from "./sim.js";
 import { simPageBlocks } from "./sim-pages.js";
 import { sorveteriaBlocks } from "./sorveteria.js";
-import type { Block } from "../model/index.js";
 import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
 import { universoBlocks } from "./universo.js";
 import { viralpackBlocks } from "./viralpack.js";
@@ -1981,7 +1981,8 @@ const newsFront = defineBlock(
       {
         key: "relatedCount",
         kind: "number",
-        label: "Links relacionados na manchete (só da mesma categoria do destaque)",
+        label:
+          "Links relacionados na manchete (só da mesma categoria do destaque)",
       },
     ],
     group: "blog",
@@ -2264,10 +2265,10 @@ const newsFeed = defineBlock(
                   {
                     "--sb-rank-color": p.rankColor || undefined,
                     "--sb-rank-font":
-                      p.rankFont === "body"
-                        ? "var(--sb-font-body)"
-                        : undefined,
-                    "--sb-rank-size": p.rankSize ? `${p.rankSize}px` : undefined,
+                      p.rankFont === "body" ? "var(--sb-font-body)" : undefined,
+                    "--sb-rank-size": p.rankSize
+                      ? `${p.rankSize}px`
+                      : undefined,
                   } as CSSProperties
                 }
               >
@@ -2875,7 +2876,11 @@ const postContent = defineBlock(
         options: SHOW_OPTIONS,
       },
       // Quantos anúncios e onde: no modal Anúncios → Dentro dos posts (todos os posts ou posts escolhidos).
-      { key: "adLabel", kind: "text", label: "Rótulo do anúncio no meio do texto" },
+      {
+        key: "adLabel",
+        kind: "text",
+        label: "Rótulo do anúncio no meio do texto",
+      },
     ],
     group: "blog",
     label: "Conteúdo do post",
@@ -2998,10 +3003,18 @@ const sidebarBanner = defineBlock(
         label: "Métricas: período",
         options: PERIOD_OPTIONS,
       },
-      { key: "metricLimit", kind: "number", label: "Métricas: quantidade (1–10)" },
+      {
+        key: "metricLimit",
+        kind: "number",
+        label: "Métricas: quantidade (1–10)",
+      },
       { key: "placeholder", kind: "text", label: "Busca: texto do campo" },
       { key: "buttonLabel", kind: "text", label: "Busca: texto do botão" },
-      { key: "categoriesTitle", kind: "text", label: "Busca: título das categorias" },
+      {
+        key: "categoriesTitle",
+        kind: "text",
+        label: "Busca: título das categorias",
+      },
       {
         key: "selectLabel",
         kind: "text",
@@ -3033,34 +3046,34 @@ const sidebarBanner = defineBlock(
           ) : null}
         </aside>
       ) : (
-      <aside className="sb-sidebar">
-        <form
-          action={href(ctx, "/pesquisa/")}
-          className="sb-filter"
-          method="get"
-        >
-          <input name="q" placeholder={p.placeholder} type="search" />
-          <button className="sb-btn sb-btn-primary" type="submit">
-            {p.buttonLabel}
-          </button>
-        </form>
-        <h4>{p.categoriesTitle}</h4>
-        <form action={href(ctx, "/pesquisa/")} method="get">
-          <select className="sb-select" name="category">
-            <option value="">{p.selectLabel}</option>
-            {ctx.site.categories.map(c => (
-              <option key={c.id} value={c.slug}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </form>
-        {p.image ? (
-          <a href={safeUrl(p.url)}>
-            <Img src={p.image} />
-          </a>
-        ) : null}
-      </aside>
+        <aside className="sb-sidebar">
+          <form
+            action={href(ctx, "/pesquisa/")}
+            className="sb-filter"
+            method="get"
+          >
+            <input name="q" placeholder={p.placeholder} type="search" />
+            <button className="sb-btn sb-btn-primary" type="submit">
+              {p.buttonLabel}
+            </button>
+          </form>
+          <h4>{p.categoriesTitle}</h4>
+          <form action={href(ctx, "/pesquisa/")} method="get">
+            <select className="sb-select" name="category">
+              <option value="">{p.selectLabel}</option>
+              {ctx.site.categories.map(c => (
+                <option key={c.id} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </form>
+          {p.image ? (
+            <a href={safeUrl(p.url)}>
+              <Img src={p.image} />
+            </a>
+          ) : null}
+        </aside>
       ),
     type: "sidebarBanner",
   }

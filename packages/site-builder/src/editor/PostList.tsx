@@ -109,9 +109,7 @@ export function PostList({
             <button
               aria-expanded={isOpen(g.id)}
               className="sbe-postgroup-head"
-              onClick={() =>
-                setToggled(t => ({ ...t, [g.id]: !isOpen(g.id) }))
-              }
+              onClick={() => setToggled(t => ({ ...t, [g.id]: !isOpen(g.id) }))}
               type="button"
             >
               <span aria-hidden="true">{isOpen(g.id) ? "▾" : "▸"}</span>
@@ -125,7 +123,10 @@ export function PostList({
             {isOpen(g.id) ? (
               <ul>
                 {g.posts.map(p => (
-                  <li className={onRemove ? "sbe-postitem" : undefined} key={p.id}>
+                  <li
+                    className={onRemove ? "sbe-postitem" : undefined}
+                    key={p.id}
+                  >
                     <button
                       aria-current={p.id === currentId ? "page" : undefined}
                       className={

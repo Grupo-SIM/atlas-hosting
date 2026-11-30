@@ -41,14 +41,15 @@ import {
   parseFrame,
 } from "../model/style.js";
 import { customFonts } from "../renderer/fonts.js";
-import { resolveRoute } from "../renderer/routes.js";
 import type { SiteMetrics } from "../renderer/metrics.js";
+import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
 import { AdModal } from "./AdModal.js";
 import { AiPanel } from "./AiPanel.js";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog.js";
 import { ContentPanel } from "./ContentPanel.js";
+import { readClip, writeClip } from "./clipboard.js";
 import { deleteTargetFor, duplicateItemsPatch } from "./delete-target.js";
 import { elementTree } from "./dom-tree.js";
 import { clearDraft, readDraft, saveDraft } from "./draft-backup.js";
@@ -57,8 +58,6 @@ import {
   ELEMENT_DRAG_TYPE,
   ElementsPanel,
 } from "./ElementsPanel.js";
-import { type BlockBox, pointTarget } from "./insert-point.js";
-import { stepOrder } from "./move-step.js";
 import type { ResolveChannel } from "./fields.js";
 import {
   collectSnapLines,
@@ -85,16 +84,13 @@ import {
 import { type FocusHint, Inspector, matchItem } from "./Inspector.js";
 import { Icon } from "./icons.js";
 import { inlineTarget } from "./inline-text.js";
+import { type BlockBox, pointTarget } from "./insert-point.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { type LayerOp, reorderLayers } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
+import { stepOrder } from "./move-step.js";
 import { PostModal } from "./PostModal.js";
-import {
-  type LoadChannelVideos,
-  type LoadVideoInfo,
-  VideoModal,
-} from "./VideoModal.js";
 import {
   type Arrange,
   type LiveText,
@@ -109,6 +105,7 @@ import {
   mediaMode,
   mediaTarget,
 } from "./quick-target.js";
+import { type ReelItem, ReelPopup, reelsAround } from "./ReelPopup.js";
 import { type PublishConfig, ReviewDialog } from "./ReviewDialog.js";
 import {
   applyReplica,
@@ -118,7 +115,6 @@ import {
   replicaTargets,
 } from "./replicate.js";
 import { SaveElementModal } from "./SaveElementModal.js";
-import { readClip, writeClip } from "./clipboard.js";
 import { cropBlock, cropPaths, suggestName } from "./save-element.js";
 import {
   duplicatePost,
@@ -128,8 +124,8 @@ import {
   updatePost,
   withAdBlocks,
 } from "./site-ops.js";
-import { splitStackedBlocks } from "./split-sections.js";
 import { startSort } from "./sort-drag.js";
+import { splitStackedBlocks } from "./split-sections.js";
 import { editorCss } from "./styles.js";
 import {
   addFreeMedia,
@@ -148,13 +144,13 @@ import {
   rootForRoute,
   rootLabel,
   rootOf,
+  type SharedPart,
   setBlockAnchor,
   setBlockGroups,
   setBlockHidden,
   setBlockPlace,
   setBlockPosts,
   setElementOrders,
-  type SharedPart,
   sharedNote,
   sharedParts,
   shiftElements,
@@ -173,7 +169,11 @@ import type {
   SavedElement,
   SaveResult,
 } from "./types.js";
-import { type ReelItem, ReelPopup, reelsAround } from "./ReelPopup.js";
+import {
+  type LoadChannelVideos,
+  type LoadVideoInfo,
+  VideoModal,
+} from "./VideoModal.js";
 import { VideoPopup } from "./VideoPopup.js";
 
 export type { SaveResult } from "./types.js";
@@ -1073,7 +1073,12 @@ export function SiteEditor({
               .map(v => ({ image: v.image, title: v.title, url: v.url }));
             edit(
               updateBlockProps(siteRef.current, b.id, {
-                feed: { at: new Date().toISOString(), channel: id, items, kind },
+                feed: {
+                  at: new Date().toISOString(),
+                  channel: id,
+                  items,
+                  kind,
+                },
               }),
               {
                 id: b.id,
@@ -1376,7 +1381,11 @@ export function SiteEditor({
         c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
       ) as HTMLElement[];
     const shown = (x: HTMLElement) => x.getClientRects().length > 0;
-    while (el !== node && siblingsOf(el).filter(shown).length < 2 && el.parentElement)
+    while (
+      el !== node &&
+      siblingsOf(el).filter(shown).length < 2 &&
+      el.parentElement
+    )
       el = el.parentElement;
     if (el === node) return { kind: "block" };
     // Ordem visual de hoje (CSS `order` salvo, senão a do DOM), igual ao arrasto.
@@ -1387,8 +1396,8 @@ export function SiteEditor({
       .sort((a, b) => a.o - b.o || a.i - b.i)
       .map(v => v.x);
     const at = items.indexOf(el);
-    const near = [items[at - 1], items[at + 1]].find(
-      (x): x is HTMLElement => Boolean(x && shown(x))
+    const near = [items[at - 1], items[at + 1]].find((x): x is HTMLElement =>
+      Boolean(x && shown(x))
     );
     const r = el.getBoundingClientRect();
     const n = near?.getBoundingClientRect();
@@ -1425,7 +1434,11 @@ export function SiteEditor({
     const { el, items, node } = scope;
     const order = stepOrder(items, el, dir, x => x.getClientRects().length > 0);
     if (!order) {
-      flash(dir < 0 ? "Este item já é o primeiro aqui." : "Este item já é o último aqui.");
+      flash(
+        dir < 0
+          ? "Este item já é o primeiro aqui."
+          : "Este item já é o último aqui."
+      );
       return;
     }
     const parent = el.parentElement;
@@ -1476,8 +1489,7 @@ export function SiteEditor({
     const w = bar.offsetWidth;
     const h = bar.offsetHeight;
     // Fora da caixa, à direita; sem espaço (bloco da largura toda), por dentro da borda.
-    const left =
-      r.right + 8 + w <= view.right ? r.right + 8 : r.right - w - 8;
+    const left = r.right + 8 + w <= view.right ? r.right + 8 : r.right - w - 8;
     bar.style.left = `${Math.max(view.left + 4, left)}px`;
     bar.style.top = `${Math.round((top + bottom) / 2 - h / 2)}px`;
     const [back, forward] = Array.from(bar.children) as HTMLElement[];
@@ -2337,9 +2349,7 @@ export function SiteEditor({
   };
 
   /** Último clique na página: onde um elemento novo entra quando nada está selecionado. */
-  const clickTarget = useRef<{ path: string; target: DropTarget } | null>(
-    null
-  );
+  const clickTarget = useRef<{ path: string; target: DropTarget } | null>(null);
 
   /**
    * Onde entra um bloco novo a partir de um ponto da tela (px). `drop`: sobre um bloco, encaixa acima ou abaixo dele
@@ -3644,10 +3654,7 @@ export function SiteEditor({
     const target = e.target as HTMLElement;
     // Vídeo em pé (stories): o play abre o vídeo como o visitante vê; Ctrl/Cmd + clique abre qualquer cartão.
     const reel = target.closest<HTMLElement>(".sb-short[data-reel]");
-    if (
-      reel &&
-      (target.closest(".sb-short-play") || e.ctrlKey || e.metaKey)
-    ) {
+    if (reel && (target.closest(".sb-short-play") || e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       setReels(reelsAround(reel));
       return;
@@ -3842,7 +3849,8 @@ export function SiteEditor({
     if (device !== "desktop") return false;
     const block = findBlock(siteRef.current, blockId);
     const found = ancestorsOf(siteRef.current, blockId);
-    if (!(block && found) || block.type !== "image" || block.place) return false;
+    if (!(block && found) || block.type !== "image" || block.place)
+      return false;
     if (found.ancestors.length > 0) return false;
     const cx = landing.left + landing.width / 2;
     const cy = landing.top + landing.height / 2;
@@ -3850,7 +3858,12 @@ export function SiteEditor({
       if (b.id === blockId || b.hidden) return false;
       const r = blockEl(b.id)?.getBoundingClientRect();
       return (
-        r && r.height > 0 && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom
+        r &&
+        r.height > 0 &&
+        cx >= r.left &&
+        cx <= r.right &&
+        cy >= r.top &&
+        cy <= r.bottom
       );
     });
     const hostRect = host ? blockEl(host.id)?.getBoundingClientRect() : null;
@@ -5284,13 +5297,26 @@ export function SiteEditor({
     let link: QuickLink | undefined;
     const anchor = el.closest("a");
     if (def && anchor && node?.contains(anchor)) {
-      for (const m of matchItem(def.fields, selected.props, def.defaults, focusHint)) {
-        const what = { id: selected.id, label: `Link · ${labelOf(selected.type)}` };
+      for (const m of matchItem(
+        def.fields,
+        selected.props,
+        def.defaults,
+        focusHint
+      )) {
+        const what = {
+          id: selected.id,
+          label: `Link · ${labelOf(selected.type)}`,
+        };
         if (m.kind === "field" && m.field.kind === "url") {
           const key = m.field.key;
           link = {
             onChange: value =>
-              edit(updateBlockProps(siteRef.current, selected.id, { [key]: value }), what),
+              edit(
+                updateBlockProps(siteRef.current, selected.id, {
+                  [key]: value,
+                }),
+                what
+              ),
             value: String(selected.props[key] ?? def.defaults[key] ?? ""),
           };
           break;
@@ -5311,7 +5337,10 @@ export function SiteEditor({
                 }),
                 what
               ),
-            value: String((list[index] as Record<string, unknown> | undefined)?.[urlKey] ?? ""),
+            value: String(
+              (list[index] as Record<string, unknown> | undefined)?.[urlKey] ??
+                ""
+            ),
           };
           break;
         }
@@ -5516,8 +5545,8 @@ export function SiteEditor({
               edit={edit}
               goTo={goTo}
               onOpenPart={openPart}
-              parts={sharedParts(site, route)}
               onUploadImage={onUploadImage}
+              parts={sharedParts(site, route)}
               setPath={setPath}
               site={site}
             />
@@ -6051,6 +6080,7 @@ export function SiteEditor({
             liveColors={quick.live}
             liveText={quick.liveText}
             media={quick.media}
+            onClose={() => select(null)}
             onEffect={(patch, what) => {
               const path = quick.effectPath;
               // "Círculo" numa imagem ou vídeo: deixa a moldura quadrada, senão sai uma elipse (e sobra o retângulo).
@@ -6094,7 +6124,6 @@ export function SiteEditor({
               }
               applyStyleAt(path, patch, what);
             }}
-            onClose={() => select(null)}
             onLayer={changeLayer}
             onPickLayer={(blockId, path, label) => {
               selectElement(blockId, path, label);
@@ -6163,12 +6192,8 @@ export function SiteEditor({
               return (
                 <AdModal
                   adsOn={site.theme.ads === "on"}
-                  initialTab={adModal.tab}
-                  onSite={(next, label, key) =>
-                    edit(next, { key, kind: "Editado", label })
-                  }
-                  site={site}
                   container={centerRef.current}
+                  initialTab={adModal.tab}
                   kind={adModal.kind}
                   kinds={AD_KEYS}
                   onChange={patch => saveAd(adModal, patch)}
@@ -6193,6 +6218,9 @@ export function SiteEditor({
                         }
                       : undefined
                   }
+                  onSite={(next, label, key) =>
+                    edit(next, { key, kind: "Editado", label })
+                  }
                   onTurnOn={() => setAds(true)}
                   onUpload={onUploadImage}
                   places={adPlaces(site)}
@@ -6205,6 +6233,7 @@ export function SiteEditor({
                   )}
                   scope={block ? "block" : "global"}
                   sideCount={sideAdCount(site.theme, 1)}
+                  site={site}
                   spec={adSpec(size, site.theme, sideAdCount(site.theme, 1))}
                   title={AD_TITLES[adModal.kind]}
                   values={values}
@@ -6220,14 +6249,14 @@ export function SiteEditor({
             onApply={applied =>
               edit(applied.site, { kind: applied.kind, label: applied.label })
             }
-            onOpen={to => {
-              setNewPost(false);
-              goTo(to);
-            }}
             onClose={savedAt => {
               setNewPost(false);
               // Salvou algo: o canvas vai para a página em que a pessoa estava na prévia.
               if (savedAt && savedAt !== path) goTo(savedAt);
+            }}
+            onOpen={to => {
+              setNewPost(false);
+              goTo(to);
             }}
             onUploadImage={onUploadImage}
             site={site}
@@ -6237,9 +6266,7 @@ export function SiteEditor({
         {videos ? (
           <VideoModal
             container={centerRef.current}
-            onApply={(next, label) =>
-              edit(next, { kind: "Editado", label })
-            }
+            onApply={(next, label) => edit(next, { kind: "Editado", label })}
             onClose={() => setVideos(false)}
             onInfo={onVideoInfo}
             onLoad={onLoadVideos}
@@ -6355,16 +6382,7 @@ export function SiteEditor({
       >
         <Inspector
           canSaveElement={Boolean(elementLibrary)}
-          postSource={postSourceOf(selected ?? undefined)}
           crumbs={crumbs}
-          sharedNote={
-            selected
-              ? (() => {
-                  const root = ancestorsOf(site, selected.id)?.root;
-                  return root ? sharedNote(site, root) : undefined;
-                })()
-              : undefined
-          }
           currentPost={site.posts.find(
             p => postPath(p).replace(/\/$/, "") === path.replace(/\/$/, "")
           )}
@@ -6466,7 +6484,16 @@ export function SiteEditor({
           }}
           onUploadFont={onUploadFont}
           onUploadImage={onUploadImage}
+          postSource={postSourceOf(selected ?? undefined)}
           selected={selected}
+          sharedNote={
+            selected
+              ? (() => {
+                  const root = ancestorsOf(site, selected.id)?.root;
+                  return root ? sharedNote(site, root) : undefined;
+                })()
+              : undefined
+          }
           site={site}
         />
       </aside>

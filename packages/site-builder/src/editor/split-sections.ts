@@ -138,6 +138,7 @@ function splitList(blocks: Block[]): boolean {
 export function splitStackedBlocks(site: Site): Site {
   const next = structuredClone(site);
   let changed = false;
-  for (const [, blocks] of allRoots(next)) if (splitList(blocks)) changed = true;
+  for (const [, blocks] of allRoots(next))
+    if (splitList(blocks)) changed = true;
   return changed ? next : site;
 }

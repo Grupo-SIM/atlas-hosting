@@ -17,6 +17,8 @@ describe("degradê do seletor de cor", () => {
   test("cor lisa, radial ou três cores: não é um degradê editável", () => {
     expect(parseGradient("#ff0000")).toBeNull();
     expect(parseGradient("radial-gradient(#fff, #000)")).toBeNull();
-    expect(parseGradient("linear-gradient(90deg, #fff, #000, #f00)")).toBeNull();
+    expect(
+      parseGradient("linear-gradient(90deg, #fff, #000, #f00)")
+    ).toBeNull();
   });
 });

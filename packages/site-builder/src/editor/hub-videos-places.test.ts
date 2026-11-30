@@ -17,7 +17,13 @@ const site = (): Site =>
     menu: [],
     name: "Teste",
     pages: [
-      { blocks: [hub("a")], id: "p1", slug: "portal", status: "published", title: "Portal" },
+      {
+        blocks: [hub("a")],
+        id: "p1",
+        slug: "portal",
+        status: "published",
+        title: "Portal",
+      },
       {
         blocks: [
           hub("b", {

@@ -10,7 +10,11 @@ const oldHub = (): Block => ({
     "3.2": { color: "#222" },
   },
   fx: { "": { enter: "fade" }, "3": { enter: "up" } } as unknown as Block["fx"],
-  groups: [["1.1", "2"], ["3.1", "3.2"], ["2", "3.1"]],
+  groups: [
+    ["1.1", "2"],
+    ["3.1", "3.2"],
+    ["2", "3.1"],
+  ],
   id: "hub",
   props: {
     columns: [{ categorySlug: "esporte", title: "Esporte" }],
@@ -30,7 +34,9 @@ const site = (blocks: Block[]): Site =>
     header: [],
     menu: [],
     name: "Teste",
-    pages: [{ blocks, id: "p", slug: "", status: "published", title: "Início" }],
+    pages: [
+      { blocks, id: "p", slug: "", status: "published", title: "Início" },
+    ],
     postLayout: [],
     posts: [],
     theme: {},

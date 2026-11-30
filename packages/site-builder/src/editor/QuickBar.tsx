@@ -557,9 +557,9 @@ function LinkMenu({ link }: { link: QuickLink }) {
         <div className="sbq-pop sbq-link">
           <b>Ao clicar, vai para</b>
           <input
+            aria-invalid={Boolean(problem)}
             // biome-ignore lint/a11y/noAutofocus: o menu abre para digitar o link
             autoFocus
-            aria-invalid={Boolean(problem)}
             onChange={e => setDraft(e.target.value)}
             onKeyDown={e => {
               if (e.key !== "Enter") return;

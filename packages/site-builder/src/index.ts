@@ -9,12 +9,6 @@ export {
   runAiTool,
 } from "./ai/index.js";
 export {
-  createBlock,
-  getBlockDefinition,
-  listBlockDefinitions,
-  newBlockId,
-} from "./blocks/registry.js";
-export {
   CHANNEL_PAGE_SIZE,
   CHANNEL_VIDEO_KINDS,
   type ChannelVideo,
@@ -29,20 +23,17 @@ export {
   youtubeThumb,
 } from "./blocks/channel-videos.js";
 export {
-  botKinds,
-  readVideoBot,
-  readVideoChannel,
-  runVideoBot,
-  type VideoBot,
-  type VideoBotResult,
-  type VideoBotRule,
-} from "./editor/video-bot.js";
-export {
   type HubVideosFeed,
   hubFeedStale,
   hubVideoList,
   videoThumb,
 } from "./blocks/hub-videos.js";
+export {
+  createBlock,
+  getBlockDefinition,
+  listBlockDefinitions,
+  newBlockId,
+} from "./blocks/registry.js";
 export {
   parseYoutubeFeed,
   SHORT_FEED_TTL_MS,
@@ -59,6 +50,15 @@ export type {
   RenderContext,
 } from "./blocks/types.js";
 export { isYouTubeChannelId } from "./blocks/youtube.js";
+export {
+  botKinds,
+  readVideoBot,
+  readVideoChannel,
+  runVideoBot,
+  type VideoBot,
+  type VideoBotResult,
+  type VideoBotRule,
+} from "./editor/video-bot.js";
 export {
   blocosDoMarkdown,
   inserirPostExterno,

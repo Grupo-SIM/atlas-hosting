@@ -20,9 +20,9 @@ import {
 import { AdPreviewDialog } from "./AdPreviewDialog.js";
 import { ratioLabel } from "./ad-crop.js";
 import { ColorPickerButton } from "./ColorPicker.js";
-import { Modal } from "./Modal.js";
 import { Icon } from "./icons.js";
 import { linkProblem, mediaUrlProblem, normalizeLink } from "./link-rules.js";
+import { Modal } from "./Modal.js";
 
 /** Confere o canal no YouTube e devolve o ID `UC…` e o nome. Lança `Error` com mensagem para a pessoa. */
 export type ResolveChannel = (
@@ -218,10 +218,10 @@ export function FieldInput({
                     : f.kind === "checklist"
                       ? []
                       : f.kind === "youtubeChannel"
-                      ? { id: "", input: "", name: "" }
-                      : f.kind === "select"
-                        ? (f.options?.[0]?.value ?? "")
-                        : "",
+                        ? { id: "", input: "", name: "" }
+                        : f.kind === "select"
+                          ? (f.options?.[0]?.value ?? "")
+                          : "",
                 ])
               ),
             ])

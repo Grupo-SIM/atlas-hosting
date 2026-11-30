@@ -579,9 +579,7 @@ export function ContentPanel({
         </>
       )}
 
-      {section === "menu" && (
-        <MenuSection edit={edit} site={site} />
-      )}
+      {section === "menu" && <MenuSection edit={edit} site={site} />}
     </div>
   );
 }
@@ -644,7 +642,10 @@ function MenuSection({
               make={() => ({ label: "Novo item", url: "/" })}
               name={name}
               onChange={(next, meta) =>
-                edit(updateBlockProps(site, place.blockId, { [key]: next }), meta)
+                edit(
+                  updateBlockProps(site, place.blockId, { [key]: next }),
+                  meta
+                )
               }
               set={(_, v) => v}
             />

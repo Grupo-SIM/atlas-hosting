@@ -67,9 +67,12 @@ export function hubVideoList(p: HubVideosProps): {
     feed.channel === p.channel.id &&
     feed.kind === p.kind &&
     feed.items?.length
-      ? feed.items
-          .slice(0, Math.max(1, p.count))
-          .map(v => ({ duration: "", image: v.image, title: v.title, url: v.url }))
+      ? feed.items.slice(0, Math.max(1, p.count)).map(v => ({
+          duration: "",
+          image: v.image,
+          title: v.title,
+          url: v.url,
+        }))
       : null;
   return {
     auto: Boolean(fed),
