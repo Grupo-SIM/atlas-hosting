@@ -87,6 +87,35 @@ export function ContentPanel({
   /** Endereço completo para "Copiar link": com o domínio do site quando ele está publicado, senão só o caminho. */
   const linkTo = (path: string) => (siteUrl ? `${siteUrl}${path}` : path);
 
+  /** Confirma e faz da página a inicial (endereço /), contando o que muda; abre a nova inicial. */
+  const askSetHome = (page: Page) => {
+    if (page.slug === "" || page.slug === "404") return;
+    const oldHome = site.pages.find(p => p.slug === "");
+    const links = findLinkRefs(site, page.slug).length;
+    confirm({
+      confirmLabel: "Definir como inicial",
+      message: [
+        `O endereço / passa a abrir "${page.title}".`,
+        oldHome
+          ? `"${oldHome.title}" continua no site, num endereço próprio.`
+          : "",
+        page.status === "draft" ? "A página será publicada." : "",
+        links > 0
+          ? `Os links para /${page.slug}/ (${links} ${links > 1 ? "lugares" : "lugar"}) passam a levar para /.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+      onConfirm: () => {
+        edit(setHomePage(site, page.id), {
+          label: `Página inicial · ${page.title}`,
+        });
+        goTo("/");
+      },
+      title: `Usar "${page.title}" como página inicial?`,
+    });
+  };
+
   /** Confirma e exclui a página; se ela é usada como link, pergunta o que pôr no lugar. A inicial não sai. */
   const askRemovePage = (page: Page) => {
     if (page.slug === "") return;
@@ -185,6 +214,13 @@ export function ContentPanel({
             {site.pages.map(p => (
               <ItemRow
                 active={currentPage?.id === p.id}
+                home={
+                  p.slug === ""
+                    ? "current"
+                    : p.slug === "404"
+                      ? undefined
+                      : () => askSetHome(p)
+                }
                 key={p.id}
                 link={linkTo(p.slug ? `/${p.slug}/` : "/")}
                 name={p.title}
@@ -296,34 +332,7 @@ export function ContentPanel({
               ) : currentPage.slug !== "404" ? (
                 <button
                   className="sbe-btn"
-                  onClick={() => {
-                    const oldHome = site.pages.find(p => p.slug === "");
-                    const links = findLinkRefs(site, currentPage.slug).length;
-                    confirm({
-                      confirmLabel: "Definir como inicial",
-                      message: [
-                        `O endereço / passa a abrir "${currentPage.title}".`,
-                        oldHome
-                          ? `"${oldHome.title}" continua no site, num endereço próprio.`
-                          : "",
-                        currentPage.status === "draft"
-                          ? "A página será publicada."
-                          : "",
-                        links > 0
-                          ? `Os links para /${currentPage.slug}/ (${links} ${links > 1 ? "lugares" : "lugar"}) passam a levar para /.`
-                          : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" "),
-                      onConfirm: () => {
-                        edit(setHomePage(site, currentPage.id), {
-                          label: `Página inicial · ${currentPage.title}`,
-                        });
-                        goTo("/");
-                      },
-                      title: `Usar "${currentPage.title}" como página inicial?`,
-                    });
-                  }}
+                  onClick={() => askSetHome(currentPage)}
                   type="button"
                 >
                   Definir como página inicial
@@ -922,6 +931,7 @@ function ItemRow({
   active,
   children,
   deleteLabel = "Excluir",
+  home,
   link,
   name,
   noDelete,
@@ -933,6 +943,11 @@ function ItemRow({
   /** Selos depois do nome ("inicial", "rascunho"…). */
   children?: ReactNode;
   deleteLabel?: string;
+  /**
+   * Página do site: "Definir como página inicial" no menu (`"current"` = já é a inicial, a opção fica desativada).
+   * Sem isso (itens do menu que são categorias, 404), a opção não aparece.
+   */
+  home?: "current" | (() => void);
   /** Endereço que "Copiar link" copia. */
   link: string;
   name: string;
@@ -1022,6 +1037,27 @@ function ItemRow({
           </button>
           {menu ? (
             <div className="sbe-item-menu" role="menu">
+              {home ? (
+                <button
+                  disabled={home === "current"}
+                  onClick={() => {
+                    setMenu(false);
+                    if (home !== "current") home();
+                  }}
+                  role="menuitem"
+                  title={
+                    home === "current"
+                      ? "Já é a página inicial (abre no endereço /)."
+                      : "A página passa a abrir no endereço / do site"
+                  }
+                  type="button"
+                >
+                  <Icon name="house" size={14} />
+                  {home === "current"
+                    ? "Já é a página inicial"
+                    : "Definir como página inicial"}
+                </button>
+              ) : null}
               <button
                 onClick={() => {
                   setMenu(false);
