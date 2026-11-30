@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Post, Site } from "../model/index.js";
+import { Icon } from "./icons.js";
 
 const NONE = "__none__";
 
@@ -20,15 +21,18 @@ const fold = (text: string) =>
 /**
  * Lista de posts da aba Páginas → Posts: busca, filtro por categoria e grupos por categoria (do mais novo para o
  * mais antigo), cada post com a capa, a data e os selos de rascunho e de origem (Produção de Conteúdo).
- * O grupo do post aberto começa aberto; com busca, todos abrem.
+ * O grupo do post aberto começa aberto; com busca, todos abrem. Cada linha tem a lixeira (`onRemove`).
  */
 export function PostList({
   currentId,
   onOpen,
+  onRemove,
   site,
 }: {
   currentId?: string;
   onOpen: (post: Post) => void;
+  /** Lixeira na linha do post (pede a confirmação de quem chama). */
+  onRemove?: (post: Post) => void;
   site: Site;
 }) {
   const [query, setQuery] = useState("");
@@ -121,7 +125,7 @@ export function PostList({
             {isOpen(g.id) ? (
               <ul>
                 {g.posts.map(p => (
-                  <li key={p.id}>
+                  <li className={onRemove ? "sbe-postitem" : undefined} key={p.id}>
                     <button
                       aria-current={p.id === currentId ? "page" : undefined}
                       className={
@@ -155,6 +159,17 @@ export function PostList({
                         </small>
                       </span>
                     </button>
+                    {onRemove ? (
+                      <button
+                        aria-label={`Excluir o post "${p.title}"`}
+                        className="sbe-postdel"
+                        onClick={() => onRemove(p)}
+                        title="Excluir post"
+                        type="button"
+                      >
+                        <Icon name="trash-2" size={14} />
+                      </button>
+                    ) : null}
                   </li>
                 ))}
               </ul>

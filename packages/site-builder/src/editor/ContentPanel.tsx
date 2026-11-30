@@ -62,6 +62,40 @@ export function ContentPanel({
 }: Props) {
   const [section, setSection] = useState<Section>("paginas");
 
+  /** Confirma e exclui o post; se ele é usado como link, pergunta o que pôr no lugar. */
+  const askRemovePost = (post: Post) => {
+    const references = findLinkRefs(site, post.slug);
+    const remove = (from: Site) => {
+      edit(removePost(from, post.id), {
+        kind: "Removido",
+        label: `Post · ${post.title}`,
+      });
+      if (post.id === currentPost?.id) goTo("/blogs/");
+    };
+    confirm({
+      confirmLabel: "Excluir",
+      message:
+        references.length > 0
+          ? `O post sairá do site, mas ele é usado como link em ${references.length} ${references.length > 1 ? "lugares" : "lugar"}:`
+          : "O post sairá do site.",
+      onConfirm: () => remove(site),
+      relink:
+        references.length > 0
+          ? {
+              onConfirm: href => remove(relinkSite(site, post.slug, href)),
+              pages: site.pages
+                .filter(p => p.slug !== "404")
+                .map(p => ({
+                  href: p.slug ? `/${p.slug}/` : "/",
+                  label: p.title,
+                })),
+              references,
+            }
+          : undefined,
+      title: `Excluir o post "${post.title}"?`,
+    });
+  };
+
   return (
     <div className="sbe-pad">
       <div className="sbe-tabs2">
@@ -279,6 +313,7 @@ export function ContentPanel({
           <PostList
             currentId={currentPost?.id}
             onOpen={p => goTo(`/${p.slug}/`)}
+            onRemove={askRemovePost}
             site={site}
           />
           {currentPost && (
@@ -403,39 +438,7 @@ export function ContentPanel({
               />
               <button
                 className="sbe-btn danger"
-                onClick={() => {
-                  const references = findLinkRefs(site, currentPost.slug);
-                  const remove = (from: Site) => {
-                    edit(removePost(from, currentPost.id), {
-                      kind: "Removido",
-                      label: `Post · ${currentPost.title}`,
-                    });
-                    goTo("/blogs/");
-                  };
-                  confirm({
-                    confirmLabel: "Excluir",
-                    message:
-                      references.length > 0
-                        ? `O post sairá do site, mas ele é usado como link em ${references.length} ${references.length > 1 ? "lugares" : "lugar"}:`
-                        : "O post sairá do site.",
-                    onConfirm: () => remove(site),
-                    relink:
-                      references.length > 0
-                        ? {
-                            onConfirm: href =>
-                              remove(relinkSite(site, currentPost.slug, href)),
-                            pages: site.pages
-                              .filter(p => p.slug !== "404")
-                              .map(p => ({
-                                href: p.slug ? `/${p.slug}/` : "/",
-                                label: p.title,
-                              })),
-                            references,
-                          }
-                        : undefined,
-                    title: `Excluir o post "${currentPost.title}"?`,
-                  });
-                }}
+                onClick={() => askRemovePost(currentPost)}
                 type="button"
               >
                 Excluir post

@@ -405,6 +405,12 @@ export const editorCss = `
 .sbe-postrow.on small{color:#ffffffb3}
 .sbe-postrow em{font-style:normal;padding:0 5px;border-radius:4px;background:#6a5ad81f;color:var(--violet)}
 .sbe-postrow em.draft{background:#f5a6231f;color:#a36100}
+.sbe-postitem{position:relative}
+.sbe .sbe-postitem .sbe-postrow{padding-right:34px}
+.sbe .sbe-postdel{position:absolute;top:50%;right:6px;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--soft);cursor:pointer}
+.sbe .sbe-postdel:hover,.sbe .sbe-postdel:focus-visible{background:#fff;color:var(--danger);box-shadow:0 0 0 1px var(--line)}
+.sbe .sbe-postrow.on+.sbe-postdel{color:#ffffffb3}
+.sbe .sbe-postrow.on+.sbe-postdel:hover,.sbe .sbe-postrow.on+.sbe-postdel:focus-visible{color:var(--danger)}
 .sbe-checklist{margin:0;padding:0;border:0;min-width:0;flex-direction:row;flex-wrap:wrap;gap:6px}
 .sbe-checklist legend{width:100%;padding:0;margin-bottom:4px}
 .sbe-checklist label{display:flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--field);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer}
