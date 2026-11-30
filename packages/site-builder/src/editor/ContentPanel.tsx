@@ -336,8 +336,7 @@ export function ContentPanel({
             site={site}
           />
           {currentPost && (
-            <div className="sbe-box">
-              <h4 className="sbe-h">Configurações do post</h4>
+            <Drop title="Configurações do post">
               <FieldInput
                 field={{ key: "title", kind: "text", label: "Título" }}
                 onChange={v =>
@@ -462,7 +461,7 @@ export function ContentPanel({
               >
                 Excluir post
               </button>
-            </div>
+            </Drop>
           )}
         </>
       )}
