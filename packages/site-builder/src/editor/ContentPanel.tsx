@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
 import { FieldInput } from "./fields.js";
+import { Icon } from "./icons.js";
 import { findLinkRefs, relinkSite } from "./links.js";
 import { menuPlaces, type OwnLink, ownLinks } from "./menu-places.js";
 import { PostList } from "./PostList.js";
@@ -11,6 +12,7 @@ import {
   addCategory,
   addPage,
   addPost,
+  duplicatePage,
   removeCategory,
   removePage,
   removePost,
@@ -231,6 +233,23 @@ export function ContentPanel({
                   Definir como página inicial
                 </button>
               ) : null}
+              <button
+                className="sbe-btn"
+                onClick={() => {
+                  const res = duplicatePage(site, currentPage.id);
+                  if (!res) return;
+                  edit(res.site, {
+                    kind: "Novo",
+                    label: `Duplicou a página · ${currentPage.title}`,
+                  });
+                  goTo(`/${res.page.slug}/`);
+                }}
+                title="Cria uma cópia desta página (rascunho, com endereço próprio) logo abaixo dela"
+                type="button"
+              >
+                <Icon name="copy" size={13} />
+                Duplicar página
+              </button>
               {currentPage.slug !== "" && (
                 <div className="sbe-list-row">
                   <button

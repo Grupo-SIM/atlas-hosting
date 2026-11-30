@@ -78,6 +78,11 @@ com `rolou: "no"`.
 página inicial** em Páginas → Configurações da página; na IA, `editar_pagina` com `inicial: true`. `updatePage`
 nunca muda o slug da home atual.
 
+**Duplicar página**: `duplicatePage` (`editor/site-ops.ts`) põe a cópia logo depois da original — blocos com ids novos
+(`withNewIds`) mas **com as âncoras** (numa página nova elas não se repetem), título "… (cópia)", `uniqueSlug` a partir de
+`<slug>-copia` e rascunho; a home duplicada vira página comum. Botão "Duplicar página" nas configurações da página; na IA,
+`duplicar_pagina`.
+
 **Menu do site**: o cabeçalho genérico tem `topBar` (`auto` | `menu` | `own` | `off`) para a faixa de links do topo (estilo
 Portal). `auto` usa o menu do site quando o template preenche `topLinks` (só o Portal), então item novo do menu aparece na
 faixa, no menu do celular e no rodapé; `own` volta para a lista `topLinks`. O rodapé genérico mostra também os submenus

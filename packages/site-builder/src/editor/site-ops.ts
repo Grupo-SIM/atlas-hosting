@@ -1,6 +1,6 @@
 import { hasAdSlot } from "../blocks/ads.js";
 import { createBlock, newBlockId } from "../blocks/registry.js";
-import type { Page, Post, Site } from "../model/index.js";
+import type { Block, Page, Post, Site } from "../model/index.js";
 import { isSlugTaken, slugify } from "../renderer/routes.js";
 import { relinkSite } from "./links.js";
 import { insertBlock, updateBlockProps, withNewIds } from "./tree.js";
@@ -64,6 +64,46 @@ export function setHomePage(site: Site, id: string): Site {
   if (oldHome)
     oldHome.slug = uniqueSlug(next, oldHome.title || "inicio", oldHome.id);
   return next;
+}
+
+/** Cópia de um bloco com ids novos que mantém as âncoras (numa página nova elas não se repetem, e os `#links` valem). */
+const copyKeepingAnchors = (block: Block): Block => {
+  const copy = withNewIds(block);
+  const keep = (from: Block, to: Block): Block => ({
+    ...to,
+    ...(from.anchor ? { anchor: from.anchor } : {}),
+    children: to.children?.map((c, i) => {
+      const src = from.children?.[i];
+      return src ? keep(src, c) : c;
+    }),
+  });
+  return keep(block, copy);
+};
+
+/**
+ * Duplica a página: a cópia entra logo depois dela, com os mesmos blocos (ids novos, âncoras e tudo o que foi
+ * customizado), o título "… (cópia)", um endereço próprio e como rascunho. A home vira uma página comum
+ * (`/inicio-copia/`); a página inicial continua a de antes.
+ */
+export function duplicatePage(
+  site: Site,
+  id: string
+): { page: Page; site: Site } | null {
+  const src = site.pages.find(p => p.id === id);
+  if (!src) return null;
+  const next = clone(site);
+  const base = `${src.slug || slugify(src.title) || "inicio"}-copia`;
+  const page: Page = {
+    ...structuredClone(src),
+    blocks: src.blocks.map(copyKeepingAnchors),
+    id: `page-${newBlockId()}`,
+    slug: uniqueSlug(next, base),
+    status: "draft",
+    title: `${src.title} (cópia)`,
+  };
+  const at = next.pages.findIndex(p => p.id === id);
+  next.pages.splice(at + 1, 0, page);
+  return { page, site: next };
 }
 
 export function removePage(site: Site, id: string): Site {

@@ -7,6 +7,7 @@ import {
   addCategory,
   addPage,
   addPost,
+  duplicatePage,
   removeCategory,
   removePage,
   removePost,
@@ -369,6 +370,12 @@ export const AI_TOOLS: AiToolDef[] = [
       ["id"]
     ),
     name: "editar_pagina",
+  },
+  {
+    description:
+      "Duplica uma página: a cópia (rascunho, título \"… (cópia)\", endereço próprio) entra logo depois dela, com os mesmos blocos. Devolve o id e a raiz da cópia.",
+    inputSchema: obj("", { id: str("Id da página a duplicar.") }, ["id"]),
+    name: "duplicar_pagina",
   },
   {
     description: "Exclui uma página (a home não pode). Só se o usuário pediu.",
@@ -1032,6 +1039,16 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
         setHomePage(edited, id),
         `Definiu ${page?.title ?? id} como página inicial`
       );
+    }
+
+    case "duplicar_pagina": {
+      const res = duplicatePage(site, text(input, "id"));
+      if (!res) throw new ToolError(`Página "${text(input, "id")}" não existe.`);
+      return done(res.site, `Duplicou a página como ${res.page.title}`, {
+        endereco: `/${res.page.slug}/`,
+        id: res.page.id,
+        raiz: `page:${res.page.id}`,
+      });
     }
 
     case "remover_pagina": {
