@@ -29,7 +29,12 @@ const html = async (site: Site, metrics?: SiteMetrics, path = "/") => {
 const popularTitles = (out: string) => {
   const start = out.indexOf('class="sb-news-side"');
   const list = out.slice(start, out.indexOf("<template", start));
-  return [...list.matchAll(/<li><a [^>]*>([^<]+)<\/a><\/li>/g)].map(m => m[1]);
+  // Cada linha: o número do ranking (elemento de verdade, para o editor poder mudar cor e tamanho) e o link do post.
+  return [
+    ...list.matchAll(
+      /<li>(?:<b class="sb-news-rank"[^>]*>\d+<\/b>)?<a [^>]*>([^<]+)<\/a><\/li>/g
+    ),
+  ].map(m => m[1]);
 };
 
 const newest = (site: Site) =>
@@ -41,7 +46,11 @@ describe("Mais lidas automático", () => {
   test("sem visitas ainda: os mais recentes", async () => {
     const site = portal();
     const titles = popularTitles(await html(site));
-    expect(titles).toEqual(newest(site).slice(0, 5).map(p => p.title));
+    expect(titles).toEqual(
+      newest(site)
+        .slice(0, 5)
+        .map(p => p.title)
+    );
   });
 
   test("com o ranking: a ordem das visitas, completada com os mais recentes", async () => {
@@ -86,13 +95,18 @@ describe("Mais lidas automático", () => {
 describe("site publicado com métricas", () => {
   test("post conta a visita; página com lista atualiza; script só onde precisa", async () => {
     const site = portal();
-    const live = { endpoint: "https://atlas.test/api/site-builder/metrics", siteId: "00000000-0000-4000-8000-000000000001" };
+    const live = {
+      endpoint: "https://atlas.test/api/site-builder/metrics",
+      siteId: "00000000-0000-4000-8000-000000000001",
+    };
     const files = await exportSiteToStatic(site, { live });
     const post = newest(site)[0];
     const postPage = files.find(f => f.path === `${post?.slug}/index.html`);
     expect(postPage?.content).toContain(`"p":"${post?.id}"`);
     const home = files.find(f => f.path === "index.html");
-    expect(home?.content).toContain("https://atlas.test/api/site-builder/metrics");
+    expect(home?.content).toContain(
+      "https://atlas.test/api/site-builder/metrics"
+    );
     expect(home?.content).toContain('"p":""');
   });
 
@@ -133,4 +147,3 @@ describe("barra lateral do post", () => {
     expect(side).toContain('name="q"');
   });
 });
-
