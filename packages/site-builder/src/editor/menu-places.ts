@@ -107,7 +107,9 @@ export function menuOnlyItems(site: Site): MenuOnlyItem[] {
   };
   site.menu.forEach((item, i) => {
     add(item.href, item.label, [i, null]);
-    item.children?.forEach((c, j) => add(c.href, c.label, [i, j]));
+    item.children?.forEach((c, j) => {
+      add(c.href, c.label, [i, j]);
+    });
   });
   return out;
 }
@@ -130,5 +132,19 @@ export function renameMenuAt(
               n === j ? { ...c, label } : c
             ),
           }
+  );
+}
+
+/** Menu sem o item (ou subitem) em `at`; tirar um item tira também os subitens dele. */
+export function removeMenuAt(
+  menu: MenuItem[],
+  at: MenuOnlyItem["at"]
+): MenuItem[] {
+  const [i, j] = at;
+  if (j === null) return menu.filter((_, k) => k !== i);
+  return menu.map((item, k) =>
+    k !== i
+      ? item
+      : { ...item, children: item.children?.filter((_, n) => n !== j) }
   );
 }

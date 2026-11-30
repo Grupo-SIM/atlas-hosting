@@ -418,8 +418,13 @@ export const editorCss = `
 .sbe-items em{color:var(--soft);font-size:11px}
 .sbe-items li.sbe-item{position:relative}
 .sbe-items li.sbe-item>button:first-child{padding-right:36px}
-.sbe .sbe-items .sbe-item-ren{position:absolute;top:50%;right:5px;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--soft)}
-.sbe .sbe-items .sbe-item-ren:hover,.sbe .sbe-items .sbe-item-ren:focus-visible{background:var(--chip);color:var(--ink)}
+.sbe .sbe-items .sbe-item-more{position:absolute;top:50%;right:5px;transform:translateY(-50%);display:grid;place-items:center;width:28px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--soft)}
+.sbe .sbe-items .sbe-item-more:hover,.sbe .sbe-items .sbe-item-more:focus-visible,.sbe .sbe-items .sbe-item-more.on{background:var(--chip);color:var(--ink)}
+.sbe-item-menu{position:absolute;top:calc(100% + 2px);right:4px;z-index:20;display:flex;flex-direction:column;min-width:170px;padding:4px;background:#fff;border:1px solid var(--field);border-radius:10px;box-shadow:0 10px 28px rgba(30,28,24,.16)}
+.sbe .sbe-items .sbe-item-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:0;border-radius:7px;background:transparent;font-size:13px;text-align:left;color:var(--ink)}
+.sbe .sbe-items .sbe-item-menu button:hover:not(:disabled){background:var(--chip)}
+.sbe .sbe-items .sbe-item-menu button.danger{color:var(--danger)}
+.sbe-items em.ok{color:#2f7d32}
 .sbe .sbe-items .sbe-item-name{width:100%;height:34px;border:1px solid var(--violet);border-radius:8px;padding:0 10px;font:inherit}
 .sbe-box{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:flex;flex-direction:column;gap:8px}
 .sbe-drop-body{display:flex;flex-direction:column;gap:8px;padding-top:4px}

@@ -5547,6 +5547,9 @@ export function SiteEditor({
               parts={sharedParts(site, route)}
               setPath={setPath}
               site={site}
+              siteUrl={
+                publish?.domain ? `https://${publish.domain}` : undefined
+              }
             />
           </div>
         )}

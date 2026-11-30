@@ -228,6 +228,11 @@ const nodes: Record<string, Node> = {
     ["line", { x1: "8", x2: "16", y1: "21", y2: "21" }],
     ["line", { x1: "12", x2: "12", y1: "17", y2: "21" }],
   ],
+  "more-horizontal": [
+    ["circle", { cx: "12", cy: "12", r: "1" }],
+    ["circle", { cx: "19", cy: "12", r: "1" }],
+    ["circle", { cx: "5", cy: "12", r: "1" }],
+  ],
   "mouse-pointer-2": [
     [
       "path",

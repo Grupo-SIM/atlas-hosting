@@ -12,6 +12,7 @@ import {
   menuPlaces,
   type OwnLink,
   ownLinks,
+  removeMenuAt,
   renameMenuAt,
 } from "./menu-places.js";
 import { PostList } from "./PostList.js";
@@ -47,6 +48,8 @@ interface Props {
   currentPage?: Page;
   /** Endereço aberto no editor, para marcar na lista o item do menu aberto. */
   currentPath?: string;
+  /** Endereço do site publicado (ex.: https://meusite.com), para "Copiar link"; sem ele, copia só o caminho. */
+  siteUrl?: string;
   currentPost?: Post;
   edit: (next: Site, meta?: EditMeta) => void;
   goTo: (path: string) => void;
@@ -72,8 +75,47 @@ export function ContentPanel({
   parts,
   setPath,
   site,
+  siteUrl,
 }: Props) {
   const [section, setSection] = useState<Section>("paginas");
+
+  /** Endereço completo para "Copiar link": com o domínio do site quando ele está publicado, senão só o caminho. */
+  const linkTo = (path: string) => (siteUrl ? `${siteUrl}${path}` : path);
+
+  /** Confirma e exclui a página; se ela é usada como link, pergunta o que pôr no lugar. A inicial não sai. */
+  const askRemovePage = (page: Page) => {
+    if (page.slug === "") return;
+    const references = findLinkRefs(site, page.slug);
+    const remove = (from: Site) => {
+      edit(removePage(from, page.id), {
+        kind: "Removido",
+        label: `Página · ${page.title}`,
+      });
+      if (page.id === currentPage?.id) goTo("/");
+    };
+    confirm({
+      confirmLabel: "Excluir",
+      message:
+        references.length > 0
+          ? `A página sairá do site, mas ela é usada como link em ${references.length} ${references.length > 1 ? "lugares" : "lugar"}:`
+          : "A página sairá do site.",
+      onConfirm: () => remove(site),
+      relink:
+        references.length > 0
+          ? {
+              onConfirm: href => remove(relinkSite(site, page.slug, href)),
+              pages: site.pages
+                .filter(p => p.id !== page.id && p.slug !== "404")
+                .map(p => ({
+                  href: p.slug ? `/${p.slug}/` : "/",
+                  label: p.title,
+                })),
+              references,
+            }
+          : undefined,
+      title: `Excluir a página "${page.title}"?`,
+    });
+  };
 
   /** Confirma e exclui o post; se ele é usado como link, pergunta o que pôr no lugar. */
   const askRemovePost = (post: Post) => {
@@ -139,7 +181,14 @@ export function ContentPanel({
               <ItemRow
                 active={currentPage?.id === p.id}
                 key={p.id}
+                link={linkTo(p.slug ? `/${p.slug}/` : "/")}
                 name={p.title}
+                noDelete={
+                  p.slug === ""
+                    ? "A página inicial não pode ser excluída (defina outra como inicial antes)."
+                    : undefined
+                }
+                onDelete={() => askRemovePage(p)}
                 onOpen={() => goTo(p.slug ? `/${p.slug}/` : "/")}
                 onRename={title =>
                   edit(updatePage(site, p.id, { title }), {
@@ -155,8 +204,23 @@ export function ContentPanel({
             {menuOnlyItems(site).map(m => (
               <ItemRow
                 active={menuPath(currentPath ?? "") === menuPath(m.href)}
+                deleteLabel="Remover do menu"
                 key={m.href}
+                link={linkTo(m.href)}
                 name={m.label}
+                onDelete={() =>
+                  confirm({
+                    confirmLabel: "Remover",
+                    message:
+                      "O item sai do menu (cabeçalho, menu do celular e rodapé). O que ele abre, como a categoria e os posts dela, continua no site.",
+                    onConfirm: () =>
+                      edit(setMenu(site, removeMenuAt(site.menu, m.at)), {
+                        kind: "Removido",
+                        label: `Menu · ${m.label}`,
+                      }),
+                    title: `Remover "${m.label}" do menu?`,
+                  })
+                }
                 onOpen={() => goTo(m.href)}
                 onRename={label =>
                   edit(setMenu(site, renameMenuAt(site.menu, m.at, label)), {
@@ -297,45 +361,7 @@ export function ContentPanel({
                   </button>
                   <button
                     className="sbe-btn danger"
-                    onClick={() => {
-                      const references = findLinkRefs(site, currentPage.slug);
-                      const remove = (from: Site) => {
-                        edit(removePage(from, currentPage.id), {
-                          kind: "Removido",
-                          label: `Página · ${currentPage.title}`,
-                        });
-                        goTo("/");
-                      };
-                      confirm({
-                        confirmLabel: "Excluir",
-                        message:
-                          references.length > 0
-                            ? `A página sairá do site, mas ela é usada como link em ${references.length} ${references.length > 1 ? "lugares" : "lugar"}:`
-                            : "A página sairá do site.",
-                        onConfirm: () => remove(site),
-                        relink:
-                          references.length > 0
-                            ? {
-                                onConfirm: href =>
-                                  remove(
-                                    relinkSite(site, currentPage.slug, href)
-                                  ),
-                                pages: site.pages
-                                  .filter(
-                                    p =>
-                                      p.id !== currentPage.id &&
-                                      p.slug !== "404"
-                                  )
-                                  .map(p => ({
-                                    href: p.slug ? `/${p.slug}/` : "/",
-                                    label: p.title,
-                                  })),
-                                references,
-                              }
-                            : undefined,
-                        title: `Excluir a página "${currentPage.title}"?`,
-                      });
-                    }}
+                    onClick={() => askRemovePage(currentPage)}
                     type="button"
                   >
                     Excluir
@@ -770,33 +796,81 @@ function LinkListEditor<T>({
   );
 }
 
+/** Copia o texto para a área de transferência (com o jeito antigo de reserva, para navegador sem permissão). */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+}
+
 /**
- * Linha da lista de páginas: clique abre; o lápis, ou dois cliques no nome, vira um campo para
- * renomear ali mesmo — Enter ou clicar fora salva, Esc cancela. Nome vazio não é salvo.
+ * Linha da lista de Páginas: clique abre; os três pontinhos abrem o menu com Copiar link, Renomear (vira um campo ali
+ * mesmo: Enter ou clicar fora salva, Esc cancela; nome vazio não salva) e Excluir. Dois cliques no nome também
+ * renomeiam.
  */
 function ItemRow({
   active,
   children,
+  deleteLabel = "Excluir",
+  link,
   name,
+  noDelete,
+  onDelete,
   onOpen,
   onRename,
 }: {
   active: boolean;
   /** Selos depois do nome ("inicial", "rascunho"…). */
   children?: ReactNode;
+  deleteLabel?: string;
+  /** Endereço que "Copiar link" copia. */
+  link: string;
   name: string;
+  /** Por que não dá para excluir (ex.: a página inicial): a opção aparece desativada com o motivo. */
+  noDelete?: string;
+  onDelete: () => void;
   onOpen: () => void;
   onRename: (name: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
+  const [menu, setMenu] = useState(false);
+  const [copied, setCopied] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLLIElement>(null);
   // Ref (não o estado): o Enter fecha o campo e o navegador ainda dispara o blur dele; sem isso salvaria duas vezes.
   const open = useRef(false);
   useEffect(() => {
     if (editing) input.current?.select();
   }, [editing]);
+  useEffect(() => {
+    if (!menu) return;
+    const down = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("keydown", key);
+    };
+  }, [menu]);
   const start = () => {
+    setMenu(false);
     open.current = true;
     setValue(name);
     setEditing(true);
@@ -809,7 +883,7 @@ function ItemRow({
     if (save && next && next !== name) onRename(next);
   };
   return (
-    <li className={active ? "on sbe-item" : "sbe-item"}>
+    <li className={active ? "on sbe-item" : "sbe-item"} ref={root}>
       {editing ? (
         <input
           aria-label={`Novo nome para ${name}`}
@@ -835,16 +909,56 @@ function ItemRow({
           >
             {name}
             {children}
+            {copied ? <em className="ok"> link copiado</em> : null}
           </button>
           <button
-            aria-label={`Renomear ${name}`}
-            className="sbe-item-ren"
-            onClick={start}
-            title="Renomear"
+            aria-expanded={menu}
+            aria-label={`Opções de ${name}`}
+            className={menu ? "sbe-item-more on" : "sbe-item-more"}
+            onClick={() => setMenu(m => !m)}
+            title="Opções"
             type="button"
           >
-            <Icon name="pencil" size={13} />
+            <Icon name="more-horizontal" size={16} />
           </button>
+          {menu ? (
+            <div className="sbe-item-menu" role="menu">
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  void copyText(link).then(ok => {
+                    if (!ok) return;
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1600);
+                  });
+                }}
+                role="menuitem"
+                title={link}
+                type="button"
+              >
+                <Icon name="link" size={14} />
+                Copiar link
+              </button>
+              <button onClick={start} role="menuitem" type="button">
+                <Icon name="pencil" size={14} />
+                Renomear
+              </button>
+              <button
+                className="danger"
+                disabled={Boolean(noDelete)}
+                onClick={() => {
+                  setMenu(false);
+                  onDelete();
+                }}
+                role="menuitem"
+                title={noDelete}
+                type="button"
+              >
+                <Icon name="trash-2" size={14} />
+                {deleteLabel}
+              </button>
+            </div>
+          ) : null}
         </>
       )}
     </li>

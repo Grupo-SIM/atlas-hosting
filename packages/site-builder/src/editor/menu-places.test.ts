@@ -4,6 +4,7 @@ import {
   menuOnlyItems,
   menuPlaces,
   ownLinks,
+  removeMenuAt,
   renameMenuAt,
 } from "./menu-places.js";
 
@@ -90,5 +91,25 @@ describe("itens do menu na lista de Páginas", () => {
     const b = renameMenuAt(withMenu.menu, [2, 0], "Bem-estar");
     expect(b[2]?.children?.[0]?.label).toBe("Bem-estar");
     expect(b[2]?.label).toBe("Sobre");
+  });
+});
+
+describe("remover do menu (lista de Páginas)", () => {
+  const menu = [
+    { href: "/", label: "Início" },
+    {
+      children: [
+        { href: "/a/", label: "A" },
+        { href: "/b/", label: "B" },
+      ],
+      href: "/x/",
+      label: "X",
+    },
+  ];
+  test("item tira ele e os subitens; subitem tira só ele", () => {
+    expect(removeMenuAt(menu, [1, null]).map(m => m.label)).toEqual(["Início"]);
+    expect(removeMenuAt(menu, [1, 0])[1]?.children).toEqual([
+      { href: "/b/", label: "B" },
+    ]);
   });
 });
