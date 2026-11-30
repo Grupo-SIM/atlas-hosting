@@ -2059,6 +2059,10 @@ const newsFeed = defineBlock(
     popularMetric: metricSchema,
     popularPeriod: periodSchema,
     popularTitle: str("Mais lidas"),
+    /** Números do ranking da coluna lateral: cor (vazio = a de destaque do tema), tamanho em px (0 = padrão) e fonte. */
+    rankColor: str(),
+    rankFont: z.enum(["heading", "body"]).default("heading").catch("heading"),
+    rankSize: z.coerce.number().min(0).max(120).default(0).catch(0),
     showSide: z.enum(["yes", "no"]).default("yes"),
     sideAd: z
       .enum(["none", "side", "side2", "side3"])
@@ -2101,6 +2105,25 @@ const newsFeed = defineBlock(
         kind: "select",
         label: "Coluna lateral: período",
         options: PERIOD_OPTIONS,
+      },
+      {
+        key: "rankColor",
+        kind: "color",
+        label: "Números do ranking: cor (vazio = cor de destaque do tema)",
+      },
+      {
+        key: "rankSize",
+        kind: "number",
+        label: "Números do ranking: tamanho em px (0 = padrão, 30)",
+      },
+      {
+        key: "rankFont",
+        kind: "select",
+        label: "Números do ranking: fonte",
+        options: [
+          { label: "A dos títulos", value: "heading" },
+          { label: "A do texto", value: "body" },
+        ],
       },
       {
         key: "sideAd",
@@ -2189,6 +2212,11 @@ const newsFeed = defineBlock(
       const popularCat =
         p.fromCategory === "yes" ? ctx.current.category?.id : undefined;
       const sideCount = sideAdCount(ctx.site.theme, p.sideAds);
+      // No editor, clicar num número do ranking abre os campos de cor, tamanho e fonte dos números.
+      const rankField =
+        ctx.mode === "edit"
+          ? { "data-sb-field": "rankColor rankSize rankFont" }
+          : {};
       if (feed.length === 0) return null;
       return (
         <section className="sb-container sb-news-feedwrap">
@@ -2230,7 +2258,19 @@ const newsFeed = defineBlock(
               data-ads={String(sideCount)}
               data-flow={p.sideFlow === "yes" ? "" : undefined}
             >
-              <aside className="sb-news-side">
+              <aside
+                className="sb-news-side"
+                style={
+                  {
+                    "--sb-rank-color": p.rankColor || undefined,
+                    "--sb-rank-font":
+                      p.rankFont === "body"
+                        ? "var(--sb-font-body)"
+                        : undefined,
+                    "--sb-rank-size": p.rankSize ? `${p.rankSize}px` : undefined,
+                  } as CSSProperties
+                }
+              >
                 <h4>{p.popularTitle}</h4>
                 <ol
                   {...metricAttrs(
@@ -2240,13 +2280,18 @@ const newsFeed = defineBlock(
                     popularCat
                   )}
                 >
-                  {popular.map(post => (
+                  {popular.map((post, i) => (
                     <li key={post.id}>
+                      {/* Número de verdade (não `::before`): clicar nele no editor abre a cor, o tamanho e a fonte. */}
+                      <b className="sb-news-rank" {...rankField}>
+                        {i + 1}
+                      </b>
                       <a href={href(ctx, postPath(post))}>{post.title}</a>
                     </li>
                   ))}
                   <template data-sb-metric-item="">
                     <li>
+                      <b className="sb-news-rank" data-m-n="" />
                       <a data-m-link="" data-m-title="" href="#" />
                     </li>
                   </template>
