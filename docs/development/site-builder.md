@@ -135,6 +135,10 @@ elemento; se for transparente, o do filho que o cobre (até 4 níveis) ou o do e
 `rgb()`, `rgba()` e `color(srgb …)` (como o navegador devolve `color-mix`). Escolher uma cor grava no estilo do item (mesmas
 chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** limpa e volta a valer a do modelo.
 
+**Card em dois cliques** (`pickElement` no `SiteEditor`): `<a>`/`<button>` é um item só no 1º clique (o card de notícia
+é um `<a>` em volta da imagem e do texto); com ele, ou algo de dentro dele, selecionado (`selectedItemEl`), o clique, o
+hover e o arrasto pegam o elemento sob o ponteiro. Seleção por área e `pressOnBackground` continuam vendo o card.
+
 **Cor e fonte valem para o bloco inteiro** (`inheritedCss` em `model/style.ts`): a cor do texto e a fonte de um bloco ou
 item vão para todos os filhos (`… :where(*)`), e o fundo do bloco também para as caixas de cima do conteúdo
 (`>:where(:not(style,script,.sb-free))`, `background-color` para cor lisa). O `:where` deixa a regra com o peso de um

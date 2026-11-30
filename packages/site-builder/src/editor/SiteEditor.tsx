@@ -319,8 +319,15 @@ function layoutParent(el: HTMLElement): HTMLElement | null {
   return p;
 }
 
-/** Elemento "clicável" sob o ponteiro: links e botões valem como um item só. */
-function pickElement(target: HTMLElement): HTMLElement | null {
+/**
+ * Elemento "clicável" sob o ponteiro: links e botões valem como um item só — um card de notícia (um `<a>` em volta da
+ * imagem e do texto) é pego inteiro no 1º clique. Com o card (ou algo de dentro dele) já selecionado (`selected`), o
+ * clique pega o que está dentro: o texto, a caixa do texto; no fundo do próprio card, continua o card.
+ */
+function pickElement(
+  target: HTMLElement,
+  selected?: HTMLElement | null
+): HTMLElement | null {
   const block = target.closest<HTMLElement>("[data-block-id]");
   if (!block) return null;
   // A mídia do post e a moldura dela são um item só: mover, redimensionar e dar borda ou sombra valem para a
@@ -330,7 +337,14 @@ function pickElement(target: HTMLElement): HTMLElement | null {
   // Imagem dentro de link continua sendo a imagem (para poder redimensionar).
   if (target instanceof HTMLImageElement) return target;
   const wrap = target.closest<HTMLElement>("a,button,.sb-header-search");
-  return wrap && block.contains(wrap) ? wrap : target;
+  if (!(wrap && block.contains(wrap))) return target;
+  if (
+    selected &&
+    target !== wrap &&
+    (selected === wrap || wrap.contains(selected))
+  )
+    return target;
+  return wrap;
 }
 
 /**
@@ -3356,6 +3370,12 @@ export function SiteEditor({
     );
   }, []);
 
+  /** Item selecionado no canvas (não o bloco): com um card selecionado, o próximo clique entra nele (`pickElement`). */
+  const selectedItemEl = (): HTMLElement | null => {
+    const node = selectedId ? blockEl(selectedId) : null;
+    return node && elPath ? elementAt(node, elPath) : null;
+  };
+
   const onCanvasClick = (e: MouseEvent<HTMLDivElement>) => {
     if (handActive) {
       e.preventDefault();
@@ -3420,7 +3440,10 @@ export function SiteEditor({
       return;
     }
     const el = block
-      ? pickElement(frameAt(target, e.clientX, e.clientY) ?? target)
+      ? pickElement(
+          frameAt(target, e.clientX, e.clientY) ?? target,
+          selectedItemEl()
+        )
       : null;
     const path = block && el ? pathWithin(el, block) : "";
 
@@ -3646,7 +3669,7 @@ export function SiteEditor({
       startPlaceMove(e, freeWrap);
       return;
     }
-    const picked = pickElement(target);
+    const picked = pickElement(target, selectedItemEl());
     const pickedBlock = picked?.closest<HTMLElement>("[data-block-id]");
     if (!(picked && pickedBlock)) return;
 
@@ -3904,7 +3927,7 @@ export function SiteEditor({
     if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
     const target = e.target as HTMLElement;
     if (target.closest(".sb-header .sb-logo, .sb-header .sb-logo-img")) return;
-    const picked = pickElement(target);
+    const picked = pickElement(target, selectedItemEl());
     const pickedBlock = picked?.closest<HTMLElement>("[data-block-id]");
     if (!(picked && pickedBlock)) return;
 
@@ -4689,7 +4712,7 @@ export function SiteEditor({
     const el =
       handActive || inlineEdit.current
         ? null
-        : pickElement(e.target as HTMLElement);
+        : pickElement(e.target as HTMLElement, selectedItemEl());
     if (el === hoverRef.current) return;
     hoverRef.current = el;
     paintHover();
