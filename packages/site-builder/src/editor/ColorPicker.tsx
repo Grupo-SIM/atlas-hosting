@@ -9,6 +9,12 @@ import {
   useState,
 } from "react";
 import { type Hsv, hexToHsv, hsvToHex, normalizeHex } from "./color-math.js";
+import {
+  DEFAULT_GRADIENT,
+  type Gradient,
+  gradientCss,
+  parseGradient,
+} from "./gradient.js";
 import { Icon } from "./icons.js";
 
 type EyeDropperCtor = new () => { open: () => Promise<{ sRGBHex: string }> };
@@ -175,11 +181,18 @@ export function ColorPicker({
  * (`add`). A janela abre ao lado do botão e fecha ao clicar fora.
  */
 export function ColorPickerButton({
+  gradient = false,
   onPick,
+  raw,
   value,
   variant = "square",
 }: {
-  onPick: (hex: string) => void;
+  /** Mostra as abas "Cor sólida" e "Gradiente" (só em fundos: texto e borda não aceitam degradê). */
+  gradient?: boolean;
+  /** Recebe a cor (hex) ou, na aba Gradiente, o `linear-gradient(…)`. */
+  onPick: (value: string) => void;
+  /** Valor guardado como está (pode ser um degradê): abre na aba certa e pinta o botão com ele. */
+  raw?: string;
   /** Cor atual (hex); sem valor o seletor começa em branco. */
   value?: string;
   variant?: "add" | "square";
@@ -194,7 +207,7 @@ export function ColorPickerButton({
     if (!(open && button.current)) return;
     const r = button.current.getBoundingClientRect();
     const w = 232;
-    const h = 250;
+    const h = gradient ? 390 : 250;
     setPos({
       left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)),
       top:
@@ -220,7 +233,11 @@ export function ColorPickerButton({
         className={variant === "add" ? "sbp-add" : "sbp-square"}
         onClick={() => setOpen(o => !o)}
         ref={button}
-        style={variant === "square" ? { background: current } : undefined}
+        style={
+          variant === "square"
+            ? { background: raw && parseGradient(raw) ? raw : current }
+            : undefined
+        }
         title={
           variant === "add" ? "Adicionar nova cor" : "Escolher a cor no seletor"
         }
@@ -230,9 +247,114 @@ export function ColorPickerButton({
       </button>
       {open && pos ? (
         <div className="sbp-pop" style={{ left: pos.left, top: pos.top }}>
-          <ColorPicker onChange={onPick} value={current} />
+          {gradient ? (
+            <PickerTabs onPick={onPick} raw={raw} value={current} />
+          ) : (
+            <ColorPicker onChange={onPick} value={current} />
+          )}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Abas "Cor sólida" e "Gradiente" (como no Canva). No Gradiente: as duas cores (clique numa para editá-la no mesmo
+ * quadrado de intensidade), o ângulo e a prévia; cada mudança devolve o `linear-gradient(…)`.
+ */
+function PickerTabs({
+  onPick,
+  raw,
+  value,
+}: {
+  onPick: (value: string) => void;
+  raw?: string;
+  value: string;
+}) {
+  const initial = parseGradient(raw ?? "");
+  const [tab, setTab] = useState<"gradient" | "solid">(
+    initial ? "gradient" : "solid"
+  );
+  const [g, setG] = useState<Gradient>(
+    initial ?? { ...DEFAULT_GRADIENT, from: value }
+  );
+  const [stop, setStop] = useState<"from" | "to">("from");
+  const change = (next: Gradient) => {
+    setG(next);
+    onPick(gradientCss(next));
+  };
+  return (
+    <div className="sbp sbp-tabbed">
+      <div className="sbp-tabs" role="tablist">
+        {(
+          [
+            ["solid", "Cor sólida"],
+            ["gradient", "Gradiente"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            aria-selected={tab === id}
+            className={tab === id ? "on" : ""}
+            key={id}
+            onClick={() => {
+              setTab(id);
+              // Trocar para o Gradiente já aplica o degradê; voltar para a sólida aplica a cor do quadrado.
+              if (id === "gradient") onPick(gradientCss(g));
+              else onPick(value);
+            }}
+            role="tab"
+            type="button"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "solid" ? (
+        <ColorPicker onChange={onPick} value={value} />
+      ) : (
+        <>
+          <div
+            className="sbp-grad-preview"
+            style={{ background: gradientCss(g) }}
+          />
+          <div className="sbp-stops">
+            {(
+              [
+                ["from", "Cor 1"],
+                ["to", "Cor 2"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                aria-pressed={stop === id}
+                className={stop === id ? "on" : ""}
+                key={id}
+                onClick={() => setStop(id)}
+                type="button"
+              >
+                <i style={{ background: g[id] }} />
+                {label}
+              </button>
+            ))}
+          </div>
+          <ColorPicker
+            key={stop}
+            onChange={hex => change({ ...g, [stop]: hex })}
+            value={g[stop]}
+          />
+          <label className="sbp-angle">
+            <span>Ângulo</span>
+            <input
+              max={359}
+              min={0}
+              onChange={e => change({ ...g, angle: Number(e.target.value) })}
+              step={1}
+              type="range"
+              value={g.angle}
+            />
+            <b>{g.angle}°</b>
+          </label>
+        </>
+      )}
     </div>
   );
 }

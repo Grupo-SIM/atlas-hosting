@@ -333,6 +333,7 @@ const sameColors = (a?: LiveColors, b?: LiveColors) =>
  */
 function ColorRow({
   colors,
+  gradient = false,
   label,
   live,
   onChange,
@@ -341,6 +342,8 @@ function ColorRow({
   resolve,
 }: {
   colors: readonly string[];
+  /** Fundo: o seletor ganha a aba "Gradiente" (degradê de duas cores). */
+  gradient?: boolean;
   label: string;
   live?: string;
   onChange: (value: string) => void;
@@ -371,7 +374,12 @@ function ColorRow({
         ) : null}
       </span>
       <div className="sbe-colorrow">
-        <ColorPickerButton onPick={onChange} value={picker} />
+        <ColorPickerButton
+          gradient={gradient}
+          onPick={onChange}
+          raw={override}
+          value={picker}
+        />
         <input
           className="sbe-mono"
           onChange={e => onChange(e.target.value)}
@@ -1977,6 +1985,7 @@ export function Inspector({
         <Section scope={elPath ? "el" : "block"} title="Cores">
           <ColorRow
             colors={BOX_PALETTE}
+            gradient
             label="Fundo"
             live={live?.background}
             onChange={set("background", "Fundo")}

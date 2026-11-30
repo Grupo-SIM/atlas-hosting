@@ -159,6 +159,18 @@ export const editorCss = `
 .sbe .sbp-hex input{flex:1;min-width:0;width:auto;height:30px;padding:0;border:0;border-radius:0;background:transparent;font-family:ui-monospace,monospace;text-transform:uppercase}
 .sbp-eye{flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink)}
 .sbp-wrap{display:inline-flex}
+.sbp-tabbed{gap:10px}
+.sbp-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}
+.sbe .sbp-tabs button{padding:6px 4px 8px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:transparent;color:var(--mute);font-size:12.5px;font-weight:600}
+.sbe .sbp-tabs button.on{color:var(--ink);border-bottom-color:var(--violet)}
+.sbp-grad-preview{height:26px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.sbp-stops{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sbe .sbp-stops button{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border:1px solid var(--field);border-radius:8px;background:#fff;font-size:12px}
+.sbe .sbp-stops button.on{border-color:var(--violet);box-shadow:0 0 0 1px var(--violet)}
+.sbp-stops i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.sbp-angle{display:flex;align-items:center;gap:8px;font-size:12px}
+.sbp-angle input{flex:1;accent-color:var(--violet)}
+.sbp-angle b{width:34px;text-align:right;font-variant-numeric:tabular-nums}
 .sbp-pop{position:fixed;z-index:80;padding:12px;background:#fff;border:1px solid var(--field);border-radius:14px;box-shadow:0 16px 40px rgba(30,28,24,.24)}
 .sbp-add{flex:none;display:flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;color:#fff;background:conic-gradient(#f43f5e,#f59e0b,#eab308,#22c55e,#06b6d4,#3b82f6,#a855f7,#f43f5e);box-shadow:0 0 0 2px #fff inset}
 .sbp-add svg{color:#111;background:#fff;border-radius:50%;padding:1px}
