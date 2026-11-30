@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
 import { FieldInput } from "./fields.js";
@@ -129,16 +129,20 @@ export function ContentPanel({
           />
           <ul className="sbe-items">
             {site.pages.map(p => (
-              <li className={currentPage?.id === p.id ? "on" : ""} key={p.id}>
-                <button
-                  onClick={() => goTo(p.slug ? `/${p.slug}/` : "/")}
-                  type="button"
-                >
-                  {p.title}
-                  {p.slug === "" ? <em> inicial</em> : null}
-                  {p.status === "draft" ? <em> rascunho</em> : null}
-                </button>
-              </li>
+              <ItemRow
+                active={currentPage?.id === p.id}
+                key={p.id}
+                name={p.title}
+                onOpen={() => goTo(p.slug ? `/${p.slug}/` : "/")}
+                onRename={title =>
+                  edit(updatePage(site, p.id, { title }), {
+                    label: `Renomeou a página · ${p.title} → ${title}`,
+                  })
+                }
+              >
+                {p.slug === "" ? <em> inicial</em> : null}
+                {p.status === "draft" ? <em> rascunho</em> : null}
+              </ItemRow>
             ))}
           </ul>
           {site.categories.length ? (
@@ -151,18 +155,19 @@ export function ContentPanel({
               </p>
               <ul className="sbe-items">
                 {site.categories.map(c => (
-                  <li
-                    className={currentCategoryId === c.id ? "on" : ""}
+                  <ItemRow
+                    active={currentCategoryId === c.id}
                     key={c.id}
+                    name={c.name}
+                    onOpen={() => goTo(`/category/${c.slug}/`)}
+                    onRename={name =>
+                      edit(renameCategory(site, c.id, name), {
+                        label: `Renomeou a categoria · ${c.name} → ${name}`,
+                      })
+                    }
                   >
-                    <button
-                      onClick={() => goTo(`/category/${c.slug}/`)}
-                      type="button"
-                    >
-                      {c.name}
-                      <em> categoria</em>
-                    </button>
-                  </li>
+                    <em> categoria</em>
+                  </ItemRow>
                 ))}
               </ul>
             </>
@@ -767,6 +772,87 @@ function LinkListEditor<T>({
         {addLabel}
       </button>
     </>
+  );
+}
+
+/**
+ * Linha da lista de páginas (e de categorias): clique abre; o lápis, ou dois cliques no nome, vira um campo para
+ * renomear ali mesmo — Enter ou clicar fora salva, Esc cancela. Nome vazio não é salvo.
+ */
+function ItemRow({
+  active,
+  children,
+  name,
+  onOpen,
+  onRename,
+}: {
+  active: boolean;
+  /** Selos depois do nome ("inicial", "rascunho"…). */
+  children?: ReactNode;
+  name: string;
+  onOpen: () => void;
+  onRename: (name: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name);
+  const input = useRef<HTMLInputElement>(null);
+  // Ref (não o estado): o Enter fecha o campo e o navegador ainda dispara o blur dele; sem isso salvaria duas vezes.
+  const open = useRef(false);
+  useEffect(() => {
+    if (editing) input.current?.select();
+  }, [editing]);
+  const start = () => {
+    open.current = true;
+    setValue(name);
+    setEditing(true);
+  };
+  const finish = (save: boolean) => {
+    if (!open.current) return;
+    open.current = false;
+    setEditing(false);
+    const next = value.trim().slice(0, 120);
+    if (save && next && next !== name) onRename(next);
+  };
+  return (
+    <li className={active ? "on sbe-item" : "sbe-item"}>
+      {editing ? (
+        <input
+          aria-label={`Novo nome para ${name}`}
+          className="sbe-item-name"
+          maxLength={120}
+          onBlur={() => finish(true)}
+          onChange={e => setValue(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === "Enter") finish(true);
+            if (e.key === "Escape") finish(false);
+          }}
+          ref={input}
+          type="text"
+          value={value}
+        />
+      ) : (
+        <>
+          <button
+            onClick={onOpen}
+            onDoubleClick={start}
+            title="Clique abre · dois cliques renomeiam"
+            type="button"
+          >
+            {name}
+            {children}
+          </button>
+          <button
+            aria-label={`Renomear ${name}`}
+            className="sbe-item-ren"
+            onClick={start}
+            title="Renomear"
+            type="button"
+          >
+            <Icon name="pencil" size={13} />
+          </button>
+        </>
+      )}
+    </li>
   );
 }
 
