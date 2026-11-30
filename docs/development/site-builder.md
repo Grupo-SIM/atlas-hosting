@@ -35,7 +35,7 @@ HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada míd
 os últimos vídeos do canal (`channel` + `kind` videos/shorts/lives + `count`), guardados em `feed` como o "Vídeos curtos".
 A regra pura fica em `blocks/hub-videos.ts` (`hubVideoList`, `hubFeedStale`, `videoThumb` — capa vazia de link do YouTube vira
 `youtubeThumb`). O editor busca pelo `onLoadVideos` (o mesmo do botão "Vídeos") e a publicação por `withFreshHubVideos`
-(`frontend/src/lib/site-builder/hub-videos.ts`). "Mais detalhes" é um campo `modal` (`itemFields` + `guide`, renderizado
+(`frontend/src/lib/site-builder/hub-videos.ts`). O switch, o canal, "Mais detalhes" e a lista manual têm `pin: true`: o `Inspector` os mostra no topo (`.sbe-pinned`), com o bloco ou um item dele selecionado, e tira da seção Conteúdo. "Mais detalhes" é um campo `modal` (`itemFields` + `guide`, renderizado
 pelo `FieldInput` com `values`/`onProp`). Automático por página: `editor/hub-videos-places.ts`, na aba Automático do botão
 "Vídeos".
 

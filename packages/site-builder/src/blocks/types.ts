@@ -53,6 +53,11 @@ export interface FieldDef {
   kind: FieldKind;
   label: string;
   options?: { label: string; value: string }[];
+  /**
+   * Fixo no topo do painel da direita sempre que o bloco, ou um item dele, está selecionado (fora das seções, que
+   * começam fechadas): o controle principal do bloco, como o "Automático" do "Vídeos em alta".
+   */
+  pin?: boolean;
   /** Clicar no elemento deste campo também abre estes campos no painel (ex.: a foto do hover junto da foto). */
   related?: string[];
   /** Só mostra o campo quando o campo `key` (do item da lista, ou do bloco) vale `equals` (ou um dos valores da lista). */

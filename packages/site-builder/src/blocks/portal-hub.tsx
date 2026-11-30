@@ -443,12 +443,14 @@ const hubVideos = defineBlock(
         help: "Ligado: os últimos vídeos do canal entram sozinhos. Desligado: você cola os links um por um.",
         key: "auto",
         kind: "switch",
+        pin: true,
         label: "Automático (do canal do YouTube)",
       },
       {
         key: "channel",
         kind: "youtubeChannel",
         label: "Canal do YouTube (nome, @canal ou link)",
+        pin: true,
         showWhen: { equals: "yes", key: "auto" },
       },
       {
@@ -465,6 +467,7 @@ const hubVideos = defineBlock(
         key: "items",
         kind: "list",
         label: "Vídeos (o primeiro vira o destaque)",
+        pin: true,
         showWhen: { equals: "no", key: "auto" },
       },
       {
@@ -511,6 +514,7 @@ const hubVideos = defineBlock(
         ],
         key: "details",
         kind: "modal",
+        pin: true,
         label: "Mais detalhes (vídeos, Shorts ou lives)",
         showWhen: { equals: "yes", key: "auto" },
       },

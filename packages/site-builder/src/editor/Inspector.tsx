@@ -1556,6 +1556,11 @@ export function Inspector({
 
   const def = getBlockDefinition(selected.type);
   const label = def?.label ?? selected.type;
+  // Controles principais do bloco (`pin`): no topo do painel, com o bloco ou um item dele selecionado.
+  const blockValues = def ? { ...def.defaults, ...selected.props } : {};
+  const pinned = (def?.fields ?? []).filter(
+    f => f.pin && fieldVisible(f, blockValues)
+  );
   const st = (elPath ? selected.elStyles?.[elPath] : selected.style) ?? {};
   const set = (prop: string, what: string) => (v: StyleValue) =>
     onStyle({ [prop]: v }, what);
@@ -1718,6 +1723,24 @@ export function Inspector({
           </div>
         )}
 
+        {pinned.length ? (
+          <div className="sbe-pinned">
+            <small className="sbe-pinned-h">{label}</small>
+            {pinned.map(field => (
+              <FieldInput
+                field={field}
+                key={field.key}
+                onChange={v => onProp(field.key, v)}
+                onProp={onProp}
+                onResolveChannel={onResolveChannel}
+                onUpload={onUploadImage}
+                value={blockValues[field.key]}
+                values={blockValues}
+              />
+            ))}
+          </div>
+        ) : null}
+
         {elPath ? (
           <Section scope="el" title="Conteúdo do item">
             {repeatCount ? (
@@ -1843,6 +1866,7 @@ export function Inspector({
         ) : def && def.fields.length > 0 ? (
           <Section title="Conteúdo">
             {def.fields
+              .filter(f => !f.pin)
               .filter(f => !(numberedAds && isOwnAdField(selected.type, f.key)))
               .filter(f =>
                 fieldVisible(f, { ...def.defaults, ...selected.props })
