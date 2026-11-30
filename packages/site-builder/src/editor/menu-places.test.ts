@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { Block, Site } from "../model/index.js";
-import { menuPlaces, ownLinks } from "./menu-places.js";
+import {
+  menuOnlyItems,
+  menuPlaces,
+  ownLinks,
+  renameMenuAt,
+} from "./menu-places.js";
 
 const header = (props: Record<string, unknown> = {}): Block => ({
   id: "h",
@@ -49,5 +54,41 @@ describe("ownLinks", () => {
     const b = footer({ menuLinks: [{ label: "A", url: "/a/" }, null, 3] });
     expect(ownLinks(b, "menuLinks")).toEqual([{ label: "A", url: "/a/" }]);
     expect(ownLinks(undefined, "menuLinks")).toEqual([]);
+  });
+});
+
+describe("itens do menu na lista de Páginas", () => {
+  const withMenu = {
+    menu: [
+      { href: "/", label: "Início" },
+      { href: "/category/politica/", label: "Política" },
+      {
+        children: [{ href: "/category/saude", label: "Saúde" }],
+        href: "/sobre/",
+        label: "Sobre",
+      },
+      { href: "https://outro.site/", label: "Fora" },
+      { href: "#contato", label: "Contato" },
+      { href: "/category/politica/?x=1", label: "Política de novo" },
+    ],
+    pages: [
+      { slug: "", title: "Início" },
+      { slug: "sobre", title: "Sobre" },
+    ],
+  } as unknown as Site;
+
+  test("só o que leva a algo do site e não é página, sem repetir", () => {
+    expect(menuOnlyItems(withMenu)).toEqual([
+      { at: [1, null], href: "/category/politica/", label: "Política" },
+      { at: [2, 0], href: "/category/saude/", label: "Saúde" },
+    ]);
+  });
+
+  test("renomear muda o texto do item ou do subitem no menu", () => {
+    const a = renameMenuAt(withMenu.menu, [1, null], "Poder");
+    expect(a[1]?.label).toBe("Poder");
+    const b = renameMenuAt(withMenu.menu, [2, 0], "Bem-estar");
+    expect(b[2]?.children?.[0]?.label).toBe("Bem-estar");
+    expect(b[2]?.label).toBe("Sobre");
   });
 });

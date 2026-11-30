@@ -6,7 +6,14 @@ import type { ConfirmRequest } from "./ConfirmDialog.js";
 import { FieldInput } from "./fields.js";
 import { Icon } from "./icons.js";
 import { findLinkRefs, relinkSite } from "./links.js";
-import { menuPlaces, type OwnLink, ownLinks } from "./menu-places.js";
+import {
+  menuOnlyItems,
+  menuPath,
+  menuPlaces,
+  type OwnLink,
+  ownLinks,
+  renameMenuAt,
+} from "./menu-places.js";
 import { PostList } from "./PostList.js";
 import {
   addCategory,
@@ -37,9 +44,9 @@ const SECTIONS: { id: Section; label: string }[] = [
 
 interface Props {
   confirm: (request: ConfirmRequest) => void;
-  /** Categoria aberta no editor (rota `/category/…`), para marcar na lista. */
-  currentCategoryId?: string;
   currentPage?: Page;
+  /** Endereço aberto no editor, para marcar na lista o item do menu aberto. */
+  currentPath?: string;
   currentPost?: Post;
   edit: (next: Site, meta?: EditMeta) => void;
   goTo: (path: string) => void;
@@ -54,8 +61,8 @@ interface Props {
 
 /** Páginas, posts, categorias e menu do site (o que não é bloco da página aberta). */
 export function ContentPanel({
-  currentCategoryId,
   currentPage,
+  currentPath,
   currentPost,
   confirm,
   edit,
@@ -144,34 +151,21 @@ export function ContentPanel({
                 {p.status === "draft" ? <em> rascunho</em> : null}
               </ItemRow>
             ))}
+            {/* O que o menu abre e não é uma das páginas (as abas de categoria…): aparece junto, como no cabeçalho. */}
+            {menuOnlyItems(site).map(m => (
+              <ItemRow
+                active={menuPath(currentPath ?? "") === menuPath(m.href)}
+                key={m.href}
+                name={m.label}
+                onOpen={() => goTo(m.href)}
+                onRename={label =>
+                  edit(setMenu(site, renameMenuAt(site.menu, m.at, label)), {
+                    label: `Renomeou no menu · ${m.label} → ${label}`,
+                  })
+                }
+              />
+            ))}
           </ul>
-          {site.categories.length ? (
-            <>
-              <h4 className="sbe-h sbe-items-h">Páginas das categorias</h4>
-              <p className="sbe-hint">
-                As abas de notícias do menu (cada categoria tem a sua página,
-                com os posts dela). O visual de todas é o Layout das categorias
-                (aba Modelos); nome e endereço, na aba Categorias.
-              </p>
-              <ul className="sbe-items">
-                {site.categories.map(c => (
-                  <ItemRow
-                    active={currentCategoryId === c.id}
-                    key={c.id}
-                    name={c.name}
-                    onOpen={() => goTo(`/category/${c.slug}/`)}
-                    onRename={name =>
-                      edit(renameCategory(site, c.id, name), {
-                        label: `Renomeou a categoria · ${c.name} → ${name}`,
-                      })
-                    }
-                  >
-                    <em> categoria</em>
-                  </ItemRow>
-                ))}
-              </ul>
-            </>
-          ) : null}
           {currentPage && (
             <Drop title="Configurações da página">
               <FieldInput
@@ -777,7 +771,7 @@ function LinkListEditor<T>({
 }
 
 /**
- * Linha da lista de páginas (e de categorias): clique abre; o lápis, ou dois cliques no nome, vira um campo para
+ * Linha da lista de páginas: clique abre; o lápis, ou dois cliques no nome, vira um campo para
  * renomear ali mesmo — Enter ou clicar fora salva, Esc cancela. Nome vazio não é salvo.
  */
 function ItemRow({

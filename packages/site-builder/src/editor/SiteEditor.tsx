@@ -5537,10 +5537,8 @@ export function SiteEditor({
           <div className="sbe-scroll">
             <ContentPanel
               confirm={setConfirm}
-              currentCategoryId={
-                route.kind === "category" ? route.category.id : undefined
-              }
               currentPage={currentPage}
+              currentPath={path}
               currentPost={currentPost}
               edit={edit}
               goTo={goTo}

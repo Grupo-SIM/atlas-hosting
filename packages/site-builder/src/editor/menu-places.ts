@@ -1,4 +1,4 @@
-import type { Block, Site } from "../model/index.js";
+import type { Block, MenuItem, Site } from "../model/index.js";
 
 /**
  * Listas de links que o cabeçalho e o rodapé mostram de verdade (aba Páginas → Menu):
@@ -76,4 +76,59 @@ export function menuPlaces(site: Site): MenuPlace[] {
       title: "Rodapé",
     });
   return places;
+}
+
+/** Endereço comparável: sem `?`/`#` e sem barra no fim ("/" continua "/"). */
+export const menuPath = (href: string) =>
+  (href.split(/[?#]/)[0] ?? "").replace(/\/+$/, "") || "/";
+
+/** Item do menu que aparece na lista de Páginas: onde está no menu (`at`: item e, se for subitem, a posição dele). */
+export interface MenuOnlyItem {
+  at: [number, number | null];
+  href: string;
+  label: string;
+}
+
+/**
+ * Itens do menu (e subitens) que levam a algo do próprio site que não é uma das páginas — as abas de categoria, por
+ * exemplo. A aba Páginas os lista junto das páginas, para mostrar tudo o que o menu do site abre. Links para outros
+ * sites e âncoras ficam de fora; endereços repetidos entram uma vez.
+ */
+export function menuOnlyItems(site: Site): MenuOnlyItem[] {
+  const pages = new Set(site.pages.map(p => menuPath(`/${p.slug}`)));
+  const seen = new Set<string>();
+  const out: MenuOnlyItem[] = [];
+  const add = (href: string, label: string, at: MenuOnlyItem["at"]) => {
+    if (!(href.startsWith("/") && !href.startsWith("//"))) return;
+    const path = menuPath(href);
+    if (pages.has(path) || seen.has(path)) return;
+    seen.add(path);
+    out.push({ at, href: path === "/" ? "/" : `${path}/`, label });
+  };
+  site.menu.forEach((item, i) => {
+    add(item.href, item.label, [i, null]);
+    item.children?.forEach((c, j) => add(c.href, c.label, [i, j]));
+  });
+  return out;
+}
+
+/** Menu com o texto do item (ou subitem) em `at` trocado. */
+export function renameMenuAt(
+  menu: MenuItem[],
+  at: MenuOnlyItem["at"],
+  label: string
+): MenuItem[] {
+  const [i, j] = at;
+  return menu.map((item, k) =>
+    k !== i
+      ? item
+      : j === null
+        ? { ...item, label }
+        : {
+            ...item,
+            children: item.children?.map((c, n) =>
+              n === j ? { ...c, label } : c
+            ),
+          }
+  );
 }

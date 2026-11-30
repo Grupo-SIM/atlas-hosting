@@ -416,7 +416,6 @@ export const editorCss = `
 .sbe-items button{width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:7px 10px}
 .sbe-items li.on button{background:var(--violet-bg);color:#3f33a3}
 .sbe-items em{color:var(--soft);font-size:11px}
-.sbe-items-h{margin:10px 0 0}
 .sbe-items li.sbe-item{position:relative}
 .sbe-items li.sbe-item>button:first-child{padding-right:36px}
 .sbe .sbe-items .sbe-item-ren{position:absolute;top:50%;right:5px;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--soft)}
