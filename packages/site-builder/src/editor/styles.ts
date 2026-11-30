@@ -400,6 +400,7 @@ export const editorCss = `
 .sbe-items li.on button{background:var(--violet-bg);color:#3f33a3}
 .sbe-items em{color:var(--soft);font-size:11px}
 .sbe-box{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:flex;flex-direction:column;gap:8px}
+.sbe-drop-body{display:flex;flex-direction:column;gap:8px;padding-top:4px}
 .sbe-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#55524c}
 .sbe-field small{color:var(--mute)}
 .sbe-shared-note{display:flex;gap:6px;align-items:flex-start;margin:8px 0 0;padding:7px 9px;border-radius:8px;background:#6a5ad814;color:#4a3db0;font-size:11.5px;line-height:1.4}

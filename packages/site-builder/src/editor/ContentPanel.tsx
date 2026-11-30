@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
 import { FieldInput } from "./fields.js";
@@ -139,8 +139,7 @@ export function ContentPanel({
             ))}
           </ul>
           {currentPage && (
-            <div className="sbe-box">
-              <h4 className="sbe-h">Configurações da página</h4>
+            <Drop title="Configurações da página">
               <FieldInput
                 field={{ key: "title", kind: "text", label: "Título" }}
                 onChange={v =>
@@ -315,7 +314,7 @@ export function ContentPanel({
                   </button>
                 </div>
               )}
-            </div>
+            </Drop>
           )}
         </>
       )}
@@ -740,6 +739,25 @@ function LinkListEditor<T>({
         {addLabel}
       </button>
     </>
+  );
+}
+
+/** Quadro que abre e fecha (aba Páginas): o título com a setinha; começa fechado, para a lista ficar organizada. */
+function Drop({ children, title }: { children: ReactNode; title: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={open ? "sbe-box sbe-drop open" : "sbe-box sbe-drop"}>
+      <button
+        aria-expanded={open}
+        className="sbe-sec-head"
+        onClick={() => setOpen(o => !o)}
+        type="button"
+      >
+        <h4 className="sbe-h">{title}</h4>
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={14} />
+      </button>
+      {open ? <div className="sbe-drop-body">{children}</div> : null}
+    </div>
   );
 }
 
