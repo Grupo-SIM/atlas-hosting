@@ -58,6 +58,7 @@ import {
   ELEMENT_DRAG_TYPE,
   ElementsPanel,
 } from "./ElementsPanel.js";
+import { isEmptyClick } from "./empty-click.js";
 import type { ResolveChannel } from "./fields.js";
 import {
   collectSnapLines,
@@ -3557,6 +3558,22 @@ export function SiteEditor({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  // Clique num lugar vazio fora da página (barras laterais, barra do Atlas): tira a seleção. Controles e textos não
+  // contam (ver `isEmptyClick`), para editar no painel sem perder o item selecionado.
+  useEffect(() => {
+    const down = (e: globalThis.PointerEvent) => {
+      if (e.button !== 0) return;
+      if (!isEmptyClick(e.target, canvasRef.current, e)) return;
+      setFraming(null);
+      setMulti(null);
+      setElPath("");
+      setElName("");
+      setSelectedId(null);
+    };
+    document.addEventListener("pointerdown", down);
+    return () => document.removeEventListener("pointerdown", down);
+  }, []);
 
   // Soltar o Espaço (ou perder o foco da janela) devolve a ferramenta que estava ativa.
   useEffect(() => {

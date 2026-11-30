@@ -165,6 +165,11 @@ está ao lado, e as setas giram para ← →). No item, `stepOrder` (`editor/mov
 `setElementOrders` grava o CSS `order`, virando o pai uma coluna flex quando ele não é flex/grid. Alt+setas fazem o mesmo.
 `paintMoveBar` roda no `paintSelection`.
 
+**Clique no vazio tira a seleção**, também fora do canvas (barras laterais, barra do Atlas): ouvinte de `pointerdown` no
+`document` no `SiteEditor`, com a regra em `editor/empty-click.ts` (`isEmptyClick`): nunca em controles, textos, mídia, áreas
+que agem sobre a seleção (barra flutuante, setas, seletor de cor, modais, menus), alças de redimensionar nem na barra de
+rolagem; dentro do canvas quem decide é o próprio editor.
+
 **Card em dois cliques** (`pickElement` no `SiteEditor`): `<a>`/`<button>` é um item só no 1º clique (o card de notícia
 é um `<a>` em volta da imagem e do texto); com ele, ou algo de dentro dele, selecionado (`selectedItemEl`), o clique, o
 hover e o arrasto pegam o elemento sob o ponteiro. Seleção por área e `pressOnBackground` continuam vendo o card.
