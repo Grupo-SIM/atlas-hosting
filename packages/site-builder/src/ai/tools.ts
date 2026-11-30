@@ -11,6 +11,7 @@ import {
   removePage,
   removePost,
   renameCategory,
+  setHomePage,
   setMenu,
   setTheme,
   updatePage,
@@ -353,11 +354,14 @@ export const AI_TOOLS: AiToolDef[] = [
   },
   {
     description:
-      "Altera título, endereço (slug) ou status de uma página. A home não muda de endereço.",
+      "Altera título, endereço (slug) ou status de uma página. A home não muda de endereço; para trocar a página inicial, inicial=true na página que deve virar a home.",
     inputSchema: obj(
       "",
       {
         id: str("Id da página."),
+        inicial: bool(
+          "true faz desta a página inicial (endereço /, publicada); a home de antes ganha endereço próprio e os links para esta passam a apontar para /."
+        ),
         slug: str("Novo endereço."),
         status: oneOf("Status.", ["draft", "published"]),
         titulo: str("Novo título."),
@@ -1019,7 +1023,15 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
       if (input.titulo) patch.title = text(input, "titulo");
       if (input.slug !== undefined) patch.slug = String(input.slug);
       if (input.status) patch.status = text(input, "status");
-      return done(updatePage(site, id, patch), "Editou a página");
+      const edited = updatePage(site, id, patch);
+      if (input.inicial !== true) return done(edited, "Editou a página");
+      const page = edited.pages.find(p => p.id === id);
+      if (page?.slug === "404")
+        throw new ToolError("A página 404 não pode ser a inicial.");
+      return done(
+        setHomePage(edited, id),
+        `Definiu ${page?.title ?? id} como página inicial`
+      );
     }
 
     case "remover_pagina": {

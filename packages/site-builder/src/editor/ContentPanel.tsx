@@ -14,6 +14,7 @@ import {
   removePage,
   removePost,
   renameCategory,
+  setHomePage,
   setMenu,
   updatePage,
   updatePost,
@@ -94,6 +95,7 @@ export function ContentPanel({
                   type="button"
                 >
                   {p.title}
+                  {p.slug === "" ? <em> inicial</em> : null}
                   {p.status === "draft" ? <em> rascunho</em> : null}
                 </button>
               </li>
@@ -154,6 +156,46 @@ export function ContentPanel({
                 }
                 value={currentPage.status}
               />
+              {currentPage.slug === "" ? (
+                <p className="sbe-hint">
+                  Esta é a página inicial do site (endereço /).
+                </p>
+              ) : currentPage.slug !== "404" ? (
+                <button
+                  className="sbe-btn"
+                  onClick={() => {
+                    const oldHome = site.pages.find(p => p.slug === "");
+                    const links = findLinkRefs(site, currentPage.slug).length;
+                    confirm({
+                      confirmLabel: "Definir como inicial",
+                      message: [
+                        `O endereço / passa a abrir "${currentPage.title}".`,
+                        oldHome
+                          ? `"${oldHome.title}" continua no site, num endereço próprio.`
+                          : "",
+                        currentPage.status === "draft"
+                          ? "A página será publicada."
+                          : "",
+                        links > 0
+                          ? `Os links para /${currentPage.slug}/ (${links} ${links > 1 ? "lugares" : "lugar"}) passam a levar para /.`
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" "),
+                      onConfirm: () => {
+                        edit(setHomePage(site, currentPage.id), {
+                          label: `Página inicial · ${currentPage.title}`,
+                        });
+                        goTo("/");
+                      },
+                      title: `Usar "${currentPage.title}" como página inicial?`,
+                    });
+                  }}
+                  type="button"
+                >
+                  Definir como página inicial
+                </button>
+              ) : null}
               {currentPage.slug !== "" && (
                 <div className="sbe-list-row">
                   <button

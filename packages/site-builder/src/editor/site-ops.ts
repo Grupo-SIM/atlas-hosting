@@ -2,6 +2,7 @@ import { hasAdSlot } from "../blocks/ads.js";
 import { createBlock, newBlockId } from "../blocks/registry.js";
 import type { Page, Post, Site } from "../model/index.js";
 import { isSlugTaken, slugify } from "../renderer/routes.js";
+import { relinkSite } from "./links.js";
 import { insertBlock, updateBlockProps, withNewIds } from "./tree.js";
 
 const clone = (site: Site): Site => structuredClone(site);
@@ -37,10 +38,31 @@ export function updatePage(site: Site, id: string, patch: Partial<Page>): Site {
   const next = clone(site);
   const page = next.pages.find(p => p.id === id);
   if (!page) return site;
+  // A home (slug vazio) não muda de endereço aqui: para trocar a página inicial, `setHomePage`.
+  const wasHome = page.slug === "";
   Object.assign(page, patch);
-  if (patch.slug !== undefined && page.id !== "page-home") {
-    page.slug = uniqueSlug(next, patch.slug || page.title, id);
+  if (patch.slug !== undefined) {
+    page.slug = wasHome ? "" : uniqueSlug(next, patch.slug || page.title, id);
   }
+  return next;
+}
+
+/**
+ * Faz da página `id` a página inicial (endereço `/`). Ela é publicada (o site não fica sem home);
+ * a home de antes ganha um endereço pelo título (ex.: `/inicio/`); e os links para o endereço antigo
+ * da nova home (menu e blocos) passam a apontar para `/`.
+ */
+export function setHomePage(site: Site, id: string): Site {
+  const page = site.pages.find(p => p.id === id);
+  if (!page || page.slug === "" || page.slug === "404") return site;
+  const next = relinkSite(site, page.slug, "/");
+  const oldHome = next.pages.find(p => p.slug === "");
+  const home = next.pages.find(p => p.id === id);
+  if (!home) return site;
+  home.slug = "";
+  home.status = "published";
+  if (oldHome)
+    oldHome.slug = uniqueSlug(next, oldHome.title || "inicio", oldHome.id);
   return next;
 }
 

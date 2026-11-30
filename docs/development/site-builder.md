@@ -53,6 +53,12 @@ saem, e o `<b style="font-weight:normal">` que o Google Docs põe em volta de tu
 A aba Páginas → **Modelos** lista cada uma com o alcance e abre no canvas (`openPart` no `SiteEditor`); o `Inspector` mostra o
 aviso "Faz parte do …" quando o bloco selecionado está numa delas.
 
+**Página inicial**: a home é a página com `slug` vazio (não um id fixo; `page-home` é só o id dos templates).
+`setHomePage` (`editor/site-ops.ts`) troca a home: a escolhida fica com `slug ""` e publicada, a de antes ganha
+`uniqueSlug` pelo título e `relinkSite` leva os links do endereço antigo para `/`. Na UI é o botão **Definir como
+página inicial** em Páginas → Configurações da página; na IA, `editar_pagina` com `inicial: true`. `updatePage`
+nunca muda o slug da home atual.
+
 **Menu do site**: o cabeçalho genérico tem `topBar` (`auto` | `menu` | `own` | `off`) para a faixa de links do topo (estilo
 Portal). `auto` usa o menu do site quando o template preenche `topLinks` (só o Portal), então item novo do menu aparece na
 faixa, no menu do celular e no rodapé; `own` volta para a lista `topLinks`. O rodapé genérico mostra também os submenus
