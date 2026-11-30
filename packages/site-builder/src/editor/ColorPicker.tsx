@@ -105,7 +105,9 @@ export function ColorPicker({
     <div className="sbp">
       <div
         className="sbp-box"
-        style={{ background: `hsl(${hsv.h} 100% 50%)` }}
+        // Só a cor de fundo: o atalho `background` zeraria os dois degradês do CSS (branco → pastel/claro e preto →
+        // escuro), e o quadrado ficava liso, sem dar para escolher a intensidade.
+        style={{ backgroundColor: `hsl(${hsv.h} 100% 50%)` }}
         title="Cor e intensidade"
         {...box}
       >
