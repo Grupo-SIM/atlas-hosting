@@ -254,7 +254,8 @@ export const editorCss = `
 .sbq-file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbq-staged{padding:8px;background:var(--violet-bg);border-radius:10px}
 .sbq-staged p{margin:0 0 6px;line-height:1.4}
-.sbe-guide{display:none;position:fixed;z-index:6;pointer-events:none;background:#ff3d8b}
+/* Guia de alinhamento ao arrastar: linha fininha azul (a classe sbe-guide é só dela). */
+.sbe-guide{display:none;position:fixed;z-index:6;pointer-events:none;background:#2f7bff}
 .sbe-guide.v{width:1px}
 .sbe-guide.h{height:1px}
 .sbe-bounds{display:none;pointer-events:none}
@@ -352,9 +353,9 @@ export const editorCss = `
 .sbe-modal-open{justify-content:center}
 .sbe-fieldsmodal{width:480px}
 .sbe-fieldsmodal .body{display:flex;flex-direction:column;gap:12px}
-.sbe-guide{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
-.sbe-guide h4{margin:0 0 6px;font-size:12.5px}
-.sbe-guide ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.45;color:var(--ink)}
+.sbe-fieldguide{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.sbe-fieldguide h4{margin:0 0 6px;font-size:12.5px}
+.sbe-fieldguide ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.45;color:var(--ink)}
 .sbe-toggle span{width:16px;height:16px;border-radius:50%;background:#fff;display:block}
 
 .sbe-selbox{display:none;position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border:2px solid var(--violet)}

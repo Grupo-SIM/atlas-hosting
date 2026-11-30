@@ -415,7 +415,7 @@ function FieldsModal({
               </header>
               <div className="body">
                 {(field.guide ?? []).map(g => (
-                  <section className="sbe-guide" key={g.title}>
+                  <section className="sbe-fieldguide" key={g.title}>
                     <h4>{g.title}</h4>
                     <ul>
                       {g.items.map(item => (
