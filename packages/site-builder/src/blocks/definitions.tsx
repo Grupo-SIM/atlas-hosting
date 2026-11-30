@@ -374,7 +374,13 @@ const header = defineBlock(
         {p.featuredLabel ? (
           <div className="sb-subbar">
             <div className="sb-container">
-              <a href={href(ctx, p.featuredUrl)}>{p.featuredLabel}</a>
+              <a
+                data-sb-field="featuredLabel featuredUrl"
+                href={href(ctx, p.featuredUrl)}
+                {...newTab(p.featuredUrl)}
+              >
+                {p.featuredLabel}
+              </a>
             </div>
           </div>
         ) : null}

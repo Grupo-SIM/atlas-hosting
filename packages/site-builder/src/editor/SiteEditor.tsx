@@ -92,6 +92,7 @@ import {
   type LiveText,
   QuickBar,
   type QuickKind,
+  type QuickLink,
   type QuickMedia,
 } from "./QuickBar.js";
 import {
@@ -4831,6 +4832,44 @@ export function SiteEditor({
         };
       }
     }
+    // Item que é um link (botão, item de menu, "Especial" do cabeçalho): o campo que guarda o endereço vira o
+    // botão "Link" da barra, para trocar ali mesmo, sem procurar no painel.
+    let link: QuickLink | undefined;
+    const anchor = el.closest("a");
+    if (def && anchor && node?.contains(anchor)) {
+      for (const m of matchItem(def.fields, selected.props, def.defaults, focusHint)) {
+        const what = { id: selected.id, label: `Link · ${labelOf(selected.type)}` };
+        if (m.kind === "field" && m.field.kind === "url") {
+          const key = m.field.key;
+          link = {
+            onChange: value =>
+              edit(updateBlockProps(siteRef.current, selected.id, { [key]: value }), what),
+            value: String(selected.props[key] ?? def.defaults[key] ?? ""),
+          };
+          break;
+        }
+        if (m.kind === "item") {
+          const urlKey = m.field.itemFields?.find(f => f.kind === "url")?.key;
+          const list = selected.props[m.field.key];
+          if (!(urlKey && Array.isArray(list))) continue;
+          const listKey = m.field.key;
+          const index = m.index;
+          link = {
+            onChange: value =>
+              edit(
+                updateBlockProps(siteRef.current, selected.id, {
+                  [listKey]: (list as Record<string, unknown>[]).map((it, i) =>
+                    i === index ? { ...it, [urlKey]: value } : it
+                  ),
+                }),
+                what
+              ),
+            value: String((list[index] as Record<string, unknown> | undefined)?.[urlKey] ?? ""),
+          };
+          break;
+        }
+      }
+    }
     // Tudo o que está empilhado no ponto do último clique, de cima para baixo.
     const layers: {
       blockId: string;
@@ -4875,6 +4914,7 @@ export function SiteEditor({
       hasText: (el.textContent ?? "").trim().length > 0 && kind !== "image",
       kind,
       layers: layers.slice(0, 12),
+      link,
       live: canvasRef.current
         ? readLiveColors(el, canvasRef.current)
         : undefined,
@@ -5521,6 +5561,7 @@ export function SiteEditor({
             key={`${selected?.id}:${elPath}:${focusHint.n}`}
             kind={quick.kind}
             layers={quick.layers}
+            link={quick.link}
             liveColors={quick.live}
             liveText={quick.liveText}
             media={quick.media}

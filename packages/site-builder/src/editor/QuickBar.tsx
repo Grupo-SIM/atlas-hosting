@@ -14,6 +14,7 @@ import { FieldInput } from "./fields.js";
 import type { AlignScope, AlignTo } from "./groups.js";
 import { Icon } from "./icons.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
+import { linkProblem, normalizeLink } from "./link-rules.js";
 import type { LiveColors } from "./live-colors.js";
 import type { MediaMode } from "./quick-target.js";
 
@@ -483,6 +484,71 @@ function LayersMenu({
   );
 }
 
+/** Endereço do link do item clicado (botão, item de menu, "Especial" do cabeçalho…). */
+export interface QuickLink {
+  onChange: (value: string) => void;
+  value: string;
+}
+
+/** Botão "Link" da barra: para onde vai quem clicar no item. Outro site abre em nova aba. */
+function LinkMenu({ link }: { link: QuickLink }) {
+  const { open, ref, setOpen } = usePopover();
+  const [draft, setDraft] = useState(link.value);
+  useEffect(() => setDraft(link.value), [link.value]);
+  const problem = linkProblem(draft);
+  const external = /^https?:\/\//i.test(normalizeLink(draft.trim()));
+  const apply = () => {
+    if (problem) return;
+    link.onChange(normalizeLink(draft.trim()));
+    setOpen(false);
+  };
+  return (
+    <div className="sbq-menu" ref={ref}>
+      <button
+        aria-expanded={open}
+        className={open ? "sbq-btn on" : "sbq-btn"}
+        onClick={() => setOpen(o => !o)}
+        title="Para onde vai quem clicar aqui"
+        type="button"
+      >
+        <Icon name="link" size={13} />
+        Link
+        <Icon name="chevron-down" size={12} />
+      </button>
+      {open ? (
+        <div className="sbq-pop sbq-link">
+          <b>Ao clicar, vai para</b>
+          <input
+            // biome-ignore lint/a11y/noAutofocus: o menu abre para digitar o link
+            autoFocus
+            aria-invalid={Boolean(problem)}
+            onChange={e => setDraft(e.target.value)}
+            onKeyDown={e => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              apply();
+            }}
+            placeholder="https://outro-site.com.br ou /pagina-do-site/"
+            type="text"
+            value={draft}
+          />
+          {problem ? <small className="sbe-fielderr">{problem}</small> : null}
+          <p className="sbq-hint">
+            {external
+              ? "Outro site: abre em uma nova aba, e o seu site continua aberto."
+              : "Cole o endereço de outro site (https://…) ou de uma página deste site (ex.: /category/politica/)."}
+          </p>
+          <div className="sbq-ops">
+            <button disabled={Boolean(problem)} onClick={apply} type="button">
+              Aplicar link
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Agrupar, desagrupar e alinhar o que está selecionado (um item, vários itens ou um grupo). */
 export interface Arrange {
   /** Pode mover (só em tela larga: no tablet e no celular os itens voltam ao lugar do modelo). */
@@ -689,6 +755,7 @@ export function QuickBar({
   hasText,
   kind,
   layers,
+  link,
   liveColors,
   liveText,
   media,
@@ -708,6 +775,8 @@ export function QuickBar({
   hasText: boolean;
   kind: QuickKind;
   layers: LayerHit[];
+  /** O item clicado é um link: aparece o botão "Link" para trocar o endereço. */
+  link?: QuickLink;
   liveColors?: LiveColors;
   liveText?: LiveText;
   media?: QuickMedia;
@@ -928,6 +997,7 @@ export function QuickBar({
           />
         </>
       )}
+      {link ? <LinkMenu link={link} /> : null}
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />
       <ArrangeMenu arrange={arrange} />
       <LayersMenu layers={layers} onLayer={onLayer} onPick={onPickLayer} />

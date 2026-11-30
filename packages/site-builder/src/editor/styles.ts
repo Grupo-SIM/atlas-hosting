@@ -220,6 +220,10 @@ export const editorCss = `
 .sbe-media-item.sending{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px;cursor:default;font-size:11px;color:var(--mute)}
 .sbe-media-item.sending b{font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbq-arrange{width:270px}
+.sbq-link{width:300px}
+.sbq-link b{font-size:11px;font-weight:500;color:var(--mute)}
+.sbq-link input{width:100%}
+.sbq-link .sbq-ops{grid-template-columns:1fr}
 .sbq-arrange b{font-size:11px;font-weight:500;color:var(--mute)}
 .sbq-arrange .sbq-ops{grid-template-columns:1fr}
 .sbq-arrange .sbq-ops:empty{display:none}
