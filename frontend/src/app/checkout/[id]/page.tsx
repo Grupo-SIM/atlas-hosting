@@ -16,6 +16,7 @@ import {
 } from "@/lib/cart/invoice";
 import { db } from "@/lib/db";
 import { type Invoice, pgInvoice, pgPlan } from "@/lib/db/schema";
+import { isEmailProInvoice } from "@/lib/email-pro/shared";
 import { isExclusivityInvoice } from "@/lib/template-exclusivity/shared";
 import CheckoutClient from "./checkout-client";
 
@@ -92,7 +93,10 @@ export default async function CheckoutPage({
 
   let reference = invoice.reference;
 
-  if (isExclusivityInvoice(invoice)) {
+  if (isEmailProInvoice(invoice)) {
+    // E-mail profissional também é `subscription` sem plano: a referência é `EMAIL-<id>`.
+    reference = invoice.description || "E-mail profissional";
+  } else if (isExclusivityInvoice(invoice)) {
     // Exclusividade de template também é fatura `subscription`, mas a referência é `EXCL-<id>`, não um plano:
     // buscar plano por ela derruba a página (plans.id é uuid). Mostra a descrição da fatura.
     reference = invoice.description || "Exclusividade de template";
@@ -152,7 +156,7 @@ export default async function CheckoutPage({
       initialStep={initialStep}
       invoice={invoice as Invoice}
       isAnnualVps={isAnnualVps}
-      pixEnabled={isExclusivityInvoice(invoice)}
+      pixEnabled={isExclusivityInvoice(invoice) || isEmailProInvoice(invoice)}
       reference={reference}
       user={user ? { id: user.id, organization: user.organization } : null}
     />

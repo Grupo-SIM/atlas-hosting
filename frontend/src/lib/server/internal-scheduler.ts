@@ -155,6 +155,11 @@ export function startInternalScheduler() {
     name: "template-exclusivity",
     run: () => invokeInternalGet("/api/internal/template-exclusivity"),
   };
+  // E-mail profissional (Purelymail): renovação, suspensão e caixas esperando DNS.
+  const emailPro: ScheduledJob = {
+    name: "email-pro",
+    run: () => invokeInternalGet("/api/internal/email-pro"),
+  };
   const expiryNotifications: ScheduledJob = {
     name: "expiry-notifications",
     run: () => invokeInternalGet("/api/internal/expiry-notifications"),
@@ -201,6 +206,7 @@ export function startInternalScheduler() {
   scheduleEvery(subscriptionReminders, FIFTEEN_MINUTES);
   scheduleEvery(siteHostingRenewal, FIFTEEN_MINUTES);
   scheduleEvery(templateExclusivity, FIFTEEN_MINUTES);
+  scheduleEvery(emailPro, FIFTEEN_MINUTES);
   // Checkpoints VPS persistidos; domínios mantêm execução diária.
   scheduleDailyAtUtcHour(expiryNotifications, 12);
   console.info("[SCHEDULER] Agendadores internos iniciados.");

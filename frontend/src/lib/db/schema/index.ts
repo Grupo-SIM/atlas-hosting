@@ -3,6 +3,7 @@ export * from "./tables/authjs";
 export * from "./tables/cache";
 export * from "./tables/card";
 export * from "./tables/email";
+export * from "./tables/email-pro";
 export * from "./tables/invoice";
 export * from "./tables/log";
 export * from "./tables/manual-subscription";

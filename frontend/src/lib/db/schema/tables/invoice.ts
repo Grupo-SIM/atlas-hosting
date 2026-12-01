@@ -30,6 +30,7 @@ export const pgInvoice = pgTable("invoices", {
     .$type<
       | CartInvoiceOptions
       | DomainRegisterInvoiceOptions
+      | EmailProInvoiceOptions
       | SitePublishInvoiceOptions
       | TemplateExclusivityInvoiceOptions
       | VpsInvoiceOptions
@@ -218,6 +219,21 @@ export interface TemplateExclusivityInvoiceData {
   templateId: string;
   /** Revenda: negociação que originou a fatura. */
   proposalId?: string;
+  /** Renovação: ISO do `expires_at` que esta fatura cobre. */
+  renewalCycle?: string;
+}
+
+/**
+ * Fatura do e-mail profissional (Purelymail, `lib/email-pro`): compra de uma caixa pelo prazo escolhido, ou a
+ * renovação do prazo. `type: "subscription"` com referência `EMAIL-…` — não é plano (veja `isEmailProInvoice`).
+ */
+export interface EmailProInvoiceOptions extends DomainRegisterInvoiceOptions {
+  emailPro: EmailProInvoiceData;
+}
+
+export interface EmailProInvoiceData {
+  kind: "purchase" | "renewal";
+  mailboxId: string;
   /** Renovação: ISO do `expires_at` que esta fatura cobre. */
   renewalCycle?: string;
 }

@@ -10,6 +10,7 @@ import {
   pgLog,
   type SitePublishInvoiceOptions,
 } from "@/lib/db/schema";
+import { isEmailProInvoice } from "@/lib/email-pro/shared";
 import {
   applySiteHostingRenewal,
   type SiteHostingRenewalMetadata,
@@ -57,6 +58,12 @@ export async function fulfillSitePublishInvoice(
       "@/lib/template-exclusivity/purchase"
     );
     return fulfillExclusivityInvoice(invoice.id);
+  }
+
+  // E-mail profissional (Purelymail): compra ou renovação de uma caixa, mesmo ponto de entrega.
+  if (isEmailProInvoice(invoice)) {
+    const { fulfillEmailProInvoice } = await import("@/lib/email-pro/service");
+    return fulfillEmailProInvoice(invoice.id);
   }
 
   // Renovação mensal da hospedagem: avança o ciclo e, se estava suspenso, volta ao ar.

@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   type LucideIcon,
+  Mail,
   Package,
   Server,
   Shield,
@@ -21,6 +22,8 @@ export interface NavigationItem {
   adminOnly?: boolean;
   /** Item só existe para usuários autorizados a usar o Criador de Sites. */
   builderOnly?: boolean;
+  /** Item só existe com o e-mail profissional (Purelymail) configurado no servidor. */
+  emailProOnly?: boolean;
   /** Item aparece pro admin mesmo na navegação de cliente. */
   showForAdmin?: boolean;
   disabled?: boolean;
@@ -76,6 +79,15 @@ export const clientNavigation: NavigationItem[] = [
     name: "Criador de Sites",
   },
   {
+    area: "client_email",
+    emailProOnly: true,
+    href: "/email-profissional",
+    icon: Mail,
+    match: "/email-profissional",
+    name: "E-mail profissional",
+    showForAdmin: true,
+  },
+  {
     area: "client_affiliate",
     href: "/affiliate",
     icon: Users,
@@ -93,9 +105,12 @@ export const clientNavigation: NavigationItem[] = [
 export function getClientNavigation({
   canAccessSiteBuilder,
   clientAreas = null,
+  emailPro = false,
   isAdmin,
 }: {
   canAccessSiteBuilder: boolean;
+  /** E-mail profissional configurado (`PURELYMAIL_API_TOKEN` e `PURELYMAIL_PROFIT_FEE`). */
+  emailPro?: boolean;
   /** Áreas do painel do cliente liberadas para a conta; `null` = sem restrição (cliente comum e admin). */
   clientAreas?: readonly string[] | null;
   isAdmin: boolean;
@@ -103,6 +118,7 @@ export function getClientNavigation({
   return clientNavigation.filter(item => {
     if (item.adminOnly) return isAdmin;
     if (item.builderOnly) return canAccessSiteBuilder || isAdmin;
+    if (item.emailProOnly && !emailPro) return false;
     if (item.area && clientAreas && !clientAreas.includes(item.area))
       return false;
     return !isAdmin || item.showForAdmin;

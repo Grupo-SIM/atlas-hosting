@@ -27,6 +27,7 @@ export default async function Topbar({
   canAccessSiteBuilder,
   className,
   clientAreas,
+  emailPro,
   hasAdminAreas,
   isAdmin,
   ...props
@@ -35,6 +36,7 @@ export default async function Topbar({
     canAccessSiteBuilder?: boolean;
     /** Áreas do painel do cliente liberadas; `null`/ausente = sem restrição. */
     clientAreas?: string[] | null;
+    emailPro?: boolean;
     hasAdminAreas?: boolean;
     isAdmin?: boolean;
   }
@@ -52,6 +54,7 @@ export default async function Topbar({
       <MobileSidebarSheet
         canAccessSiteBuilder={canAccessSiteBuilder}
         clientAreas={clientAreas}
+        emailPro={emailPro}
         hasAdminAreas={hasAdminAreas}
         isAdmin={isAdmin ?? false}
       />

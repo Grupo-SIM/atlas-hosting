@@ -9,6 +9,7 @@ import {
   pgUser,
   pgVpsSubscription,
 } from "@/lib/db/schema";
+import { isEmailProInvoice } from "@/lib/email-pro/shared";
 import { sendVpsPurchaseNotifications } from "@/lib/notifications/vps-purchase";
 import domApi from "@/lib/server/apis/dom";
 import type {
@@ -215,9 +216,9 @@ async function onInvoicePaid(data: PayloadWebhook["data"]): Promise<void> {
     return;
   }
 
-  // Exclusividade de template é fatura `subscription` com referência `EXCL-…`: não é plano. Marca como paga e
-  // entrega (idempotente: o pagamento pelo app e o webhook podem chegar os dois).
-  if (isExclusivityInvoice(invoice)) {
+  // Exclusividade de template (`EXCL-…`) e e-mail profissional (`EMAIL-…`) são faturas `subscription` que não são
+  // plano. Marca como paga e entrega (idempotente: o pagamento pelo app e o webhook podem chegar os dois).
+  if (isExclusivityInvoice(invoice) || isEmailProInvoice(invoice)) {
     await db
       .update(pgInvoice)
       .set({ status: "paid", updatedAt: new Date() })

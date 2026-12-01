@@ -7,6 +7,7 @@ import { PageBackButton } from "@/components/layouts/components/PageBackButton";
 import Sidebar from "@/components/layouts/components/Sidebar";
 import Topbar from "@/components/layouts/components/Topbar";
 import { getUser } from "@/lib/auth";
+import { isEmailProEnabled } from "@/lib/email-pro/service";
 import { hasAnyAdminArea, hasAreaAccess } from "@/lib/permissions/access";
 import { clientAreasFor } from "@/lib/permissions/client";
 import { canAccessSiteBuilder } from "@/lib/site-builder/access";
@@ -37,6 +38,7 @@ export default async function AuthLayout({
   // Conta com acesso de equipe só vê as áreas do painel do cliente que foram liberadas (`null` = vê tudo).
   const areas = await clientAreasFor(user);
   const clientAreas = areas ? [...areas] : null;
+  const emailPro = isEmailProEnabled();
 
   return (
     <div className="flex max-h-screen min-h-screen overflow-hidden bg-background">
@@ -51,6 +53,7 @@ export default async function AuthLayout({
       <Sidebar
         canAccessSiteBuilder={showBuilder}
         clientAreas={clientAreas}
+        emailPro={emailPro}
         hasAdminAreas={hasAdminAreas}
         isAdmin={user.isAdmin || false}
       />
@@ -59,6 +62,7 @@ export default async function AuthLayout({
         <Topbar
           canAccessSiteBuilder={showBuilder}
           clientAreas={clientAreas}
+          emailPro={emailPro}
           hasAdminAreas={hasAdminAreas}
           isAdmin={user.isAdmin || false}
         />

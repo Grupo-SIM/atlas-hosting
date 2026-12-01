@@ -22,12 +22,15 @@ import {
 export default function Sidebar({
   canAccessSiteBuilder = false,
   clientAreas = null,
+  emailPro = false,
   hasAdminAreas = false,
   isAdmin,
 }: {
   canAccessSiteBuilder?: boolean;
   /** Áreas do painel do cliente liberadas; `null` = sem restrição. */
   clientAreas?: string[] | null;
+  /** E-mail profissional configurado no servidor: mostra o item no menu. */
+  emailPro?: boolean;
   /** Usuário de equipe com acesso a alguma área de administração: mostra o botão do painel, sem virar admin. */
   hasAdminAreas?: boolean;
   isAdmin: boolean;
@@ -36,7 +39,12 @@ export default function Sidebar({
 
   /** A sidebar é sempre a mesma; o admin só ganha a porta de entrada do painel. */
   const filteredNavigation: NavigationItem[] = [
-    ...getClientNavigation({ canAccessSiteBuilder, clientAreas, isAdmin }),
+    ...getClientNavigation({
+      canAccessSiteBuilder,
+      clientAreas,
+      emailPro,
+      isAdmin,
+    }),
     ...(isAdmin || hasAdminAreas ? [adminEntryItem] : []),
   ];
 
