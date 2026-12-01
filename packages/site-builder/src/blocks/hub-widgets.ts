@@ -2,7 +2,8 @@
  * Dados automáticos do bloco "Economia, agenda e horóscopo" (`hubWidgets`, Portal), de APIs públicas:
  * - Economia: Ibovespa do Yahoo Finance (`query1.finance.yahoo.com/v8/finance/chart/^BVSP`, sem chave) e dólar e euro
  *   comerciais da AwesomeAPI (`economia.awesomeapi.com.br`, sem chave);
- * - Agenda: placar público da ESPN (`site.api.espn.com`, jogos do dia por liga, sem chave);
+ * - Agenda: placar público da ESPN (`site.api.espn.com`, jogos do dia por liga, sem chave), com o escudo de cada time
+ *   (`team.logo`, redimensionado pelo CDN da ESPN);
  * - Horóscopo: freehoroscopeapi.com (em inglês), traduzido pelo MyMemory.
  * O Atlas busca e guarda em cache (`/api/site-builder/widgets`); esta parte é pura (sem rede): as listas de signos e
  * ligas e a leitura das respostas.
@@ -23,53 +24,137 @@ export interface WidgetsEconomy {
   updated?: string;
 }
 
+export interface WidgetsTeam {
+  /** Escudo (ou bandeira) do time; vazio quando a fonte não manda. */
+  logo?: string;
+  name: string;
+}
+
 export interface WidgetsGame {
+  away?: WidgetsTeam;
+  /** O meio da linha: o placar ("5 × 0") ou, antes do jogo, o horário de Brasília ("19:30"). */
+  center?: string;
+  home?: WidgetsTeam;
   league: string;
   live: boolean;
+  /** O jogo numa linha só ("CAM 2 × 1 BAH"), para quem não tem os times separados. */
   match: string;
+}
+
+export interface WidgetsHoroscope {
+  dates: string;
+  /** Nome do signo em português ("Leão"). */
+  sign: string;
+  /** "fonte: …" do rodapé. */
+  source?: string;
+  text: string;
+  /** O signo (`SIGNS[].value`), para marcar o ícone na grade. */
+  value?: string;
 }
 
 export interface WidgetsData {
   agenda?: { games: WidgetsGame[] };
   at: string;
   economia?: WidgetsEconomy;
-  horoscopo?: { dates: string; sign: string; text: string };
+  horoscopo?: WidgetsHoroscope;
 }
 
 export const SIGNS = [
-  { dates: "21/03 a 19/04", en: "aries", label: "Áries", value: "aries" },
-  { dates: "20/04 a 20/05", en: "taurus", label: "Touro", value: "touro" },
-  { dates: "21/05 a 20/06", en: "gemini", label: "Gêmeos", value: "gemeos" },
-  { dates: "21/06 a 22/07", en: "cancer", label: "Câncer", value: "cancer" },
-  { dates: "23/07 a 22/08", en: "leo", label: "Leão", value: "leao" },
-  { dates: "23/08 a 22/09", en: "virgo", label: "Virgem", value: "virgem" },
-  { dates: "23/09 a 22/10", en: "libra", label: "Libra", value: "libra" },
+  {
+    dates: "21/03 a 19/04",
+    en: "aries",
+    label: "Áries",
+    symbol: "♈\ufe0e",
+    value: "aries",
+  },
+  {
+    dates: "20/04 a 20/05",
+    en: "taurus",
+    label: "Touro",
+    symbol: "♉\ufe0e",
+    value: "touro",
+  },
+  {
+    dates: "21/05 a 20/06",
+    en: "gemini",
+    label: "Gêmeos",
+    symbol: "♊\ufe0e",
+    value: "gemeos",
+  },
+  {
+    dates: "21/06 a 22/07",
+    en: "cancer",
+    label: "Câncer",
+    symbol: "♋\ufe0e",
+    value: "cancer",
+  },
+  {
+    dates: "23/07 a 22/08",
+    en: "leo",
+    label: "Leão",
+    symbol: "♌\ufe0e",
+    value: "leao",
+  },
+  {
+    dates: "23/08 a 22/09",
+    en: "virgo",
+    label: "Virgem",
+    symbol: "♍\ufe0e",
+    value: "virgem",
+  },
+  {
+    dates: "23/09 a 22/10",
+    en: "libra",
+    label: "Libra",
+    symbol: "♎\ufe0e",
+    value: "libra",
+  },
   {
     dates: "23/10 a 21/11",
     en: "scorpio",
     label: "Escorpião",
+    symbol: "♏\ufe0e",
     value: "escorpiao",
   },
   {
     dates: "22/11 a 21/12",
     en: "sagittarius",
     label: "Sagitário",
+    symbol: "♐\ufe0e",
     value: "sagitario",
   },
   {
     dates: "22/12 a 19/01",
     en: "capricorn",
     label: "Capricórnio",
+    symbol: "♑\ufe0e",
     value: "capricornio",
   },
   {
     dates: "20/01 a 18/02",
     en: "aquarius",
     label: "Aquário",
+    symbol: "♒\ufe0e",
     value: "aquario",
   },
-  { dates: "19/02 a 20/03", en: "pisces", label: "Peixes", value: "peixes" },
+  {
+    dates: "19/02 a 20/03",
+    en: "pisces",
+    label: "Peixes",
+    symbol: "♓\ufe0e",
+    value: "peixes",
+  },
 ] as const;
+
+/** O signo pelo valor ou pelo nome digitado ("Leão", "leao"). */
+export function findSign(v: string) {
+  const key = v
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  return SIGNS.find(s => s.value === key);
+}
 
 export type SignValue = (typeof SIGNS)[number]["value"];
 
@@ -205,7 +290,36 @@ export function parseEconomy(
 interface EspnCompetitor {
   homeAway?: string;
   score?: string;
-  team?: { abbreviation?: string; shortDisplayName?: string };
+  team?: { abbreviation?: string; logo?: string; shortDisplayName?: string };
+}
+
+/** Escudo da ESPN em 64px (o original tem 500px), pelo redimensionador do próprio CDN. */
+export function espnLogo(url?: string): string {
+  if (!url) return "";
+  const m = url.match(/^https:\/\/a\.espncdn\.com(\/i\/[^?]+\.png)$/);
+  return m ? `https://a.espncdn.com/combiner/i?img=${m[1]}&h=64&w=64` : url;
+}
+
+/**
+ * Um jogo digitado à mão ("FOR 0 × 0 ACG", "SAO × CAP · 19:00") separado em mandante, meio e visitante, para o card
+ * desenhar como os automáticos. Texto em outro formato: `undefined` (o card mostra a linha como está).
+ */
+export function splitMatch(
+  match: string
+): { away: string; center: string; home: string } | undefined {
+  const score = match.match(/^\s*(.+?)\s+(\d+)\s*[×xX]\s*(\d+)\s+(.+?)\s*$/);
+  if (score)
+    return {
+      away: score[4],
+      center: `${score[2]} × ${score[3]}`,
+      home: score[1],
+    };
+  const pre = match.match(
+    /^\s*(.+?)\s+[×xX]\s+(.+?)(?:\s*·\s*(\d{1,2}[:h]\d{2}))?\s*$/
+  );
+  return pre
+    ? { away: pre[2], center: pre[3] ?? "×", home: pre[1] }
+    : undefined;
 }
 
 /** Placar da ESPN (`/sports/soccer/<liga>/scoreboard`) → jogos do dia; horário em Brasília antes de começar. */
@@ -231,11 +345,28 @@ export function parseScoreboard(json: unknown, league: string): WidgetsGame[] {
           timeZone: "America/Sao_Paulo",
         })
       : "";
+    const center =
+      state === "pre"
+        ? time || "×"
+        : `${home?.score ?? 0} × ${away?.score ?? 0}`;
     const match =
       state === "pre"
         ? `${name(home)} × ${name(away)}${time ? ` · ${time}` : ""}`
-        : `${name(home)} ${home?.score ?? 0} × ${away?.score ?? 0} ${name(away)}`;
-    return [{ league, live: state === "in", match }];
+        : `${name(home)} ${center} ${name(away)}`;
+    const team = (t?: EspnCompetitor): WidgetsTeam => ({
+      logo: espnLogo(t?.team?.logo),
+      name: name(t),
+    });
+    return [
+      {
+        away: team(away),
+        center,
+        home: team(home),
+        league,
+        live: state === "in",
+        match,
+      },
+    ];
   });
 }
 

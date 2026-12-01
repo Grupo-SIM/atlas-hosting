@@ -17,7 +17,9 @@ import {
  * pedem a cada visita, e as APIs gratuitas têm limite:
  * - economia: Ibovespa do Yahoo Finance + dólar e euro da AwesomeAPI, 5 min (uma das duas basta);
  * - jogos do dia: placar da ESPN por liga (data de Brasília), 2 min;
- * - horóscopo: freehoroscopeapi.com (inglês) + tradução do MyMemory, uma vez por signo por dia.
+ * - horóscopo: freehoroscopeapi.com (inglês) + tradução do MyMemory, uma vez por signo por dia (a grade de signos do
+ *   site pede cada um quando clicado). Se o tradutor recusar (limite diário), sai o texto em inglês e ele só é
+ *   tentado de novo depois de 30 min.
  * Falha numa fonte: devolve o último valor bom dela (ou nada) e as outras seguem.
  */
 const CURRENCIES_URL =
@@ -77,7 +79,11 @@ const todaySp = () =>
     .format(new Date())
     .replaceAll("-", "");
 
+/** Até quando não tentar traduzir (o MyMemory recusou, provavelmente pelo limite diário). */
+let translatePausedUntil = 0;
+
 async function translate(text: string): Promise<string> {
+  if (Date.now() < translatePausedUntil) throw new Error("tradutor em pausa");
   const parts: string[] = [];
   for (const chunk of chunkText(text)) {
     const out = (await getJson(translateUrl(chunk))) as {
@@ -85,7 +91,10 @@ async function translate(text: string): Promise<string> {
       responseStatus?: number;
     };
     const pt = out.responseData?.translatedText;
-    if (out.responseStatus !== 200 || !pt) throw new Error("tradução falhou");
+    if (out.responseStatus !== 200 || !pt) {
+      translatePausedUntil = Date.now() + 30 * 60_000;
+      throw new Error("tradução falhou");
+    }
     parts.push(pt);
   }
   return parts.join(" ");
@@ -102,7 +111,7 @@ export async function loadWidgets(query: {
       : ["bra.1"]
   ).slice(0, 3);
   const day = todaySp();
-  const [economia, lists, text] = await Promise.all([
+  const [economia, lists, horo] = await Promise.all([
     cached("economia", 5 * 60_000, async () => {
       const [currencies, ibovespa] = await Promise.all([
         getJson(CURRENCIES_URL).catch(() => null),
@@ -122,19 +131,44 @@ export async function loadWidgets(query: {
         )
       )
     ),
-    cached(`horoscopo:${sign.value}:${day}`, 24 * 60 * 60_000, async () => {
-      const en = parseHoroscope(await getJson(horoscopeUrl(sign.en)));
-      if (!en) throw new Error("horóscopo vazio");
-      return translate(en);
-    }),
+    (async () => {
+      const en = await cached(
+        `horoscopo-en:${sign.value}:${day}`,
+        24 * 60 * 60_000,
+        async () => {
+          const text = parseHoroscope(await getJson(horoscopeUrl(sign.en)));
+          if (!text) throw new Error("horóscopo vazio");
+          return text;
+        }
+      );
+      if (!en) return undefined;
+      const pt = await cached(
+        `horoscopo:${sign.value}:${day}`,
+        24 * 60 * 60_000,
+        () => translate(en)
+      );
+      return pt
+        ? {
+            source: "fonte: Free Horoscope API · tradução automática",
+            text: pt,
+          }
+        : { source: "fonte: Free Horoscope API", text: en };
+    })(),
   ]);
   const games = lists.filter(l => l !== undefined);
   return {
     ...(games.length ? { agenda: { games: games.flat() } } : {}),
     at: new Date().toISOString(),
     ...(economia ? { economia } : {}),
-    ...(text
-      ? { horoscopo: { dates: sign.dates, sign: sign.label, text } }
+    ...(horo
+      ? {
+          horoscopo: {
+            dates: sign.dates,
+            sign: sign.label,
+            value: sign.value,
+            ...horo,
+          },
+        }
       : {}),
   };
 }

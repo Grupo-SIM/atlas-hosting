@@ -10,7 +10,16 @@ import {
   visiblePosts,
 } from "./helpers.js";
 import { hubVideoList } from "./hub-videos.js";
-import { LEAGUES, pctLabel, SIGNS, type WidgetsData } from "./hub-widgets.js";
+import {
+  findSign,
+  LEAGUES,
+  pctLabel,
+  SIGNS,
+  splitMatch,
+  type WidgetsData,
+  type WidgetsGame,
+  type WidgetsTeam,
+} from "./hub-widgets.js";
 import type { RenderContext } from "./types.js";
 
 const str = (d = "") => z.string().default(d);
@@ -272,6 +281,52 @@ const hubSections = defineBlock(
 /** Campos digitados à mão só aparecem sem os dados automáticos. */
 const MANUAL = { equals: "no", key: "auto" };
 
+/** Jogos que a Agenda mostra de cara; os outros abrem em "Mais jogos". */
+const GAMES_SHOWN = 3;
+
+function HubTeam({ away, team }: { away?: boolean; team: WidgetsTeam }) {
+  const logo = team.logo ? <img alt="" loading="lazy" src={team.logo} /> : null;
+  return (
+    <span className="sb-hub-team">
+      {away ? logo : null}
+      {team.name}
+      {away ? null : logo}
+    </span>
+  );
+}
+
+/** Um jogo da Agenda: o campeonato em cima e, na linha, mandante com escudo, placar (ou horário) e visitante. */
+function HubGame({
+  extra,
+  game,
+  liveLabel,
+}: {
+  extra: boolean;
+  game: WidgetsGame;
+  liveLabel: string;
+}) {
+  const typed = game.home && game.away ? undefined : splitMatch(game.match);
+  const home = game.home ?? (typed ? { name: typed.home } : undefined);
+  const away = game.away ?? (typed ? { name: typed.away } : undefined);
+  return (
+    <div className={extra ? "sb-hub-game sb-hub-game-x" : "sb-hub-game"}>
+      <small className="sb-hub-game-league">
+        {game.league}
+        {game.live ? <em className="sb-hub-live">{liveLabel}</em> : null}
+      </small>
+      {home && away ? (
+        <div className="sb-hub-game-row">
+          <HubTeam team={home} />
+          <strong>{game.center ?? typed?.center ?? "×"}</strong>
+          <HubTeam away team={away} />
+        </div>
+      ) : (
+        <p className="sb-hub-score">{game.match}</p>
+      )}
+    </div>
+  );
+}
+
 const hubWidgets = defineBlock(
   z.object({
     agendaGames: z
@@ -287,10 +342,11 @@ const hubWidgets = defineBlock(
         { league: "Premier League", live: "no", match: "NEW 0 × 0 EVE" },
       ]),
     agendaHeadline: str("Jogos de hoje"),
+    agendaMore: str("Mais jogos ›"),
     agendaTitle: str("Agenda"),
     /** "yes" = economia, jogos e horóscopo de APIs públicas (`blocks/hub-widgets.ts`), guardados em `feed`. */
     auto: z.enum(["yes", "no"]).default("no").catch("no"),
-    ecoChange: str("▼ −0,75%"),
+    ecoChange: str("▼ 0,75%"),
     ecoHeadline: str("Ibovespa"),
     ecoNote: str("Valores de exemplo — edite no bloco."),
     ecoRows: z.array(z.object({ label: str(), value: str() })).default([
@@ -303,6 +359,7 @@ const hubWidgets = defineBlock(
     feed: z.record(z.unknown()).default({}),
     horoDates: str("21/03 a 19/04"),
     horoLink: str("Leia a previsão completa ›"),
+    horoNote: str(""),
     horoSign: str("Áries"),
     horoText: str(
       "O céu aponta que o momento pode pedir foco nas prioridades e atenção na área dos prazeres."
@@ -399,6 +456,11 @@ const hubWidgets = defineBlock(
         kind: "text",
         label: "Agenda — selo de jogo ao vivo",
       },
+      {
+        key: "agendaMore",
+        kind: "text",
+        label: "Agenda — botão que mostra os outros jogos",
+      },
       { key: "horoTitle", kind: "text", label: "Horóscopo — título da coluna" },
       {
         key: "horoSign",
@@ -418,7 +480,17 @@ const hubWidgets = defineBlock(
         label: "Horóscopo — texto",
         showWhen: MANUAL,
       },
-      { key: "horoLink", kind: "text", label: "Horóscopo — link" },
+      {
+        key: "horoLink",
+        kind: "text",
+        label: "Horóscopo — botão que abre a previsão completa",
+      },
+      {
+        key: "horoNote",
+        kind: "text",
+        label: "Horóscopo — rodapé (ex.: fonte)",
+        showWhen: MANUAL,
+      },
     ],
     group: "blog",
     label: "Economia, agenda e horóscopo",
@@ -429,6 +501,9 @@ const hubWidgets = defineBlock(
       const games = feed.agenda?.games;
       const horo = feed.horoscopo;
       const sign = SIGNS.find(s => s.value === p.sign) ?? SIGNS[0];
+      const horoSign = auto
+        ? (findSign(horo?.value ?? "") ?? sign)
+        : findSign(p.horoSign);
       const change = eco ? pctLabel(eco.change) : p.ecoChange;
       const up = eco ? eco.change >= 0 : !p.ecoChange.includes("▼");
       const ecoRows = eco?.rows ?? p.ecoRows;
@@ -447,6 +522,7 @@ const hubWidgets = defineBlock(
               ? JSON.stringify({
                   leagues: p.leagues.length ? p.leagues : ["bra.1"],
                   live: p.liveLabel,
+                  more: p.agendaMore,
                   sign: p.sign,
                 })
               : undefined
@@ -485,37 +561,73 @@ const hubWidgets = defineBlock(
           </div>
           <div className="sb-hub-editoria sb-hub-e1">
             <h2 className="sb-hub-title">{p.agendaTitle}</h2>
-            <div className="sb-hub-panel">
+            <div className="sb-hub-panel sb-hub-agenda">
               <b>{p.agendaHeadline}</b>
               <div className="sb-hub-games" data-w="games">
                 {agenda.length === 0 && auto ? (
                   <small>Sem jogos hoje nesses campeonatos.</small>
                 ) : (
-                  agenda.slice(0, 4).map((g, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
-                    <div key={i}>
-                      <small>{g.league}</small>
-                      <p className="sb-hub-score">{g.match}</p>
-                      {g.live ? (
-                        <span className="sb-hub-live">{p.liveLabel}</span>
-                      ) : null}
-                    </div>
+                  agenda.slice(0, 12).map((g, i) => (
+                    <HubGame
+                      extra={i >= GAMES_SHOWN}
+                      game={g}
+                      // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
+                      key={i}
+                      liveLabel={p.liveLabel}
+                    />
                   ))
                 )}
+                {agenda.length > GAMES_SHOWN ? (
+                  <details className="sb-hub-more-toggle">
+                    <summary>{p.agendaMore}</summary>
+                  </details>
+                ) : null}
               </div>
             </div>
           </div>
           <div className="sb-hub-editoria sb-hub-e2">
             <h2 className="sb-hub-title">{p.horoTitle}</h2>
-            <div className="sb-hub-panel">
-              <b data-w="horo-sign">
-                {horo?.sign ?? (auto ? sign.label : p.horoSign)}
-              </b>
-              <small data-w="horo-dates">
-                {horo?.dates ?? (auto ? sign.dates : p.horoDates)}
+            <div className="sb-hub-panel sb-hub-horo">
+              <div className="sb-hub-horo-top">
+                <div>
+                  <b data-w="horo-sign">
+                    {horo?.sign ?? (auto ? sign.label : p.horoSign)}
+                  </b>
+                  <small data-w="horo-dates">
+                    {horo?.dates ?? (auto ? sign.dates : p.horoDates)}
+                  </small>
+                  <p className="sb-hub-horo-text" data-w="horo-text">
+                    {horo?.text ?? p.horoText}
+                  </p>
+                </div>
+                <span className="sb-hub-horo-icon" data-w="horo-icon">
+                  {horoSign?.symbol ?? ""}
+                </span>
+              </div>
+              <details className="sb-hub-more-toggle">
+                <summary>{p.horoLink}</summary>
+              </details>
+              {auto ? (
+                <div className="sb-hub-signs">
+                  {SIGNS.map(s => (
+                    <button
+                      aria-label={s.label}
+                      className={
+                        s.value === horoSign?.value ? "is-on" : undefined
+                      }
+                      data-sign={s.value}
+                      key={s.value}
+                      title={`${s.label} (${s.dates})`}
+                      type="button"
+                    >
+                      {s.symbol}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <small className="sb-hub-foot" data-w="horo-note">
+                {auto ? (horo?.source ?? "") : p.horoNote}
               </small>
-              <p data-w="horo-text">{horo?.text ?? p.horoText}</p>
-              <span>{p.horoLink}</span>
             </div>
           </div>
         </section>

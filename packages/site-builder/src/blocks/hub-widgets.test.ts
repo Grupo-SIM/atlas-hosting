@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
   chunkText,
+  espnLogo,
+  findSign,
   parseEconomy,
   parseHoroscope,
   parseIbovespa,
   parseScoreboard,
   pctLabel,
+  splitMatch,
   widgetsStale,
 } from "./hub-widgets.js";
 
@@ -67,8 +70,13 @@ describe("dados automáticos de Economia, Agenda e Horóscopo", () => {
     const team = (abbreviation: string, homeAway: string, score = "0") => ({
       homeAway,
       score,
-      team: { abbreviation },
+      team: {
+        abbreviation,
+        logo: `https://a.espncdn.com/i/teamlogos/soccer/500/${abbreviation}.png`,
+      },
     });
+    const crest = (a: string) =>
+      `https://a.espncdn.com/combiner/i?img=/i/teamlogos/soccer/500/${a}.png&h=64&w=64`;
     const games = parseScoreboard(
       {
         events: [
@@ -95,16 +103,48 @@ describe("dados automáticos de Economia, Agenda e Horóscopo", () => {
       "Brasileirão Série A"
     );
     expect(games[0]).toEqual({
+      away: { logo: crest("CAP"), name: "CAP" },
+      center: "19:00",
+      home: { logo: crest("SAO"), name: "SAO" },
       league: "Brasileirão Série A",
       live: false,
       match: "SAO × CAP · 19:00",
     });
-    expect(games[1]).toEqual({
+    expect(games[1]).toMatchObject({
+      center: "2 × 1",
       league: "Brasileirão Série A",
       live: true,
       match: "CAM 2 × 1 BAH",
     });
     expect(parseScoreboard(null, "x")).toEqual([]);
+  });
+
+  test("jogo digitado à mão vira mandante, meio e visitante", () => {
+    expect(splitMatch("FOR 0 × 0 ACG")).toEqual({
+      away: "ACG",
+      center: "0 × 0",
+      home: "FOR",
+    });
+    expect(splitMatch("Flamengo 2 x 1 Vasco da Gama")).toEqual({
+      away: "Vasco da Gama",
+      center: "2 × 1",
+      home: "Flamengo",
+    });
+    expect(splitMatch("SAO × CAP · 19:00")).toEqual({
+      away: "CAP",
+      center: "19:00",
+      home: "SAO",
+    });
+    expect(splitMatch("Final adiada")).toBeUndefined();
+    expect(espnLogo("")).toBe("");
+    expect(espnLogo("https://outro.cdn/x.png")).toBe("https://outro.cdn/x.png");
+  });
+
+  test("signo pelo valor ou pelo nome digitado", () => {
+    expect(findSign("Leão")?.value).toBe("leao");
+    expect(findSign(" CAPRICÓRNIO ")?.value).toBe("capricornio");
+    expect(findSign("leao")?.symbol).toBe("♌\ufe0e");
+    expect(findSign("Ofiúco")).toBeUndefined();
   });
 
   test("horóscopo: texto da API e pedaços para o tradutor (até 450 letras, nas frases)", () => {

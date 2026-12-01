@@ -379,10 +379,8 @@ ${S} .sb-hub-panel{display:flex;flex-direction:column;gap:6px;padding:22px;backg
 ${S} .sb-hub-panel b{color:var(--hc);font-size:16px}
 ${S} .sb-hub-panel small{color:var(--sb-muted)}
 ${S} .sb-hub-panel p{margin:4px 0}
-${S} .sb-hub-panel span:last-child{color:var(--hc);font-weight:700}
 ${S} .sb-hub-down{color:var(--sb-accent);font-size:32px;font-weight:700}
 ${S} .sb-hub-up{color:#15803d;font-size:32px;font-weight:700}
-${S} .sb-hub-games{display:flex;flex-direction:column;gap:6px}
 ${S} .sb-hub-panel dl{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin:6px 0}
 ${S} .sb-hub-panel dt{font-weight:700}
 ${S} .sb-hub-panel dd{margin:0;padding:2px 8px;background:#f0f0f0;border-radius:4px;font-size:12px}
@@ -393,10 +391,35 @@ ${S} .sb-hub-eco-head small{font-size:11px;font-weight:700;letter-spacing:.06em;
 ${S} .sb-hub-eco dl{margin:0;gap:10px 12px}
 ${S} .sb-hub-eco dt{font-weight:400}
 ${S} .sb-hub-eco dd{padding:0;background:none;font-size:14px;font-weight:700;text-align:right}
-${S} .sb-hub-eco-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:auto;padding-top:12px;border-top:1px solid #e4e4e4;font-size:11px}
-${S} .sb-hub-eco-foot small:empty{display:none}
+${S} .sb-hub-eco-foot,${S} .sb-hub-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:auto;padding-top:12px;border-top:1px solid #e4e4e4;font-size:11px}
+${S} .sb-hub-eco-foot small:empty,${S} .sb-hub-foot:empty,${S} .sb-hub-horo-icon:empty{display:none}
+${S} .sb-hub-games{display:flex;flex-direction:column}
+${S} .sb-hub-game{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-bottom:1px solid #e4e4e4}
+${S} .sb-hub-game-x{display:none}
+${S} .sb-hub-agenda:has(.sb-hub-more-toggle[open]) .sb-hub-game-x{display:flex}
+${S} .sb-hub-game-league{display:flex;justify-content:center;align-items:center;gap:8px;font-size:12px;text-align:center}
+${S} .sb-hub-game-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}
+${S} .sb-hub-game-row strong{font-size:22px;white-space:nowrap}
+${S} .sb-hub-team{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;overflow-wrap:anywhere}
+${S} .sb-hub-team:last-child{justify-content:flex-end;text-align:right}
+${S} .sb-hub-team img{width:28px;height:28px;object-fit:contain;flex:none}
+${S} .sb-hub-more-toggle{margin-top:10px}
+${S} .sb-hub-more-toggle summary{display:inline;list-style:none;cursor:pointer;color:var(--hc);font-size:14px;font-weight:700}
+${S} .sb-hub-more-toggle summary::-webkit-details-marker{display:none}
+${S} .sb-hub-more-toggle[open] summary{font-size:0}
+${S} .sb-hub-more-toggle[open] summary::after{content:"Mostrar menos";font-size:14px}
+${S} .sb-hub-horo-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
+${S} .sb-hub-horo-top>div{display:flex;flex-direction:column;gap:4px}
+${S} .sb-hub-horo-top small{color:var(--sb-fg);font-weight:700}
+${S} .sb-hub-horo-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5}
+${S} .sb-hub-horo:has(.sb-hub-more-toggle[open]) .sb-hub-horo-text{display:block}
+${S} .sb-hub-horo-icon{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--hc);color:#fff;font-size:34px;line-height:1;box-shadow:0 0 0 6px color-mix(in srgb,var(--hc) 18%,transparent)}
+${S} .sb-hub-signs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:6px;padding:12px 0;border-top:1px solid #e4e4e4}
+${S} .sb-hub-signs button{aspect-ratio:1;border:0;border-radius:50%;background:none;color:#555;font-size:20px;line-height:1;cursor:pointer}
+${S} .sb-hub-signs button:hover{background:#f3f3f3}
+${S} .sb-hub-signs button.is-on{background:var(--hc);color:#fff}
 ${S} .sb-hub-score{font-size:22px;font-weight:700;text-align:center}
-${S} .sb-hub-live{align-self:center;padding:3px 12px;border-radius:4px;background:var(--hub-green);color:#fff;font-size:11px;font-weight:700;text-transform:uppercase}
+${S} .sb-hub-live{align-self:center;padding:2px 8px;font-style:normal;border-radius:4px;background:var(--hub-green);color:#fff;font-size:11px;font-weight:700;text-transform:uppercase}
 ${S} .sb-hub-videos{padding-top:48px}
 ${S} .sb-hub-player{display:grid;grid-template-columns:minmax(0,1fr) 340px;background:#2b2b2e;border-radius:14px;overflow:hidden}
 ${S} .sb-hub-stage{position:relative;display:block;margin:24px;background:#000}
