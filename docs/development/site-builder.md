@@ -329,6 +329,21 @@ aba IA (Atlas IA, veja abaixo), canvas com desktop/tablet/celular + zoom, desfaz
 - Ícones do editor são um subconjunto do lucide em `editor/icons.tsx` (gerado; sem dependência nova).
 - `SiteRenderer` aceita `narrow` para forçar o layout estreito no preview de celular/tablet (a media query não enxerga o quadro).
 
+## Modo manutenção
+
+Switch "Manutenção" no topo do editor (só `SiteEditorClient`, via prop `maintenance`; o editor de templates não passa).
+Estado no próprio site: `theme.maintenance` (`"on"`) e `theme.maintenanceText` (vazio = mensagem do template,
+`maintenanceDefaultText(templateId)` em `packages/site-builder/src/maintenance.ts`, uma por template). A página é
+`maintenancePageHtml` (fundo branco, azul `#2563eb`, `siteLogo` — logo do cabeçalho compartilhado ou do cabeçalho da
+home —, ícone SVG e a mensagem escapada), a mesma na prévia do modal (`editor/MaintenanceDialog.tsx`) e no servidor.
+Servidor: `setSiteMaintenance` (`publish-actions.ts`, mesma permissão de "tirar do ar") chama `applyMaintenance`
+(`lib/site-builder/maintenance.ts`), que troca só o bloco do domínio no Caddyfile como a suspensão
+(`buildMaintenanceScript`: página em `<webRoot>/__atlas_manutencao__/<dominio>/index.html`, HTML em base64;
+`buildRestoreSiteScript` volta o bloco do site sem reenviar arquivos) e depois grava as duas chaves do tema com
+`jsonb_set` (não sobrescreve o que o editor salvou no meio). `runPublish` reaplica a manutenção depois do deploy
+quando está ligada. VPS do usuário sem chave do Atlas devolve `needPassword` e o modal pede a senha SSH; hospedagem
+suspensa recusa. No editor o estado entra fora do desfazer (`applyMaintenanceState`): quem manda é o servidor.
+
 ## Formatos de imagem: HEIC e GIF
 
 O servidor converte toda imagem para WebP (`uploadSiteBuilderImage` em `frontend/src/lib/storj.ts`), com duas exceções

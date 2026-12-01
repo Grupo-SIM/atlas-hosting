@@ -6,7 +6,9 @@ import { promisify } from "node:util";
 import {
   assertValidDomain,
   buildDeployScript,
+  buildMaintenanceScript,
   buildRemoveScript,
+  buildRestoreSiteScript,
   buildSuspendScript,
 } from "./caddy";
 import {
@@ -263,6 +265,46 @@ export async function suspendSite(args: {
     buildSuspendScript({
       caddyRoot: args.target.caddyRoot,
       domain,
+      includeWww: args.includeWww,
+      webRoot: args.target.webRoot,
+    })
+  );
+}
+
+/**
+ * Liga (ou atualiza) o modo manutenção: o endereço passa a mostrar `html` no lugar do site. Os arquivos do site e o
+ * DNS ficam intactos. Seguro de repetir.
+ */
+export async function putSiteInMaintenance(args: {
+  domain: string;
+  html: string;
+  /** `true` para domínio próprio (atende também `www.`). */
+  includeWww: boolean;
+  target: DeployTarget;
+}) {
+  await runRemoteScript(
+    args.target,
+    buildMaintenanceScript({
+      caddyRoot: args.target.caddyRoot,
+      domain: assertValidDomain(args.domain),
+      html: args.html,
+      includeWww: args.includeWww,
+      webRoot: args.target.webRoot,
+    })
+  );
+}
+
+/** Desliga a manutenção: o endereço volta a servir os arquivos já publicados (sem reenviar). */
+export async function restoreSiteFromMaintenance(args: {
+  domain: string;
+  includeWww: boolean;
+  target: DeployTarget;
+}) {
+  await runRemoteScript(
+    args.target,
+    buildRestoreSiteScript({
+      caddyRoot: args.target.caddyRoot,
+      domain: assertValidDomain(args.domain),
       includeWww: args.includeWww,
       webRoot: args.target.webRoot,
     })

@@ -25,7 +25,7 @@ import {
   uploadSiteMedia,
 } from "../../components/upload-media";
 import { useSiteLive } from "../../components/useSiteLive";
-import { republishSite } from "../../publish-actions";
+import { republishSite, setSiteMaintenance } from "../../publish-actions";
 import PublishSetupModal, {
   type PublishSetup,
   slug,
@@ -88,6 +88,7 @@ export default function SiteEditorClient({
   carregadoEm,
   domain,
   initialSite,
+  maintenanceText,
   metrics,
   originalSite,
   publishSetup,
@@ -101,6 +102,8 @@ export default function SiteEditorClient({
   /** Endereço da última publicação; `null` se o site nunca foi publicado. */
   domain: string | null;
   initialSite: Site;
+  /** Mensagem de manutenção do template do site (o switch "Manutenção" vem preenchido com ela). */
+  maintenanceText: string;
   /** Ranking dos posts (mais lidos…) do site no ar, para as listas automáticas do canvas. */
   metrics?: SiteMetrics;
   originalSite?: Site;
@@ -129,6 +132,16 @@ export default function SiteEditorClient({
         exitHref="/criador-de-sites"
         initialSite={initialSite}
         library={library}
+        maintenance={{
+          defaultText: maintenanceText,
+          onSet: async input => {
+            try {
+              return await setSiteMaintenance({ ...input, siteId });
+            } catch (error) {
+              return { error: friendlyError(error), ok: false };
+            }
+          },
+        }}
         metrics={metrics}
         onLoadShorts={loadShorts}
         onLoadVideos={loadChannelVideos}

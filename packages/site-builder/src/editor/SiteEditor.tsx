@@ -95,6 +95,7 @@ import { type BlockBox, pointTarget } from "./insert-point.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { type LayerOp, reorderLayers } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
+import { MaintenanceDialog } from "./MaintenanceDialog.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
 import { PHONE_MAX_W } from "./Modal.js";
 import { stepOrder } from "./move-step.js";
@@ -175,6 +176,7 @@ import type {
   ChangeEntry,
   EditMeta,
   ElementLibrary,
+  MaintenanceConfig,
   MediaItem,
   MediaLibrary,
   SavedElement,
@@ -192,6 +194,8 @@ export type { SaveResult } from "./types.js";
 export interface SiteEditorProps {
   /** Atlas IA (aba "IA"). Sem isso a aba continua "em breve". */
   ai?: AiConfig;
+  /** Switch "Manutenção" no topo (só nos sites do usuário; o editor de templates não passa). */
+  maintenance?: MaintenanceConfig;
   /** Prefixo das URLs do canvas (o editor intercepta os cliques, mas os hrefs precisam ser coerentes). */
   basePath?: string;
   /** Para onde o X do topo leva. */
@@ -692,6 +696,7 @@ export function SiteEditor({
   exitHref,
   initialSite,
   library,
+  maintenance,
   metrics,
   elementLibrary,
   onPublish,
@@ -2681,6 +2686,62 @@ export function SiteEditor({
       kind: "Tema",
       label: "Tema · Anúncios",
     });
+  };
+
+  // ---------- Modo manutenção ----------
+  const maintOn = site.theme.maintenance === "on";
+  const [maintDialog, setMaintDialog] = useState<{
+    mode: "off" | "on";
+    needPassword?: boolean;
+  } | null>(null);
+  const [maintBusy, setMaintBusy] = useState(false);
+  /**
+   * Grava o estado da manutenção no site **fora do desfazer**: quem manda é o servidor (o site está ou não em
+   * manutenção lá), então desfazer/refazer não pode trocar isso. Vale para o presente, o histórico e o já salvo.
+   */
+  const applyMaintenanceState = (on: boolean, text: string) => {
+    const f = (s: Site) =>
+      setTheme(s, { maintenance: on ? "on" : "off", maintenanceText: text });
+    const current = siteRef.current;
+    const next = f(current);
+    savedRef.current =
+      savedRef.current === current ? next : f(savedRef.current);
+    setHistory(h => ({
+      future: h.future.map(f),
+      past: h.past.map(f),
+      present: h.present === current ? next : f(h.present),
+    }));
+  };
+  /** Switch: ligar abre o modal (mensagem e prévia); desligar é direto (pede a senha da VPS só se precisar). */
+  const toggleMaintenance = async () => {
+    if (!maintenance || maintBusy) return;
+    if (!maintOn) {
+      setMaintDialog({ mode: "on" });
+      return;
+    }
+    setMaintBusy(true);
+    try {
+      const text = site.theme.maintenanceText ?? "";
+      const result = await maintenance.onSet({ on: false, text });
+      if (result.ok) {
+        applyMaintenanceState(false, text);
+        flash(
+          result.applied
+            ? "Manutenção desligada: o site voltou ao ar."
+            : "Manutenção desligada."
+        );
+      } else if (result.needPassword) {
+        setMaintDialog({ mode: "off", needPassword: true });
+      } else {
+        flash(result.error);
+      }
+    } catch (error) {
+      flash(
+        error instanceof Error ? error.message : "Não foi possível desligar."
+      );
+    } finally {
+      setMaintBusy(false);
+    }
   };
 
   /** Embrulho que posiciona o item solto (`.sb-free`), se `node` for um item solto. */
@@ -6081,6 +6142,23 @@ export function SiteEditor({
       ) : null}
       <div className="sbe-center" ref={centerRef}>
         {banner ? <div className="sbe-banner">{banner}</div> : null}
+        {maintenance && maintOn ? (
+          <div className="sbe-banner sbe-maint-banner" role="status">
+            <span>
+              <b>Site em manutenção.</b>{" "}
+              {publish?.domain
+                ? `Quem abre ${publish.domain} vê a página de manutenção. Pode editar à vontade: o site volta quando você desligar.`
+                : "Quando você publicar, o endereço vai mostrar a página de manutenção até você desligar."}
+            </span>
+            <button
+              className="sbe-link"
+              onClick={() => setMaintDialog({ mode: "on" })}
+              type="button"
+            >
+              Editar mensagem
+            </button>
+          </div>
+        ) : null}
         {recoverable ? (
           <div className="sbe-banner sbe-recover" role="alert">
             <span>
@@ -6219,6 +6297,42 @@ export function SiteEditor({
               ? "Anúncios"
               : `Anúncios ${site.theme.ads === "on" ? "ligados" : "desligados"}`}
           </button>
+          {maintenance ? (
+            <div className="sbe-maint">
+              <button
+                aria-checked={maintOn}
+                aria-label="Modo manutenção"
+                className={maintOn ? "sbe-mswitch on" : "sbe-mswitch"}
+                disabled={maintBusy}
+                onClick={() => void toggleMaintenance()}
+                role="switch"
+                title={
+                  maintOn
+                    ? "Manutenção ligada: o site mostra a página de manutenção. Clique para desligar."
+                    : "Ligar o modo manutenção: o site mostra uma página de manutenção no lugar."
+                }
+                type="button"
+              >
+                <span aria-hidden="true" className="track">
+                  <span />
+                </span>
+                {topCompact ? null : (
+                  <span>{maintBusy ? "Salvando…" : "Manutenção"}</span>
+                )}
+              </button>
+              {maintOn ? (
+                <button
+                  aria-label="Editar a mensagem da manutenção"
+                  className="sbe-ibtn"
+                  onClick={() => setMaintDialog({ mode: "on" })}
+                  title="Editar a mensagem da manutenção"
+                  type="button"
+                >
+                  <Icon name="pencil" size={14} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {topRoomy && publish?.domain && publish.liveStatus ? (
             <span
               className={`sbe-pill ${LIVE_PILL[publish.liveStatus].cls}`}
@@ -6239,6 +6353,7 @@ export function SiteEditor({
           ) : null}
           {publish ? (
             <button
+              aria-label="Revisar e publicar"
               className="sbe-lime"
               onClick={() =>
                 // Alteração replicável pendente: pergunta antes; o próximo clique já abre a revisão.
@@ -6248,7 +6363,11 @@ export function SiteEditor({
               type="button"
             >
               <Icon name="rocket" size={14} />
-              {topCompact ? "Publicar" : "Revisar e publicar"}
+              {layout === "phone"
+                ? null
+                : topCompact
+                  ? "Publicar"
+                  : "Revisar e publicar"}
             </button>
           ) : null}
           {exitHref ? (
@@ -7022,6 +7141,30 @@ export function SiteEditor({
             Editar
           </button>
         </nav>
+      ) : null}
+
+      {maintenance && maintDialog ? (
+        <MaintenanceDialog
+          config={maintenance}
+          domain={publish?.domain ?? null}
+          mode={maintDialog.mode}
+          needPassword={maintDialog.needPassword}
+          onClose={() => setMaintDialog(null)}
+          onDone={(on, text, applied) => {
+            const was = siteRef.current.theme.maintenance === "on";
+            applyMaintenanceState(on, text);
+            flash(
+              !on
+                ? "Manutenção desligada: o site voltou ao ar."
+                : was
+                  ? "Mensagem da manutenção salva."
+                  : applied
+                    ? "Manutenção ligada: o site mostra a página de manutenção."
+                    : "Manutenção ligada: vale quando você publicar."
+            );
+          }}
+          site={site}
+        />
       ) : null}
 
       {toast ? (

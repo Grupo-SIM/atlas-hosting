@@ -1,3 +1,4 @@
+import { isMaintenanceOn } from "@repo/site-builder";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -11,8 +12,9 @@ import { normalizeDomainName } from "@/lib/server/domains/authorization";
 import { configureWebHostingDns } from "@/lib/server/domains/cloudflare-dns";
 import { assertValidDomain } from "./caddy";
 import { getAtlasHostingConfig } from "./config";
-import { deploySite, IPV4_RE } from "./deploySite";
+import { deploySite, IPV4_RE, putSiteInMaintenance } from "./deploySite";
 import { withFreshHubVideos } from "./hub-videos";
+import { maintenanceHtml } from "./maintenance";
 import { metricsLive, siteMetrics } from "./metrics";
 import { describeError, publishLogger } from "./publishLog";
 import { withFreshShorts } from "./shorts";
@@ -274,6 +276,19 @@ export async function runPublish(
       ip: target.ip,
       ms: Date.now() - deployStartedAt,
     });
+
+    // Manutenção ligada: os arquivos novos ficam prontos, mas o endereço continua mostrando a página de manutenção.
+    if (isMaintenanceOn(site.content)) {
+      await putSiteInMaintenance({
+        domain,
+        html: maintenanceHtml(site.content, site.templateId),
+        includeWww,
+        target: target.deploy,
+      });
+      log.info("Site em manutenção: a página de manutenção continua no ar", {
+        domain,
+      });
+    }
 
     // 6) Aponta o DNS depois do site já estar servindo.
     if (input.kind === "subdomain" && zoneId) {

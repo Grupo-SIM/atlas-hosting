@@ -1,3 +1,4 @@
+import { maintenanceDefaultText } from "@repo/site-builder";
 import { format } from "date-fns";
 import { and, eq } from "drizzle-orm";
 import { Lock, TriangleAlert } from "lucide-react";
@@ -168,6 +169,7 @@ export default async function SiteEditorPage({
         carregadoEm={carregadoEm}
         domain={publication?.domain ?? null}
         initialSite={review?.content ?? site.content}
+        maintenanceText={maintenanceDefaultText(site.templateId)}
         metrics={metrics}
         originalSite={original?.site}
         publishSetup={{

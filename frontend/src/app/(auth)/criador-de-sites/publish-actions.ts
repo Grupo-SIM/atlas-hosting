@@ -1,9 +1,10 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { cleanMaintenanceText } from "@repo/site-builder";
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { pgBuilderPublication } from "@/lib/db/schema";
+import { pgBuilderPublication, pgBuilderSite } from "@/lib/db/schema";
 import {
   FORBIDDEN_MESSAGE,
   getBuilderUser,
@@ -11,6 +12,10 @@ import {
 } from "@/lib/site-builder/access";
 import { getAtlasHostingConfig } from "@/lib/site-builder/config";
 import { getAdminMode, resolveSiteActor } from "@/lib/site-builder/delegation";
+import {
+  applyMaintenance,
+  type MaintenanceResult,
+} from "@/lib/site-builder/maintenance";
 import { publishLogger } from "@/lib/site-builder/publishLog";
 import {
   currentPublication,
@@ -92,6 +97,57 @@ export async function unpublishSite(input: {
   revalidatePath(`/criador-de-sites/${site.id}/publicar`);
   revalidatePath("/criador-de-sites");
   return { ok: true };
+}
+
+/**
+ * Liga ou desliga o modo manutenção (switch "Manutenção" do editor). Com o site no ar, troca no servidor o site pela
+ * página de manutenção (ou volta o site); depois grava o estado no site, para valer também ao publicar de novo.
+ * `text` vazio = a mensagem do template.
+ */
+export async function setSiteMaintenance(input: {
+  on: boolean;
+  password?: string;
+  siteId: string;
+  text: string;
+}): Promise<MaintenanceResult> {
+  const user = await getBuilderUser();
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
+  const actor = await resolveSiteActor(user, input.siteId);
+  if (!actor) return { error: "Site não encontrado.", ok: false };
+  if (actor.delegated && (await getAdminMode(user.id)) !== "auto") {
+    return { error: NEEDS_APPROVAL, ok: false };
+  }
+  const site = actor.site;
+  const text = cleanMaintenanceText(input.text ?? "");
+  const content = {
+    ...site.content,
+    theme: {
+      ...site.content.theme,
+      maintenance: input.on ? "on" : "off",
+      maintenanceText: text,
+    },
+  };
+
+  const result = await applyMaintenance({
+    on: input.on,
+    ownerId: actor.owner.id,
+    password: input.password,
+    publication: await currentPublication(site.id),
+    site: content,
+    templateId: site.templateId,
+  });
+  if (!result.ok) return result;
+
+  // Só as duas chaves do tema, numa atualização só: não sobrescreve o que o editor salvou nesse meio-tempo.
+  await db
+    .update(pgBuilderSite)
+    .set({
+      content: sql`jsonb_set(jsonb_set(${pgBuilderSite.content}, '{theme,maintenance}', to_jsonb(${content.theme.maintenance}::text)), '{theme,maintenanceText}', to_jsonb(${text}::text))`,
+      updatedAt: new Date(),
+    })
+    .where(eq(pgBuilderSite.id, site.id));
+  revalidatePath("/criador-de-sites");
+  return result;
 }
 
 /** Publica de novo no mesmo endereço e servidor da última publicação — usado pelo "Publicar agora" do editor. */

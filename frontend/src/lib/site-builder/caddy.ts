@@ -224,6 +224,106 @@ cat "$TMP" > "${CADDYFILE_BASE}"
 `;
 }
 
+/** Pasta das páginas de manutenção, uma por domínio (fora das pastas de site; nome com `_`, que domínio não tem). */
+export const MAINTENANCE_DIR_NAME = "__atlas_manutencao__";
+
+export const maintenanceDir = (domain: string, root: string = WEB_ROOT) =>
+  `${assertValidRoot(root)}/${MAINTENANCE_DIR_NAME}/${assertValidDomain(domain)}`;
+
+/**
+ * Bloco do modo manutenção: mesmos hosts do site, servindo só a página de manutenção para qualquer caminho. Os
+ * arquivos do site continuam em `/srv/www/<dominio>`; desligar a manutenção volta o bloco do site.
+ */
+export function buildMaintenanceBlock(
+  domain: string,
+  includeWww: boolean,
+  caddyRoot: string = WEB_ROOT
+): string {
+  const hosts = includeWww ? `${domain}, www.${domain}` : domain;
+  return `${beginMarker(domain)}
+${hosts} {
+	root * ${maintenanceDir(domain, caddyRoot)}
+	encode gzip
+
+	handle {
+		rewrite * /index.html
+		file_server
+	}
+}
+${endMarker(domain)}
+`;
+}
+
+/** Troca só o bloco deste domínio no Caddyfile.base (sob `flock`, com backup), como no deploy. */
+function swapBlockScript(domain: string, block: string): string {
+  const lock = `${CADDYFILE_BASE}.atlas.lock`;
+  return `exec 9>"${lock}"
+flock 9
+TMP="$(mktemp)"
+trap 'rm -f "$TMP"' EXIT
+awk -v b="${beginMarker(domain)}" -v e="${endMarker(domain)}" '$0==b{skip=1} {if(!skip)print} $0==e{skip=0}' "${CADDYFILE_BASE}" > "$TMP"
+if grep -Eq '${conflictPattern(domain)}' "$TMP"; then
+  echo "${domain} já está configurado no ${CADDYFILE_BASE} fora do Atlas" >&2
+  exit 1
+fi
+[ -z "$(tail -c1 "$TMP")" ] || echo >> "$TMP"
+cat >> "$TMP" <<'ATLAS_SITE_BLOCK'
+${block}ATLAS_SITE_BLOCK
+cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.atlas-bak"
+cat "$TMP" > "${CADDYFILE_BASE}"
+`;
+}
+
+/**
+ * Script remoto que liga a manutenção: grava a página (o HTML vai em base64, então nada do texto do usuário chega
+ * ao shell) e troca o bloco do domínio pelo da manutenção. Não apaga nada do site. Seguro de repetir (atualiza a
+ * mensagem).
+ */
+export function buildMaintenanceScript(args: {
+  caddyRoot?: string;
+  domain: string;
+  /** A página completa (`maintenancePageHtml`). */
+  html: string;
+  includeWww: boolean;
+  webRoot?: string;
+}): string {
+  const webRoot = assertValidRoot(args.webRoot ?? WEB_ROOT);
+  const caddyRoot = assertValidRoot(args.caddyRoot ?? webRoot);
+  const domain = assertValidDomain(args.domain);
+  const dir = maintenanceDir(domain, webRoot);
+  const b64 = Buffer.from(args.html, "utf8").toString("base64");
+  if (!/^[A-Za-z0-9+/=]+$/.test(b64)) throw new Error("Página inválida");
+
+  return `set -euo pipefail
+[ -f "${CADDYFILE_BASE}" ] || { echo "${CADDYFILE_BASE} não encontrado neste servidor" >&2; exit 1; }
+mkdir -p "${dir}"
+printf '%s' '${b64}' | base64 -d > "${dir}/index.html.tmp"
+mv "${dir}/index.html.tmp" "${dir}/index.html"
+chmod -R a+rX "${webRoot}/${MAINTENANCE_DIR_NAME}"
+${swapBlockScript(domain, buildMaintenanceBlock(domain, args.includeWww, caddyRoot))}`;
+}
+
+/**
+ * Script remoto que desliga a manutenção: volta o bloco normal do site (os arquivos publicados continuam na pasta)
+ * e apaga a página de manutenção. Se a pasta do site não existe mais, para com erro (aí é preciso publicar de novo).
+ */
+export function buildRestoreSiteScript(args: {
+  caddyRoot?: string;
+  domain: string;
+  includeWww: boolean;
+  webRoot?: string;
+}): string {
+  const webRoot = assertValidRoot(args.webRoot ?? WEB_ROOT);
+  const caddyRoot = assertValidRoot(args.caddyRoot ?? webRoot);
+  const domain = assertValidDomain(args.domain);
+
+  return `set -euo pipefail
+[ -f "${CADDYFILE_BASE}" ] || { echo "${CADDYFILE_BASE} não encontrado neste servidor" >&2; exit 1; }
+[ -d "${siteDir(domain, webRoot)}" ] || { echo "Os arquivos do site não estão no servidor: publique de novo" >&2; exit 1; }
+${swapBlockScript(domain, buildSiteBlock(domain, args.includeWww, caddyRoot))}rm -rf "${maintenanceDir(domain, webRoot)}"
+`;
+}
+
 /**
  * Script remoto que tira o site do ar: tira o bloco do Caddyfile.base (com backup) e apaga a pasta do site.
  * É idempotente — rodar de novo num site já removido não dá erro.
@@ -247,6 +347,6 @@ if [ -f "${CADDYFILE_BASE}" ]; then
   cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.atlas-bak"
   cat "$TMP" > "${CADDYFILE_BASE}"
 fi
-rm -rf "${dir}" "${dir}".new-* "${dir}".old-*
+rm -rf "${dir}" "${dir}".new-* "${dir}".old-* "${maintenanceDir(domain, webRoot)}"
 `;
 }

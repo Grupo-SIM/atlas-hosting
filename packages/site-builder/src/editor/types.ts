@@ -142,3 +142,24 @@ export interface ElementLibrary {
   rename?: (key: string, name: string) => Promise<SavedElement>;
   save: (name: string, block: Block) => Promise<SavedElement>;
 }
+
+// ---------- Modo manutenção (switch "Manutenção") ----------
+
+export type MaintenanceSetResult =
+  | { applied: boolean; ok: true }
+  | { error: string; needPassword?: boolean; ok: false };
+
+/**
+ * Modo manutenção dos sites do usuário (o editor de templates não passa isto: template não tem endereço). Com o
+ * switch ligado, o endereço do site mostra a página de manutenção (`maintenancePageHtml`) no lugar do site.
+ */
+export interface MaintenanceConfig {
+  /** Mensagem do template do site (vale quando a pessoa deixa o campo vazio). */
+  defaultText: string;
+  /** Liga/desliga no servidor e grava no site. `needPassword`: a VPS do usuário pede a senha SSH. */
+  onSet: (input: {
+    on: boolean;
+    password?: string;
+    text: string;
+  }) => Promise<MaintenanceSetResult>;
+}

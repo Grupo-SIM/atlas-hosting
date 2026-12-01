@@ -902,6 +902,32 @@ export const editorCss = `
 .sbe-vd-missing{color:var(--mute)}
 @container (max-width:760px){.sbe-modal-area .sbe-videodialog .body{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:max-content;align-content:start;overflow:auto}.sbe-modal-area .sbe-videodialog .sbe-vid-pick,.sbe-modal-area .sbe-videodialog .sbe-vid-side{overflow:visible}.sbe-vd-dests{grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr))}}
 
+/* ---------- Modo manutenção: switch no topo (cinza desligado, azul ligado), modal com prévia e aviso azul ---------- */
+.sbe-maint{display:flex;flex-shrink:0;align-items:center;gap:2px}
+.sbe .sbe-mswitch{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 6px;border:1px solid var(--field);border-radius:999px;background:#fff;color:var(--ink);font-size:13px;font-weight:500;white-space:nowrap}
+.sbe-mswitch .track{flex:none;display:flex;width:36px;height:20px;padding:2px;border-radius:999px;background:#c5c9d0;transition:background-color .18s}
+.sbe-mswitch .track span{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .18s}
+.sbe .sbe-mswitch.on{border-color:#bfd3fb;background:#eff5ff;color:#1d4ed8}
+.sbe-mswitch.on .track{background:#2563eb}
+.sbe-mswitch.on .track span{transform:translateX(16px)}
+.sbe .sbe-mswitch:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.sbe-phone .sbe-mswitch,.sbe .sbe-top .sbe-mswitch:not(:has(span+span)){padding:5px 6px}
+@media (prefers-reduced-motion:reduce){.sbe-mswitch .track,.sbe-mswitch .track span{transition:none}}
+.sbe-maint-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#eff5ff;border-bottom-color:#bfd3fb;color:#1e3a8a}
+.sbe .sbe-maint-banner .sbe-link{flex:none;color:#1d4ed8;font-weight:500}
+.sbe-phone .sbe-tools,.sbe-phone .sbe-maint .sbe-ibtn{display:none}
+.sbe-phone .sbe-lime{padding:7px 10px}
+.sbe-dialog.sbe-maintdlg{width:min(620px,100%);max-height:calc(100vh - 32px)}
+.sbe-maint-body{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 20px 4px;display:flex;flex-direction:column;gap:14px}
+.sbe-maint-body textarea{resize:vertical;min-height:58px;font-size:14px}
+.sbe-maint-count{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--mute)}
+.sbe-maint-preview{display:flex;flex-direction:column;gap:6px}
+.sbe-maint-preview b{font-size:12px;font-weight:500;color:var(--mute)}
+.sbe-maint-frame{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#fff}
+.sbe-maint-frame iframe{position:absolute;top:0;left:0;width:960px;height:600px;border:0;transform-origin:0 0;pointer-events:none}
+.sbe .sbe-maint-go{display:flex;align-items:center;gap:6px;padding:8px 16px;border:0;border-radius:999px;background:#2563eb;color:#fff;font-size:13px;font-weight:600}
+.sbe .sbe-maint-go:hover:not(:disabled){background:#1d4ed8}
+
 /* ---------- Responsivo: gavetas (tablet) e celular. A classe vem do SiteEditor pela largura do editor. ---------- */
 .sbe{height:calc(100dvh - 4rem)}
 .sbe-overlay .sbe-panel-card,.sbe-phone .sbe-panel-card{position:absolute;top:0;bottom:0;z-index:40;width:min(340px,calc(100% - 48px))!important;opacity:1;box-shadow:0 12px 40px rgba(30,28,24,.22);transition:transform .26s cubic-bezier(.2,.8,.2,1),visibility .26s}
