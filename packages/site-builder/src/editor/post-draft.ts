@@ -31,6 +31,14 @@ export function hasFront(site: Site): boolean {
   return site.pages.some(p => find(p.blocks));
 }
 
+/** Endereço da página com a Manchete (onde o post entra em destaque ou na lista); `null` = o site não tem. */
+export function frontPath(site: Site): string | null {
+  const find = (blocks: Block[]): boolean =>
+    blocks.some(b => b.type === "newsFront" || find(b.children ?? []));
+  const page = site.pages.find(p => find(p.blocks));
+  return page ? (page.slug ? `/${page.slug}/` : "/") : null;
+}
+
 /** O que o modal está editando: um post do site, um bloco "Post" de uma página, ou nada (post novo). */
 export type PostEditing =
   | { id: string; kind: "block" }

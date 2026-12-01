@@ -373,6 +373,15 @@ que converte com `processUploadedImage` e devolve WebP **sem gravar**. Com Esc, 
 Na capa, `measureCoverSlots` (`editor/cover-slots.tsx`) desenha escondido, em 1280px, o Início, a categoria e o post com
 o post já aplicado e a capa `COVER_MARKER` (SVG 3:1), mede cada lugar em que o marcador aparece e agrupa por proporção
 (`groupSlots`; 3:1 = cartão "livre", que segue a imagem); a do maior cartão (a página do post não conta) é a inicial.
+Site com Manchete (`frontPath`): mede também, na página dela, o maior lugar do marcador com o post **em destaque** e
+**na lista** (`CoverCards`); o cartão do modelo do post vem primeiro e é o do recorte, e "Como fica nos cartões" desenha
+os dois. Clicar no outro cartão faz o quadro virar ele, com a foto já recortada: arrastar escolhe o **ponto** (`focus`),
+que o `PostModal` grava no fim do endereço da capa (`withCoverFocus` → `…#sbf=030,060`, três dígitos por eixo para uma
+marca nunca ser pedaço de outra). O `SiteRenderer` vira cada ponto usado em `object-position`/`background-position`
+(`coverFocusCss`, seletores `img[src$=…]` e `[style*=…]`), então vale em qualquer template e no site publicado sem
+mexer nos cartões; no cartão com a proporção do recorte o ponto não muda nada. O quadro mostra, apagado em volta, o
+resto da imagem, e tem alças nas quinas (zoom em volta do ponto fixo; a alça fica a até 18px do quadro quando a quina
+da imagem está mais longe).
 
 ## Texto longo não quebra o layout
 

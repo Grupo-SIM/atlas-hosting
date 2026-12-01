@@ -9,7 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { postPageShowsCover } from "../blocks/post-cover.js";
+import {
+  type CoverFocus,
+  postPageShowsCover,
+  withCoverFocus,
+} from "../blocks/post-cover.js";
 import type { Site } from "../model/index.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
@@ -17,6 +21,7 @@ import { mediaKindOf as fileKindOf } from "../upload-limits.js";
 import { FieldInput } from "./fields.js";
 import {
   COVER_MARKER,
+  type CoverCards,
   type CoverSlot,
   measureCoverSlots,
 } from "./cover-slots.js";
@@ -32,6 +37,7 @@ import {
   contentError,
   contentFromBlock,
   EMPTY_CONTENT,
+  frontPath,
   hasFront,
   type MediaKind,
   type PostDraft,
@@ -138,12 +144,15 @@ export function PostModal({
    * fica. GIF (perderia a animação), SVG e vídeo sobem direto. Cancelar não envia nada (erro sem mensagem).
    */
   const [cropping, setCropping] = useState<{
+    /** Capa, em site com Manchete: os cartões em destaque e na lista (prévia dos dois). */
+    cards?: CoverCards | null;
     file: File;
     reject: () => void;
-    resolve: (file: File) => void;
+    resolve: (chosen: { file: File; focus: CoverFocus | null }) => void;
     /** Capa: onde aparece e em que proporção (`null` enquanto mede; ausente na imagem do texto). */
     slots?: CoverSlot[] | null;
     src: string;
+    title: string;
   } | null>(null);
   const makeUpload = (cover: boolean) =>
     onUploadImage
@@ -155,23 +164,31 @@ export function PostModal({
         const src = skip ? null : await croppableSource(file, onPreviewImage);
         if (!src) return onUploadImage(file);
         try {
-          const chosen = await new Promise<File>((resolve, reject) => {
+          const chosen = await new Promise<{
+            file: File;
+            focus: CoverFocus | null;
+          }>((resolve, reject) => {
             setCropping({
               file,
               reject: () => reject(new Error("")),
               resolve,
               slots: cover ? null : undefined,
               src,
+              title: (form?.title ?? content.title).trim(),
             });
             // Capa: mede os cartões do site com o post já colocado (o modal abre antes, e as proporções chegam).
             if (cover)
               void measureCover()
-                .catch(() => [] as CoverSlot[])
-                .then(slots =>
-                  setCropping(c => (c && c.src === src ? { ...c, slots } : c))
+                .catch(() => ({ cards: null, slots: [] as CoverSlot[] }))
+                .then(({ cards, slots }) =>
+                  setCropping(c =>
+                    c && c.src === src ? { ...c, cards, slots } : c
+                  )
                 );
           });
-          return await onUploadImage(chosen);
+          const url = await onUploadImage(chosen.file);
+          // Capa: o ponto escolhido para o outro cartão (ex.: o da lista) vai no endereço (`withCoverFocus`).
+          return cover ? withCoverFocus(url, chosen.focus) : url;
         } finally {
           URL.revokeObjectURL(src);
         }
@@ -262,34 +279,57 @@ export function PostModal({
    * Onde a capa deste post aparece no site e em que proporção: aplica o post (novo, aberto ou da página) com a capa
    * marcador e mede o início, a página da categoria e a do próprio post.
    */
-  const measureCover = async (): Promise<CoverSlot[]> => {
+  const measureCover = async (): Promise<{
+    cards: CoverCards | null;
+    slots: CoverSlot[];
+  }> => {
     const withMark = { ...content, media: COVER_MARKER, mediaKind: "image" as const };
-    let marked: Site | null = null;
-    let postPage: string | undefined;
-    let catId: string | null = null;
-    if (post && form) {
-      marked = applyPostForm(site, post.id, { ...form, media: COVER_MARKER, mediaKind: "image" });
-      postPage = path;
-      catId = form.category.slice(4) || null;
-    } else if (pageHost) {
-      marked = applyContent(site, pageHost, withMark, blockId)?.site ?? null;
-    } else {
-      const res = applyDraft(site, toPostDraft(tab, withMark, layout), null);
-      marked = res?.site ?? null;
-      postPage = res?.path;
-      catId = tab.startsWith("cat:") ? tab.slice(4) : null;
-    }
-    if (!marked) return [];
-    const cat = site.categories.find(c => c.id === catId);
+    const mine: PostLayout = post && form ? form.layout : layout;
+    // O site com este post (no modelo `l`) e a capa marcador.
+    const mark = (l: PostLayout) => {
+      if (post && form)
+        return {
+          catId: form.category.slice(4) || null,
+          postPage: path as string | undefined,
+          site: applyPostForm(site, post.id, { ...form, layout: l, media: COVER_MARKER, mediaKind: "image" }),
+        };
+      if (pageHost) {
+        const res = applyContent(site, pageHost, withMark, blockId);
+        return res ? { catId: null, postPage: undefined, site: res.site } : null;
+      }
+      const res = applyDraft(site, toPostDraft(tab, withMark, l), null);
+      return res
+        ? {
+            catId: tab.startsWith("cat:") ? tab.slice(4) : null,
+            postPage: res.path as string | undefined,
+            site: res.site,
+          }
+        : null;
+    };
+    const made = mark(mine);
+    if (!made) return { cards: null, slots: [] };
+    const cat = site.categories.find(c => c.id === made.catId);
     const pages = [
       { label: "Início", path: "/" },
       ...(cat ? [{ label: cat.name, path: `/category/${cat.slug}/` }] : []),
       ...(pageHost ? [{ label: "Esta página", path }] : []),
-      ...(postPage
-        ? [{ card: false, label: "Página do post", path: postPage }]
+      ...(made.postPage
+        ? [{ card: false, label: "Página do post", path: made.postPage }]
         : []),
     ];
-    return measureCoverSlots(marked, pages);
+    const slots = await measureCoverSlots(made.site, pages);
+    // Site com Manchete: o cartão grande (em destaque) e o da lista, cada um medido com o post naquele modelo.
+    const home = !pageHost && front ? frontPath(site) : null;
+    if (!home) return { cards: null, slots };
+    const biggest = async (l: PostLayout) => {
+      const m = l === mine ? made : mark(l);
+      if (!m) return null;
+      const found = await measureCoverSlots(m.site, [{ label: "Início", path: home }]);
+      return found[0] ?? null;
+    };
+    const full = await biggest("full");
+    const small = await biggest("small");
+    return { cards: { full, layout: mine, small }, slots };
   };
 
   const apply = (edit: AppliedEdit, message: string, nextPath?: string) => {
@@ -440,12 +480,14 @@ export function PostModal({
                 cropping.reject();
                 setCropping(null);
               }}
-              onConfirm={file => {
-                cropping.resolve(file);
+              cards={cropping.cards}
+              onConfirm={(file, focus) => {
+                cropping.resolve({ file, focus });
                 setCropping(null);
               }}
               slots={cropping.slots}
               src={cropping.src}
+              title={cropping.title}
             />
           ) : null}
           <header>

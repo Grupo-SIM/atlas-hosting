@@ -86,3 +86,56 @@ export function postPageShowsCover(site: Pick<Site, "postLayout">): boolean {
   const content = find(site.postLayout ?? [], b => b.type === "postContent");
   return Boolean(content && content.props.metaCover !== "no");
 }
+
+/**
+ * Ponto da capa que aparece nos cartões de outra proporção (escolhido no "Ajustar imagem" do Novo post: a foto é
+ * recortada para o cartão do post e, no outro cartão — ex.: o da lista —, a pessoa arrasta para escolher a parte que
+ * aparece). Fica no fim do endereço da capa (`#sbf=030,060`: o navegador não manda o `#` ao baixar), e o site vira
+ * isso em `object-position` / `background-position` (`coverFocusCss`), em qualquer template, sem mexer nos cartões.
+ * Três dígitos por eixo: uma marca nunca é pedaço de outra (os seletores procuram o texto da marca).
+ */
+export interface CoverFocus {
+  /** 0–100 (% da imagem, como no `object-position`). */
+  x: number;
+  y: number;
+}
+
+const FOCUS_MARK = /#sbf=(\d{3}),(\d{3})$/;
+const pad = (n: number) =>
+  String(Math.round(Math.min(100, Math.max(0, n)))).padStart(3, "0");
+
+/** Ponto escolhido para a capa; `null` = o padrão (centro). */
+export function coverFocusOf(
+  src: string | null | undefined
+): CoverFocus | null {
+  const m = src?.trim().match(FOCUS_MARK);
+  if (!m) return null;
+  const x = Math.min(100, Number(m[1]));
+  const y = Math.min(100, Number(m[2]));
+  return x === 50 && y === 50 ? null : { x, y };
+}
+
+/** Endereço da capa com o ponto (troca o que houver); centro ou `null` = sem marca. */
+export function withCoverFocus(src: string, focus: CoverFocus | null): string {
+  const base = src.trim().replace(FOCUS_MARK, "");
+  if (!(base && focus)) return base;
+  const x = pad(focus.x);
+  const y = pad(focus.y);
+  return x === "050" && y === "050" ? base : `${base}#sbf=${x},${y}`;
+}
+
+/** CSS dos pontos de capa usados no site (um par de regras por ponto diferente). */
+export function coverFocusCss(site: Pick<Site, "posts">): string {
+  const seen = new Set<string>();
+  for (const post of site.posts ?? []) {
+    const f = coverFocusOf(post.coverImage);
+    if (f) seen.add(`${pad(f.x)},${pad(f.y)}`);
+  }
+  let css = "";
+  for (const key of seen) {
+    const [x, y] = key.split(",").map(Number);
+    const tag = `#sbf=${key}`;
+    css += `.sb img[src$="${tag}"]{object-position:${x}% ${y}%!important}.sb [style*="${tag}"]{background-position:${x}% ${y}%!important}`;
+  }
+  return css;
+}

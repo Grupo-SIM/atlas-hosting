@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { coverFocusCss } from "../blocks/post-cover.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import type { RenderContext } from "../blocks/types.js";
 import { fxCss, fxRuntimeData } from "../model/fx.js";
@@ -429,6 +430,11 @@ export function SiteRenderer({
             route.kind === "page" ? route.page.colors : undefined
           );
         return own ? <style>{forFrame(own)}</style> : null;
+      })()}
+      {/* Ponto escolhido da capa de cada post (cartões de outra proporção): ver `coverFocusCss`. */}
+      {(() => {
+        const focus = coverFocusCss(site);
+        return focus ? <style>{focus}</style> : null;
       })()}
       {fonts ? <link href={fonts} rel="stylesheet" /> : null}
       {bare ? null : renderBlocks(site.header, ctx)}

@@ -30,6 +30,16 @@ export interface CoverSlot {
   w: number;
 }
 
+/**
+ * Os dois cartões das páginas com Manchete, medidos na página dela: **em destaque** (o cartão grande) e **na lista**
+ * (a foto pequena ao lado do título). `layout` é o modelo deste post: o cartão dele é o que recebe o recorte.
+ */
+export interface CoverCards {
+  full: CoverSlot | null;
+  layout: "full" | "small";
+  small: CoverSlot | null;
+}
+
 const NAMED: [number, string][] = [
   [21 / 9, "21:9"],
   [2, "2:1"],

@@ -5,6 +5,7 @@ import { applyDraft } from "../editor/post-draft.js";
 import type { Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { getTemplate, listTemplates } from "../templates/index.js";
+import { coverFocusCss, coverFocusOf, withCoverFocus } from "./post-cover.js";
 
 async function postPage(site: Site, path: string): Promise<string> {
   const { prelude } = await prerender(
@@ -114,4 +115,44 @@ describe("o que se põe no post aparece no topo dele (e na prévia do Novo post)
       expect(`${id}: ${problems.join("; ") || "ok"}`).toBe(`${id}: ok`);
     });
   }
+});
+
+describe("ponto da capa nos cartões de outra proporção", () => {
+  const url = "https://link.storjshare.io/s/abc/foto.jpg";
+
+  test("marca no fim do endereço, lida de volta; centro não marca", () => {
+    const marked = withCoverFocus(url, { x: 30, y: 62.4 });
+    expect(marked).toBe(`${url}#sbf=030,062`);
+    expect(coverFocusOf(marked)).toEqual({ x: 30, y: 62 });
+    expect(withCoverFocus(url, { x: 50, y: 50 })).toBe(url);
+    expect(withCoverFocus(marked, null)).toBe(url);
+    expect(withCoverFocus(marked, { x: 0, y: 100 })).toBe(`${url}#sbf=000,100`);
+    expect(coverFocusOf(url)).toBeNull();
+  });
+
+  test("o site usa o ponto (img e fundo) em qualquer template", async () => {
+    const t = withCategories[0];
+    if (!t) throw new Error("sem template com categorias");
+    const cat = t.site.categories[0];
+    const res = applyDraft(
+      t.site,
+      {
+        image: withCoverFocus(url, { x: 20, y: 70 }),
+        target: `cat:${cat?.id ?? ""}`,
+        text: "",
+        title: "Post com ponto",
+        video: "",
+      },
+      null
+    );
+    if (!res) throw new Error("post não entrou");
+    const css = coverFocusCss(res.site);
+    expect(css).toContain('img[src$="#sbf=020,070"]{object-position:20% 70%');
+    expect(css).toContain(
+      '[style*="#sbf=020,070"]{background-position:20% 70%'
+    );
+    const html = await postPage(res.site, "/");
+    expect(html).toContain("#sbf=020,070");
+    expect(html).toContain("object-position:20% 70%");
+  });
 });
