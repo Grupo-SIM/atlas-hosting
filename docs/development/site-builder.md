@@ -41,6 +41,14 @@ posts pelos links para posts no DOM (ou `posts` já definido) e liga o quadro no
 `data-sb-item="<índice>"`: com um elemento de uma coluna selecionado, `postSourceOf` edita só aquele item da lista
 (`item` no quadro: "· coluna “Esporte”") e tira a categoria do `Block.posts`, que filtrava as colunas todas.
 
+**Redes sociais** (`blocks/social-networks.ts`): as redes com ícone — marcas com o desenho oficial do Simple Icons
+(CC0, `simple-icons@13.21.0`; o Medium da 10.4.0, o símbolo em vez do nome escrito; path 24×24 e cor da marca; `on` = cor do ícone sobre a marca, preto nas claras) e
+genéricos de traço do Lucide (site, e-mail, telefone, localização, RSS, link). `findNetwork(nome, url)` acha pelo nome,
+apelidos ou endereço; `SocialIcon` (todos os templates) e `NetworkGlyph` usam ela. O bloco `kitSocialIcons`
+(`blocks/social-icons.tsx`, CSS `.sb-soc` em `renderer/kit.ts`) tem cinco estilos; no painel Elementos, a categoria
+"Redes sociais" mostra o bloco e os prontos (`SOCIAL_PRESETS` em `ElementsPanel`: cada estilo e cada rede), que entram
+pelo `onInsertSaved`. Rede nova: acrescente em `SOCIAL_NETWORKS` (o path do `icons/<slug>.svg` do Simple Icons).
+
 **Post criado**: "Criar post" no `PostModal` abre o `PostCreatedDialog` (Copiar link — `siteUrl` = `https://` + domínio
 publicado + `postPath`, com seleção do campo se a área de transferência falhar — e Ir para a página do post, que é o
 `onOpen` do modal).

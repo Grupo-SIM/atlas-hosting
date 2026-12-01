@@ -8,10 +8,13 @@ import {
   useMemo,
   useState,
 } from "react";
+import { NetworkGlyph } from "../blocks/helpers.js";
 import {
   getBlockDefinition,
   listBlockDefinitions,
 } from "../blocks/registry.js";
+import { SOCIAL_DEFAULT_ITEMS, SOCIAL_LOOKS } from "../blocks/social-icons.js";
+import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
 import type { BlockGroup } from "../blocks/types.js";
 import { Icon } from "./icons.js";
 import { SaveElementModal } from "./SaveElementModal.js";
@@ -29,7 +32,85 @@ const GROUPS: { id: BlockGroup; label: string }[] = [
   { id: "kitSocial", label: "Prova social" },
   { id: "kitConversion", label: "Conversão e preços" },
   { id: "kitInfo", label: "Informações e fechamento" },
+  { id: "kitSocialIcons", label: "Redes sociais" },
 ];
+
+/**
+ * Prontos da categoria "Redes sociais": o bloco de ícones em cada estilo e um por rede (já com aquela rede). Entram
+ * como um elemento salvo (`onInsertSaved`), com as props prontas.
+ */
+const SOCIAL_PRESETS: {
+  name: string;
+  saved: SavedElement;
+  search: string;
+  thumb: ReactNode;
+}[] = [
+  ...SOCIAL_LOOKS.map(look => ({
+    name:
+      look.value === "outline" ? `${look.label} (como no rodapé)` : look.label,
+    saved: socialSaved(look.label, {
+      items: SOCIAL_DEFAULT_ITEMS,
+      look: look.value,
+    }),
+    search: `redes sociais icones ${look.label}`,
+    thumb: (
+      <span className={`sbl-soc sbl-soc-${look.value}`}>
+        {SOCIAL_DEFAULT_ITEMS.map(i => {
+          const net = SOCIAL_NETWORKS.find(n => n.id === i.network);
+          return net ? (
+            <i
+              key={net.id}
+              style={
+                {
+                  "--soc-brand": net.color,
+                  "--soc-on": net.on,
+                } as CSSProperties
+              }
+            >
+              <NetworkGlyph net={net} size={11} />
+            </i>
+          ) : null;
+        })}
+      </span>
+    ),
+  })),
+  ...SOCIAL_NETWORKS.map(net => ({
+    name: net.label,
+    saved: socialSaved(`Ícone · ${net.label}`, {
+      items: [{ network: net.id, url: "" }],
+      look: "outline",
+    }),
+    search: `${net.label} ${net.aliases.join(" ")} redes sociais icone`,
+    thumb: (
+      <span
+        className="sbl-soc sbl-soc-one"
+        style={
+          { "--soc-brand": net.color, "--soc-on": net.on } as CSSProperties
+        }
+      >
+        <i>
+          <NetworkGlyph net={net} size={20} />
+        </i>
+      </span>
+    ),
+  })),
+];
+
+function socialSaved(
+  name: string,
+  props: Record<string, unknown>
+): SavedElement {
+  return {
+    at: "",
+    block: {
+      id: "kit-social",
+      props: { align: "center", color: "", size: 40, title: "", ...props },
+      type: "kitSocialIcons",
+    },
+    key: `social:${name}`,
+    name,
+  };
+}
 
 const CLIP: Record<string, string> = {
   shapeArrow: "polygon(0 35%,60% 35%,60% 10%,100% 50%,60% 90%,60% 65%,0 65%)",
@@ -126,6 +207,17 @@ const KIT_THUMBS: Record<string, ReactNode> = {
   kitPricing: [0, 1, 2].map(i =>
     r(4 + i * 18, i === 1 ? 4 : 8, 15, i === 1 ? 36 : 30, i === 1 ? C : G, 2)
   ),
+  kitSocialIcons: [0, 1, 2].map(i => (
+    <circle
+      cx={16 + i * 14}
+      cy={22}
+      fill="none"
+      key={i}
+      r={5.5}
+      stroke={C}
+      strokeWidth={1.6}
+    />
+  )),
   kitTestimonials: [
     r(2, 10, 24, 24, G, 3),
     r(30, 10, 24, 24, C, 3),
@@ -370,12 +462,25 @@ export function ElementsPanel({
       title: "Excluir elemento?",
     });
 
+  // Redes sociais: além do bloco, os prontos (cada estilo e cada rede); a busca acha pelo nome da rede.
+  const socialShown = SOCIAL_PRESETS.filter(
+    p => !q || plain(p.search).includes(q)
+  );
   const sections = GROUPS.map(g => ({
     ...g,
     items: defs.filter(
-      d => d.group === g.id && (!q || plain(d.label).includes(q))
+      d =>
+        d.group === g.id &&
+        // O bloco de ícones entra pelos prontos (o "Círculo com borda" é ele com o padrão).
+        !(d.type === "kitSocialIcons" && onInsertSaved) &&
+        (!q || plain(d.label).includes(q))
     ),
-  })).filter(s => s.items.length > 0 && (group === "all" || group === s.id));
+  })).filter(
+    s =>
+      (s.items.length > 0 ||
+        (s.id === "kitSocialIcons" && socialShown.length > 0)) &&
+      (group === "all" || group === s.id)
+  );
 
   return (
     <div className="sbe-scroll">
@@ -500,6 +605,20 @@ export function ElementsPanel({
                       <span className="sbl-name">{d.label}</span>
                     </button>
                   ))}
+                  {s.id === "kitSocialIcons" && onInsertSaved
+                    ? socialShown.map(p => (
+                        <button
+                          {...dragProps({ saved: p.saved })}
+                          key={p.saved.key}
+                          onClick={() => onInsertSaved(p.saved)}
+                          title={`Adicionar: ${p.name} (clique, ou arraste até a página)`}
+                          type="button"
+                        >
+                          <span className="sbl-thumb">{p.thumb}</span>
+                          <span className="sbl-name">{p.name}</span>
+                        </button>
+                      ))
+                    : null}
                 </div>
               </section>
             ))}

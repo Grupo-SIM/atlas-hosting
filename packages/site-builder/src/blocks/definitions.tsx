@@ -94,6 +94,7 @@ import {
 } from "./short-sources.js";
 import { simBlocks } from "./sim.js";
 import { simPageBlocks } from "./sim-pages.js";
+import { kitSocialIcons } from "./social-icons.js";
 import { sorveteriaBlocks } from "./sorveteria.js";
 import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
 import { universoBlocks } from "./universo.js";
@@ -529,7 +530,7 @@ const footer = defineBlock(
                   key={s.label + s.url}
                   title={s.label}
                 >
-                  <SocialIcon label={s.label} />
+                  <SocialIcon label={s.label} url={s.url} />
                 </a>
               ))}
             </div>
@@ -3351,6 +3352,7 @@ export const blockDefinitions: BlockDefinition[] = [
   ...metricBlocks,
   // Catálogo de elementos prontos (painel "Elementos").
   ...kitBlocks,
+  kitSocialIcons,
   ...scrollTopBlocks,
   ...shapeBlocks,
   ...graphicsBlocks,

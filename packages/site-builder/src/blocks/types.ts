@@ -87,6 +87,7 @@ export type BlockGroup =
   | "kitHero"
   | "kitInfo"
   | "kitSocial"
+  | "kitSocialIcons"
   | "blog"
   | "charts"
   | "content"
