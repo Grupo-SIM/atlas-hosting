@@ -30,8 +30,11 @@ const EXIT_MS = 170;
 
 /** Abaixo desta largura de tela (celular) os modais ocupam a tela inteira. */
 export const PHONE_MAX_W = 640;
+/** Tela baixa (celular deitado): o modal do tamanho da área não cabe na altura; também ocupa a tela inteira. */
+const SHORT_MAX_H = 560;
 const isPhone = () =>
-  typeof window !== "undefined" && window.innerWidth < PHONE_MAX_W;
+  typeof window !== "undefined" &&
+  (window.innerWidth < PHONE_MAX_W || window.innerHeight < SHORT_MAX_H);
 
 /**
  * Modal do editor, igual para todos: fundo escuro sobre a tela inteira (painéis e menu do Atlas inclusive),

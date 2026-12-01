@@ -573,6 +573,8 @@ export const editorCss = `
 .sbe-modal-area .sbe-newpost .body{grid-template-rows:minmax(0,1fr);overflow:hidden;align-items:stretch}
 .sbe-modal-area .sbe-newpost .sbe-post-form{min-height:0;overflow:auto;padding-right:6px}
 .sbe-modal-area .sbe-newpost .sbe-post-live-col{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+.sbe-post-cover{display:flex;flex-direction:column;gap:2px}
+.sbe-post-cover-note{font-size:11.5px;line-height:1.45;color:var(--mute)}
 .sbe-post-live-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .sbe-post-live-head b{font-size:12px;font-weight:500;color:var(--mute)}
 .sbe-post-live{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#e9e6df}
@@ -966,6 +968,14 @@ export const editorCss = `
 .sbe-phone .sbe-toast{top:auto;bottom:72px;max-width:calc(100% - 24px);white-space:normal}
 @media (hover:none){.sbl-mine .sbl-del{display:flex}}
 
+/* Tela baixa (celular deitado): o modal ocupa a tela inteira (Modal.tsx); cabeçalho e rodapé mais enxutos. */
+@media (max-height:559px){
+.sbe-modal-area .sbe-postdialog header{padding:10px 16px 2px}
+.sbe-modal-area .sbe-postdialog header h3{font-size:17px;margin:0}
+.sbe-modal-area .sbe-postdialog header p{display:none}
+.sbe-modal-area .sbe-postdialog .body{padding:8px 16px}
+.sbe-modal-area .sbe-postdialog footer{padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px))}
+}
 /* Modais no celular: tela inteira (os do tamanho da área já vêm assim do Modal) ou folha de baixo. */
 @media (max-width:639px){
 .sbe-modal{padding:0;align-items:flex-end}

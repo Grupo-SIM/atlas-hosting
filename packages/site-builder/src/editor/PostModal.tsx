@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Site } from "../model/index.js";
+import type { Block, Site } from "../model/index.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { FieldInput } from "./fields.js";
@@ -126,6 +126,7 @@ export function PostModal({
   const pagesMode = targets.categories.length === 0;
   const tabs = pagesMode ? targets.pages : targets.categories;
   const front = hasFront(site);
+  const coverOnPostPage = postPageShowsCover(site);
 
   const [path, setPath] = useState(currentPath);
   /** Criando um post: a prévia mostra outra página (clicou em Início no menu) em vez do post novo. */
@@ -408,6 +409,7 @@ export function PostModal({
                     onChange={v =>
                       setF({ media: v, mediaKind: v ? "image" : "none" })
                     }
+                    onPostPage={coverOnPostPage}
                     onUpload={onUploadImage}
                     value={form.media}
                   />
@@ -527,6 +529,7 @@ export function PostModal({
                           mediaKind: v ? "image" : "none",
                         }))
                       }
+                      onPostPage={coverOnPostPage}
                       onUpload={onUploadImage}
                       value={content.mediaKind === "image" ? content.media : ""}
                     />
@@ -566,27 +569,54 @@ export function PostModal({
 }
 
 /** Capa do post: a foto dos cartões e destaques (não aparece no texto; fotos e vídeos do conteúdo vão no texto). */
+/**
+ * A página do post mostra a capa? Só com o bloco "Cabeçalho do post" no modelo dos posts e a opção da capa ligada
+ * (o Portal Notícias, por exemplo, deixa desligada: a capa fica só nos cartões).
+ */
+export function postPageShowsCover(site: Pick<Site, "postLayout">): boolean {
+  const find = (blocks: Block[]): Block | undefined => {
+    for (const b of blocks) {
+      if (b.hidden) continue;
+      if (b.type === "postHeader") return b;
+      const inner = find(b.children ?? []);
+      if (inner) return inner;
+    }
+    return undefined;
+  };
+  const header = find(site.postLayout ?? []);
+  return Boolean(header && header.props.showCover !== "no");
+}
+
 function CoverField({
   onChange,
+  onPostPage,
   onUpload,
   value,
 }: {
   onChange: (v: string) => void;
+  /** A página do post também mostra a capa (senão, avisa que ela não aparece na prévia do post). */
+  onPostPage: boolean;
   onUpload?: (file: File) => Promise<string>;
   value: string;
 }) {
   return (
-    <FieldInput
-      field={{
-        help: "É a foto dos cartões e do destaque. Fotos e vídeos do conteúdo vão no texto (botões Imagem e Vídeo).",
-        key: "cover",
-        kind: "image",
-        label: "Imagem de capa (opcional)",
-      }}
-      onChange={v => onChange(String(v ?? ""))}
-      onUpload={onUpload}
-      value={value}
-    />
+    <div className="sbe-post-cover">
+      <FieldInput
+        field={{
+          key: "cover",
+          kind: "image",
+          label: "Imagem de capa (opcional)",
+        }}
+        onChange={v => onChange(String(v ?? ""))}
+        onUpload={onUpload}
+        value={value}
+      />
+      <small className="sbe-post-cover-note">
+        {onPostPage
+          ? "Aparece nos cartões, no destaque e no topo do post. Fotos e vídeos do conteúdo vão no texto (botões Imagem e Vídeo)."
+          : "Aparece nos cartões do início e das categorias. Neste site a página do post não mostra a capa, por isso ela não muda a prévia do post. Fotos do conteúdo vão no texto (botão Imagem)."}
+      </small>
+    </div>
   );
 }
 
