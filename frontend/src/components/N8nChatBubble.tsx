@@ -3,8 +3,205 @@
 import { useEffect } from "react";
 import "@n8n/chat/style.css";
 import { createChat } from "@n8n/chat";
+import {
+  type ChatDock,
+  defaultChatDock,
+  fitChatDock,
+  parseChatDock,
+  revealChatDock,
+  settleChatDock,
+} from "./chat-dock";
 
 const WEBHOOK_URL = "/api/chat";
+/** Onde o balão ficou (por navegador). */
+const DOCK_KEY = "atlas-chat-dock";
+
+const readDock = (): ChatDock | null => {
+  try {
+    return parseChatDock(localStorage.getItem(DOCK_KEY));
+  } catch {
+    return null;
+  }
+};
+const saveDock = (dock: ChatDock) => {
+  try {
+    localStorage.setItem(DOCK_KEY, JSON.stringify(dock));
+  } catch {
+    // Sem armazenamento (aba anônima etc.): só não lembra.
+  }
+};
+
+/**
+ * Deixa o balão do chat arrastável (mouse ou dedo): solto, fica onde a pessoa largou; perto ou além de uma borda,
+ * se esconde nela deixando uma tira à vista, e tocar na tira traz de volta. Um toque sem arrastar abre o chat, que
+ * abre no canto de sempre (inteiro na tela) e, ao fechar, o balão volta para onde estava. Devolve a limpeza.
+ */
+function makeChatDraggable(container: HTMLElement): () => void {
+  let wrapper: HTMLElement | null = null;
+  let dock: ChatDock | null = readDock();
+  let drag: {
+    id: number;
+    moved: boolean;
+    px: number;
+    py: number;
+    x: number;
+    y: number;
+  } | null = null;
+  let suppressClick = false;
+  let suppressTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const view = () => ({ height: window.innerHeight, width: window.innerWidth });
+  const toggle = () =>
+    wrapper?.querySelector<HTMLElement>(".chat-window-toggle") ?? null;
+  const size = () => toggle()?.offsetWidth || 64;
+  const isOpen = () => {
+    const win = wrapper?.querySelector<HTMLElement>(".chat-window");
+    return Boolean(win && getComputedStyle(win).display !== "none");
+  };
+  /** Posiciona o balão (`right`/`bottom` do invólucro: a janela do chat cresce para cima e para a esquerda dele). */
+  const place = (x: number, y: number) => {
+    if (!wrapper) return;
+    const s = size();
+    wrapper.style.setProperty("right", `${view().width - x - s}px`);
+    wrapper.style.setProperty("bottom", `${view().height - y - s}px`);
+  };
+  const apply = () => {
+    if (!wrapper) return;
+    if (isOpen()) {
+      // Chat aberto: canto de sempre, para a janela caber inteira.
+      wrapper.style.removeProperty("right");
+      wrapper.style.removeProperty("bottom");
+      wrapper.classList.remove("atlas-chat-docked");
+      return;
+    }
+    const s = size();
+    dock = fitChatDock(dock ?? defaultChatDock(view(), s), view(), s);
+    place(dock.x, dock.y);
+    wrapper.classList.toggle("atlas-chat-docked", Boolean(dock.edge));
+    wrapper.dataset.edge = dock.edge ?? "";
+  };
+  const swallowNextClick = () => {
+    suppressClick = true;
+    clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(() => {
+      suppressClick = false;
+    }, 400);
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    const t = toggle();
+    if (!(t && e.button === 0 && t.contains(e.target as Node)) || isOpen())
+      return;
+    // Prende o ponteiro no botão: o mouse pode sair dele no primeiro movimento (o dedo já fica preso sozinho).
+    t.setPointerCapture?.(e.pointerId);
+    const r = t.getBoundingClientRect();
+    drag = {
+      id: e.pointerId,
+      moved: false,
+      px: e.clientX,
+      py: e.clientY,
+      x: r.left,
+      y: r.top,
+    };
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (!(drag && e.pointerId === drag.id && wrapper)) return;
+    const dx = e.clientX - drag.px;
+    const dy = e.clientY - drag.py;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 6) return;
+      drag.moved = true;
+      wrapper.classList.add("atlas-chat-dragging");
+      wrapper.classList.remove("atlas-chat-docked");
+    }
+    e.preventDefault();
+    const s = size();
+    // Pode passar um pouco da borda (é assim que se esconde), mas não sumir.
+    const x = Math.min(Math.max(drag.x + dx, -s / 2), view().width - s / 2);
+    const y = Math.min(Math.max(drag.y + dy, -s / 2), view().height - s / 2);
+    place(x, y);
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    if (!(drag && e.pointerId === drag.id && wrapper)) return;
+    const current = drag;
+    drag = null;
+    wrapper.classList.remove("atlas-chat-dragging");
+    const s = size();
+    if (current.moved) {
+      const r = toggle()?.getBoundingClientRect();
+      dock = settleChatDock(
+        { x: r?.left ?? current.x, y: r?.top ?? current.y },
+        view(),
+        s
+      );
+    } else if (dock?.edge) {
+      // Toque no balão escondido: traz de volta (não abre o chat).
+      dock = revealChatDock(dock, view(), s);
+    } else {
+      return;
+    }
+    saveDock(dock);
+    swallowNextClick();
+    apply();
+  };
+  const onPointerCancel = () => {
+    drag = null;
+    wrapper?.classList.remove("atlas-chat-dragging");
+    apply();
+  };
+  // Depois de arrastar (ou de tocar para trazer de volta), o clique não abre o chat.
+  const onClickCapture = (e: MouseEvent) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+
+  const attach = (el: HTMLElement) => {
+    wrapper = el;
+    el.addEventListener("pointerdown", onPointerDown);
+    el.addEventListener("pointermove", onPointerMove);
+    el.addEventListener("pointerup", onPointerUp);
+    el.addEventListener("pointercancel", onPointerCancel);
+    el.addEventListener("click", onClickCapture, true);
+    apply();
+  };
+
+  // O widget monta sozinho (e abre/fecha a janela): acha o invólucro e reposiciona a cada mudança.
+  const observer = new MutationObserver(records => {
+    if (!wrapper) {
+      const found = container.querySelector<HTMLElement>(
+        ".chat-window-wrapper"
+      );
+      if (found) attach(found);
+      return;
+    }
+    // As mudanças de posição feitas aqui (no próprio invólucro) não contam.
+    if (records.every(r => r.target === wrapper)) return;
+    if (!drag) apply();
+  });
+  observer.observe(container, {
+    attributeFilter: ["style", "class"],
+    attributes: true,
+    childList: true,
+    subtree: true,
+  });
+  const existing = container.querySelector<HTMLElement>(".chat-window-wrapper");
+  if (existing) attach(existing);
+  window.addEventListener("resize", apply);
+
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", apply);
+    clearTimeout(suppressTimer);
+    if (!wrapper) return;
+    wrapper.removeEventListener("pointerdown", onPointerDown);
+    wrapper.removeEventListener("pointermove", onPointerMove);
+    wrapper.removeEventListener("pointerup", onPointerUp);
+    wrapper.removeEventListener("pointercancel", onPointerCancel);
+    wrapper.removeEventListener("click", onClickCapture, true);
+  };
+}
 
 export function N8nChatBubble() {
   useEffect(() => {
@@ -62,51 +259,11 @@ export function N8nChatBubble() {
       }
     };
 
-    const repositionOnMobile = () => {
-      const isMobile = window.innerWidth <= 1024;
-      const elements = [
-        document.getElementById("n8n-chat-bubble"),
-        ...Array.from(
-          document.querySelectorAll('[class*="n8n-chat-ui-toggle"]')
-        ),
-        ...Array.from(
-          document.querySelectorAll('[class*="n8n-chat-ui-window"]')
-        ),
-        ...Array.from(document.querySelectorAll('div[class*="n8n-chat-ui"]')),
-        ...Array.from(
-          document.querySelectorAll('button[class*="n8n-chat-ui"]')
-        ),
-      ];
-
-      elements.forEach(el => {
-        if (el instanceof HTMLElement) {
-          if (isMobile) {
-            el.style.setProperty("right", "20px", "important");
-            el.style.setProperty("left", "auto", "important");
-            el.style.setProperty("bottom", "110px", "important");
-          } else {
-            el.style.removeProperty("right");
-            el.style.removeProperty("left");
-            el.style.removeProperty("bottom");
-          }
-        }
-      });
-    };
-
-    const observer = new MutationObserver(() => {
-      repositionOnMobile();
-    });
-
-    observer.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("resize", repositionOnMobile);
-
-    // Initial call after a short delay to allow widget injection
-    const timer = setTimeout(repositionOnMobile, 500);
+    const container = document.getElementById("n8n-chat-bubble");
+    const undrag = container ? makeChatDraggable(container) : () => undefined;
 
     return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", repositionOnMobile);
-      clearTimeout(timer);
+      undrag();
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("mousedown", handleClickOutside);
     };
@@ -163,21 +320,15 @@ export function N8nChatBubble() {
           font-family: var(--font-roboto), sans-serif !important;
         }
 
-        /* Forçando a cor do botão flutuante (Toggle) - Verde com Branco */
-        [class*="n8n-chat-ui-toggle"],
-        #n8n-chat-bubble [class*="n8n-chat-ui-toggle"],
-        div[class*="toggle"],
-        button[class*="toggle"],
-        [class*="n8n-chat-ui-toggle"] > div {
+        /* Botão flutuante (balão): azul com ícone branco. Só o do chat (antes pegava todo "toggle" do app). */
+        #n8n-chat-bubble .chat-window-toggle {
           background-color: #008DE0 !important;
           background: #008DE0 !important;
           color: #ffffff !important;
           box-shadow: 0 4px 15px rgba(0, 141, 224, 0.4) !important;
         }
 
-        [class*="n8n-chat-ui-toggle"] svg,
-        #n8n-chat-bubble [class*="n8n-chat-ui-toggle"] svg,
-        button[class*="toggle"] svg {
+        #n8n-chat-bubble .chat-window-toggle svg {
           fill: #ffffff !important;
           color: #ffffff !important;
         }
@@ -368,15 +519,29 @@ export function N8nChatBubble() {
           border-radius: 10px;
         }
 
-        @media (max-width: 1024px) {
-          #n8n-chat-bubble,
-          [class*="n8n-chat-ui-toggle"],
-          [class*="n8n-chat-ui-window"],
-          div[class*="n8n-chat-ui"],
-          button[class*="n8n-chat-ui"] {
-            right: 20px !important;
-            left: auto !important;
-            bottom: 110px !important;
+        /* Balão arrastável: anda suave ao soltar; escondido numa borda, fica mais apagado até tocar. */
+        #n8n-chat-bubble .chat-window-wrapper {
+          transition: right 0.25s ease, bottom 0.25s ease, opacity 0.2s ease;
+        }
+        #n8n-chat-bubble .chat-window-wrapper.atlas-chat-dragging {
+          transition: none;
+        }
+        #n8n-chat-bubble .chat-window-toggle {
+          touch-action: none;
+          cursor: grab;
+        }
+        #n8n-chat-bubble .atlas-chat-dragging .chat-window-toggle {
+          cursor: grabbing;
+        }
+        #n8n-chat-bubble .chat-window-wrapper.atlas-chat-docked {
+          opacity: 0.75;
+        }
+        #n8n-chat-bubble .chat-window-wrapper.atlas-chat-docked:hover {
+          opacity: 1;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          #n8n-chat-bubble .chat-window-wrapper {
+            transition: none;
           }
         }
 
