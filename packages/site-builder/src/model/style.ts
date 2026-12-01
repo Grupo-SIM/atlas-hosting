@@ -122,7 +122,9 @@ export function hoverCss(
 /** CSS (com `!important`, para vencer estilos inline do bloco) dos estilos por elemento de um bloco. */
 export function elementStylesCss(
   blockId: string,
-  elStyles: Record<string, Record<string, string | number>> | undefined
+  elStyles: Record<string, Record<string, string | number>> | undefined,
+  /** Fundo da página (`theme.bg`): decide preto ou branco em `siblingColorCss`. */
+  pageBg?: string
 ): string {
   if (!elStyles) return "";
   const id = blockId.replace(/["<>]/g, "");
@@ -155,6 +157,66 @@ export function elementStylesCss(
       style.frame
     );
     css += inheritedCss(`[data-block-id="${id}"]${selector}`, style);
+  }
+  css += siblingColorCss(id, elStyles, pageBg);
+  return css;
+}
+
+/** Preto ou branco legível sobre o fundo (hex); fundo desconhecido = preto. */
+export function contrastText(bg: string | undefined): string {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((bg ?? "").trim());
+  if (!m?.[1]) return "#111111";
+  const h =
+    m[1].length === 3
+      ? m[1]
+          .split("")
+          .map(c => c + c)
+          .join("")
+      : m[1];
+  const [r, g, b] = [0, 2, 4].map(i => {
+    const c = Number.parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.4 ? "#111111" : "#ffffff";
+}
+
+/**
+ * Cor dos itens irmãos que não têm cor própria (ex.: um link novo no menu): quando pelo menos dois irmãos receberam
+ * cor à mão, os outros do grupo usam a cor que mais aparece entre eles; sem uma que mais apareça (empate), preto ou
+ * branco conforme o fundo da página. Os que têm cor própria continuam com a deles (seletor por caminho, mais
+ * específico). Grupo sem cor definida fica como o template desenhou.
+ */
+export function siblingColorCss(
+  id: string,
+  elStyles: Record<string, Record<string, string | number>>,
+  pageBg?: string
+): string {
+  const groups = new Map<string, string[]>();
+  for (const [path, raw] of Object.entries(elStyles)) {
+    const color = raw?.color;
+    if (!(ELEMENT_PATH.test(path) && path.includes("."))) continue;
+    if (typeof color !== "string" || !isStyleEntry("color", color.trim()))
+      continue;
+    if (!color.trim()) continue;
+    const parent = path.slice(0, path.lastIndexOf("."));
+    groups.set(parent, [...(groups.get(parent) ?? []), color.trim()]);
+  }
+  let css = "";
+  for (const [parent, colors] of groups) {
+    if (colors.length < 2) continue;
+    const counts = new Map<string, number>();
+    for (const c of colors)
+      counts.set(c.toLowerCase(), (counts.get(c.toLowerCase()) ?? 0) + 1);
+    const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    const [top, second] = ranked;
+    const pick =
+      top && top[1] > (second?.[1] ?? 0) ? top[0] : contrastText(pageBg);
+    const selector = parent
+      .split(".")
+      .map(n => `>:nth-child(${Number(n)})`)
+      .join("");
+    css += `[data-block-id="${id}"]${selector}>*{color:${pick}!important}`;
   }
   return css;
 }

@@ -542,7 +542,9 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
           </div>
         ))}
         {block.elStyles ? (
-          <style>{css(elementStylesCss(block.id, block.elStyles))}</style>
+          <style>
+            {css(elementStylesCss(block.id, block.elStyles, ctx.site.theme.bg))}
+          </style>
         ) : null}
         {fxStyles ? <style>{css(fxStyles)}</style> : null}
         {blockHover ? <style>{blockHover}</style> : null}

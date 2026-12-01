@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   cleanStyle,
+  contrastText,
   elementStylesCss,
   hoverCss,
   inheritedCss,
+  siblingColorCss,
 } from "./style.js";
 
 describe("cores ao passar o mouse", () => {
@@ -56,6 +58,46 @@ describe("cor e fonte do bloco valem para tudo dentro dele", () => {
     );
     expect(item).toContain(
       `${root}>:nth-child(1)>:nth-child(2) :where(*){color:#000!important}`
+    );
+  });
+});
+
+describe("itens novos do menu pegam a cor dos irmãos", () => {
+  const navy = { color: "#1c2b5a" };
+  const links = Object.fromEntries(
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [`1.1.${n}`, navy])
+  );
+
+  test("cor que mais aparece vale para os irmãos sem cor própria", () => {
+    const css = siblingColorCss("h", {
+      ...links,
+      "1.1.3": { color: "#c4170c" },
+    });
+    expect(css).toBe(
+      '[data-block-id="h"]>:nth-child(1)>:nth-child(1)>*{color:#1c2b5a!important}'
+    );
+  });
+
+  test("empate: preto ou branco pelo fundo da página", () => {
+    const tie = { "1.1": { color: "#f00" }, "1.2": { color: "#0f0" } };
+    expect(siblingColorCss("h", tie, "#ffffff")).toContain("color:#111111");
+    expect(siblingColorCss("h", tie, "#030712")).toContain("color:#ffffff");
+  });
+
+  test("menos de dois com cor, ou nenhum: fica como o template", () => {
+    expect(siblingColorCss("h", { "1.1": navy })).toBe("");
+    expect(siblingColorCss("h", { "1.1": { gap: "4px" } })).toBe("");
+  });
+
+  test("preto em fundo claro, branco em escuro; desconhecido = preto", () => {
+    expect(contrastText("#f9f9f9")).toBe("#111111");
+    expect(contrastText("#0b1a3a")).toBe("#ffffff");
+    expect(contrastText("var(--x)")).toBe("#111111");
+  });
+
+  test("entra no CSS dos estilos do bloco", () => {
+    expect(elementStylesCss("h", links, "#fff")).toContain(
+      ">:nth-child(1)>:nth-child(1)>*{color:#1c2b5a!important}"
     );
   });
 });
