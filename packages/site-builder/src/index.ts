@@ -29,6 +29,18 @@ export {
   videoThumb,
 } from "./blocks/hub-videos.js";
 export {
+  chunkText,
+  isLeague,
+  isSign,
+  LEAGUES,
+  parseEconomy,
+  parseHoroscope,
+  parseScoreboard,
+  SIGNS,
+  type WidgetsData,
+  widgetsStale,
+} from "./blocks/hub-widgets.js";
+export {
   createBlock,
   getBlockDefinition,
   listBlockDefinitions,

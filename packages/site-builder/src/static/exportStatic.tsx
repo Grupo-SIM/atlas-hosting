@@ -11,6 +11,7 @@ import { NAV_RUNTIME } from "../renderer/nav-runtime.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
 import { UNIVERSO_RUNTIME } from "../renderer/universo-runtime.js";
+import { widgetsScript } from "../renderer/widgets-runtime.js";
 
 export interface StaticFile {
   content: string;
@@ -93,6 +94,10 @@ async function document(
     `<script>${filterScript}</script>`,
     `<script>${FX_RUNTIME};window.sbFx()</script>`,
     `<script>${NAV_RUNTIME}</script>`,
+    // "Economia, agenda e horóscopo" automático: atualiza os dados ao abrir (rota do Atlas, ao lado das métricas).
+    options.live && body.includes(" data-sb-widgets=")
+      ? `<script>${widgetsScript(options.live.endpoint.replace(/metrics$/, "widgets"))}</script>`
+      : "",
     // Links próprios de itens (texto, ícone, imagem): só nas páginas que têm algum.
     body.includes(" data-sb-links=") ? `<script>${LINKS_RUNTIME}</script>` : "",
     live,

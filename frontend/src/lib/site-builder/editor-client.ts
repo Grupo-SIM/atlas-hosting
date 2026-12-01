@@ -1,4 +1,8 @@
-import type { ChannelVideoKind, ChannelVideoPage } from "@repo/site-builder";
+import type {
+  ChannelVideoKind,
+  ChannelVideoPage,
+  WidgetsData,
+} from "@repo/site-builder";
 import { SESSION_EXPIRED_MESSAGE } from "./editor-route";
 
 /**
@@ -128,15 +132,35 @@ export async function loadChannelVideos(
   return { items: out.items, next: out.next, total: out.total };
 }
 
+/** Dados do dia do bloco "Economia, agenda e horóscopo" (rota com as APIs públicas). Lança `Error` sem resposta. */
+export async function loadWidgetsData(query: {
+  leagues: string[];
+  sign: string;
+}): Promise<WidgetsData> {
+  let res: Response;
+  try {
+    res = await fetch(
+      `/api/site-builder/widgets?sign=${encodeURIComponent(query.sign)}&leagues=${encodeURIComponent(query.leagues.join(","))}`
+    );
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  if (!res.ok) throw new Error("Não deu para buscar os dados do dia.");
+  return (await res.json()) as WidgetsData;
+}
+
 /** Título, capa e descrição de um link de vídeo colado no botão "Vídeos". Lança `Error` com a mensagem. */
 export async function loadVideoInfo(
   url: string
 ): Promise<{ description: string; image: string; title: string }> {
   let res: Response;
   try {
-    res = await fetch(`/api/site-builder/videos?url=${encodeURIComponent(url)}`, {
-      credentials: "same-origin",
-    });
+    res = await fetch(
+      `/api/site-builder/videos?url=${encodeURIComponent(url)}`,
+      {
+        credentials: "same-origin",
+      }
+    );
   } catch {
     throw new Error(OFFLINE);
   }

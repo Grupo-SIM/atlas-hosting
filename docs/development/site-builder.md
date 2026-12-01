@@ -38,6 +38,14 @@ esses posts (`renderer/post-source.ts`, `withPostSource`; categoria que não exi
 posts pelos links para posts no DOM (ou `posts` já definido) e liga o quadro no topo do `Inspector` e o menu "Posts" da
 `QuickBar`, os dois com `PostSourceControls`.
 
+**Economia, agenda e horóscopo automáticos** (`hubWidgets`, `auto: "yes"`): APIs públicas sem chave — AwesomeAPI
+(dólar/euro/bitcoin), placar da ESPN (`?dates=` de Brasília, até 3 ligas) e freehoroscopeapi.com (inglês) traduzido pelo
+MyMemory. A leitura é pura em `blocks/hub-widgets.ts`; a busca com cache (5 min, 2 min, 1 dia por signo) em
+`frontend/src/lib/site-builder/widgets.ts`, servida pela rota pública `app/api/site-builder/widgets` (CORS aberto). O editor
+grava em `feed` pelo `onLoadWidgets` (a cada 10 min ou ao mudar signo/ligas); a publicação usa `withFreshWidgets`; o site
+publicado atualiza ao abrir com o `widgetsScript` (`renderer/widgets-runtime.ts`), só nas páginas com `data-sb-widgets`.
+Sem o automático, valem os campos digitados (`showWhen` no `auto`).
+
 **Vídeos em alta** (`hubVideos`, Portal): `auto` ("yes"/"no", campo `switch`) escolhe entre os links colados (`items`) e
 os últimos vídeos do canal (`channel` + `kind` videos/shorts/lives + `count`), guardados em `feed` como o "Vídeos curtos".
 A regra pura fica em `blocks/hub-videos.ts` (`hubVideoList`, `hubFeedStale`, `videoThumb` — capa vazia de link do YouTube vira

@@ -7,6 +7,7 @@ import {
   loadChannelVideos,
   loadShorts,
   loadVideoInfo,
+  loadWidgetsData,
   postEditorJson,
 } from "@/lib/site-builder/editor-client";
 import { friendlyError } from "@/lib/site-builder/stale-action";
@@ -131,7 +132,7 @@ export default function SiteEditorClient({
         metrics={metrics}
         onLoadShorts={loadShorts}
         onLoadVideos={loadChannelVideos}
-        onVideoInfo={loadVideoInfo}
+        onLoadWidgets={loadWidgetsData}
         onPublish={async (_site, password) => {
           try {
             return await republishSite({ password, siteId });
@@ -160,6 +161,7 @@ export default function SiteEditorClient({
         }}
         onUploadFont={uploadSiteFontFile}
         onUploadImage={file => uploadSiteMedia(file, siteId)}
+        onVideoInfo={loadVideoInfo}
         originalSite={originalSite}
         publish={{
           askPassword: publishWithPassword,

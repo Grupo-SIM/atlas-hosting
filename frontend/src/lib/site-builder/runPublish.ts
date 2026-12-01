@@ -18,6 +18,7 @@ import { describeError, publishLogger } from "./publishLog";
 import { withFreshShorts } from "./shorts";
 import { takeDown } from "./takedown";
 import { resolveTarget, sanitize } from "./target";
+import { withFreshWidgets } from "./widgets";
 
 export type PublishResult =
   | { domain: string; ok: true }
@@ -251,7 +252,9 @@ export async function runPublish(
     // Vídeos curtos e "Vídeos em alta" ligados a um canal do YouTube: buscam os últimos vídeos na hora de publicar.
     // "Mais lidos": o HTML sai com o ranking de agora e o script conta as visitas e atualiza a ordem ao vivo.
     const files = await exportSiteToStatic(
-      await withFreshHubVideos(await withFreshShorts(site.content)),
+      await withFreshWidgets(
+        await withFreshHubVideos(await withFreshShorts(site.content))
+      ),
       {
         live: metricsLive(site.id),
         metrics: await siteMetrics(site.id),

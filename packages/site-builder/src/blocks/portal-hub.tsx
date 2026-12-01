@@ -10,6 +10,7 @@ import {
   visiblePosts,
 } from "./helpers.js";
 import { hubVideoList } from "./hub-videos.js";
+import { LEAGUES, pctLabel, SIGNS, type WidgetsData } from "./hub-widgets.js";
 import type { RenderContext } from "./types.js";
 
 const str = (d = "") => z.string().default(d);
@@ -268,6 +269,9 @@ const hubSections = defineBlock(
   }
 );
 
+/** Campos digitados à mão só aparecem sem os dados automáticos. */
+const MANUAL = { equals: "no", key: "auto" };
+
 const hubWidgets = defineBlock(
   z.object({
     agendaGames: z
@@ -284,6 +288,8 @@ const hubWidgets = defineBlock(
       ]),
     agendaHeadline: str("Jogos de hoje"),
     agendaTitle: str("Agenda"),
+    /** "yes" = economia, jogos e horóscopo de APIs públicas (`blocks/hub-widgets.ts`), guardados em `feed`. */
+    auto: z.enum(["yes", "no"]).default("no").catch("no"),
     ecoChange: str("▼ −0,75%"),
     ecoHeadline: str("Índice da bolsa"),
     ecoNote: str("Valores de exemplo — edite no bloco."),
@@ -293,6 +299,8 @@ const hubWidgets = defineBlock(
     ]),
     ecoSub: str("167.922 pts (−1262,80)"),
     ecoTitle: str("Economia"),
+    /** Últimos dados buscados (o site publicado sai com eles e o script atualiza ao abrir). */
+    feed: z.record(z.unknown()).default({}),
     horoDates: str("21/03 a 19/04"),
     horoLink: str("Leia a previsão completa ›"),
     horoSign: str("Áries"),
@@ -300,14 +308,55 @@ const hubWidgets = defineBlock(
       "O céu aponta que o momento pode pedir foco nas prioridades e atenção na área dos prazeres."
     ),
     horoTitle: str("Horóscopo"),
+    /** Ligas da agenda (códigos do placar da ESPN); vazio = Brasileirão Série A. */
+    leagues: z.array(z.string()).default(["bra.1"]),
     liveLabel: str("Tempo real"),
+    sign: z.string().default("aries"),
   }),
   {
     fields: [
+      {
+        help: "Ligado: a cotação do dólar, do euro e do bitcoin, os jogos do dia e o horóscopo vêm de APIs públicas e se atualizam sozinhos no site. Desligado: você escreve os valores no painel.",
+        key: "auto",
+        kind: "switch",
+        label: "Dados automáticos (APIs públicas)",
+        pin: true,
+      },
+      {
+        key: "sign",
+        kind: "select",
+        label: "Signo do horóscopo",
+        options: SIGNS.map(s => ({ label: s.label, value: s.value })),
+        pin: true,
+        showWhen: { equals: "yes", key: "auto" },
+      },
+      {
+        key: "leagues",
+        kind: "checklist",
+        label: "Jogos de quais campeonatos (agenda)",
+        options: LEAGUES.map(l => ({ label: l.label, value: l.value })),
+        pin: true,
+        showWhen: { equals: "yes", key: "auto" },
+      },
       { key: "ecoTitle", kind: "text", label: "Economia — título da coluna" },
-      { key: "ecoHeadline", kind: "text", label: "Economia — destaque" },
-      { key: "ecoSub", kind: "text", label: "Economia — detalhe" },
-      { key: "ecoChange", kind: "text", label: "Economia — variação" },
+      {
+        key: "ecoHeadline",
+        kind: "text",
+        label: "Economia — destaque",
+        showWhen: MANUAL,
+      },
+      {
+        key: "ecoSub",
+        kind: "text",
+        label: "Economia — detalhe",
+        showWhen: MANUAL,
+      },
+      {
+        key: "ecoChange",
+        kind: "text",
+        label: "Economia — variação",
+        showWhen: MANUAL,
+      },
       {
         itemFields: [
           { key: "label", kind: "text", label: "Nome" },
@@ -316,8 +365,14 @@ const hubWidgets = defineBlock(
         key: "ecoRows",
         kind: "list",
         label: "Economia — cotações",
+        showWhen: MANUAL,
       },
-      { key: "ecoNote", kind: "text", label: "Economia — nota" },
+      {
+        key: "ecoNote",
+        kind: "text",
+        label: "Economia — nota",
+        showWhen: MANUAL,
+      },
       { key: "agendaTitle", kind: "text", label: "Agenda — título da coluna" },
       { key: "agendaHeadline", kind: "text", label: "Agenda — destaque" },
       {
@@ -337,6 +392,7 @@ const hubWidgets = defineBlock(
         key: "agendaGames",
         kind: "list",
         label: "Agenda — jogos",
+        showWhen: MANUAL,
       },
       {
         key: "liveLabel",
@@ -344,59 +400,120 @@ const hubWidgets = defineBlock(
         label: "Agenda — selo de jogo ao vivo",
       },
       { key: "horoTitle", kind: "text", label: "Horóscopo — título da coluna" },
-      { key: "horoSign", kind: "text", label: "Horóscopo — signo" },
-      { key: "horoDates", kind: "text", label: "Horóscopo — datas" },
-      { key: "horoText", kind: "textarea", label: "Horóscopo — texto" },
+      {
+        key: "horoSign",
+        kind: "text",
+        label: "Horóscopo — signo",
+        showWhen: MANUAL,
+      },
+      {
+        key: "horoDates",
+        kind: "text",
+        label: "Horóscopo — datas",
+        showWhen: MANUAL,
+      },
+      {
+        key: "horoText",
+        kind: "textarea",
+        label: "Horóscopo — texto",
+        showWhen: MANUAL,
+      },
       { key: "horoLink", kind: "text", label: "Horóscopo — link" },
     ],
     group: "blog",
     label: "Economia, agenda e horóscopo",
-    render: p => (
-      <section className="sb-container sb-hub-cols sb-hub-widgets">
-        <div className="sb-hub-editoria sb-hub-e0">
-          <h2 className="sb-hub-title">{p.ecoTitle}</h2>
-          <div className="sb-hub-panel">
-            <b>{p.ecoHeadline}</b>
-            <small>{p.ecoSub}</small>
-            <p className="sb-hub-down">{p.ecoChange}</p>
-            <dl>
-              {p.ecoRows.flatMap((r, i) => [
-                // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
-                <dt key={`t${i}`}>{r.label}</dt>,
-                // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
-                <dd key={`d${i}`}>{r.value}</dd>,
-              ])}
-            </dl>
-            <small>{p.ecoNote}</small>
+    render: (p, ctx) => {
+      const auto = p.auto === "yes";
+      const feed = (auto ? p.feed : {}) as Partial<WidgetsData>;
+      const eco = feed.economia;
+      const games = feed.agenda?.games;
+      const horo = feed.horoscopo;
+      const sign = SIGNS.find(s => s.value === p.sign) ?? SIGNS[0];
+      const change = eco ? pctLabel(eco.change) : p.ecoChange;
+      const up = eco ? eco.change >= 0 : !p.ecoChange.includes("▼");
+      const ecoRows = eco?.rows ?? p.ecoRows;
+      const agenda =
+        games ??
+        p.agendaGames.map(g => ({
+          league: g.league,
+          live: g.live === "yes",
+          match: g.match,
+        }));
+      return (
+        <section
+          className="sb-container sb-hub-cols sb-hub-widgets"
+          data-sb-widgets={
+            auto && !ctx.thumbnail
+              ? JSON.stringify({
+                  leagues: p.leagues.length ? p.leagues : ["bra.1"],
+                  live: p.liveLabel,
+                  sign: p.sign,
+                })
+              : undefined
+          }
+        >
+          <div className="sb-hub-editoria sb-hub-e0">
+            <h2 className="sb-hub-title">{p.ecoTitle}</h2>
+            <div className="sb-hub-panel">
+              <b data-w="eco-title">{eco?.headline ?? p.ecoHeadline}</b>
+              <small data-w="eco-sub">{eco?.sub ?? p.ecoSub}</small>
+              <p
+                className={up ? "sb-hub-up" : "sb-hub-down"}
+                data-w="eco-change"
+              >
+                {change}
+              </p>
+              <dl data-w="eco-rows">
+                {ecoRows.flatMap((r, i) => [
+                  // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
+                  <dt key={`t${i}`}>{r.label}</dt>,
+                  // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
+                  <dd key={`d${i}`}>{r.value}</dd>,
+                ])}
+              </dl>
+              <small data-w="eco-note">
+                {eco ? "Cotação do dia · AwesomeAPI" : p.ecoNote}
+              </small>
+            </div>
           </div>
-        </div>
-        <div className="sb-hub-editoria sb-hub-e1">
-          <h2 className="sb-hub-title">{p.agendaTitle}</h2>
-          <div className="sb-hub-panel">
-            <b>{p.agendaHeadline}</b>
-            {p.agendaGames.map((g, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
-              <div key={i}>
-                <small>{g.league}</small>
-                <p className="sb-hub-score">{g.match}</p>
-                {g.live === "yes" ? (
-                  <span className="sb-hub-live">{p.liveLabel}</span>
-                ) : null}
+          <div className="sb-hub-editoria sb-hub-e1">
+            <h2 className="sb-hub-title">{p.agendaTitle}</h2>
+            <div className="sb-hub-panel">
+              <b>{p.agendaHeadline}</b>
+              <div className="sb-hub-games" data-w="games">
+                {agenda.length === 0 && auto ? (
+                  <small>Sem jogos hoje nesses campeonatos.</small>
+                ) : (
+                  agenda.slice(0, 4).map((g, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
+                    <div key={i}>
+                      <small>{g.league}</small>
+                      <p className="sb-hub-score">{g.match}</p>
+                      {g.live ? (
+                        <span className="sb-hub-live">{p.liveLabel}</span>
+                      ) : null}
+                    </div>
+                  ))
+                )}
               </div>
-            ))}
+            </div>
           </div>
-        </div>
-        <div className="sb-hub-editoria sb-hub-e2">
-          <h2 className="sb-hub-title">{p.horoTitle}</h2>
-          <div className="sb-hub-panel">
-            <b>{p.horoSign}</b>
-            <small>{p.horoDates}</small>
-            <p>{p.horoText}</p>
-            <span>{p.horoLink}</span>
+          <div className="sb-hub-editoria sb-hub-e2">
+            <h2 className="sb-hub-title">{p.horoTitle}</h2>
+            <div className="sb-hub-panel">
+              <b data-w="horo-sign">
+                {horo?.sign ?? (auto ? sign.label : p.horoSign)}
+              </b>
+              <small data-w="horo-dates">
+                {horo?.dates ?? (auto ? sign.dates : p.horoDates)}
+              </small>
+              <p data-w="horo-text">{horo?.text ?? p.horoText}</p>
+              <span>{p.horoLink}</span>
+            </div>
           </div>
-        </div>
-      </section>
-    ),
+        </section>
+      );
+    },
     type: "hubWidgets",
   }
 );

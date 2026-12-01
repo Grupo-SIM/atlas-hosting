@@ -19,6 +19,7 @@ import {
   loadChannelVideos,
   loadShorts,
   loadVideoInfo,
+  loadWidgetsData,
   postEditorJson,
 } from "@/lib/site-builder/editor-client";
 import { friendlyError } from "@/lib/site-builder/stale-action";
@@ -155,7 +156,7 @@ export default function TemplateEditorClient({
         library={library}
         onLoadShorts={loadShorts}
         onLoadVideos={loadChannelVideos}
-        onVideoInfo={loadVideoInfo}
+        onLoadWidgets={loadWidgetsData}
         onResolveChannel={async input => {
           try {
             const result = await resolveYoutubeChannel(input);
@@ -176,6 +177,7 @@ export default function TemplateEditorClient({
         }}
         onUploadFont={uploadSiteFontFile}
         onUploadImage={file => uploadSiteMedia(file)}
+        onVideoInfo={loadVideoInfo}
         originalSite={originalSite}
         storageKey={`template:${templateId}`}
       />

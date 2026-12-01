@@ -381,6 +381,8 @@ ${S} .sb-hub-panel small{color:var(--sb-muted)}
 ${S} .sb-hub-panel p{margin:4px 0}
 ${S} .sb-hub-panel span:last-child{color:var(--hc);font-weight:700}
 ${S} .sb-hub-down{color:var(--sb-accent);font-size:32px;font-weight:700}
+${S} .sb-hub-up{color:#15803d;font-size:32px;font-weight:700}
+${S} .sb-hub-games{display:flex;flex-direction:column;gap:6px}
 ${S} .sb-hub-panel dl{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin:6px 0}
 ${S} .sb-hub-panel dt{font-weight:700}
 ${S} .sb-hub-panel dd{margin:0;padding:2px 8px;background:#f0f0f0;border-radius:4px;font-size:12px}

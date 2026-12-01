@@ -27,6 +27,7 @@ import {
 import { isChannelVideoKind } from "../blocks/channel-videos.js";
 import { postPath } from "../blocks/helpers.js";
 import { hubFeedStale } from "../blocks/hub-videos.js";
+import { type WidgetsData, widgetsStale } from "../blocks/hub-widgets.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import {
   SHORT_FEED_TTL_MS,
@@ -211,6 +212,11 @@ export interface SiteEditorProps {
   onLoadShorts?: (channelId: string) => Promise<ShortFeedItem[]>;
   /** Vídeos, Shorts ou lives do canal do YouTube do site (botão "Vídeos"). Sem isso, o modal só aceita links colados. */
   onLoadVideos?: LoadChannelVideos;
+  /** Dados do dia do bloco "Economia, agenda e horóscopo" automático (rota do Atlas com as APIs públicas). */
+  onLoadWidgets?: (query: {
+    leagues: string[];
+    sign: string;
+  }) => Promise<WidgetsData>;
   /** Título, capa e descrição de um link de vídeo colado no botão "Vídeos". Sem isso, a pessoa preenche. */
   onVideoInfo?: LoadVideoInfo;
   /** Envia um arquivo de fonte e devolve nome + URL pública. Sem isso, só as fontes da lista. */
@@ -685,6 +691,7 @@ export function SiteEditor({
   onUploadImage,
   onLoadShorts,
   onLoadVideos,
+  onLoadWidgets,
   onVideoInfo,
   onUploadFont,
   originalSite,
@@ -1213,6 +1220,51 @@ export function SiteEditor({
       }
     }
   }, [site, edit, flash]);
+
+  // "Economia, agenda e horóscopo" no automático: dólar, jogos do dia e horóscopo (APIs públicas, pela rota do
+  // Atlas), de novo a cada 10 min ou quando muda o signo ou as ligas. O site publicado sai com eles e o script atualiza.
+  const onLoadWidgetsRef = useRef(onLoadWidgets);
+  onLoadWidgetsRef.current = onLoadWidgets;
+  const widgetsLoading = useRef(new Set<string>());
+  useEffect(() => {
+    const load = onLoadWidgetsRef.current;
+    if (!load) return;
+    const walk = (blocks: Block[]): Block[] =>
+      blocks.flatMap(b => [b, ...walk(b.children ?? [])]);
+    for (const [, blocks] of allRoots(site)) {
+      for (const b of walk(blocks)) {
+        if (b.type !== "hubWidgets" || b.props.auto !== "yes") continue;
+        const sign = String(b.props.sign ?? "aries");
+        const leagues = Array.isArray(b.props.leagues)
+          ? (b.props.leagues as string[])
+          : [];
+        const key = `${sign}|${(leagues.length ? leagues : ["bra.1"]).join(",")}`;
+        if (!widgetsStale(b.props.feed as never, key)) continue;
+        const loading = `${b.id}:${key}`;
+        if (widgetsLoading.current.has(loading)) continue;
+        widgetsLoading.current.add(loading);
+        load({ leagues, sign })
+          .then(data => {
+            const now = findBlock(siteRef.current, b.id);
+            if (now?.props.auto !== "yes") return;
+            edit(
+              updateBlockProps(siteRef.current, b.id, {
+                feed: { ...data, key },
+              }),
+              {
+                id: b.id,
+                key: `widgets-feed:${b.id}`,
+                label: "Economia, agenda e horóscopo · dados do dia",
+              }
+            );
+          })
+          .catch(() => undefined)
+          .finally(() =>
+            setTimeout(() => widgetsLoading.current.delete(loading), 60_000)
+          );
+      }
+    }
+  }, [site, edit]);
 
   // Ao abrir: se um salvamento anterior falhou, a cópia do navegador pode ser recuperada.
   useEffect(() => {

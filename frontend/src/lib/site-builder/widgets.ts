@@ -1,0 +1,184 @@
+import {
+  type Block,
+  chunkText,
+  isLeague,
+  isSign,
+  LEAGUES,
+  parseEconomy,
+  parseHoroscope,
+  parseScoreboard,
+  SIGNS,
+  type Site,
+  type WidgetsData,
+} from "@repo/site-builder";
+
+/**
+ * Dados do bloco "Economia, agenda e horóscopo" (Portal) de APIs públicas, com cache em memória — os sites publicados
+ * pedem a cada visita, e as APIs gratuitas têm limite:
+ * - economia: AwesomeAPI, 5 min;
+ * - jogos do dia: placar da ESPN por liga (data de Brasília), 2 min;
+ * - horóscopo: freehoroscopeapi.com (inglês) + tradução do MyMemory, uma vez por signo por dia.
+ * Falha numa fonte: devolve o último valor bom dela (ou nada) e as outras seguem.
+ */
+const ECONOMY_URL =
+  "https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,BTC-BRL";
+const scoreboardUrl = (league: string, day: string) =>
+  `https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${day}`;
+const horoscopeUrl = (sign: string) =>
+  `https://freehoroscopeapi.com/api/v1/get-horoscope/daily?sign=${sign}&day=TODAY`;
+const translateUrl = (text: string) =>
+  `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|pt-BR`;
+
+const cache = new Map<string, { at: number; value: unknown }>();
+
+async function cached<T>(
+  key: string,
+  ttl: number,
+  load: () => Promise<T>
+): Promise<T | undefined> {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit.value as T;
+  try {
+    const value = await load();
+    cache.set(key, { at: Date.now(), value });
+    return value;
+  } catch (error) {
+    console.warn(`[widgets] ${key}:`, error);
+    return hit?.value as T | undefined;
+  }
+}
+
+async function getJson(url: string): Promise<unknown> {
+  const res = await fetch(url, {
+    headers: { Accept: "application/json" },
+    redirect: "follow",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+/** Data de hoje em Brasília, como a ESPN quer (AAAAMMDD). */
+const todaySp = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+  })
+    .format(new Date())
+    .replaceAll("-", "");
+
+async function translate(text: string): Promise<string> {
+  const parts: string[] = [];
+  for (const chunk of chunkText(text)) {
+    const out = (await getJson(translateUrl(chunk))) as {
+      responseData?: { translatedText?: string };
+      responseStatus?: number;
+    };
+    const pt = out.responseData?.translatedText;
+    if (out.responseStatus !== 200 || !pt) throw new Error("tradução falhou");
+    parts.push(pt);
+  }
+  return parts.join(" ");
+}
+
+export async function loadWidgets(query: {
+  leagues: string[];
+  sign: string;
+}): Promise<WidgetsData> {
+  const sign = SIGNS.find(s => s.value === query.sign) ?? SIGNS[0];
+  const leagues = (
+    query.leagues.filter(isLeague).length
+      ? query.leagues.filter(isLeague)
+      : ["bra.1"]
+  ).slice(0, 3);
+  const day = todaySp();
+  const [economia, lists, text] = await Promise.all([
+    cached("economia", 5 * 60_000, async () => {
+      const eco = parseEconomy(await getJson(ECONOMY_URL));
+      if (!eco) throw new Error("cotação sem dados");
+      return eco;
+    }),
+    Promise.all(
+      leagues.map(league =>
+        cached(`jogos:${league}:${day}`, 2 * 60_000, async () =>
+          parseScoreboard(
+            await getJson(scoreboardUrl(league, day)),
+            LEAGUES.find(l => l.value === league)?.label ?? league
+          )
+        )
+      )
+    ),
+    cached(`horoscopo:${sign.value}:${day}`, 24 * 60 * 60_000, async () => {
+      const en = parseHoroscope(await getJson(horoscopeUrl(sign.en)));
+      if (!en) throw new Error("horóscopo vazio");
+      return translate(en);
+    }),
+  ]);
+  const games = lists.filter(l => l !== undefined);
+  return {
+    ...(games.length ? { agenda: { games: games.flat() } } : {}),
+    at: new Date().toISOString(),
+    ...(economia ? { economia } : {}),
+    ...(text
+      ? { horoscopo: { dates: sign.dates, sign: sign.label, text } }
+      : {}),
+  };
+}
+
+/** Parâmetros válidos da rota (signo e até 3 ligas). */
+export function widgetsQuery(params: URLSearchParams) {
+  const sign = params.get("sign") ?? "";
+  return {
+    leagues: (params.get("leagues") ?? "")
+      .split(",")
+      .map(l => l.trim())
+      .filter(isLeague)
+      .slice(0, 3),
+    sign: isSign(sign) ? sign : "aries",
+  };
+}
+
+function* everyBlock(site: Site): Generator<Block> {
+  const walk = function* (blocks: Block[]): Generator<Block> {
+    for (const b of blocks) {
+      yield b;
+      if (b.children) yield* walk(b.children);
+    }
+  };
+  for (const root of [
+    site.header,
+    site.footer,
+    site.postLayout,
+    site.categoryLayout,
+  ])
+    yield* walk(root ?? []);
+  for (const page of site.pages) yield* walk(page.blocks);
+  for (const post of site.posts) yield* walk(post.blocks);
+}
+
+/** Antes de publicar: os blocos no automático saem com os dados de agora (o script do site atualiza ao abrir). */
+export async function withFreshWidgets(site: Site): Promise<Site> {
+  const next = structuredClone(site);
+  for (const block of everyBlock(next)) {
+    if (block.type !== "hubWidgets" || block.props.auto !== "yes") continue;
+    const query = {
+      leagues: Array.isArray(block.props.leagues)
+        ? (block.props.leagues as string[])
+        : [],
+      sign: String(block.props.sign ?? "aries"),
+    };
+    try {
+      const data = await loadWidgets(query);
+      const key = `${query.sign}|${(query.leagues.length ? query.leagues : ["bra.1"]).join(",")}`;
+      block.props = {
+        ...block.props,
+        feed: { ...(block.props.feed as object), ...data, key },
+      };
+    } catch (error) {
+      console.warn("[widgets] não atualizou antes de publicar:", error);
+    }
+  }
+  return next;
+}
