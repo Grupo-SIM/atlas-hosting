@@ -1485,6 +1485,10 @@ export function SiteEditor({
     if (!selectedId || multiPaths) return null;
     const node = blockEl(selectedId);
     if (!node) return null;
+    // Anúncio: clicar nele seleciona a caixa de dentro, mas o que se move entre as seções é o bloco inteiro (trocar a
+    // caixa com o rótulo "Publicidade" dentro do próprio anúncio não leva a lugar nenhum).
+    if (findBlock(site, selectedId)?.type === "adSlot")
+      return { kind: "block" };
     let el = elPath ? elementAt(node, elPath) : null;
     if (!el) return { kind: "block" };
     // Só elementos grandes, da largura da página (como uma faixa ou um banner): item pequeno (botão, texto, imagem
