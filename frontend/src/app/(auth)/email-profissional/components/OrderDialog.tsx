@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useState, useTransition } from "react";
+import { type ReactNode, useId, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,12 +40,18 @@ const OTHER = "__outro__";
 
 /** Contratar uma caixa: domínio, nome, senha, plano e prazo; o pedido vira fatura e abre o checkout. */
 export function OrderDialog({
+  children,
   domains,
+  initialPlanId,
   plans,
   prices,
 }: {
+  /** Botão que abre a janela; sem ele, "Nova caixa". */
+  children?: ReactNode;
   /** Domínios da conta (os com DNS no Atlas são configurados sozinhos). */
   domains: string[];
+  /** Plano já marcado ao abrir (botão "Contratar" de um plano). */
+  initialPlanId?: string;
   plans: PlanInfo[];
   prices: PriceRow[];
 }) {
@@ -58,7 +64,7 @@ export function OrderDialog({
   const [localPart, setLocalPart] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [planId, setPlanId] = useState(plans[0]?.id ?? "");
+  const [planId, setPlanId] = useState(initialPlanId ?? plans[0]?.id ?? "");
   const [months, setMonths] = useState(12);
 
   const domain = domainChoice === OTHER ? otherDomain.trim() : domainChoice;
@@ -95,10 +101,12 @@ export function OrderDialog({
   return (
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogTrigger asChild>
-        <Button>
-          <Plus className="mr-2 h-4 w-4" />
-          Nova caixa
-        </Button>
+        {children ?? (
+          <Button>
+            <Plus className="mr-2 h-4 w-4" />
+            Nova caixa
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
