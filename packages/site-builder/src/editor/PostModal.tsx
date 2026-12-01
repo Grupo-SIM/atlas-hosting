@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Block, Site } from "../model/index.js";
+import { postPageShowsCover } from "../blocks/post-cover.js";
+import type { Site } from "../model/index.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { FieldInput } from "./fields.js";
@@ -569,24 +570,6 @@ export function PostModal({
 }
 
 /** Capa do post: a foto dos cartões e destaques (não aparece no texto; fotos e vídeos do conteúdo vão no texto). */
-/**
- * A página do post mostra a capa? Só com o bloco "Cabeçalho do post" no modelo dos posts e a opção da capa ligada
- * (o Portal Notícias, por exemplo, deixa desligada: a capa fica só nos cartões).
- */
-export function postPageShowsCover(site: Pick<Site, "postLayout">): boolean {
-  const find = (blocks: Block[]): Block | undefined => {
-    for (const b of blocks) {
-      if (b.hidden) continue;
-      if (b.type === "postHeader") return b;
-      const inner = find(b.children ?? []);
-      if (inner) return inner;
-    }
-    return undefined;
-  };
-  const header = find(site.postLayout ?? []);
-  return Boolean(header && header.props.showCover !== "no");
-}
-
 function CoverField({
   onChange,
   onPostPage,
@@ -613,8 +596,8 @@ function CoverField({
       />
       <small className="sbe-post-cover-note">
         {onPostPage
-          ? "Aparece nos cartões, no destaque e no topo do post. Fotos e vídeos do conteúdo vão no texto (botões Imagem e Vídeo)."
-          : "Aparece nos cartões do início e das categorias. Neste site a página do post não mostra a capa, por isso ela não muda a prévia do post. Fotos do conteúdo vão no texto (botão Imagem)."}
+          ? "Imagem, GIF ou vídeo: aparece no topo do post (e na prévia ao lado), nos cartões e no destaque. Mais fotos e vídeos no meio do conteúdo vão no texto (botões Imagem e Vídeo)."
+          : "Aparece nos cartões do início e das categorias. Neste site a capa dentro do post está desligada (bloco Conteúdo do post → Imagem de capa no topo do post)."}
       </small>
     </div>
   );

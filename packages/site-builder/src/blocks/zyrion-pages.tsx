@@ -11,6 +11,7 @@ import {
   SocialIcon,
   wpDate,
 } from "./helpers.js";
+import { showPostCover } from "./post-cover.js";
 import type { BlockDefinition } from "./types.js";
 import {
   flag,
@@ -294,7 +295,7 @@ const zyPostHead = defineBlock(
             ) : null}
           </div>
           <hr />
-          {p.showImage === "yes" && post.coverImage ? (
+          {p.showImage === "yes" && showPostCover(post) ? (
             <Img alt="" className="zy-post-img" src={post.coverImage} />
           ) : null}
         </header>

@@ -24,6 +24,7 @@ import {
   str,
   YES_NO,
 } from "./holofote-lib.js";
+import { showPostCover } from "./post-cover.js";
 import type { BlockDefinition } from "./types.js";
 
 /** Blocos das páginas do tema Holofote: post, resultados de busca/tag, formulários, títulos de página e 404. */
@@ -128,7 +129,7 @@ const hfPostHead = defineBlock(
             </div>
             <ShareRow label={p.shareLabel} />
           </div>
-          {p.showImage === "yes" && post.coverImage ? (
+          {p.showImage === "yes" && showPostCover(post) ? (
             <Img alt="" className="hf-pimg" src={post.coverImage} />
           ) : null}
         </header>

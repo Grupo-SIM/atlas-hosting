@@ -14,6 +14,7 @@ import {
   SocialIcon,
   visiblePosts,
 } from "./helpers.js";
+import { showPostCover } from "./post-cover.js";
 import type { BlockDefinition, RenderContext } from "./types.js";
 
 /**
@@ -1372,7 +1373,9 @@ const sgPost = defineBlock(
       return (
         <div className="sg-post">
           <article className="sg-post-main">
-            <Img className="sg-post-cover" src={post.coverImage} />
+            {showPostCover(post) ? (
+              <Img className="sg-post-cover" src={post.coverImage} />
+            ) : null}
             {cat ? (
               <p className="sg-post-cat">
                 <a href={href(ctx, categoryPath(cat))}>{cat.name}</a>

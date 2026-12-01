@@ -76,6 +76,7 @@ import { outroladoBlocks } from "./outrolado.js";
 import { pagatgBlocks } from "./pagatg.js";
 import { patrimonialBlocks } from "./patrimonial.js";
 import { portalHubBlocks } from "./portal-hub.js";
+import { contentShowsCover, showPostCover } from "./post-cover.js";
 import { pousadaBlocks } from "./pousada.js";
 import { presetsBlocks } from "./presets.js";
 import { raizBlocks } from "./raiz.js";
@@ -2787,7 +2788,7 @@ function PostMeta({
   cover = true,
   ctx,
 }: {
-  /** Mostra a capa (no Portal ela é só dos cartões e destaques, não do conteúdo do post). */
+  /** Mostra a capa (imagem, GIF ou vídeo); post sem capa não ganha um quadro vazio. */
   cover?: boolean;
   ctx: RenderContext;
 }) {
@@ -2797,7 +2798,9 @@ function PostMeta({
   const variant = ctx.site.theme.variant;
   return (
     <>
-      {cover ? <Img src={post.coverImage} /> : null}
+      {cover && showPostCover(post) ? (
+        <Img alt={post.title} src={post.coverImage} />
+      ) : null}
       {cat ? <span className="sb-tag">{cat.name}</span> : null}
       {variant === "central" ? (
         <h2 className="sb-ct-post-title">{post.title}</h2>
@@ -2857,8 +2860,8 @@ const postContent = defineBlock(
     /** Anúncio 300×250 ao lado do primeiro parágrafo (como nos portais de notícia). */
     adSide: z.enum(["yes", "no"]).default("no").catch("no"),
     /**
-     * A capa aparece dentro do post (com a categoria e a data)? `auto`: no Portal não — a capa é a foto dos cartões e
-     * destaques, e as fotos do conteúdo vão no texto —; nos outros temas sim (como no original deles).
+     * A capa aparece no topo do post? `auto`: sim (o que se põe no post aparece nele), menos quando o cabeçalho do
+     * post já mostra ou o post começa com um vídeo (a capa é a miniatura dele); ver `blocks/post-cover.ts`.
      */
     metaCover: z.enum(["auto", "yes", "no"]).default("auto").catch("auto"),
     showMeta: z.enum(["yes", "no"]).default("no"),
@@ -2872,10 +2875,10 @@ const postContent = defineBlock(
         options: SHOW_OPTIONS,
       },
       {
-        customLabel: "Automático (Portal: não; outros: sim)",
+        customLabel: "Automático (sim; em post de vídeo, só o vídeo)",
         key: "metaCover",
         kind: "select",
-        label: "Imagem de capa dentro do post (a capa é a foto dos cartões)",
+        label: "Imagem de capa no topo do post",
         options: SHOW_OPTIONS,
       },
       // Quantos anúncios e onde: no modal Anúncios → Dentro dos posts (todos os posts ou posts escolhidos).
@@ -2904,18 +2907,17 @@ const postContent = defineBlock(
         adsEnabled(ctx) && has("postInline")
           ? inTextAdSlots(blocks, rule.count, rule.every)
           : [];
+      const cover = contentShowsCover(ctx.site, post, p.metaCover);
       return (
         <div className="sb-post-content">
           {p.showMeta === "yes" ? (
             <div className="sb-post-meta">
-              <PostMeta
-                cover={
-                  p.metaCover === "yes" ||
-                  (p.metaCover === "auto" &&
-                    ctx.site.theme.variant !== "portal")
-                }
-                ctx={ctx}
-              />
+              <PostMeta cover={cover} ctx={ctx} />
+            </div>
+          ) : cover && post ? (
+            // Sem categoria e data, a capa vem sozinha no topo.
+            <div className="sb-post-meta">
+              <Img alt={post.title} src={post.coverImage} />
             </div>
           ) : null}
           {post && rule.side && adsEnabled(ctx) && has("postSide") ? (

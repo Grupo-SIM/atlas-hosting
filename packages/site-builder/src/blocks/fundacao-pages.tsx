@@ -28,6 +28,7 @@ import {
   postPath,
   visiblePosts,
 } from "./helpers.js";
+import { showPostCover } from "./post-cover.js";
 import type { BlockDefinition, FieldDef } from "./types.js";
 import { popupVideoEmbed } from "./youtube.js";
 
@@ -809,7 +810,7 @@ const svPostBody = defineBlock(
                 <time>{formatDate(post.publishedAt)}</time>
                 {cat ? <span>{cat.name}</span> : null}
               </div>
-              {post.coverImage ? (
+              {showPostCover(post) ? (
                 <Pic
                   alt={post.title}
                   className="sv-post-cover"

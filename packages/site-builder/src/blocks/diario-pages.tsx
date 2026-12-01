@@ -24,6 +24,7 @@ import {
   Inline,
   postPath,
 } from "./helpers.js";
+import { showPostCover } from "./post-cover.js";
 import type { BlockDefinition } from "./types.js";
 import { parseYouTubeVideoId, popupVideoEmbed } from "./youtube.js";
 
@@ -165,7 +166,7 @@ const ddPostHead = defineBlock(
             </time>
           </p>
           <h1>{post.title}</h1>
-          {p.showImage === "yes" && post.coverImage ? (
+          {p.showImage === "yes" && showPostCover(post) ? (
             <Img alt={post.title} className="dd-pimg" src={post.coverImage} />
           ) : null}
         </header>

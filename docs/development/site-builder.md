@@ -361,6 +361,15 @@ GIF onde se aceita vídeo: `isGifFile` (`blocks/youtube.ts`) — `videoPlatform`
 capa = o GIF), `placeVideo` põe o GIF como capa do post e imagem do cartão dos Vídeos curtos, o cartão dos Vídeos curtos e o
 destaque dos Vídeos em alta mostram o GIF sem botão de play, e o modal Vídeos tem "Enviar arquivo (MP4, WebM ou GIF)".
 
+## Capa dentro do post
+
+O que se põe no post aparece nele (e na prévia do Novo post): a capa (imagem, GIF ou vídeo — `Img` escolhe) vai no topo
+pelo bloco "Conteúdo do post" (`metaCover`: `auto` mostra, `no` esconde, `yes` força), a não ser que outro bloco do modelo dos
+posts já mostre (`COVER_BLOCKS` em `blocks/post-cover.ts`: `postHeader` e os cabeçalhos dos templates `ddPostHead`,
+`hfPostHead`, `zyPostHead`, `sgPost`, `svPostBody`). Em todos, post que começa com vídeo (`postLeadsWithVideo`, os do botão
+Vídeos/robô) não repete a miniatura (`showPostCover`), e post sem capa não ganha quadro vazio. Bloco novo de cabeçalho de
+post que desenha a capa: registre em `COVER_BLOCKS` e use `showPostCover`. `post-cover.test.ts` confere todos os templates.
+
 ## Editor em telas menores (responsivo)
 
 O `SiteEditor` mede a própria largura (`ResizeObserver` no `.sbe`) e escolhe o layout (`layoutFor`), que vira classe no
