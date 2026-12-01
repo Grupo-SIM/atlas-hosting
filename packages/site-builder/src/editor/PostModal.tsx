@@ -26,6 +26,7 @@ import {
   measureCoverSlots,
 } from "./cover-slots.js";
 import { croppableSource, ImageCropDialog } from "./ImageCropDialog.js";
+import { PostCreatedDialog } from "./PostCreatedDialog.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
 import {
@@ -123,6 +124,7 @@ export function PostModal({
   onPreviewImage,
   onUploadImage,
   site,
+  siteUrl,
 }: {
   /** A coluna do meio: a janela fica do tamanho dela. Sem isso, abre no meio da tela. */
   container?: HTMLElement | null;
@@ -137,8 +139,12 @@ export function PostModal({
   onPreviewImage?: (file: File) => Promise<Blob>;
   onUploadImage?: (file: File) => Promise<string>;
   site: Site;
+  /** `https://dominio` do site publicado: o "Post criado" copia o link do post nele. */
+  siteUrl?: string;
 }) {
   const targets = postTargets(site);
+  /** Post acabou de ser criado: aviso com "Copiar link" e "Ir para a página do post". */
+  const [created, setCreated] = useState<{ path: string; title: string } | null>(null);
   /**
    * Imagem escolhida (capa, mídia ou imagem do texto) passa antes pelo "Ajustar imagem": proporção, zoom e o que
    * fica. GIF (perderia a animação), SVG e vídeo sobem direto. Cancelar não envia nada (erro sem mensagem).
@@ -390,6 +396,7 @@ export function PostModal({
       "Post criado. Você está nele: ajuste o que quiser, crie outro na aba ou feche.",
       res.path
     );
+    setCreated({ path: res.path, title: content.title.trim() });
   };
 
   const remove = () => {
@@ -472,6 +479,18 @@ export function PostModal({
     >
       {({ close, leave }) => (
         <>
+          {created ? (
+            <PostCreatedDialog
+              onClose={() => setCreated(null)}
+              onOpen={() => {
+                setCreated(null);
+                onOpen(created.path);
+              }}
+              path={created.path}
+              siteUrl={siteUrl}
+              title={created.title}
+            />
+          ) : null}
           {/* "Ajustar imagem" abre por cima (portal próprio) ao escolher uma imagem. */}
           {cropping ? (
             <ImageCropDialog

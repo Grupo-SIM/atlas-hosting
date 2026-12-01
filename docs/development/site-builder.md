@@ -41,6 +41,10 @@ posts pelos links para posts no DOM (ou `posts` já definido) e liga o quadro no
 `data-sb-item="<índice>"`: com um elemento de uma coluna selecionado, `postSourceOf` edita só aquele item da lista
 (`item` no quadro: "· coluna “Esporte”") e tira a categoria do `Block.posts`, que filtrava as colunas todas.
 
+**Post criado**: "Criar post" no `PostModal` abre o `PostCreatedDialog` (Copiar link — `siteUrl` = `https://` + domínio
+publicado + `postPath`, com seleção do campo se a área de transferência falhar — e Ir para a página do post, que é o
+`onOpen` do modal).
+
 **Economia, agenda e horóscopo automáticos** (`hubWidgets`, `auto: "yes"`): APIs públicas sem chave — Ibovespa do Yahoo Finance
 (`/v8/finance/chart/%5EBVSP`, exige User-Agent de navegador) + dólar/euro comerciais da AwesomeAPI (card no modelo dos portais:
 pontos, %, "Moedas | Compra", "atualizado …" e "fonte: …"; sem o Yahoo, o dólar vira o destaque), placar da ESPN (`?dates=` de Brasília, até 3 ligas;

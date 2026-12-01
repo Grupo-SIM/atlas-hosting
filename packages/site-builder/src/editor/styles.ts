@@ -934,6 +934,11 @@ export const editorCss = `
 .sbe .sbe-maint-go:hover:not(:disabled){background:#1d4ed8}
 
 /* ---------- "Ajustar imagem" (Novo post): proporção, zoom e o que fica, antes de enviar ---------- */
+.sbe-dialog.sbe-postdone{width:min(460px,100%)}
+.sbe-postdone-body{padding:4px 20px 8px;display:flex;flex-direction:column;gap:10px}
+.sbe .sbe-postdone-body input{width:100%;font-size:13px}
+.sbe-postdone-actions{display:flex;flex-wrap:wrap;gap:8px}
+.sbe .sbe-postdone-actions .sbe-btn{flex:1 1 180px;justify-content:center;gap:6px;height:40px}
 .sbe-dialog.sbe-cropdlg{width:min(720px,100%);max-height:calc(100vh - 32px)}
 .sbe-crop-body{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 20px 4px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .sbe-crop-aspects{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}

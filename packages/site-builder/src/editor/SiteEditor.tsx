@@ -7022,6 +7022,7 @@ export function SiteEditor({
             onPreviewImage={onPreviewImage}
             onUploadImage={onUploadImage}
             site={site}
+            siteUrl={publish?.domain ? `https://${publish.domain}` : undefined}
           />
         ) : null}
 
