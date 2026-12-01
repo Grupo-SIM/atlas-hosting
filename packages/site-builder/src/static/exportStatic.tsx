@@ -3,6 +3,7 @@ import { prerender } from "react-dom/static";
 import type { Site } from "../model/index.js";
 import { FX_RUNTIME } from "../renderer/fx-runtime.js";
 import { KIT_RUNTIME } from "../renderer/kit-runtime.js";
+import { LINKS_RUNTIME } from "../renderer/links-runtime.js";
 import { MARGEM_RUNTIME } from "../renderer/margem-runtime.js";
 import type { MetricsLive, SiteMetrics } from "../renderer/metrics.js";
 import { metricsScript } from "../renderer/metrics-runtime.js";
@@ -92,6 +93,8 @@ async function document(
     `<script>${filterScript}</script>`,
     `<script>${FX_RUNTIME};window.sbFx()</script>`,
     `<script>${NAV_RUNTIME}</script>`,
+    // Links próprios de itens (texto, ícone, imagem): só nas páginas que têm algum.
+    body.includes(" data-sb-links=") ? `<script>${LINKS_RUNTIME}</script>` : "",
     live,
     // Movimento dos blocos do template Margem: só nas páginas que têm um deles.
     body.includes(" data-mg=")

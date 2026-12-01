@@ -153,6 +153,7 @@ import {
   setBlockHidden,
   setBlockPlace,
   setBlockPosts,
+  setElementLink,
   setElementOrders,
   sharedNote,
   sharedParts,
@@ -5489,6 +5490,62 @@ export function SiteEditor({
           break;
         }
       }
+    }
+    // Link no meio de outros iguais (ícones de redes sociais, itens de uma lista) sem texto que diga qual é: pela
+    // posição — o 2º ícone é o 2º item da única lista do bloco com campo de link e o mesmo número de itens.
+    if (!link && def && anchor && node?.contains(anchor)) {
+      const row = Array.from(anchor.parentElement?.children ?? []).filter(
+        c => c.tagName === "A"
+      );
+      const index = row.indexOf(anchor);
+      const lists = def.fields.filter(f => {
+        const v = selected.props[f.key] ?? def.defaults[f.key];
+        return (
+          f.kind === "list" &&
+          f.itemFields?.some(i => i.kind === "url") &&
+          Array.isArray(v) &&
+          v.length === row.length
+        );
+      });
+      const field = lists.length === 1 ? lists[0] : undefined;
+      const urlKey = field?.itemFields?.find(f => f.kind === "url")?.key;
+      if (field && urlKey && index >= 0 && row.length > 1) {
+        const listKey = field.key;
+        const list = (selected.props[listKey] ??
+          def.defaults[listKey]) as Record<string, unknown>[];
+        link = {
+          onChange: value =>
+            edit(
+              updateBlockProps(siteRef.current, selected.id, {
+                [listKey]: list.map((it, i) =>
+                  i === index ? { ...it, [urlKey]: value } : it
+                ),
+              }),
+              { id: selected.id, label: `Link · ${labelOf(selected.type)}` }
+            ),
+          value: String(list[index]?.[urlKey] ?? ""),
+        };
+      }
+    }
+    // Qualquer outro item (texto, ícone, imagem, link sem campo): o link fica no próprio bloco (`Block.links`) e o
+    // site publicado torna o item clicável.
+    if (!link && elPath && node) {
+      const own = selected.links?.[elPath];
+      const raw =
+        anchor && node.contains(anchor) ? anchor.getAttribute("href") : "";
+      const shown =
+        raw && basePath && raw.startsWith(basePath)
+          ? raw.slice(basePath.length) || "/"
+          : (raw ?? "");
+      const path = elPath;
+      link = {
+        onChange: value =>
+          edit(setElementLink(siteRef.current, selected.id, path, value), {
+            id: selected.id,
+            label: `Link · ${labelOf(selected.type)}`,
+          }),
+        value: own ?? (shown === "#" ? "" : shown),
+      };
     }
     // Tudo o que está empilhado no ponto do último clique, de cima para baixo.
     const layers: {

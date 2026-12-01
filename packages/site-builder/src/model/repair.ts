@@ -1,6 +1,7 @@
 import { cleanGroups } from "../editor/groups.js";
 import { cleanFx } from "./fx.js";
 import { BLOCK_ANCHOR } from "./index.js";
+import { cleanLinks } from "./links.js";
 import { cleanPlace } from "./place.js";
 import { ELEMENT_PATH, isStyleEntry } from "./style.js";
 
@@ -180,6 +181,11 @@ function repairBlocks(raw: unknown, note: (what: string) => void): Obj[] {
       }
       if (block.hidden !== undefined && typeof block.hidden !== "boolean")
         delete block.hidden;
+      if (block.links !== undefined) {
+        const links = cleanLinks(block.links);
+        if (links) block.links = links;
+        else delete block.links;
+      }
       if (block.posts !== undefined) {
         const src = isObj(block.posts) ? block.posts : {};
         const clean: Record<string, unknown> = {};

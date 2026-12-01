@@ -7,6 +7,7 @@ import {
   type PostSource,
   type Site,
 } from "../model/index.js";
+import { safeLink } from "../model/links.js";
 import { cleanPlace, type Place } from "../model/place.js";
 import { ELEMENT_PATH, isStyleEntry } from "../model/style.js";
 import type { Route } from "../renderer/routes.js";
@@ -476,6 +477,7 @@ export function withNewIds(block: Block): Block {
     fx: block.fx ? structuredClone(block.fx) : undefined,
     groups: block.groups ? structuredClone(block.groups) : undefined,
     hidden: block.hidden,
+    links: block.links ? { ...block.links } : undefined,
     origin: block.origin,
     place: block.place ? { ...block.place } : undefined,
     posts: block.posts ? { ...block.posts } : undefined,
@@ -621,6 +623,26 @@ export function insertBlockCopyAt(
   return place(next, block, target)
     ? { id: block.id, site: next }
     : { id: block.id, site };
+}
+
+/** Grava (ou, com endereço vazio, tira) o link próprio do item `path` do bloco (`Block.links`). */
+export function setElementLink(
+  site: Site,
+  blockId: string,
+  path: string,
+  url: string
+): Site {
+  const next = clone(site);
+  const at = locate(next, blockId);
+  const block = at?.list[at.index];
+  if (!block) return site;
+  const safe = safeLink(url);
+  const links = { ...(block.links ?? {}) };
+  if (safe) links[path] = safe;
+  else delete links[path];
+  if (Object.keys(links).length) block.links = links;
+  else delete block.links;
+  return next;
 }
 
 /** Algum item do bloco tem a ordem trocada (CSS `order` gravado por arrastar ou pelas setas)? */

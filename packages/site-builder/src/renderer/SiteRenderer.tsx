@@ -3,6 +3,7 @@ import { getBlockDefinition } from "../blocks/registry.js";
 import type { RenderContext } from "../blocks/types.js";
 import { fxCss, fxRuntimeData } from "../model/fx.js";
 import { BLOCK_ANCHOR, type Block, type Site } from "../model/index.js";
+import { cleanLinks } from "../model/links.js";
 import {
   cleanStyle,
   elementStylesCss,
@@ -506,6 +507,11 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         data-block-id={block.id}
         data-block-type={block.type}
         data-fx={fxData.length ? JSON.stringify(fxData) : undefined}
+        // Links próprios dos itens (`links-runtime` no site publicado): só os válidos.
+        data-sb-links={(() => {
+          const links = cleanLinks(block.links);
+          return links ? JSON.stringify(links) : undefined;
+        })()}
         data-sb-origin={
           block.origin && block.origin !== ctx.site.theme.variant
             ? block.origin

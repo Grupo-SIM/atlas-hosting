@@ -146,6 +146,12 @@ A aba Páginas → **Menu** mostra as listas que o site usa de verdade (`editor/
 quando cabeçalho e rodapé seguem o menu; com `topBar: "own"` no cabeçalho ou `menuLinks` no rodapé, um grupo por lugar
 (editando `topLinks`/`menuLinks` do bloco) com "Usar o menu do site aqui". Só olha os blocos genéricos `header` e `footer`.
 
+**Botão "Link" da barra em qualquer item**: o `SiteEditor` procura, nesta ordem, (1) o campo de link que o `matchItem`
+acha; (2) pela posição, um `<a>` no meio de outros `<a>` (ícones sociais) ↔ a única lista do bloco com campo `url` e o mesmo
+número de itens; (3) o link próprio do item, `Block.links` (caminho `nth-child` → endereço, `setElementLink`). O renderer põe
+`data-sb-links` no bloco e a exportação inclui o `LINKS_RUNTIME` (`renderer/links-runtime.ts`) só nas páginas que têm: num
+`<a>` troca o `href`, nos outros o item vira clicável. `safeLink`/`cleanLinks` (`model/links.ts`) recusam `javascript:`/`data:`.
+
 ## Cores do item no painel
 
 As seções do `Inspector` começam fechadas e só uma abre por vez (`editor/section-state.ts`: `toggleSection`, `useOpenSection`,

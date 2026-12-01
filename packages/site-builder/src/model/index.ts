@@ -29,6 +29,13 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
       .optional(),
     hidden: z.boolean().optional(),
     id: z.string(),
+    links: z
+      .record(z.string().max(2000))
+      .refine(
+        o => Object.keys(o).every(k => ELEMENT_PATH.test(k)),
+        "Caminho inválido"
+      )
+      .optional(),
     origin: z
       .string()
       .regex(/^[a-z0-9-]{1,40}$/)
@@ -78,6 +85,11 @@ export interface Block {
    * pulando os N mais recentes. Vale para qualquer bloco que liste posts (o renderer entrega a ele só esses posts).
    */
   posts?: PostSource;
+  /**
+   * Link próprio de um item de dentro do bloco (texto, ícone, imagem que não tem campo de link): caminho `nth-child`
+   * (como `elStyles`) → endereço. No site publicado o `links-runtime` torna o item clicável. Ver `safeLink`.
+   */
+  links?: Record<string, string>;
   /** Item solto (imagem ou vídeo) por cima do bloco pai, na posição dada; ver `model/place.ts`. */
   place?: Place;
   props: Record<string, unknown>;
