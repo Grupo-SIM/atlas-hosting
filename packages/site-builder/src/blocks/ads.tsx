@@ -1,8 +1,8 @@
-import { Fragment } from "react";
+import { type CSSProperties, Fragment } from "react";
 import { z } from "zod";
+import type { Post, PostAds, Site } from "../model/index.js";
 import { defineBlock } from "./define.js";
 import { href } from "./helpers.js";
-import type { Post, PostAds, Site } from "../model/index.js";
 import type { FieldDef, RenderContext } from "./types.js";
 import {
   backgroundVideoEmbed,
@@ -47,7 +47,59 @@ export function adEmbedThumb(src: string): string | null {
  * Uma mídia de anúncio. `link` vazio = usa o link do anúncio; `pages` vazio = aparece em todas as páginas
  * (senão, só nos lugares listados: `page:<id>`, `posts` ou `categories`; ver `adPlaceOf`).
  */
+/**
+ * Enquadramento da mídia no espaço (ajustado no modal "Como vai aparecer no site"). `x`/`y` (0–100) são o ponto da
+ * mídia que fica fixo: com `zoom` 1 ele escolhe o que sobra do corte (`object-position`); com zoom é o centro do zoom.
+ * `zoom` 1 = cobre o espaço (`object-fit: cover`); maior aproxima; menor afasta e deixa sobrar fundo nas bordas.
+ */
+export interface AdFrame {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export const AD_FRAME_DEFAULT: AdFrame = { x: 50, y: 50, zoom: 1 };
+export const AD_ZOOM_MAX = 4;
+const AD_ZOOM_MIN = 0.05;
+
+const clampNum = (lo: number, hi: number, d: number) =>
+  z.coerce
+    .number()
+    .catch(d)
+    .transform(v => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d));
+
+export const adFrameSchema = z.object({
+  x: clampNum(0, 100, 50),
+  y: clampNum(0, 100, 50),
+  zoom: clampNum(AD_ZOOM_MIN, AD_ZOOM_MAX, 1),
+});
+
+/** Enquadramento padrão (centralizado, sem zoom) vira `undefined`: não guarda nada à toa. */
+export function cleanAdFrame(frame: AdFrame | undefined): AdFrame | undefined {
+  if (!frame) return undefined;
+  const f = adFrameSchema.parse(frame);
+  const r = (v: number, d = 100) => Math.round(v * d) / d;
+  const out = { x: r(f.x, 10), y: r(f.y, 10), zoom: r(f.zoom, 1e4) };
+  return out.x === 50 && out.y === 50 && out.zoom === 1 ? undefined : out;
+}
+
+/** Estilo da `<img>`/`<video>` do anúncio com o enquadramento escolhido (sem enquadramento: o corte centralizado). */
+export function adFrameStyle(
+  frame: AdFrame | undefined
+): CSSProperties | undefined {
+  const f = cleanAdFrame(frame);
+  if (!f) return undefined;
+  const origin = `${f.x}% ${f.y}%`;
+  return {
+    objectPosition: origin,
+    ...(f.zoom !== 1
+      ? { transform: `scale(${f.zoom})`, transformOrigin: origin }
+      : {}),
+  };
+}
+
 export const adItemSchema = z.object({
+  frame: adFrameSchema.optional().catch(undefined),
   link: str(),
   pages: z.array(z.string()).default([]).catch([]),
   src: str(),
@@ -55,6 +107,7 @@ export const adItemSchema = z.object({
 export const adItemsSchema = z.array(adItemSchema).default([]);
 
 export interface AdItem {
+  frame?: AdFrame;
   link?: string;
   pages?: string[];
   src: string;
@@ -68,7 +121,8 @@ export const AD_PLACE_CATEGORIES = "categories";
 export function adPlaces(site: Site): { label: string; value: string }[] {
   return [
     ...site.pages.map(p => ({
-      label: p.slug === "" ? `${p.title || "Início"} (home)` : p.title || p.slug,
+      label:
+        p.slug === "" ? `${p.title || "Início"} (home)` : p.title || p.slug,
       value: `page:${p.id}`,
     })),
     ...(site.posts.length
@@ -258,10 +312,14 @@ export const POST_AD_NAMES: Record<PostAdKey, string> = {
   postSide: "Dentro do post · ao lado do 1º parágrafo",
 };
 
-function adsConfigObject(theme: Record<string, string>): Record<string, unknown> {
+function adsConfigObject(
+  theme: Record<string, string>
+): Record<string, unknown> {
   try {
     const raw = JSON.parse(theme.adsConfig || "{}");
-    return raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    return raw && typeof raw === "object"
+      ? (raw as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
@@ -392,7 +450,8 @@ export function AdBox({
   // Link de cada mídia (o próprio ou o do anúncio). Todos iguais: um link só em volta da caixa, como sempre foi.
   const links = media.map(i => i.link?.trim() || baseLink);
   const linkUrl = links.every(l => l === links[0]) ? (links[0] ?? "") : null;
-  const target = (url: string) => (/^https?:/i.test(url) ? "_blank" : undefined);
+  const target = (url: string) =>
+    /^https?:/i.test(url) ? "_blank" : undefined;
 
   const mediaEl = (
     item: AdItem,
@@ -404,7 +463,12 @@ export function AdBox({
       // Com link (ou no editor, onde clicar seleciona o anúncio) o vídeo não recebe o clique; sem link, o player
       // das redes (TikTok, Instagram) fica clicável para dar o play.
       const play = !(embed.fill || linked || ctx.mode === "edit");
-      const cls = [className, "sb-ad-embed", embed.fill ? "fill" : "", play ? "play" : ""]
+      const cls = [
+        className,
+        "sb-ad-embed",
+        embed.fill ? "fill" : "",
+        play ? "play" : "",
+      ]
         .filter(Boolean)
         .join(" ");
       const thumb = adEmbedThumb(item.src);
@@ -435,9 +499,16 @@ export function AdBox({
         playsInline
         preload={ctx.thumbnail ? "none" : "metadata"}
         src={ctx.thumbnail ? undefined : item.src}
+        style={adFrameStyle(item.frame)}
       />
     ) : (
-      <img alt="" className={className} loading="lazy" src={item.src} />
+      <img
+        alt=""
+        className={className}
+        loading="lazy"
+        src={item.src}
+        style={adFrameStyle(item.frame)}
+      />
     );
   };
 

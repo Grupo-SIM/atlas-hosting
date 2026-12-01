@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { coverCrop, ratioLabel } from "./ad-crop.js";
+import { adFrameCrop, coverCrop, ratioLabel } from "./ad-crop.js";
 
 describe("coverCrop (object-fit: cover centralizado)", () => {
   test("mídia na mesma proporção do espaço: nada é cortado", () => {
@@ -28,6 +28,42 @@ describe("coverCrop (object-fit: cover centralizado)", () => {
   test("foto vertical numa coluna alta 300×600 quase não corta", () => {
     const c = coverCrop({ h: 1200, w: 600 }, { h: 600, w: 300 });
     expect(c.cuts).toBe("none");
+  });
+});
+
+describe("adFrameCrop (zoom e posição)", () => {
+  test("zoom 2 numa mídia da mesma proporção: aparece 1/4, cortando em volta", () => {
+    const c = adFrameCrop(
+      { h: 300, w: 1940 },
+      { h: 150, w: 970 },
+      { x: 50, y: 50, zoom: 2 }
+    );
+    expect(c.cuts).toBe("all");
+    expect(c.visiblePercent).toBe(25);
+    expect(c.rect.x).toBeCloseTo(485, 3);
+    expect(c.gaps).toBe(false);
+  });
+
+  test("afastar até o zoom de caber: aparece inteira e sobra borda", () => {
+    const base = adFrameCrop({ h: 1080, w: 1920 }, { h: 150, w: 970 });
+    const c = adFrameCrop(
+      { h: 1080, w: 1920 },
+      { h: 150, w: 970 },
+      { x: 50, y: 50, zoom: base.fitZoom }
+    );
+    expect(c.cuts).toBe("none");
+    expect(c.visiblePercent).toBe(100);
+    expect(c.gaps).toBe(true);
+  });
+
+  test("posição no topo: mostra a parte de cima da imagem", () => {
+    const c = adFrameCrop(
+      { h: 1080, w: 1920 },
+      { h: 150, w: 970 },
+      { x: 50, y: 0, zoom: 1 }
+    );
+    expect(c.cuts).toBe("top-bottom");
+    expect(c.rect.y).toBeCloseTo(0, 3);
   });
 });
 

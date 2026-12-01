@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { AdSpec } from "../blocks/ads.js";
+import type { AdFrame, AdSpec } from "../blocks/ads.js";
 import { type FieldDef, fieldVisible } from "../blocks/types.js";
 import {
   isVideoFile,
@@ -81,7 +81,9 @@ export function Tip({
 export function FieldInput({
   adSpec,
   field,
+  frame,
   onChange,
+  onFramed,
   onProp,
   onResolveChannel,
   onUpload,
@@ -91,7 +93,11 @@ export function FieldInput({
   /** Mídia de espaço de anúncio: mostra o tamanho ideal e a prévia do corte antes de enviar. */
   adSpec?: AdSpec;
   field: FieldDef;
+  /** Mídia de anúncio: enquadramento (zoom e posição) guardado no item. */
+  frame?: AdFrame;
   onChange: (value: unknown) => void;
+  /** Mídia de anúncio: grava a mídia e o enquadramento juntos (sem isso, o modal da prévia não ajusta o zoom). */
+  onFramed?: (src: string, frame: AdFrame | undefined) => void;
   /** Campo `modal`: grava outro campo do bloco (os do modal). Sem isso (e `values`), o botão do modal não aparece. */
   onProp?: (key: string, value: unknown) => void;
   onResolveChannel?: ResolveChannel;
@@ -213,8 +219,10 @@ export function FieldInput({
       <ImageField
         adSpec={adSpec}
         field={field}
+        frame={frame}
         media={field.kind === "media" || field.key !== "favicon"}
         onChange={onChange}
+        onFramed={onFramed}
         onUpload={onUpload}
         value={str}
       />
@@ -344,6 +352,8 @@ function ListField({
     });
   const update = (index: number, key: string, v: unknown) =>
     onChange(items.map((it, i) => (i === index ? { ...it, [key]: v } : it)));
+  const patch = (index: number, p: Values) =>
+    onChange(items.map((it, i) => (i === index ? { ...it, ...p } : it)));
   const move = (index: number, by: -1 | 1) => {
     const copy = [...items];
     const [moved] = copy.splice(index, 1);
@@ -381,8 +391,19 @@ function ListField({
                     <FieldInput
                       adSpec={adSpec}
                       field={f}
+                      frame={
+                        adSpec && f.kind === "media"
+                          ? (item.frame as AdFrame | undefined)
+                          : undefined
+                      }
                       key={f.key}
                       onChange={v => update(index, f.key, v)}
+                      onFramed={
+                        adSpec && f.kind === "media"
+                          ? (src, frame) =>
+                              patch(index, { [f.key]: src, frame })
+                          : undefined
+                      }
                       onResolveChannel={onResolveChannel}
                       onUpload={onUpload}
                       value={item[f.key]}
@@ -542,14 +563,20 @@ function FieldsModal({
 function ImageField({
   adSpec,
   field,
+  frame,
   media = false,
   onChange,
+  onFramed,
   onUpload,
   value,
 }: {
   /** Espaço de anúncio: tamanho ideal embaixo do campo e prévia do corte antes de enviar. */
   adSpec?: AdSpec;
   field: FieldDef;
+  /** Enquadramento (zoom e posição) da mídia de anúncio. */
+  frame?: AdFrame;
+  /** Grava mídia + enquadramento; trocar a mídia (colar outra URL, remover) volta ao enquadramento padrão. */
+  onFramed?: (src: string, frame: AdFrame | undefined) => void;
   /** Aceita também vídeo (anúncios). */
   media?: boolean;
   onChange: (value: unknown) => void;
@@ -572,12 +599,15 @@ function ImageField({
     [staged]
   );
 
-  const upload = async (file: File) => {
+  const setSrc = (src: string, framed?: AdFrame) =>
+    onFramed ? onFramed(src, framed) : onChange(src);
+
+  const upload = async (file: File, framed?: AdFrame) => {
     if (!onUpload) return;
     setUploading(true);
     setError("");
     try {
-      onChange(await onUpload(file));
+      setSrc(await onUpload(file), framed);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha no envio");
     } finally {
@@ -723,7 +753,7 @@ function ImageField({
         </>
       ) : null}
       <input
-        onChange={e => onChange(e.target.value)}
+        onChange={e => setSrc(e.target.value)}
         placeholder={
           media
             ? "ou cole a URL da imagem/vídeo (ou link do Instagram, TikTok, YouTube…)"
@@ -744,12 +774,12 @@ function ImageField({
               type="button"
             >
               <Icon name="eye" size={13} />
-              Ver como fica o corte
+              {onFramed ? "Ajustar zoom e posição" : "Ver como fica o corte"}
             </button>
           ) : null}
           <button
             className="sbe-btn danger"
-            onClick={() => onChange("")}
+            onClick={() => setSrc("")}
             type="button"
           >
             <Icon name="trash-2" size={13} />
@@ -765,8 +795,8 @@ function ImageField({
           isVideo={mediaKindOf(staged.file) === "video"}
           mode="confirm"
           onClose={() => setStaged(null)}
-          onConfirm={async () => {
-            await upload(staged.file);
+          onConfirm={async framed => {
+            await upload(staged.file, framed);
             setStaged(null);
           }}
           spec={adSpec}
@@ -775,9 +805,11 @@ function ImageField({
       ) : null}
       {adSpec && viewing && value ? (
         <AdPreviewDialog
+          frame={frame}
           isVideo={isVideoFile(value)}
           mode="view"
           onClose={() => setViewing(false)}
+          onSave={onFramed ? framed => onFramed(value, framed) : undefined}
           spec={adSpec}
           src={value}
         />

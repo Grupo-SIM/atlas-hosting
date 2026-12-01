@@ -670,18 +670,33 @@ export const editorCss = `
 .sbe-adm-off{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:#fff6e5;color:#7a4b00;font-size:12.5px}
 .sbe-review{width:min(520px,100%);max-height:calc(100vh - 48px)}
 .sbe-dialog.sbe-vpop-stage{width:min(900px,100%);max-height:none;border:0;border-radius:0;background:#000;overflow:visible}
-.sbe-adprev{width:760px;max-height:calc(100vh - 32px)}
-.sbe-adprev-body{padding:8px 20px 4px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start;overflow:auto}
-.sbe-adprev-body h4{font-size:12px;font-weight:500;color:var(--mute);margin:0 0 8px;text-transform:none}
-.sbe-adprev-slot{position:relative;width:100%;overflow:hidden;border-radius:8px;background:#e9e7e1;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
-.sbe-adprev-whole{position:relative;width:100%;max-width:300px;overflow:hidden;border-radius:6px;background:#e9e7e1;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
+.sbe-dialog.sbe-adprev{width:min(1120px,100%);max-height:calc(100vh - 32px)}
+.sbe-adprev-body{flex:1 1 auto;min-height:0;padding:10px 20px 4px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 28px;align-items:start;overflow:auto}
+.sbe-adprev-body.wide .sbe-adprev-site{grid-column:1/-1}
+.sbe-adprev-body.wide .sbe-adprev-side{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px;align-items:start}
+.sbe-adprev-body.wide .sbe-adprev-side>h4{grid-column:1/-1}
+.sbe-adprev-body.wide .sbe-adprev-side>.sbe-adprev-cap{grid-column:1;grid-row:3}
+.sbe-adprev-body.wide .sbe-adprev-side>.sbe-adprev-facts{grid-column:2;grid-row:2/4;margin:0}
+.sbe-adprev-body h4{font-size:13px;font-weight:500;color:var(--mute);margin:0 0 8px;text-transform:none}
+.sbe-adprev-slot{position:relative;max-width:100%;margin-inline:auto;overflow:hidden;border-radius:8px;background:#e9e7e1;box-shadow:0 0 0 1px rgba(0,0,0,.12);touch-action:none;user-select:none}
+.sbe-adprev-slot.drag{cursor:grab}
+.sbe-adprev-slot.dragging{cursor:grabbing}
+.sbe-adprev-slot .sbe-adprev-media{pointer-events:none}
+.sbe-adprev-whole{position:relative;max-width:100%;overflow:hidden;border-radius:6px;background:#e9e7e1;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
 .sbe-adprev-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .sbe-adprev-media.full{object-fit:fill}
 .sbe-adprev-keep{position:absolute;box-shadow:0 0 0 999px rgba(20,20,20,.58);outline:2px solid var(--lime);outline-offset:-2px}
-.sbe-adprev-cap{display:block;margin-top:6px;font-size:11px;color:var(--mute)}
-.sbe-adprev-facts{margin:8px 20px 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#55524c}
+.sbe-adprev-cap{display:block;margin-top:6px;font-size:12px;color:var(--mute)}
+.sbe-adprev-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 18px;margin-top:12px}
+.sbe-adprev-zoom{display:flex;align-items:center;gap:8px;flex:1 1 280px;max-width:420px}
+.sbe-adprev-zoom input[type=range]{flex:1;min-width:100px;padding:0;accent-color:#6a5ad8}
+.sbe-adprev-zoom .sbe-btn{width:32px;height:32px;padding:0;justify-content:center;font-size:18px;line-height:1}
+.sbe-adprev-zoom b{flex:none;width:44px;font-size:13px;font-weight:500;text-align:right}
+.sbe-adprev-presets{display:flex;flex-wrap:wrap;gap:6px}
+.sbe-adprev-presets .sbe-btn.on{border-color:#6a5ad8;color:#6a5ad8}
+.sbe-adprev-facts{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.4;color:#55524c}
 .sbe-adprev-facts .warn{color:#92550c}
-@media (max-width:720px){.sbe-adprev-body{grid-template-columns:1fr}}
+@media (max-width:760px){.sbe-adprev-body,.sbe-adprev-body.wide .sbe-adprev-side{grid-template-columns:minmax(0,1fr)}.sbe-adprev-body.wide .sbe-adprev-side>*{grid-column:1!important;grid-row:auto!important}.sbe-adprev-body.wide .sbe-adprev-side>.sbe-adprev-facts{margin-top:12px}}
 .sbe-vpop{background:rgba(11,11,11,.8);padding:56px 12px 16px}
 .sbe-vpop-stage{position:relative;width:min(900px,100%);aspect-ratio:16/9;background:#000;box-shadow:0 0 8px rgba(0,0,0,.6)}
 .sbe-vpop-stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
