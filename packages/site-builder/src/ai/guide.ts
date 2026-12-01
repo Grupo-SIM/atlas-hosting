@@ -33,7 +33,7 @@ Três áreas lado a lado:
 - **X** (canto direito): sai do editor.
 
 ## Barra de dispositivo (abaixo da barra superior)
-Desktop · Tablet · Celular (alterna a largura do canvas; mostra largura em px e zoom). À direita: dica de atalhos e **Restaurar original** (volta o site ao template; só aparece em sites criados de template; pede confirmação).
+Desktop · Tablet · Celular (alterna a largura do canvas; mostra largura em px e zoom). **Zoom no conteúdo**: pinça no trackpad, Ctrl + roda do mouse ou pinça com dois dedos na tela do tablet/celular (arrastar os dois dedos também move), de 10% a 300%, com o ponto sob os dedos parado; aparece **"Ajustar à tela"** para voltar ao zoom que faz o site caber, e trocar Desktop/Tablet/Celular também volta. À direita: dica de atalhos e **Restaurar original** (volta o site ao template; só aparece em sites criados de template; pede confirmação).
 
 ## Painel esquerdo
 ### Aba Camadas

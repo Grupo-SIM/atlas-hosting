@@ -95,7 +95,9 @@ export const editorCss = `
 .sbe-link{background:transparent;border:0;font-size:12px;color:#55524c;text-decoration:underline;padding:0}
 .sbe-spacer{flex:1}
 
-.sbe-canvas{flex:1;overflow:auto;background:#f3f1ec;padding:16px;min-height:0}
+.sbe-canvas{flex:1;overflow:auto;background:#f3f1ec;padding:16px;min-height:0;touch-action:pan-x pan-y}
+/* Zoom com pinça em andamento: as barras flutuantes (posicionadas pelo zoom antigo) somem até terminar. */
+.sbe-zooming .sbq-bar,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
 .sbe-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;border-radius:10px;overflow:clip;box-shadow:0 0 0 1px var(--field),0 10px 30px rgba(30,28,24,.08)}
 .sbe-canvas .sb-block{cursor:default}
 .sbe-frame .sb-block[data-block-type=whatsappFloat]{position:sticky;bottom:0;height:0;z-index:4}

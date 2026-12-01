@@ -55,6 +55,13 @@ import { AdModal } from "./AdModal.js";
 import { AiPanel } from "./AiPanel.js";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog.js";
 import { ContentPanel } from "./ContentPanel.js";
+import {
+  anchorScroll,
+  clampCanvasZoom,
+  fitZoom,
+  pinchZoom,
+  wheelZoom,
+} from "./canvas-zoom.js";
 import { readClip, writeClip } from "./clipboard.js";
 import { deleteTargetFor, duplicateItemsPatch } from "./delete-target.js";
 import { elementTree } from "./dom-tree.js";
@@ -771,6 +778,9 @@ export function SiteEditor({
   const panelWRef = useRef(panelW);
   panelWRef.current = panelW;
   const [device, setDevice] = useState<Device>("desktop");
+  /** Zoom do canvas escolhido pela pessoa (pinça ou Ctrl + roda); `null` = cabe na largura. */
+  const [userZoom, setUserZoom] = useState<number | null>(null);
+  const zoomRef = useRef(1);
   const [availW, setAvailW] = useState(900);
   const [saveState, setSaveState] = useState<
     "error" | "idle" | "saved" | "saving"
@@ -813,6 +823,8 @@ export function SiteEditor({
     blockId: string;
     path: string;
   } | null>(null);
+  const framingRef = useRef(framing);
+  framingRef.current = framing;
   const frameLive = useRef<Frame>({ x: 0, y: 0, z: 1 });
   /**
    * Vários itens do mesmo bloco selecionados juntos (Shift + clique, ou o clique num grupo). Só vale enquanto o
@@ -4723,6 +4735,127 @@ export function SiteEditor({
     window.addEventListener("pointercancel", up);
   };
 
+  // Trocar de aparelho volta o zoom para "cabe na tela".
+  useEffect(() => setUserZoom(null), [device]);
+
+  /**
+   * Zoom no conteúdo: pinça no trackpad (o Chrome/Edge/Firefox mandam Ctrl + roda; o Safari, eventos `gesture*`),
+   * Ctrl + roda do mouse e pinça com dois dedos na tela (tablet/celular, arrastando os dois dedos também move). O ponto
+   * sob os dedos fica no lugar. Durante o gesto o zoom vai direto na moldura (sem redesenhar o editor a cada
+   * movimento) e as barras flutuantes somem; ao terminar, vira estado.
+   */
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const root = canvas.closest<HTMLElement>(".sbe");
+    let live: number | null = null;
+    let commit: ReturnType<typeof setTimeout> | undefined;
+    const zoomAt = (next: number, x: number, y: number) => {
+      const frame = canvas.querySelector<HTMLElement>(".sbe-frame");
+      if (!frame) return;
+      const before = live ?? zoomRef.current;
+      const after = clampCanvasZoom(next);
+      if (after === before) return;
+      const r0 = frame.getBoundingClientRect();
+      frame.style.zoom = String(after);
+      frame.style.setProperty("--sb-sticky-top", `${-16 / after}px`);
+      const r1 = frame.getBoundingClientRect();
+      const { dx, dy } = anchorScroll({
+        frameAfter: r1,
+        frameBefore: r0,
+        point: { x, y },
+        zoomAfter: after,
+        zoomBefore: before,
+      });
+      canvas.scrollLeft += dx;
+      canvas.scrollTop += dy;
+      live = after;
+      root?.classList.add("sbe-zooming");
+      clearTimeout(commit);
+      commit = setTimeout(() => {
+        root?.classList.remove("sbe-zooming");
+        if (live !== null) setUserZoom(live);
+        live = null;
+      }, 180);
+    };
+    const current = () => live ?? zoomRef.current;
+
+    const onWheel = (ev: WheelEvent) => {
+      // Sem Ctrl a roda rola a página; enquadrando uma foto, a roda é o zoom da foto.
+      if (!ev.ctrlKey || framingRef.current) return;
+      ev.preventDefault();
+      zoomAt(wheelZoom(current(), ev.deltaY), ev.clientX, ev.clientY);
+    };
+
+    // Safari (pinça no trackpad): `scale` é relativo ao começo do gesto.
+    let gestureStart = 1;
+    type GestureLike = Event & {
+      clientX: number;
+      clientY: number;
+      scale: number;
+    };
+    const onGestureStart = (ev: Event) => {
+      ev.preventDefault();
+      gestureStart = current();
+    };
+    const onGestureChange = (ev: Event) => {
+      ev.preventDefault();
+      const g = ev as GestureLike;
+      zoomAt(gestureStart * g.scale, g.clientX, g.clientY);
+    };
+
+    // Dois dedos na tela.
+    let pinch: { d0: number; mx: number; my: number; z0: number } | null = null;
+    const two = (ev: TouchEvent) => {
+      const [a, b] = [ev.touches[0], ev.touches[1]];
+      if (!(a && b)) return null;
+      return {
+        d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+        x: (a.clientX + b.clientX) / 2,
+        y: (a.clientY + b.clientY) / 2,
+      };
+    };
+    const onTouchStart = (ev: TouchEvent) => {
+      const t = ev.touches.length === 2 ? two(ev) : null;
+      if (!t) return;
+      ev.preventDefault();
+      pinch = { d0: t.d, mx: t.x, my: t.y, z0: current() };
+    };
+    const onTouchMove = (ev: TouchEvent) => {
+      const t = pinch && ev.touches.length >= 2 ? two(ev) : null;
+      if (!(pinch && t)) return;
+      ev.preventDefault();
+      // Arrastar os dois dedos também move a tela.
+      canvas.scrollLeft -= t.x - pinch.mx;
+      canvas.scrollTop -= t.y - pinch.my;
+      pinch.mx = t.x;
+      pinch.my = t.y;
+      zoomAt(pinchZoom(pinch.z0, pinch.d0, t.d), t.x, t.y);
+    };
+    const onTouchEnd = (ev: TouchEvent) => {
+      if (ev.touches.length < 2) pinch = null;
+    };
+
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("gesturestart", onGestureStart);
+    canvas.addEventListener("gesturechange", onGestureChange);
+    canvas.addEventListener("touchstart", onTouchStart, { passive: false });
+    canvas.addEventListener("touchmove", onTouchMove, { passive: false });
+    canvas.addEventListener("touchend", onTouchEnd);
+    canvas.addEventListener("touchcancel", onTouchEnd);
+    return () => {
+      clearTimeout(commit);
+      root?.classList.remove("sbe-zooming");
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("gesturestart", onGestureStart);
+      canvas.removeEventListener("gesturechange", onGestureChange);
+      canvas.removeEventListener("touchstart", onTouchStart);
+      canvas.removeEventListener("touchmove", onTouchMove);
+      canvas.removeEventListener("touchend", onTouchEnd);
+      canvas.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, []);
+
   /** Roda do mouse sobre a imagem enquadrada = zoom (precisa de listener não passivo). */
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -5375,7 +5508,9 @@ export function SiteEditor({
 
   const dev = DEVICES.find(d => d.id === device) ?? DEVICES[0];
   const devW = dev?.width ?? 1280;
-  const zoom = Math.max(0.05, Math.min(1, (availW - 32) / devW));
+  // Zoom escolhido (pinça, Ctrl + roda); sem ele, o site cabe na largura.
+  const zoom = userZoom ?? fitZoom(availW, devW);
+  zoomRef.current = zoom;
   // Barra de cima: o que sai primeiro quando aperta (indicadores, depois o domínio, depois o texto dos botões).
   const topRoomy = availW >= 900;
   const topCompact = availW < 720;
@@ -6399,12 +6534,22 @@ export function SiteEditor({
           <span className="sbe-muted">
             {devW}px · {Math.round(zoom * 100)}%
           </span>
+          {userZoom !== null ? (
+            <button
+              className="sbe-link"
+              onClick={() => setUserZoom(null)}
+              title="Voltar ao zoom que faz o site caber na tela"
+              type="button"
+            >
+              Ajustar à tela
+            </button>
+          ) : null}
           <span className="sbe-spacer" />
           {availW >= 1000 ? (
             <span className="sbe-muted">
               {handActive
                 ? "Arraste para mover a tela · V volta para a seta"
-                : "Clique seleciona · Duplo clique edita o texto · Ctrl+C / Ctrl+V copia e cola · H mão · Ctrl+Z desfaz"}
+                : "Clique seleciona · Duplo clique edita o texto · Ctrl+C / Ctrl+V copia e cola · H mão · Ctrl+Z desfaz · Pinça ou Ctrl + roda = zoom"}
             </span>
           ) : null}
           {originalSite ? (
