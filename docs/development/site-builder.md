@@ -370,6 +370,18 @@ transparência, o resto JPEG 0,92) e devolve o arquivo; sem nada a cortar vai o 
 sem mensagem (o campo não mostra nada). GIF, SVG e vídeo sobem direto. Foto que o navegador não abre (HEIC fora do
 Safari): `croppableSource` pede `onPreviewImage` — no Atlas, `previewEditorImage` → `POST /api/site-builder/preview-image`,
 que converte com `processUploadedImage` e devolve WebP **sem gravar**. Com Esc, o `Modal` só fecha o de cima.
+Na capa, `measureCoverSlots` (`editor/cover-slots.tsx`) desenha escondido, em 1280px, o Início, a categoria e o post com
+o post já aplicado e a capa `COVER_MARKER` (SVG 3:1), mede cada lugar em que o marcador aparece e agrupa por proporção
+(`groupSlots`; 3:1 = cartão "livre", que segue a imagem); a do maior cartão (a página do post não conta) é a inicial.
+
+## Texto longo não quebra o layout
+
+`renderer/styles.ts`: `.sb` tem `overflow-wrap:break-word` e títulos/parágrafos `anywhere` (palavra sem espaço quebra a
+linha; menus e botões ficam de fora). Título de post nos cartões (heading com link ou dentro de link, e
+`.sb-news-lead-title`) tem `line-clamp` 3 (4 abaixo de 640px), com `:where` para não passar por cima de um `display` do
+template; Zyrion tem a regra própria da lista lateral. O Novo post limita o título a 120 caracteres (`POST_TITLE_MAX`)
+com contador. Medido em todos os templates com categorias, em 390/820/1280px: nenhuma página vaza para o lado por
+causa do texto (antes, 55 de 90 com uma palavra longa).
 
 ## Capa dentro do post
 

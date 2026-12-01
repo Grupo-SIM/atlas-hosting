@@ -221,6 +221,7 @@ ${S} .zy-pl-item img{display:block;width:100%;aspect-ratio:var(--zy-ratio,1);obj
 ${S} .zy-pl-item:hover img{filter:brightness(88%)}
 ${S} .zy-pl-item h4{margin:0 0 4px;font:600 16px/1.3 'Inter',sans-serif}
 ${S} .zy-pl-item h4 a{text-decoration:none}
+${S} .zy-pl-item>div>a:only-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
 ${S} .zy-pl-meta{font:400 12px/1.6 'Inter',sans-serif;color:var(--zy-meta)}
 ${S} .zy-pl.dark h4 a{color:#fff}
 ${S} .zy-pl.dark .zy-pl-meta{color:rgba(255,255,255,.8)}

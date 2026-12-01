@@ -1,10 +1,12 @@
 "use client";
 
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AD_FRAME_DEFAULT, type AdFrame, adFrameStyle } from "../blocks/ads.js";
 import { adFrameCrop } from "./ad-crop.js";
+import { type CoverSlot, ratioName } from "./cover-slots.js";
 import {
   CROP_ASPECTS,
+  type CropAspect,
   cropPlan,
   croppedName,
   croppedType,
@@ -12,6 +14,37 @@ import {
 import { Modal } from "./Modal.js";
 
 const ZOOM_MAX = 4;
+const same = (a: number, b: number) => Math.abs(a - b) / b < 0.025;
+
+/** Desenha o recorte num canvas (lado maior até `maxSide`, ou o tamanho final do plano). */
+function drawCrop(
+  img: HTMLImageElement,
+  plan: NonNullable<ReturnType<typeof cropPlan>>,
+  maxSide?: number
+): HTMLCanvasElement | null {
+  const scale = maxSide
+    ? Math.min(1, maxSide / Math.max(plan.out.w, plan.out.h))
+    : 1;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(plan.out.w * scale));
+  canvas.height = Math.max(1, Math.round(plan.out.h * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const { rect } = plan;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(
+    img,
+    rect.x,
+    rect.y,
+    rect.w,
+    rect.h,
+    0,
+    0,
+    canvas.width,
+    canvas.height
+  );
+  return canvas;
+}
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, v));
 
@@ -25,11 +58,17 @@ export function ImageCropDialog({
   file,
   onCancel,
   onConfirm,
+  slots,
   src,
 }: {
   file: File;
   onCancel: () => void;
   onConfirm: (file: File) => void;
+  /**
+   * Capa de post: onde ela aparece no site e em que proporção (`measureCoverSlots`); `null` enquanto mede. Sem isso
+   * (imagem no meio do texto), só as proporções comuns.
+   */
+  slots?: CoverSlot[] | null;
   src: string;
 }) {
   const imgRef = useRef<HTMLImageElement>(null);
@@ -42,7 +81,35 @@ export function ImageCropDialog({
   const [error, setError] = useState("");
   const done = useRef(false);
 
-  const ratio = CROP_ASPECTS[aspect]?.ratio ?? null;
+  // As proporções comuns e as que os cartões deste site usam (ex.: 16:10), sem repetir.
+  const fixedSlots = useMemo(
+    () =>
+      (slots ?? []).filter(
+        (s): s is CoverSlot & { ratio: number } => s.ratio !== null
+      ),
+    [slots]
+  );
+  const aspects: CropAspect[] = useMemo(() => {
+    const list = [...CROP_ASPECTS];
+    for (const s of fixedSlots)
+      if (!list.some(a => a.ratio !== null && same(a.ratio, s.ratio)))
+        list.push({ label: ratioName(s.ratio), ratio: s.ratio });
+    return list;
+  }, [fixedSlots]);
+  const slotOf = (a: CropAspect) =>
+    a.ratio === null
+      ? undefined
+      : fixedSlots.find(s => same(s.ratio, a.ratio as number));
+  // Quando a medida chega, começa na proporção mais usada pelos cartões (se a pessoa ainda não escolheu).
+  const chose = useRef(false);
+  useEffect(() => {
+    if (chose.current || !fixedSlots[0]) return;
+    const top = fixedSlots[0].ratio;
+    const i = aspects.findIndex(a => a.ratio !== null && same(a.ratio, top));
+    if (i >= 0) setAspect(i);
+  }, [aspects, fixedSlots]);
+
+  const ratio = aspects[aspect]?.ratio ?? null;
   const boxRatio = ratio ?? (dims ? dims.w / dims.h : 16 / 9);
   const plan = dims ? cropPlan(dims, ratio, frame) : null;
 
@@ -112,6 +179,27 @@ export function ImageCropDialog({
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
+  // "Como fica": o recorte atual, pequeno, nos cartões do site (atualiza pouco depois de parar de mexer).
+  const [preview, setPreview] = useState("");
+  const planKey = plan
+    ? `${plan.rect.x},${plan.rect.y},${plan.rect.w},${plan.rect.h}`
+    : "";
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!(plan && img && slots?.length)) return;
+    const t = setTimeout(() => {
+      try {
+        setPreview(
+          drawCrop(img, plan, 480)?.toDataURL("image/jpeg", 0.8) ?? ""
+        );
+      } catch {
+        setPreview("");
+      }
+    }, 120);
+    return () => clearTimeout(t);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: refaz quando o recorte muda (planKey)
+  }, [planKey, slots]);
+
   const confirm = async (close: () => void) => {
     const img = imgRef.current;
     if (!(plan && img)) return;
@@ -125,16 +213,10 @@ export function ImageCropDialog({
     setBusy(true);
     setError("");
     try {
-      const canvas = document.createElement("canvas");
-      canvas.width = plan.out.w;
-      canvas.height = plan.out.h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx)
-        throw new Error("Este navegador não consegue recortar a imagem.");
       // O corte é sobre a imagem que está na tela (o arquivo, ou a prévia convertida da foto HEIC).
-      const { rect, out } = plan;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, out.w, out.h);
+      const canvas = drawCrop(img, plan);
+      if (!canvas)
+        throw new Error("Este navegador não consegue recortar a imagem.");
       const type = croppedType(file.type || file.name);
       const blob = await new Promise<Blob | null>(resolve =>
         canvas.toBlob(resolve, type, 0.92)
@@ -175,21 +257,54 @@ export function ImageCropDialog({
           </header>
           <div className="sbe-crop-body">
             <div className="sbe-crop-aspects">
-              {CROP_ASPECTS.map((a, i) => (
-                <button
-                  aria-pressed={aspect === i}
-                  className={aspect === i ? "on" : ""}
-                  key={a.label}
-                  onClick={() => {
-                    setAspect(i);
-                    setFrame(f => ({ ...f, x: 50, y: 50 }));
-                  }}
-                  type="button"
-                >
-                  {a.label}
-                </button>
-              ))}
+              {aspects.map((a, i) => {
+                const used = slotOf(a);
+                return (
+                  <button
+                    aria-pressed={aspect === i}
+                    className={[aspect === i ? "on" : "", used ? "used" : ""]
+                      .filter(Boolean)
+                      .join(" ")}
+                    key={a.label}
+                    onClick={() => {
+                      chose.current = true;
+                      setAspect(i);
+                      setFrame(f => ({ ...f, x: 50, y: 50 }));
+                    }}
+                    title={
+                      used
+                        ? `Usada neste site: ${used.where.join(", ")}`
+                        : undefined
+                    }
+                    type="button"
+                  >
+                    {a.label}
+                  </button>
+                );
+              })}
             </div>
+            {slots === null ? (
+              <small className="sbe-crop-info">
+                Vendo as proporções dos cartões deste site…
+              </small>
+            ) : slots?.length ? (
+              <ul
+                aria-label="Onde a capa aparece neste site"
+                className="sbe-crop-slots"
+              >
+                <li className="head">
+                  Onde a capa aparece neste site (no computador):
+                </li>
+                {slots.map(s => (
+                  <li key={`${s.ratio}`}>
+                    <b>{s.ratio === null ? "Livre" : ratioName(s.ratio)}</b>{" "}
+                    {s.ratio === null
+                      ? `(acompanha a imagem): ${s.where.join(", ")}`
+                      : `· ${s.where.join(", ")}`}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <div
               className={dragging ? "sbe-crop-box dragging" : "sbe-crop-box"}
               onPointerCancel={endDrag}
@@ -255,6 +370,23 @@ export function ImageCropDialog({
                 Centralizar
               </button>
             </div>
+            {fixedSlots.length && preview ? (
+              <div className="sbe-crop-cards">
+                <b>Como fica no site</b>
+                <div>
+                  {fixedSlots.slice(0, 3).map(s => (
+                    <figure key={s.ratio}>
+                      <span style={{ aspectRatio: `${s.ratio}` }}>
+                        <img alt="" src={preview} />
+                      </span>
+                      <figcaption>
+                        {ratioName(s.ratio)} · {s.where.join(", ")}
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <small className="sbe-crop-info">
               {failed
                 ? "Não foi possível abrir esta imagem aqui."

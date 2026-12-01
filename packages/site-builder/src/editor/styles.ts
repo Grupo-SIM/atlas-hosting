@@ -573,6 +573,8 @@ export const editorCss = `
 .sbe-modal-area .sbe-newpost .sbe-post-form{min-height:0;overflow:auto;padding-right:6px}
 .sbe-modal-area .sbe-newpost .sbe-post-live-col{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
 .sbe-post-cover{display:flex;flex-direction:column;gap:2px}
+.sbe-title-count{font-size:11.5px;line-height:1.4;color:var(--mute)}
+.sbe-title-count.warn{color:#92550c}
 .sbe-post-cover-note{font-size:11.5px;line-height:1.45;color:var(--mute)}
 .sbe-post-live-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .sbe-post-live-head b{font-size:12px;font-weight:500;color:var(--mute)}
@@ -944,6 +946,18 @@ export const editorCss = `
 .sbe .sbe-crop-zoom input[type=range]{flex:1;width:auto;min-width:80px;accent-color:#6a5ad8}
 .sbe-crop-zoom .sbe-btn{flex:none;justify-content:center;min-width:32px;height:32px;padding:0 10px}
 .sbe-crop-info{font-size:12.5px;color:var(--mute);text-align:center}
+.sbe .sbe-crop-aspects button.used{border-color:#6a5ad8;color:#4c3fb3}
+.sbe .sbe-crop-aspects button.used.on{background:#6a5ad8;border-color:#6a5ad8;color:#fff}
+.sbe-crop-slots{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12.5px;color:var(--mute);text-align:center}
+.sbe-crop-slots b{color:#4c3fb3;font-weight:600}
+.sbe-crop-slots li.head{font-size:12px;color:var(--mute)}
+.sbe-crop-cards{width:100%;display:flex;flex-direction:column;gap:6px}
+.sbe-crop-cards>b{font-size:12px;font-weight:500;color:var(--mute);text-align:center}
+.sbe-crop-cards>div{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.sbe-crop-cards figure{margin:0;display:flex;flex-direction:column;gap:4px;width:150px}
+.sbe-crop-cards figure span{display:block;width:100%;overflow:hidden;border-radius:6px;background:#e9e7e1;box-shadow:0 0 0 1px rgba(0,0,0,.1)}
+.sbe-crop-cards figure img{display:block;width:100%;height:100%;object-fit:cover}
+.sbe-crop-cards figcaption{font-size:11px;line-height:1.3;color:var(--mute);text-align:center}
 
 /* ---------- Responsivo: gavetas (tablet) e celular. A classe vem do SiteEditor pela largura do editor. ---------- */
 .sbe{height:calc(100dvh - 4rem)}

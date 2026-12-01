@@ -15,6 +15,11 @@ import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { mediaKindOf as fileKindOf } from "../upload-limits.js";
 import { FieldInput } from "./fields.js";
+import {
+  COVER_MARKER,
+  type CoverSlot,
+  measureCoverSlots,
+} from "./cover-slots.js";
 import { croppableSource, ImageCropDialog } from "./ImageCropDialog.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
@@ -136,9 +141,12 @@ export function PostModal({
     file: File;
     reject: () => void;
     resolve: (file: File) => void;
+    /** Capa: onde aparece e em que proporção (`null` enquanto mede; ausente na imagem do texto). */
+    slots?: CoverSlot[] | null;
     src: string;
   } | null>(null);
-  const uploadImage = onUploadImage
+  const makeUpload = (cover: boolean) =>
+    onUploadImage
     ? async (file: File): Promise<string> => {
         const skip =
           fileKindOf(file) !== "image" ||
@@ -147,20 +155,30 @@ export function PostModal({
         const src = skip ? null : await croppableSource(file, onPreviewImage);
         if (!src) return onUploadImage(file);
         try {
-          const chosen = await new Promise<File>((resolve, reject) =>
+          const chosen = await new Promise<File>((resolve, reject) => {
             setCropping({
               file,
               reject: () => reject(new Error("")),
               resolve,
+              slots: cover ? null : undefined,
               src,
-            })
-          );
+            });
+            // Capa: mede os cartões do site com o post já colocado (o modal abre antes, e as proporções chegam).
+            if (cover)
+              void measureCover()
+                .catch(() => [] as CoverSlot[])
+                .then(slots =>
+                  setCropping(c => (c && c.src === src ? { ...c, slots } : c))
+                );
+          });
           return await onUploadImage(chosen);
         } finally {
           URL.revokeObjectURL(src);
         }
       }
     : undefined;
+  const uploadCover = makeUpload(true);
+  const uploadInline = makeUpload(false);
   // Sem categorias, as "abas" são as páginas.
   const pagesMode = targets.categories.length === 0;
   const tabs = pagesMode ? targets.pages : targets.categories;
@@ -239,6 +257,40 @@ export function PostModal({
     !post && pagesMode && tab.startsWith("page:")
       ? { id: tab.slice(5), kind: "page" }
       : null;
+
+  /**
+   * Onde a capa deste post aparece no site e em que proporção: aplica o post (novo, aberto ou da página) com a capa
+   * marcador e mede o início, a página da categoria e a do próprio post.
+   */
+  const measureCover = async (): Promise<CoverSlot[]> => {
+    const withMark = { ...content, media: COVER_MARKER, mediaKind: "image" as const };
+    let marked: Site | null = null;
+    let postPage: string | undefined;
+    let catId: string | null = null;
+    if (post && form) {
+      marked = applyPostForm(site, post.id, { ...form, media: COVER_MARKER, mediaKind: "image" });
+      postPage = path;
+      catId = form.category.slice(4) || null;
+    } else if (pageHost) {
+      marked = applyContent(site, pageHost, withMark, blockId)?.site ?? null;
+    } else {
+      const res = applyDraft(site, toPostDraft(tab, withMark, layout), null);
+      marked = res?.site ?? null;
+      postPage = res?.path;
+      catId = tab.startsWith("cat:") ? tab.slice(4) : null;
+    }
+    if (!marked) return [];
+    const cat = site.categories.find(c => c.id === catId);
+    const pages = [
+      { label: "Início", path: "/" },
+      ...(cat ? [{ label: cat.name, path: `/category/${cat.slug}/` }] : []),
+      ...(pageHost ? [{ label: "Esta página", path }] : []),
+      ...(postPage
+        ? [{ card: false, label: "Página do post", path: postPage }]
+        : []),
+    ];
+    return measureCoverSlots(marked, pages);
+  };
 
   const apply = (edit: AppliedEdit, message: string, nextPath?: string) => {
     onApply(edit);
@@ -392,6 +444,7 @@ export function PostModal({
                 cropping.resolve(file);
                 setCropping(null);
               }}
+              slots={cropping.slots}
               src={cropping.src}
             />
           ) : null}
@@ -432,11 +485,13 @@ export function PostModal({
                     <span>Título</span>
                     <input
                       aria-invalid={tried && !form.title.trim()}
+                      maxLength={POST_TITLE_MAX}
                       onChange={e => setF({ title: e.target.value })}
                       ref={titleRef}
                       type="text"
                       value={form.title}
                     />
+                    <TitleCount value={form.title} />
                   </label>
                   <label className="sbe-field">
                     <span>Aba (categoria do post)</span>
@@ -464,7 +519,7 @@ export function PostModal({
                       setF({ media: v, mediaKind: v ? "image" : "none" })
                     }
                     onPostPage={coverOnPostPage}
-                    onUpload={uploadImage}
+                    onUpload={uploadCover}
                     value={form.media}
                   />
                   {form.textEditable ? (
@@ -472,7 +527,7 @@ export function PostModal({
                       key={`${path}:${formKey}`}
                       label="Texto do post"
                       onChange={text => setF({ text })}
-                      onUpload={uploadImage}
+                      onUpload={uploadInline}
                       placeholder="Escreva o texto. Use a barra acima para título, subtítulo, negrito, link…"
                       value={form.text}
                     />
@@ -555,6 +610,7 @@ export function PostModal({
                     <span>Título{pagesMode ? " (opcional)" : ""}</span>
                     <input
                       aria-invalid={tried && !pagesMode && !content.title.trim()}
+                      maxLength={POST_TITLE_MAX}
                       onChange={e =>
                         setContent(c => ({ ...c, title: e.target.value }))
                       }
@@ -562,6 +618,7 @@ export function PostModal({
                       type="text"
                       value={content.title}
                     />
+                    <TitleCount value={content.title} />
                   </label>
                   {pagesMode ? (
                     <MediaField
@@ -572,7 +629,7 @@ export function PostModal({
                       onChange={(mediaKind, media) =>
                         setContent(c => ({ ...c, media, mediaKind }))
                       }
-                      onUpload={uploadImage}
+                      onUpload={uploadCover}
                     />
                   ) : (
                     <CoverField
@@ -584,7 +641,7 @@ export function PostModal({
                         }))
                       }
                       onPostPage={coverOnPostPage}
-                      onUpload={uploadImage}
+                      onUpload={uploadCover}
                       value={content.mediaKind === "image" ? content.media : ""}
                     />
                   )}
@@ -592,7 +649,7 @@ export function PostModal({
                     key={`${path}:${formKey}`}
                     label="Texto (opcional)"
                     onChange={text => setContent(c => ({ ...c, text }))}
-                    onUpload={uploadImage}
+                    onUpload={uploadInline}
                     placeholder="Escreva o texto. Use a barra acima para título, subtítulo, negrito, link…"
                     value={content.text}
                   />
@@ -619,6 +676,29 @@ export function PostModal({
         </>
       )}
     </Modal>
+  );
+}
+
+/**
+ * Limite do título do post: até aqui ele não quebra o layout em nenhum template (medido em celular, tablet e
+ * computador). Nos cartões o título mostra até 3 linhas (4 no celular) e o resto vira "…"; no post aparece inteiro.
+ */
+export const POST_TITLE_MAX = 120;
+/** A partir daqui o título costuma passar das linhas dos cartões (aparece com "…"). */
+const POST_TITLE_CARD = 80;
+
+function TitleCount({ value }: { value: string }) {
+  const n = value.length;
+  return (
+    <small
+      aria-live="polite"
+      className={n > POST_TITLE_CARD ? "sbe-title-count warn" : "sbe-title-count"}
+    >
+      {n}/{POST_TITLE_MAX}
+      {n > POST_TITLE_CARD
+        ? " · longo: nos cartões ele termina em “…” (até 3 linhas no computador, 4 no celular); no post aparece inteiro."
+        : " · nos cartões o título aparece em até 3 linhas (4 no celular)."}
+    </small>
   );
 }
 

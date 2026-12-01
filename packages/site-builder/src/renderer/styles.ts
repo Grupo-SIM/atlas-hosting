@@ -57,6 +57,15 @@ export const siteCss = `
 .sb h3{font-size:clamp(1.5rem,2.2vw,2rem);line-height:1.1}
 .sb h4{font-size:1.5rem}
 .sb p{margin:0 0 1em}
+/* Palavra longa sem espaço (link colado, título comprido) quebra a linha em vez de empurrar o layout para o lado, em
+   qualquer tela. Menus e botões ficam de fora: lá a palavra não deve ser partida no meio. */
+.sb{overflow-wrap:break-word}
+.sb :is(h1,h2,h3,h4,h5,h6,p,blockquote,figcaption,dd,td){overflow-wrap:anywhere}
+/* Título de post nos cartões (título que é link): até 3 linhas no computador e no tablet, 4 no celular; o resto vira
+   "…" e o título inteiro fica no post. Com :where (especificidade zero), o template que já define o próprio display
+   do título manda nele. */
+:where(.sb) :where(h2,h3,h4,h5):has(> a[href]),:where(.sb) :where(a[href]) :where(h2,h3,h4,h5),:where(.sb) .sb-news-lead-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+@media (max-width:640px){:where(.sb) :where(h2,h3,h4,h5):has(> a[href]),:where(.sb) :where(a[href]) :where(h2,h3,h4,h5),:where(.sb) .sb-news-lead-title{-webkit-line-clamp:4;line-clamp:4}}
 .sb img{max-width:100%;display:block}
 .sb video{max-width:100%;display:block}
 .sb .sb-media-embed{display:block;width:100%;max-width:100%;height:auto;border:0;background:#000}
