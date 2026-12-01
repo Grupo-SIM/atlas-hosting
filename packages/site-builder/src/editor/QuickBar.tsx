@@ -418,9 +418,9 @@ function ImportedEditor({ media }: { media: QuickMedia }) {
   );
 }
 
-/** Janela de edição da imagem ou do vídeo clicado; abre sozinha ao clicar. */
+/** Janela de edição da imagem ou do vídeo clicado; começa fechada (abre no botão "Imagem"/"Vídeo"). */
 function MediaMenu({ media }: { media: QuickMedia }) {
-  const { open, ref, setOpen } = usePopover(true);
+  const { open, ref, setOpen } = usePopover();
   const label =
     media.mode === "image"
       ? "Imagem"
