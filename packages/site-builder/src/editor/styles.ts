@@ -522,7 +522,6 @@ export const editorCss = `
 .sbe-leftfoot{flex:none;padding:10px;border-top:1px solid var(--line2);background:var(--panel)}
 .sbe-leftfoot{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sbe-leftfoot .sbe-btn{width:100%;justify-content:center;padding-inline:8px}
-.sbe-leftfoot .sbe-btn:nth-child(3){grid-column:1/-1}
 .sbe-tabgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .sbe .sbe-tabgrid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;height:58px;padding:6px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--mute);font-size:12px;font-weight:500;transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
 .sbe .sbe-tabgrid button:hover{color:var(--ink);border-color:#d4d0c6}
@@ -952,6 +951,7 @@ export const editorCss = `
 .sbe-phonenav{flex:none;display:flex;height:calc(58px + env(safe-area-inset-bottom,0px));padding:0 4px env(safe-area-inset-bottom,0px);background:var(--panel);border-top:1px solid var(--line);z-index:41;position:relative}
 .sbe .sbe-phonenav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px 0;border:0;background:transparent;color:var(--mute);font-size:10.5px;font-weight:500;position:relative}
 .sbe .sbe-phonenav button.on{color:var(--ink)}
+@media (max-width:380px){.sbe .sbe-phonenav button{font-size:9.5px;gap:2px}.sbe .sbe-phonenav{padding-inline:2px}}
 .sbe .sbe-phonenav button.on svg{color:var(--violet)}
 .sbe .sbe-phonenav button.on::before{content:"";position:absolute;top:0;left:22%;right:22%;height:2px;border-radius:0 0 2px 2px;background:var(--violet)}
 .sbe .sbe-phonenav button.dot::after{content:"";position:absolute;top:8px;left:calc(50% + 8px);width:7px;height:7px;border-radius:50%;background:var(--violet)}
@@ -962,8 +962,7 @@ export const editorCss = `
 .sbe-phone .sbe-lime{padding:7px 12px}
 .sbe-phone .sbe-bar2{padding:4px 8px}
 .sbe-phone .sbe-canvas{padding:8px}
-.sbe-phone .sbe-leftfoot{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px}
-.sbe-phone .sbe-leftfoot .sbe-btn:nth-child(3){grid-column:auto}
+.sbe-phone .sbe-leftfoot{gap:6px;padding:8px}
 .sbe-phone .sbe-leftfoot .sbe-btn{padding:8px 4px;font-size:12px;gap:4px}
 .sbe-phone .sbe-toast{top:auto;bottom:72px;max-width:calc(100% - 24px);white-space:normal}
 @media (hover:none){.sbl-mine .sbl-del{display:flex}}

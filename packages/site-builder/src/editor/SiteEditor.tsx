@@ -6072,6 +6072,15 @@ export function SiteEditor({
                 IA{ai ? null : <span className="sbe-soon">BREVE</span>}
               </span>
             </button>
+            {/* Não é aba: abre o modal "Vídeos no site". */}
+            <button
+              onClick={() => setVideos(true)}
+              title="Vídeos do YouTube (vídeos, Shorts e lives) ou de outras plataformas: coloque em posts, Vídeos curtos e anúncios"
+              type="button"
+            >
+              <Icon name="video" size={18} />
+              Vídeos
+            </button>
           </div>
         </div>
 
@@ -6253,15 +6262,6 @@ export function SiteEditor({
           >
             <Icon name="image" size={14} />
             Anúncios
-          </button>
-          <button
-            className="sbe-btn round"
-            onClick={() => setVideos(true)}
-            title="Vídeos do YouTube (vídeos, Shorts e lives) ou de outras plataformas: coloque em posts, Vídeos curtos e anúncios"
-            type="button"
-          >
-            <Icon name="video" size={14} />
-            Vídeos
           </button>
         </div>
       </aside>
@@ -7274,6 +7274,16 @@ export function SiteEditor({
               </button>
             );
           })}
+          <button
+            onClick={() => {
+              revealCanvas();
+              setVideos(true);
+            }}
+            type="button"
+          >
+            <Icon name="video" size={18} />
+            Vídeos
+          </button>
           <button
             aria-pressed={rightOpen}
             className={[rightOpen ? "on" : "", selected ? "dot" : ""]
