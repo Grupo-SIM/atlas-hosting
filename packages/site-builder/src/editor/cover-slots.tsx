@@ -25,6 +25,9 @@ export interface CoverSlot {
   count: number;
   /** Maior área (px²) em que apareceu: o lugar maior (o cartão principal) vem primeiro. */
   area: number;
+  /** Tamanho (px, na largura de computador) do maior lugar com essa proporção: o quadro do recorte usa esse. */
+  h: number;
+  w: number;
 }
 
 const NAMED: [number, string][] = [
@@ -56,7 +59,13 @@ export function ratioName(ratio: number): string {
  * ex.: a Manchete), depois as outras.
  */
 export function groupSlots(
-  measures: { area?: number; ratio: number; where: string }[]
+  measures: {
+    area?: number;
+    h?: number;
+    ratio: number;
+    w?: number;
+    where: string;
+  }[]
 ): CoverSlot[] {
   const out: CoverSlot[] = [];
   for (const m of measures) {
@@ -68,11 +77,17 @@ export function groupSlots(
         : Math.abs(s.ratio - ratio) / ratio < 0.025
     );
     const area = m.area ?? 0;
+    const w = Math.round(m.w ?? 0);
+    const h = Math.round(m.h ?? 0);
     if (same) {
       same.count++;
       same.area = Math.max(same.area, area);
+      if (w * h > same.w * same.h) {
+        same.w = w;
+        same.h = h;
+      }
       if (!same.where.includes(m.where)) same.where.push(m.where);
-    } else out.push({ area, count: 1, ratio, where: [m.where] });
+    } else out.push({ area, count: 1, h, ratio, w, where: [m.where] });
   }
   return out.sort((a, b) => b.area - a.area || b.count - a.count);
 }
@@ -95,7 +110,13 @@ export async function measureCoverSlots(
   host.setAttribute("aria-hidden", "true");
   host.style.cssText = `position:fixed;left:-30000px;top:0;width:${width}px;visibility:hidden;pointer-events:none;contain:layout`;
   document.body.appendChild(host);
-  const measures: { area: number; ratio: number; where: string }[] = [];
+  const measures: {
+    area: number;
+    h: number;
+    ratio: number;
+    w: number;
+    where: string;
+  }[] = [];
   try {
     for (const page of pages) {
       const root = createRoot(host);
@@ -117,7 +138,9 @@ export async function measureCoverSlots(
         if (r.width >= 40 && r.height >= 20)
           measures.push({
             area: page.card === false ? 0 : r.width * r.height,
+            h: r.height,
             ratio: r.width / r.height,
+            w: r.width,
             where: page.label,
           });
       }

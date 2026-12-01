@@ -75,7 +75,9 @@ export function ImageCropDialog({
   const boxRef = useRef<HTMLDivElement>(null);
   const [dims, setDims] = useState<{ h: number; w: number } | null>(null);
   const [failed, setFailed] = useState(false);
-  const [aspect, setAspect] = useState(0);
+  /** Proporção escolhida (índice em `aspects`); `null` = automático: o cartão principal deste post (ou Original). */
+  const [aspect, setAspect] = useState<number | null>(null);
+  const [showOthers, setShowOthers] = useState(false);
   const [frame, setFrame] = useState<AdFrame>(AD_FRAME_DEFAULT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -100,16 +102,20 @@ export function ImageCropDialog({
     a.ratio === null
       ? undefined
       : fixedSlots.find(s => same(s.ratio, a.ratio as number));
-  // Quando a medida chega, começa na proporção mais usada pelos cartões (se a pessoa ainda não escolheu).
-  const chose = useRef(false);
-  useEffect(() => {
-    if (chose.current || !fixedSlots[0]) return;
-    const top = fixedSlots[0].ratio;
-    const i = aspects.findIndex(a => a.ratio !== null && same(a.ratio, top));
-    if (i >= 0) setAspect(i);
-  }, [aspects, fixedSlots]);
-
-  const ratio = aspects[aspect]?.ratio ?? null;
+  const indexOf = (r: number) =>
+    aspects.findIndex(a => a.ratio !== null && same(a.ratio, r));
+  // Sem escolha da pessoa, vale o cartão principal do post (o maior lugar onde a capa aparece); sem medida, Original.
+  const main = fixedSlots[0];
+  const current = aspect ?? (main ? Math.max(0, indexOf(main.ratio)) : 0);
+  const pick = (i: number) => {
+    setAspect(i);
+    setFrame(f => ({ ...f, x: 50, y: 50 }));
+  };
+  const ratio = aspects[current]?.ratio ?? null;
+  const slot = aspects[current] ? slotOf(aspects[current]) : undefined;
+  const others = aspects
+    .map((a, i) => ({ a, i }))
+    .filter(({ a }) => a.ratio !== null && !slotOf(a));
   const boxRatio = ratio ?? (dims ? dims.w / dims.h : 16 / 9);
   const plan = dims ? cropPlan(dims, ratio, frame) : null;
 
@@ -250,60 +256,80 @@ export function ImageCropDialog({
             <div>
               <h3>Ajustar imagem</h3>
               <p>
-                Escolha a proporção, aproxime e arraste para escolher a parte
-                que fica. O que sair do quadro é cortado antes de enviar.
+                {slots === undefined
+                  ? "Escolha a proporção, aproxime e arraste para escolher a parte que fica. O que sair do quadro é cortado antes de enviar."
+                  : "O quadro é o cartão em que este post vai aparecer: aproxime e arraste para escolher a parte que fica. O que sair dele é cortado antes de enviar."}
               </p>
             </div>
           </header>
           <div className="sbe-crop-body">
-            <div className="sbe-crop-aspects">
-              {aspects.map((a, i) => {
-                const used = slotOf(a);
-                return (
+            {slots === null ? (
+              <small className="sbe-crop-info">
+                Vendo os cartões em que este post vai aparecer…
+              </small>
+            ) : null}
+            {fixedSlots.length ? (
+              <>
+                <b className="sbe-crop-title">Cartão deste post</b>
+                <div className="sbe-crop-aspects">
+                  {fixedSlots.map((s, n) => {
+                    const i = indexOf(s.ratio);
+                    return (
+                      <button
+                        aria-pressed={current === i}
+                        className={current === i ? "card on" : "card"}
+                        key={s.ratio}
+                        onClick={() => pick(i)}
+                        title={`No site: ${s.w} × ${s.h} px (computador)`}
+                        type="button"
+                      >
+                        <span>
+                          {s.where.join(", ")}
+                          {n === 0 ? " · principal" : ""}
+                        </span>
+                        <small>{ratioName(s.ratio)}</small>
+                      </button>
+                    );
+                  })}
                   <button
-                    aria-pressed={aspect === i}
-                    className={[aspect === i ? "on" : "", used ? "used" : ""]
-                      .filter(Boolean)
-                      .join(" ")}
+                    aria-pressed={current === 0}
+                    className={current === 0 ? "card on" : "card"}
+                    onClick={() => pick(0)}
+                    type="button"
+                  >
+                    <span>Imagem inteira</span>
+                    <small>Original</small>
+                  </button>
+                </div>
+                <button
+                  aria-expanded={showOthers}
+                  className="sbe-link"
+                  onClick={() => setShowOthers(v => !v)}
+                  type="button"
+                >
+                  {showOthers
+                    ? "Esconder outras proporções"
+                    : "Outras proporções"}
+                </button>
+              </>
+            ) : null}
+            {!fixedSlots.length || showOthers ? (
+              <div className="sbe-crop-aspects">
+                {(fixedSlots.length
+                  ? others
+                  : aspects.map((a, i) => ({ a, i }))
+                ).map(({ a, i }) => (
+                  <button
+                    aria-pressed={current === i}
+                    className={current === i ? "on" : ""}
                     key={a.label}
-                    onClick={() => {
-                      chose.current = true;
-                      setAspect(i);
-                      setFrame(f => ({ ...f, x: 50, y: 50 }));
-                    }}
-                    title={
-                      used
-                        ? `Usada neste site: ${used.where.join(", ")}`
-                        : undefined
-                    }
+                    onClick={() => pick(i)}
                     type="button"
                   >
                     {a.label}
                   </button>
-                );
-              })}
-            </div>
-            {slots === null ? (
-              <small className="sbe-crop-info">
-                Vendo as proporções dos cartões deste site…
-              </small>
-            ) : slots?.length ? (
-              <ul
-                aria-label="Onde a capa aparece neste site"
-                className="sbe-crop-slots"
-              >
-                <li className="head">
-                  Onde a capa aparece neste site (no computador):
-                </li>
-                {slots.map(s => (
-                  <li key={`${s.ratio}`}>
-                    <b>{s.ratio === null ? "Livre" : ratioName(s.ratio)}</b>{" "}
-                    {s.ratio === null
-                      ? `(acompanha a imagem): ${s.where.join(", ")}`
-                      : `· ${s.where.join(", ")}`}
-                  </li>
                 ))}
-              </ul>
+              </div>
             ) : null}
             <div
               className={dragging ? "sbe-crop-box dragging" : "sbe-crop-box"}
@@ -314,7 +340,8 @@ export function ImageCropDialog({
               ref={boxRef}
               style={{
                 aspectRatio: `${boxRatio}`,
-                width: `min(100%, calc(52vh * ${boxRatio.toFixed(4)}))`,
+                // Cartão do site: o quadro tem o tamanho que o cartão mostra (no computador), se couber no modal.
+                width: `min(100%, calc(52vh * ${boxRatio.toFixed(4)})${slot?.w ? `, ${slot.w}px` : ""})`,
               }}
             >
               {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: só carrega a imagem para medir */}
@@ -333,6 +360,13 @@ export function ImageCropDialog({
                 style={adFrameStyle(frame)}
               />
             </div>
+            {slot ? (
+              <small className="sbe-crop-info">
+                Este quadro é o cartão “{slot.where.join(", ")}”: no site ele
+                mostra {slot.w} × {slot.h} px no computador. O que ficar fora
+                dele não aparece.
+              </small>
+            ) : null}
             <div className="sbe-crop-zoom">
               <button
                 aria-label="Afastar"
