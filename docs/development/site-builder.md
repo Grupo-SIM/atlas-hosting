@@ -174,7 +174,10 @@ rolagem; dentro do canvas quem decide é o próprio editor.
 **Caixa que só embrulha outra** (`outerBox` no `SiteEditor`): no clique, hover e arrasto, uma caixa sem texto próprio com um
 filho só é a mesma coisa que a de fora (ex.: `sb-subbar` > `sb-container` > link do Portal) — fica a de fora, até o limite
 do bloco. Conteúdo (`CONTENT_TAGS`: texto, link, mídia, campo) nunca junta. `pressOnBackground` usa
-`pickElement(…, false)`, para a seleção por área continuar começando no fundo exato.
+`pickElement(…, false)`, para a seleção por área continuar começando no fundo exato. `throughEmpty` faz o
+caminho inverso para caixas "fantasma": uma caixa ou link sem texto, com um filho só desenhado fora dela (menos da metade
+sobre a caixa — ex.: o link do logo do Portal à esquerda com a imagem no centro), passa o clique para o filho; ícone
+dentro de botão continua o botão.
 
 **Card em dois cliques** (`pickElement` no `SiteEditor`): `<a>`/`<button>` é um item só no 1º clique (o card de notícia
 é um `<a>` em volta da imagem e do texto); com ele, ou algo de dentro dele, selecionado (`selectedItemEl`), o clique, o

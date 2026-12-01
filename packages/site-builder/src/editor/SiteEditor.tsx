@@ -340,19 +340,50 @@ const CONTENT_TAGS =
  * do bloco: clicar em qualquer ponto da faixa pega o mesmo item, e excluir não some com "dois". Conteúdo (texto,
  * link, mídia) continua sendo pego sozinho.
  */
+/** O elemento tem texto próprio (não só dentro dos filhos)? */
+const ownText = (x: Element) =>
+  Array.from(x.childNodes).some(
+    n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
+  );
+
+/** Filhos que contam na tela (sem `<style>`, `<script>` e `<link>`). */
+const visualKids = (x: Element) =>
+  Array.from(x.children).filter(
+    c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
+  ) as HTMLElement[];
+
+/**
+ * Caixa (ou link) com um elemento só dentro, sem texto, cujo conteúdo é desenhado em outro lugar da tela — ex.: o logo
+ * do cabeçalho do Portal (o link fica à esquerda, vazio, e a imagem dele aparece no centro). Na tela é uma coisa só: o
+ * clique na caixa vazia pega o conteúdo, senão apareciam "link" e "imagem" e excluir o link sumia com o logo. Ícone
+ * dentro de um botão (desenhado dentro dele) continua sendo o botão.
+ */
+function throughEmpty(el: HTMLElement): HTMLElement {
+  let cur = el;
+  for (let i = 0; i < 4; i++) {
+    const kids = visualKids(cur);
+    const kid = kids[0];
+    if (kids.length !== 1 || !kid || ownText(cur)) break;
+    const a = cur.getBoundingClientRect();
+    const b = kid.getBoundingClientRect();
+    const area = b.width * b.height;
+    if (area <= 0) break;
+    const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    const overlap = Math.max(0, ix) * Math.max(0, iy);
+    if (overlap >= area / 2) break;
+    cur = kid;
+  }
+  return cur;
+}
+
 function outerBox(el: HTMLElement, block: HTMLElement): HTMLElement {
-  const own = (x: Element) =>
-    Array.from(x.childNodes).some(
-      n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
-    );
   const isBox = (x: Element) =>
-    !(x.matches(CONTENT_TAGS) || own(x) || x.hasAttribute("data-block-id"));
+    !(x.matches(CONTENT_TAGS) || ownText(x) || x.hasAttribute("data-block-id"));
   if (!isBox(el)) return el;
   let cur = el;
   for (let p = cur.parentElement; p && p !== block; p = cur.parentElement) {
-    const kids = Array.from(p.children).filter(
-      c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
-    );
+    const kids = visualKids(p);
     if (kids.length !== 1 || !isBox(p) || p.classList.contains("sb-free"))
       break;
     cur = p as HTMLElement;
@@ -376,14 +407,14 @@ function pickElement(
   if (target instanceof HTMLImageElement) return target;
   const wrap = target.closest<HTMLElement>("a,button,.sb-header-search");
   if (!(wrap && block.contains(wrap)))
-    return collapse ? outerBox(target, block) : target;
+    return collapse ? throughEmpty(outerBox(target, block)) : target;
   if (
     selected &&
     target !== wrap &&
     (selected === wrap || wrap.contains(selected))
   )
     return target;
-  return wrap;
+  return collapse ? throughEmpty(wrap) : wrap;
 }
 
 /**
