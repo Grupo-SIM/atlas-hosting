@@ -28,7 +28,11 @@ import { isChannelVideoKind } from "../blocks/channel-videos.js";
 import { postPath } from "../blocks/helpers.js";
 import { hubFeedStale } from "../blocks/hub-videos.js";
 import { getBlockDefinition } from "../blocks/registry.js";
-import { type ShortFeedItem, shortFeedStale } from "../blocks/short-sources.js";
+import {
+  SHORT_FEED_TTL_MS,
+  type ShortFeedItem,
+  shortFeedStale,
+} from "../blocks/short-sources.js";
 import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
 import type { Block, PostSource, Site } from "../model/index.js";
 import { dropPlace, movePlace, type Place } from "../model/place.js";
@@ -1109,11 +1113,20 @@ export function SiteEditor({
     }
   }, [site, edit, flash]);
 
-  // "Vídeos em alta" no automático: busca os últimos vídeos, Shorts ou lives do canal quando o canal ou o tipo muda,
-  // ou o guardado tem mais de 6 h (mesmo carregador do botão "Vídeos"). Uma tentativa por bloco, canal e tipo.
+  // "Vídeos em alta" no automático: os últimos vídeos, Shorts ou lives do canal (mesmo carregador do botão "Vídeos"),
+  // quando o canal ou o tipo muda ou o guardado tem mais de 6 h. O bloco guarda um tipo por vez, então o editor lembra
+  // o que já buscou de cada canal e tipo (`hubCache`): alternar Vídeos → Lives → Shorts → Vídeos é na hora, sem buscar
+  // de novo. Resposta que chega depois de o bloco mudar de canal ou tipo não é gravada. Erro: não tenta de novo sozinho.
   const onLoadVideosRef = useRef(onLoadVideos);
   onLoadVideosRef.current = onLoadVideos;
-  const hubTried = useRef(new Set<string>());
+  const hubCache = useRef(
+    new Map<
+      string,
+      { at: number; items: { image: string; title: string; url: string }[] }
+    >()
+  );
+  const hubLoading = useRef(new Set<string>());
+  const hubFailed = useRef(new Set<string>());
   useEffect(() => {
     const load = onLoadVideosRef.current;
     if (!load) return;
@@ -1132,42 +1145,70 @@ export function SiteEditor({
           )
         )
           continue;
-        const key = `${b.id}:${id}:${kind}`;
-        if (hubTried.current.has(key)) continue;
-        hubTried.current.add(key);
+        const source = `${id}:${kind}`;
+        /** Grava no bloco, se ele ainda pede este canal e este tipo no automático. */
+        const write = (
+          items: { image: string; title: string; url: string }[],
+          at: number
+        ) => {
+          const now = findBlock(siteRef.current, b.id);
+          const nowId =
+            (now?.props.channel as { id?: string } | undefined)?.id ?? "";
+          if (
+            now?.props.auto !== "yes" ||
+            nowId !== id ||
+            String(now.props.kind ?? "videos") !== kind
+          )
+            return;
+          edit(
+            updateBlockProps(siteRef.current, b.id, {
+              feed: {
+                at: new Date(at).toISOString(),
+                channel: id,
+                items,
+                kind,
+              },
+            }),
+            {
+              id: b.id,
+              key: `hub-feed:${b.id}`,
+              label: "Vídeos em alta · últimos vídeos do canal",
+            }
+          );
+        };
+        const cached = hubCache.current.get(source);
+        if (cached && Date.now() - cached.at < SHORT_FEED_TTL_MS) {
+          write(cached.items, cached.at);
+          continue;
+        }
+        if (
+          hubLoading.current.has(source) ||
+          hubFailed.current.has(`${b.id}:${source}`)
+        )
+          continue;
+        hubLoading.current.add(source);
         load(id, kind)
           .then(page => {
-            if (!findBlock(siteRef.current, b.id)) return;
             const items = page.items
               .slice(0, 6)
               .map(v => ({ image: v.image, title: v.title, url: v.url }));
-            edit(
-              updateBlockProps(siteRef.current, b.id, {
-                feed: {
-                  at: new Date().toISOString(),
-                  channel: id,
-                  items,
-                  kind,
-                },
-              }),
-              {
-                id: b.id,
-                key: `hub-feed:${b.id}`,
-                label: "Vídeos em alta · últimos vídeos do canal",
-              }
-            );
+            const at = Date.now();
+            hubCache.current.set(source, { at, items });
+            write(items, at);
             if (items.length === 0)
               flash(
                 "Esse canal ainda não tem vídeos desse tipo: aparecem os colados no painel."
               );
           })
-          .catch((error: unknown) =>
+          .catch((error: unknown) => {
+            hubFailed.current.add(`${b.id}:${source}`);
             flash(
               error instanceof Error
                 ? error.message
                 : "Não deu para buscar os vídeos do canal."
-            )
-          );
+            );
+          })
+          .finally(() => hubLoading.current.delete(source));
       }
     }
   }, [site, edit, flash]);
