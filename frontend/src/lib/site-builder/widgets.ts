@@ -15,13 +15,18 @@ import {
 /**
  * Dados do bloco "Economia, agenda e horóscopo" (Portal) de APIs públicas, com cache em memória — os sites publicados
  * pedem a cada visita, e as APIs gratuitas têm limite:
- * - economia: AwesomeAPI, 5 min;
+ * - economia: Ibovespa do Yahoo Finance + dólar e euro da AwesomeAPI, 5 min (uma das duas basta);
  * - jogos do dia: placar da ESPN por liga (data de Brasília), 2 min;
  * - horóscopo: freehoroscopeapi.com (inglês) + tradução do MyMemory, uma vez por signo por dia.
  * Falha numa fonte: devolve o último valor bom dela (ou nada) e as outras seguem.
  */
-const ECONOMY_URL =
-  "https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,BTC-BRL";
+const CURRENCIES_URL =
+  "https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL";
+const IBOVESPA_URL =
+  "https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?interval=1d&range=1d";
+/** O Yahoo recusa pedidos sem User-Agent de navegador. */
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const scoreboardUrl = (league: string, day: string) =>
   `https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${day}`;
 const horoscopeUrl = (sign: string) =>
@@ -48,9 +53,12 @@ async function cached<T>(
   }
 }
 
-async function getJson(url: string): Promise<unknown> {
+async function getJson(
+  url: string,
+  headers: Record<string, string> = {}
+): Promise<unknown> {
   const res = await fetch(url, {
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...headers },
     redirect: "follow",
     signal: AbortSignal.timeout(8000),
   });
@@ -96,7 +104,11 @@ export async function loadWidgets(query: {
   const day = todaySp();
   const [economia, lists, text] = await Promise.all([
     cached("economia", 5 * 60_000, async () => {
-      const eco = parseEconomy(await getJson(ECONOMY_URL));
+      const [currencies, ibovespa] = await Promise.all([
+        getJson(CURRENCIES_URL).catch(() => null),
+        getJson(IBOVESPA_URL, { "User-Agent": BROWSER_UA }).catch(() => null),
+      ]);
+      const eco = parseEconomy(currencies, ibovespa);
       if (!eco) throw new Error("cotação sem dados");
       return eco;
     }),

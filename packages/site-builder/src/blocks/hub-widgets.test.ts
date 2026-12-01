@@ -1,35 +1,66 @@
 import { describe, expect, test } from "bun:test";
 import {
-  brl,
   chunkText,
   parseEconomy,
   parseHoroscope,
+  parseIbovespa,
   parseScoreboard,
   pctLabel,
   widgetsStale,
 } from "./hub-widgets.js";
 
 describe("dados automáticos de Economia, Agenda e Horóscopo", () => {
-  test("AwesomeAPI → dólar do dia com a variação e as cotações", () => {
-    const eco = parseEconomy({
-      BTCBRL: { bid: "331200.5" },
-      EURBRL: { bid: "6.0652" },
-      USDBRL: { bid: "5.5685", pctChange: "-0.75" },
-    });
-    expect(eco?.headline).toBe("Dólar hoje");
-    expect(eco?.sub).toBe(brl(5.5685));
-    expect(eco?.change).toBe(-0.75);
-    expect(eco?.rows.map(r => r.label)).toEqual([
-      "Dólar comercial",
-      "Euro",
-      "Bitcoin",
+  const awesome = {
+    EURBRL: { bid: "6.0632" },
+    USDBRL: { bid: "5.5685", pctChange: "-0.75", timestamp: "1796082175" },
+  };
+  const yahoo = {
+    chart: {
+      result: [
+        {
+          meta: {
+            chartPreviousClose: 176573.34,
+            regularMarketPrice: 178348.23,
+            regularMarketTime: 1796073600,
+          },
+        },
+      ],
+    },
+  };
+
+  test("Yahoo + AwesomeAPI → Ibovespa em destaque, moedas com o valor de compra, hora e fontes", () => {
+    const eco = parseEconomy(awesome, yahoo);
+    expect(eco?.headline).toBe("Ibovespa");
+    expect(eco?.sub).toBe("178.348 pts (+1.774,89)");
+    expect(eco?.change).toBeCloseTo(1.005, 2);
+    expect(eco?.rows).toEqual([
+      { label: "Dólar Comercial", value: "R$ 5,569" },
+      { label: "Euro Comercial", value: "R$ 6,063" },
     ]);
-    expect(parseEconomy({})).toBeUndefined();
+    // o mais recente dos dois: 30/11/2026 20:42:55 em Brasília
+    expect(eco?.updated).toBe("atualizado 30/11/2026 20h42");
+    expect(eco?.source).toBe("fonte: Yahoo Finance · AwesomeAPI");
   });
 
-  test("variação com seta e sinal", () => {
-    expect(pctLabel(-0.75)).toBe("▼ −0,75%");
-    expect(pctLabel(0.2)).toBe("▲ +0,20%");
+  test("sem o Yahoo, o dólar vai para o destaque; sem nada, não há card", () => {
+    const eco = parseEconomy(awesome, { chart: { result: [] } });
+    expect(eco?.headline).toBe("Dólar hoje");
+    expect(eco?.sub).toBe("R$ 5,569");
+    expect(eco?.change).toBe(-0.75);
+    expect(eco?.source).toBe("fonte: AwesomeAPI");
+    expect(parseEconomy({}, null)).toBeUndefined();
+  });
+
+  test("só o Yahoo: Ibovespa sem moedas", () => {
+    const eco = parseEconomy(null, yahoo);
+    expect(eco?.rows).toEqual([]);
+    expect(eco?.source).toBe("fonte: Yahoo Finance");
+    expect(parseIbovespa(yahoo)?.points).toBe(178348.23);
+  });
+
+  test("variação com seta", () => {
+    expect(pctLabel(-0.75)).toBe("▼ 0,75%");
+    expect(pctLabel(1.08)).toBe("▲ 1,08%");
   });
 
   test("placar da ESPN → jogos: antes do jogo com horário, depois com placar, ao vivo marcado", () => {

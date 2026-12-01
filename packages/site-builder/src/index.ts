@@ -35,6 +35,7 @@ export {
   LEAGUES,
   parseEconomy,
   parseHoroscope,
+  parseIbovespa,
   parseScoreboard,
   SIGNS,
   type WidgetsData,

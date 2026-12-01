@@ -386,6 +386,15 @@ ${S} .sb-hub-games{display:flex;flex-direction:column;gap:6px}
 ${S} .sb-hub-panel dl{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin:6px 0}
 ${S} .sb-hub-panel dt{font-weight:700}
 ${S} .sb-hub-panel dd{margin:0;padding:2px 8px;background:#f0f0f0;border-radius:4px;font-size:12px}
+${S} .sb-hub-eco .sb-hub-up,${S} .sb-hub-eco .sb-hub-down{margin:2px 0 10px;font-size:34px;line-height:1}
+${S} .sb-hub-eco .sb-hub-down{color:#dc2626}
+${S} .sb-hub-eco-head{display:flex;justify-content:space-between;padding-top:12px;border-top:1px solid #e4e4e4}
+${S} .sb-hub-eco-head small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+${S} .sb-hub-eco dl{margin:0;gap:10px 12px}
+${S} .sb-hub-eco dt{font-weight:400}
+${S} .sb-hub-eco dd{padding:0;background:none;font-size:14px;font-weight:700;text-align:right}
+${S} .sb-hub-eco-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:auto;padding-top:12px;border-top:1px solid #e4e4e4;font-size:11px}
+${S} .sb-hub-eco-foot small:empty{display:none}
 ${S} .sb-hub-score{font-size:22px;font-weight:700;text-align:center}
 ${S} .sb-hub-live{align-self:center;padding:3px 12px;border-radius:4px;background:var(--hub-green);color:#fff;font-size:11px;font-weight:700;text-transform:uppercase}
 ${S} .sb-hub-videos{padding-top:48px}

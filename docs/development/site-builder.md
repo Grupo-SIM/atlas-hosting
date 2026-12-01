@@ -38,8 +38,9 @@ esses posts (`renderer/post-source.ts`, `withPostSource`; categoria que não exi
 posts pelos links para posts no DOM (ou `posts` já definido) e liga o quadro no topo do `Inspector` e o menu "Posts" da
 `QuickBar`, os dois com `PostSourceControls`.
 
-**Economia, agenda e horóscopo automáticos** (`hubWidgets`, `auto: "yes"`): APIs públicas sem chave — AwesomeAPI
-(dólar/euro/bitcoin), placar da ESPN (`?dates=` de Brasília, até 3 ligas) e freehoroscopeapi.com (inglês) traduzido pelo
+**Economia, agenda e horóscopo automáticos** (`hubWidgets`, `auto: "yes"`): APIs públicas sem chave — Ibovespa do Yahoo Finance
+(`/v8/finance/chart/%5EBVSP`, exige User-Agent de navegador) + dólar/euro comerciais da AwesomeAPI (card no modelo dos portais:
+pontos, %, "Moedas | Compra", "atualizado …" e "fonte: …"; sem o Yahoo, o dólar vira o destaque), placar da ESPN (`?dates=` de Brasília, até 3 ligas) e freehoroscopeapi.com (inglês) traduzido pelo
 MyMemory. A leitura é pura em `blocks/hub-widgets.ts`; a busca com cache (5 min, 2 min, 1 dia por signo) em
 `frontend/src/lib/site-builder/widgets.ts`, servida pela rota pública `app/api/site-builder/widgets` (CORS aberto). O editor
 grava em `feed` pelo `onLoadWidgets` (a cada 10 min ou ao mudar signo/ligas); a publicação usa `withFreshWidgets`; o site

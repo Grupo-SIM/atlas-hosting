@@ -1,6 +1,7 @@
 /**
  * Dados automáticos do bloco "Economia, agenda e horóscopo" (`hubWidgets`, Portal), de APIs públicas:
- * - Economia: AwesomeAPI (`economia.awesomeapi.com.br`, cotações do dólar, euro e bitcoin, sem chave);
+ * - Economia: Ibovespa do Yahoo Finance (`query1.finance.yahoo.com/v8/finance/chart/^BVSP`, sem chave) e dólar e euro
+ *   comerciais da AwesomeAPI (`economia.awesomeapi.com.br`, sem chave);
  * - Agenda: placar público da ESPN (`site.api.espn.com`, jogos do dia por liga, sem chave);
  * - Horóscopo: freehoroscopeapi.com (em inglês), traduzido pelo MyMemory.
  * O Atlas busca e guarda em cache (`/api/site-builder/widgets`); esta parte é pura (sem rede): as listas de signos e
@@ -8,11 +9,18 @@
  */
 
 export interface WidgetsEconomy {
-  /** Variação do dólar no dia, em % (positivo = subiu). */
+  /** Variação do destaque no dia, em % (positivo = subiu). */
   change: number;
+  /** "Ibovespa" (ou "Dólar hoje", quando o Yahoo não respondeu). */
   headline: string;
+  /** Moedas com o valor de compra. */
   rows: { label: string; value: string }[];
+  /** "fonte: Yahoo Finance · AwesomeAPI" — só as fontes que responderam. */
+  source?: string;
+  /** "178.348 pts (+1.775,89)". */
   sub: string;
+  /** "atualizado 30/11/2026 18h00" (Brasília). */
+  updated?: string;
 }
 
 export interface WidgetsGame {
@@ -80,49 +88,117 @@ export const isSign = (v: string): v is SignValue =>
   SIGNS.some(s => s.value === v);
 export const isLeague = (v: string) => LEAGUES.some(l => l.value === v);
 
-/** "R$ 5,57" (até 2 casas; valores grandes, como o bitcoin, sem centavos). */
-export function brl(n: number): string {
-  if (!Number.isFinite(n)) return "";
-  return n.toLocaleString("pt-BR", {
-    currency: "BRL",
-    maximumFractionDigits: n >= 1000 ? 0 : 2,
-    minimumFractionDigits: n >= 1000 ? 0 : 2,
-    style: "currency",
-  });
-}
-
-/** "▲ +0,21%" / "▼ −0,75%". */
+/** "▲ 1,08%" / "▼ 0,75%" (a seta já diz se subiu ou caiu). */
 export function pctLabel(change: number): string {
   const v = Math.abs(change).toLocaleString("pt-BR", {
     maximumFractionDigits: 2,
     minimumFractionDigits: 2,
   });
-  return change < 0 ? `▼ −${v}%` : `▲ +${v}%`;
+  return change < 0 ? `▼ ${v}%` : `▲ ${v}%`;
 }
 
 const num = (v: unknown) => Number.parseFloat(String(v ?? ""));
 
-/** Resposta da AwesomeAPI (`/json/last/USD-BRL,EUR-BRL,BTC-BRL`) → o card de Economia. */
-export function parseEconomy(json: unknown): WidgetsEconomy | undefined {
-  const d = (json ?? {}) as Record<string, Record<string, unknown> | undefined>;
+const fmt = (n: number, digits: number) =>
+  n.toLocaleString("pt-BR", {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+  });
+
+/** "R$ 5,568" — cotação de moeda com 3 casas, como nos portais. */
+const quote = (n: number) => (Number.isFinite(n) ? `R$ ${fmt(n, 3)}` : "");
+
+/** "atualizado 30/11/2026 18h00", em Brasília. */
+export function updatedLabel(ms: number): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      hour: "2-digit",
+      hourCycle: "h23",
+      minute: "2-digit",
+      month: "2-digit",
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+    })
+      .formatToParts(new Date(ms))
+      .map(p => [p.type, p.value])
+  );
+  return `atualizado ${parts.day}/${parts.month}/${parts.year} ${parts.hour}h${parts.minute}`;
+}
+
+/** Gráfico do Yahoo Finance (`/v8/finance/chart/^BVSP`) → pontos, variação no dia e hora do último negócio. */
+export function parseIbovespa(
+  json: unknown
+): { change: number; diff: number; points: number; time: number } | undefined {
+  const meta = (
+    json as {
+      chart?: { result?: { meta?: Record<string, unknown> }[] };
+    } | null
+  )?.chart?.result?.[0]?.meta;
+  const points = num(meta?.regularMarketPrice);
+  const prev = num(meta?.chartPreviousClose ?? meta?.previousClose);
+  if (!(Number.isFinite(points) && Number.isFinite(prev) && prev > 0))
+    return undefined;
+  const diff = points - prev;
+  return {
+    change: (diff / prev) * 100,
+    diff,
+    points,
+    time: (num(meta?.regularMarketTime) || 0) * 1000,
+  };
+}
+
+/**
+ * O card de Economia, como nos portais: Ibovespa em destaque (pontos, variação em pontos e em %), dólar e euro
+ * comerciais com o valor de compra, a hora da atualização e as fontes. `currencies` é a resposta da AwesomeAPI
+ * (`/json/last/USD-BRL,EUR-BRL`); `ibovespa`, a do Yahoo Finance. Sem o Yahoo, o dólar vai para o destaque.
+ */
+export function parseEconomy(
+  currencies: unknown,
+  ibovespa?: unknown
+): WidgetsEconomy | undefined {
+  const d = (currencies ?? {}) as Record<
+    string,
+    Record<string, unknown> | undefined
+  >;
   const usd = d.USDBRL;
   const bid = num(usd?.bid);
-  if (!(usd && Number.isFinite(bid))) return undefined;
+  const hasUsd = Boolean(usd) && Number.isFinite(bid);
+  const ibov = parseIbovespa(ibovespa);
+  if (!(hasUsd || ibov)) return undefined;
   const rows = [
-    ["Dólar comercial", d.USDBRL],
-    ["Euro", d.EURBRL],
-    ["Bitcoin", d.BTCBRL],
+    ["Dólar Comercial", d.USDBRL],
+    ["Euro Comercial", d.EURBRL],
   ]
     .map(([label, q]) => ({
       label: label as string,
-      value: brl(num((q as Record<string, unknown> | undefined)?.bid)),
+      value: quote(num((q as Record<string, unknown> | undefined)?.bid)),
     }))
     .filter(r => r.value);
+  const times = [
+    ibov?.time ?? 0,
+    hasUsd ? (num(usd?.timestamp) || 0) * 1000 : 0,
+  ].filter(t => t > 0);
+  const sources = [
+    ibov ? "Yahoo Finance" : "",
+    rows.length ? "AwesomeAPI" : "",
+  ].filter(Boolean);
+  const head = ibov
+    ? {
+        change: ibov.change,
+        headline: "Ibovespa",
+        sub: `${fmt(ibov.points, 0)} pts (${ibov.diff < 0 ? "−" : "+"}${fmt(Math.abs(ibov.diff), 2)})`,
+      }
+    : {
+        change: num(usd?.pctChange) || 0,
+        headline: "Dólar hoje",
+        sub: quote(bid),
+      };
   return {
-    change: num(usd.pctChange) || 0,
-    headline: "Dólar hoje",
+    ...head,
     rows,
-    sub: brl(bid),
+    source: `fonte: ${sources.join(" · ")}`,
+    ...(times.length ? { updated: updatedLabel(Math.max(...times)) } : {}),
   };
 }
 

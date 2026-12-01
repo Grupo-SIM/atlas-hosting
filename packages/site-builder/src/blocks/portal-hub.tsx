@@ -291,11 +291,11 @@ const hubWidgets = defineBlock(
     /** "yes" = economia, jogos e horóscopo de APIs públicas (`blocks/hub-widgets.ts`), guardados em `feed`. */
     auto: z.enum(["yes", "no"]).default("no").catch("no"),
     ecoChange: str("▼ −0,75%"),
-    ecoHeadline: str("Índice da bolsa"),
+    ecoHeadline: str("Ibovespa"),
     ecoNote: str("Valores de exemplo — edite no bloco."),
     ecoRows: z.array(z.object({ label: str(), value: str() })).default([
-      { label: "Dólar comercial", value: "R$ 5,444" },
-      { label: "Euro comercial", value: "R$ 6,080" },
+      { label: "Dólar Comercial", value: "R$ 5,444" },
+      { label: "Euro Comercial", value: "R$ 6,080" },
     ]),
     ecoSub: str("167.922 pts (−1262,80)"),
     ecoTitle: str("Economia"),
@@ -316,7 +316,7 @@ const hubWidgets = defineBlock(
   {
     fields: [
       {
-        help: "Ligado: a cotação do dólar, do euro e do bitcoin, os jogos do dia e o horóscopo vêm de APIs públicas e se atualizam sozinhos no site. Desligado: você escreve os valores no painel.",
+        help: "Ligado: o Ibovespa, o dólar e o euro, os jogos do dia e o horóscopo vêm de APIs públicas e se atualizam sozinhos no site. Desligado: você escreve os valores no painel.",
         key: "auto",
         kind: "switch",
         label: "Dados automáticos (APIs públicas)",
@@ -342,19 +342,19 @@ const hubWidgets = defineBlock(
       {
         key: "ecoHeadline",
         kind: "text",
-        label: "Economia — destaque",
+        label: "Economia — índice (ex.: Ibovespa)",
         showWhen: MANUAL,
       },
       {
         key: "ecoSub",
         kind: "text",
-        label: "Economia — detalhe",
+        label: "Economia — pontos (ex.: 178.348 pts (+1.774,89))",
         showWhen: MANUAL,
       },
       {
         key: "ecoChange",
         kind: "text",
-        label: "Economia — variação",
+        label: "Economia — variação (▲ sobe verde, ▼ cai vermelho)",
         showWhen: MANUAL,
       },
       {
@@ -364,13 +364,13 @@ const hubWidgets = defineBlock(
         ],
         key: "ecoRows",
         kind: "list",
-        label: "Economia — cotações",
+        label: "Economia — moedas (valor de compra)",
         showWhen: MANUAL,
       },
       {
         key: "ecoNote",
         kind: "text",
-        label: "Economia — nota",
+        label: "Economia — rodapé (ex.: fonte)",
         showWhen: MANUAL,
       },
       { key: "agendaTitle", kind: "text", label: "Agenda — título da coluna" },
@@ -454,7 +454,7 @@ const hubWidgets = defineBlock(
         >
           <div className="sb-hub-editoria sb-hub-e0">
             <h2 className="sb-hub-title">{p.ecoTitle}</h2>
-            <div className="sb-hub-panel">
+            <div className="sb-hub-panel sb-hub-eco">
               <b data-w="eco-title">{eco?.headline ?? p.ecoHeadline}</b>
               <small data-w="eco-sub">{eco?.sub ?? p.ecoSub}</small>
               <p
@@ -463,6 +463,10 @@ const hubWidgets = defineBlock(
               >
                 {change}
               </p>
+              <div className="sb-hub-eco-head">
+                <small>Moedas</small>
+                <small>Compra</small>
+              </div>
               <dl data-w="eco-rows">
                 {ecoRows.flatMap((r, i) => [
                   // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
@@ -471,9 +475,12 @@ const hubWidgets = defineBlock(
                   <dd key={`d${i}`}>{r.value}</dd>,
                 ])}
               </dl>
-              <small data-w="eco-note">
-                {eco ? "Cotação do dia · AwesomeAPI" : p.ecoNote}
-              </small>
+              <div className="sb-hub-eco-foot">
+                <small data-w="eco-updated">{eco?.updated ?? ""}</small>
+                <small data-w="eco-note">
+                  {eco ? (eco.source ?? "") : p.ecoNote}
+                </small>
+              </div>
             </div>
           </div>
           <div className="sb-hub-editoria sb-hub-e1">
