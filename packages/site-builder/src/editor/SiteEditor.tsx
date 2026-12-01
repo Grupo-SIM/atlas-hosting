@@ -5224,6 +5224,29 @@ export function SiteEditor({
   const currentPost = route.kind === "post" ? route.post : undefined;
 
   /** Estilo do elemento (ou do bloco inteiro) selecionado; vale para o painel e para a barra do canvas. */
+  /**
+   * Caminho onde o estilo do item é gravado. Dentro de um item de lista repetida (cards de posts, linhas do feed —
+   * `data-repeat-list`), o item vira `*`: a cor (ou outro estilo) vale para o mesmo elemento em todos os itens,
+   * inclusive os posts que entrarem depois. Fora disso, o próprio caminho.
+   */
+  const stylePathFor = (path: string): string => {
+    if (!(selected && path)) return path;
+    const node = blockEl(selected.id);
+    const el = node ? elementAt(node, path) : null;
+    const item = el?.closest<HTMLElement>("[data-repeat-list] > *");
+    if (!(node && item && node.contains(item))) return path;
+    const itemPath = pathWithin(item, node);
+    if (!(itemPath && path.startsWith(itemPath))) return path;
+    const segs = itemPath.split(".");
+    segs[segs.length - 1] = "*";
+    return segs.join(".") + path.slice(itemPath.length);
+  };
+  /** Estilo que o item mostra: o da lista inteira (`*`) com o próprio por cima. */
+  const itemStyle = (block: Block, path: string) => ({
+    ...(block.elStyles?.[stylePathFor(path)] ?? {}),
+    ...(block.elStyles?.[path] ?? {}),
+  });
+
   const applyStyleAt = (
     path: string,
     patch: Record<string, string | number | undefined>,
@@ -5231,9 +5254,20 @@ export function SiteEditor({
   ) => {
     if (!selected) return;
     const now = siteRef.current;
+    const key = path ? stylePathFor(path) : path;
+    // Na lista repetida: grava no `*` e tira as mesmas propriedades do item (cor antiga só dele venceria a nova).
+    const own =
+      key !== path
+        ? updateElementStyle(
+            now,
+            selected.id,
+            path,
+            Object.fromEntries(Object.keys(patch).map(k => [k, undefined]))
+          )
+        : now;
     edit(
       path
-        ? updateElementStyle(now, selected.id, path, patch)
+        ? updateElementStyle(own, selected.id, key, patch)
         : updateBlockStyle(now, selected.id, patch),
       {
         id: selected.id,
@@ -5247,10 +5281,6 @@ export function SiteEditor({
     what: string
   ) => applyStyleAt(elPath, patch, what);
 
-  /**
-   * Muda a camada do elemento selecionado entre os que se sobrepõem a ele (irmãos dele; se nenhum encosta, os do
-   * nível de cima). As camadas viram `z-index` de 1 em diante, só nos que mudam de lugar.
-   */
   /**
    * Trazer para frente / Avançar / Recuar / Enviar para trás. Primeiro entre o item e o que se sobrepõe a ele dentro
    * do mesmo bloco (z-index no estilo do item); sem isso — item que passa por cima de outro bloco (ex.: arrastado até
@@ -5419,7 +5449,7 @@ export function SiteEditor({
       const m = /^var\((--sb-[a-z-]+)\)$/.exec(c);
       return m?.[1] ? (vars[m[1]] ?? c) : c;
     };
-    const style = (elPath ? selected.elStyles?.[elPath] : selected.style) ?? {};
+    const style = (elPath ? itemStyle(selected, elPath) : selected.style) ?? {};
     const own = Array.from(el.childNodes).some(
       n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
     );
@@ -6784,6 +6814,7 @@ export function SiteEditor({
               : undefined
           }
           site={site}
+          stylePath={elPath ? stylePathFor(elPath) : undefined}
         />
       </aside>
 

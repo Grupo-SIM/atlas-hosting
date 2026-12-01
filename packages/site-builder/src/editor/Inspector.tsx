@@ -853,6 +853,8 @@ interface Props {
   /** Página aberta no editor: a seção "Cores desta página" edita as cores dela. */
   currentPage?: Page;
   onPage?: (patch: Partial<Page>, what: string) => void;
+  /** Caminho onde o estilo do item fica (com `*` num item de lista repetida, valendo para todos). */
+  stylePath?: string;
 }
 
 /**
@@ -1216,6 +1218,7 @@ export function Inspector({
   onStyle,
   onPage,
   currentPage,
+  stylePath,
   onTheme,
   onResolveChannel,
   onUploadImage,
@@ -1644,7 +1647,14 @@ export function Inspector({
   const pinned = (def?.fields ?? []).filter(
     f => f.pin && fieldVisible(f, blockValues)
   );
-  const st = (elPath ? selected.elStyles?.[elPath] : selected.style) ?? {};
+  // Item de lista repetida: o estilo da lista inteira (`stylePath` com `*`) e o próprio por cima.
+  const st =
+    (elPath
+      ? {
+          ...(stylePath ? selected.elStyles?.[stylePath] : undefined),
+          ...selected.elStyles?.[elPath],
+        }
+      : selected.style) ?? {};
   const set = (prop: string, what: string) => (v: StyleValue) =>
     onStyle({ [prop]: v }, what);
   const strSetter = (prop: string, what: string) => (raw: string) => {

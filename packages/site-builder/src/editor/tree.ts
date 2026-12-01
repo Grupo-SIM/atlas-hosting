@@ -9,7 +9,7 @@ import {
 } from "../model/index.js";
 import { safeLink } from "../model/links.js";
 import { cleanPlace, type Place } from "../model/place.js";
-import { ELEMENT_PATH, isStyleEntry } from "../model/style.js";
+import { ELEMENT_PATH, isStyleEntry, STYLE_PATH } from "../model/style.js";
 import type { Route } from "../renderer/routes.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
 import { cleanGroups } from "./groups.js";
@@ -279,7 +279,7 @@ export function updateElementStyle(
   patch: Record<string, string | number | undefined>
 ): Site {
   // Caminho que o servidor não aceita (elemento fundo demais): melhor não aplicar do que travar o salvamento.
-  if (!ELEMENT_PATH.test(path)) return site;
+  if (!STYLE_PATH.test(path)) return site;
   const next = clone(site);
   const block = findBlock(next, id);
   if (!block) return site;

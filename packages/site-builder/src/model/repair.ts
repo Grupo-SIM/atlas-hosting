@@ -3,7 +3,7 @@ import { cleanFx } from "./fx.js";
 import { BLOCK_ANCHOR } from "./index.js";
 import { cleanLinks } from "./links.js";
 import { cleanPlace } from "./place.js";
-import { ELEMENT_PATH, isStyleEntry } from "./style.js";
+import { ELEMENT_PATH, isStyleEntry, STYLE_PATH } from "./style.js";
 
 /**
  * Conserta o que o editor mandou antes de validar o site. Um valor inválido num canto (um estilo com `;`, um número
@@ -221,7 +221,7 @@ function repairBlocks(raw: unknown, note: (what: string) => void): Obj[] {
       if (isObj(block.elStyles)) {
         const all: Obj = {};
         for (const [path, value] of Object.entries(block.elStyles)) {
-          if (!ELEMENT_PATH.test(path)) {
+          if (!STYLE_PATH.test(path)) {
             note("estilo inválido ignorado");
             continue;
           }

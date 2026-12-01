@@ -3,9 +3,11 @@ import {
   cleanStyle,
   colorsCss,
   contrastText,
+  ELEMENT_PATH,
   elementStylesCss,
   hoverCss,
   inheritedCss,
+  STYLE_PATH,
   siblingColorCss,
 } from "./style.js";
 
@@ -119,5 +121,21 @@ describe("cor de tudo no site e desta página", () => {
     ).toContain("{background:linear-gradient(90deg, #000, #fff)!important}");
     expect(colorsCss(".sb", { text: "red;}body{x" })).toBe("");
     expect(colorsCss(".sb", undefined)).toBe("");
+  });
+});
+
+describe("estilo de item de lista repetida (cards de posts) com `*`", () => {
+  test("`*` vira todos os itens da lista no CSS", () => {
+    const css = elementStylesCss("f", { "1.1.*.2": { color: "#c00" } });
+    expect(css).toContain(
+      '[data-block-id="f"]>:nth-child(1)>:nth-child(1)>*>:nth-child(2){color:#c00!important}'
+    );
+  });
+
+  test("o caminho com `*` é aceito só nos estilos", () => {
+    expect(STYLE_PATH.test("1.1.*.2")).toBe(true);
+    expect(STYLE_PATH.test("1.2")).toBe(true);
+    expect(STYLE_PATH.test("1.**")).toBe(false);
+    expect(ELEMENT_PATH.test("1.1.*.2")).toBe(false);
   });
 });

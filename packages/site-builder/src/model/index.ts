@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { type Fx, fxMapSchema } from "./fx.js";
 import { type Place, placeSchema } from "./place.js";
-import { ELEMENT_PATH, isValidStyle, STYLE_VALUE_MAX } from "./style.js";
+import {
+  ELEMENT_PATH,
+  isValidStyle,
+  STYLE_PATH,
+  STYLE_VALUE_MAX,
+} from "./style.js";
 
 /** Âncora de bloco (`id` no HTML, alvo de links `#nome`): letra inicial, depois letras, números, `-` e `_`. */
 export const BLOCK_ANCHOR = /^[A-Za-z][\w-]{0,59}$/;
@@ -18,7 +23,7 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
           .refine(isValidStyle, "Estilo inválido")
       )
       .refine(
-        o => Object.keys(o).every(k => ELEMENT_PATH.test(k)),
+        o => Object.keys(o).every(k => STYLE_PATH.test(k)),
         "Caminho inválido"
       )
       .optional(),

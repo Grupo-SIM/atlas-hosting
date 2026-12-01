@@ -79,6 +79,13 @@ export const isValidStyle = (style: Record<string, string | number>) =>
 /** Caminho de um elemento dentro do bloco: posições `nth-child` separadas por ponto (ex.: "1.2.1"). */
 export const ELEMENT_PATH = /^\d{1,3}(\.\d{1,3}){0,11}$/;
 
+/**
+ * Caminho de estilo (`elStyles`): o `ELEMENT_PATH` ou com `*` no lugar do item de uma lista repetida (ex.:
+ * "1.1.*.2" = o 2º elemento de cada card do feed). O estilo vale para todos os itens da lista, inclusive os que entrarem
+ * depois (post novo). Só os estilos aceitam `*`; grupos, efeitos e links usam caminhos exatos.
+ */
+export const STYLE_PATH = /^(\d{1,3}|\*)(\.(\d{1,3}|\*)){0,11}$/;
+
 const UNITLESS = new Set([
   "aspectRatio",
   "opacity",
@@ -130,11 +137,12 @@ export function elementStylesCss(
   const id = blockId.replace(/["<>]/g, "");
   let css = "";
   for (const [path, raw] of Object.entries(elStyles)) {
-    const style = ELEMENT_PATH.test(path) ? cleanStyle(raw) : undefined;
+    const style = STYLE_PATH.test(path) ? cleanStyle(raw) : undefined;
     if (!style) continue;
+    // `*` = todos os itens da lista repetida (cards, linhas do feed), inclusive os que entrarem depois.
     const selector = path
       .split(".")
-      .map(n => `>:nth-child(${Number(n)})`)
+      .map(n => (n === "*" ? ">*" : `>:nth-child(${Number(n)})`))
       .join("");
     const decls = Object.entries(style)
       .filter(([k]) => k !== "translate" && k !== "frame" && !isHoverKey(k))
