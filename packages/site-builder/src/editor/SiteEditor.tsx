@@ -5208,15 +5208,19 @@ export function SiteEditor({
    * Muda a camada do elemento selecionado entre os que se sobrepõem a ele (irmãos dele; se nenhum encosta, os do
    * nível de cima). As camadas viram `z-index` de 1 em diante, só nos que mudam de lugar.
    */
+  /**
+   * Trazer para frente / Avançar / Recuar / Enviar para trás. Primeiro entre o item e o que se sobrepõe a ele dentro
+   * do mesmo bloco (z-index no estilo do item); sem isso — item que passa por cima de outro bloco (ex.: arrastado até
+   * o rodapé) ou um bloco inteiro selecionado — entre os blocos que se sobrepõem, em qualquer parte da página
+   * (cabeçalho, conteúdo, rodapé), pelo z-index no estilo do bloco.
+   */
   const changeLayer = (op: LayerOp) => {
-    if (!(selected && elPath)) {
-      flash(
-        "Clique num elemento (texto, imagem ou caixa) para mudar a camada."
-      );
+    if (!selected) {
+      flash("Clique num item ou bloco para mudar a camada.");
       return;
     }
     const node = blockEl(selected.id);
-    const target = node ? elementAt(node, elPath) : null;
+    const target = node && elPath ? elementAt(node, elPath) : node;
     if (!(node && target)) return;
     // Encostar de leve (sub-pixel, bordas que se tocam) não é sobrepor: exige uns pixels de área em comum.
     const touches = (a: DOMRect, b: DOMRect) =>
@@ -5224,67 +5228,116 @@ export function SiteEditor({
       b.height > 0 &&
       Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
-    // A pegada do elemento na tela (já com o deslocamento): o que ela cobre, em qualquer nível, conta como sobreposto.
+    const shown = (el: Element): el is HTMLElement =>
+      el instanceof HTMLElement && getComputedStyle(el).display !== "none";
+    // A pegada na tela (já com o deslocamento): o que ela cobre, em qualquer nível, conta como sobreposto.
     const footprint = target.getBoundingClientRect();
-    let level: HTMLElement | null = null;
-    let members: HTMLElement[] = [];
-    for (let el: HTMLElement | null = target; el && el !== node; ) {
-      const parent: HTMLElement | null = el.parentElement;
-      if (!parent) break;
-      const kids = Array.from(parent.children).filter(
-        (c): c is HTMLElement =>
-          c instanceof HTMLElement &&
-          getComputedStyle(c).display !== "none" &&
-          (c === el || touches(footprint, c.getBoundingClientRect()))
-      );
-      if (kids.length > 1) {
-        level = el;
-        members = kids;
-        break;
-      }
-      el = parent;
-    }
-    if (!level) {
-      flash(
-        "Nada se sobrepõe a este elemento, então não há camadas para trocar."
-      );
-      return;
-    }
     const zOf = (el: HTMLElement) =>
       Number.parseInt(getComputedStyle(el).zIndex, 10) || 0;
-    // De trás para a frente: pelo z-index e, empatando, pela ordem na página (quem vem depois fica por cima).
-    const sorted = members
-      .map((el, i) => ({ el, i, z: zOf(el) }))
-      .sort((a, b) => a.z - b.z || a.i - b.i)
-      .map(m => m.el);
-    const before = sorted.map(el => members.indexOf(el));
-    const order = reorderLayers(
-      before.map(String),
-      String(members.indexOf(level)),
-      op
-    ).map(Number);
-    if (order.join() === before.join()) {
+    /** Nova ordem (de trás para a frente) de `members` com `moving` mudado; `null` = já está na ponta. */
+    const reorder = (members: HTMLElement[], moving: HTMLElement) => {
+      // De trás para a frente: pelo z-index e, empatando, pela ordem na página (quem vem depois fica por cima).
+      const before = members
+        .map((el, i) => ({ i, z: zOf(el) }))
+        .sort((a, b) => a.z - b.z || a.i - b.i)
+        .map(m => m.i);
+      const order = reorderLayers(
+        before.map(String),
+        String(members.indexOf(moving)),
+        op
+      ).map(Number);
+      return order.join() === before.join() ? null : order;
+    };
+    const atEdge = () =>
       flash(
         op === "front" || op === "forward"
           ? "Já está na frente."
           : "Já está atrás."
       );
+    const raised = (el: HTMLElement, n: number) => ({
+      zIndex: n + 1,
+      ...(getComputedStyle(el).position === "static"
+        ? { position: "relative" }
+        : {}),
+    });
+
+    // 1) Dentro do bloco: o item e o que se sobrepõe a ele (subindo até um nível onde haja sobreposição).
+    if (elPath) {
+      for (let el: HTMLElement | null = target; el && el !== node; ) {
+        const parent: HTMLElement | null = el.parentElement;
+        if (!parent) break;
+        const kids = Array.from(parent.children).filter(
+          (c): c is HTMLElement =>
+            shown(c) &&
+            (c === el || touches(footprint, c.getBoundingClientRect()))
+        );
+        if (kids.length > 1) {
+          const order = reorder(kids, el);
+          if (!order) {
+            atEdge();
+            return;
+          }
+          let next = siteRef.current;
+          order.forEach((idx, n) => {
+            const k = kids[idx];
+            if (k)
+              next = updateElementStyle(
+                next,
+                selected.id,
+                pathWithin(k, node),
+                raised(k, n)
+              );
+          });
+          edit(next, {
+            id: selected.id,
+            key: `layer:${selected.id}:${elPath}`,
+            label: `Camada · ${labelOf(selected.type)}`,
+          });
+          return;
+        }
+        el = parent;
+      }
+    }
+
+    // 2) Entre blocos: o bloco de fora (o de mais alto nível) e os blocos de qualquer parte da página que ele cobre.
+    const topOf = (b: HTMLElement) => {
+      let unit = b;
+      for (
+        let up = unit.parentElement?.closest<HTMLElement>("[data-block-id]");
+        up;
+        up = unit.parentElement?.closest<HTMLElement>("[data-block-id]")
+      )
+        unit = up;
+      return unit;
+    };
+    const unit = topOf(node);
+    const page = unit.closest(".sb") ?? canvasRef.current;
+    const tops = Array.from(
+      page?.querySelectorAll<HTMLElement>("[data-block-id]") ?? []
+    ).filter(b => shown(b) && topOf(b) === b);
+    const members = tops.filter(
+      b => b === unit || touches(footprint, b.getBoundingClientRect())
+    );
+    if (members.length < 2) {
+      flash(
+        "Nada se sobrepõe a este item, então não há camada para trocar. Arraste-o até encostar em outro e tente de novo."
+      );
+      return;
+    }
+    const order = reorder(members, unit);
+    if (!order) {
+      atEdge();
       return;
     }
     let next = siteRef.current;
     order.forEach((idx, n) => {
-      const el = members[idx];
-      if (!el) return;
-      next = updateElementStyle(next, selected.id, pathWithin(el, node), {
-        zIndex: n + 1,
-        ...(getComputedStyle(el).position === "static"
-          ? { position: "relative" }
-          : {}),
-      });
+      const b = members[idx];
+      const id = b?.dataset.blockId;
+      if (b && id) next = updateBlockStyle(next, id, raised(b, n));
     });
     edit(next, {
       id: selected.id,
-      key: `layer:${selected.id}:${elPath}`,
+      key: `layer:${unit.dataset.blockId}:blocos`,
       label: `Camada · ${labelOf(selected.type)}`,
     });
   };
