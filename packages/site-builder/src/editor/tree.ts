@@ -623,6 +623,33 @@ export function insertBlockCopyAt(
     : { id: block.id, site };
 }
 
+/** Algum item do bloco tem a ordem trocada (CSS `order` gravado por arrastar ou pelas setas)? */
+export function hasElementOrders(block: Block | undefined): boolean {
+  return Object.values(block?.elStyles ?? {}).some(st => "order" in st);
+}
+
+/**
+ * Volta os itens do bloco à ordem do modelo: tira o `order` de todos eles (o resto do estilo fica). Desfaz uma troca
+ * que bagunçou a montagem do bloco (ex.: um botão trocado de lugar com uma coluna).
+ */
+export function clearElementOrders(site: Site, blockId: string): Site {
+  const next = clone(site);
+  const at = locate(next, blockId);
+  const block = at?.list[at.index];
+  if (!block?.elStyles) return site;
+  let changed = false;
+  for (const [path, st] of Object.entries(block.elStyles)) {
+    if (!("order" in st)) continue;
+    const { order: _order, ...rest } = st;
+    changed = true;
+    if (Object.keys(rest).length) block.elStyles[path] = rest;
+    else delete block.elStyles[path];
+  }
+  if (!changed) return site;
+  if (!Object.keys(block.elStyles).length) delete block.elStyles;
+  return next;
+}
+
 /**
  * Grava a ordem dos irmãos (CSS `order`) e, se preciso, o `display:flex` do pai para a ordem valer.
  * `parentPath` vazio = o próprio bloco.

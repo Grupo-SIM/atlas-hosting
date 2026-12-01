@@ -66,6 +66,7 @@ import {
   useOpenSection,
 } from "./section-state.js";
 import { resolveSiteItem } from "./site-items.js";
+import { hasElementOrders } from "./tree.js";
 
 type StyleValue = string | number | undefined;
 
@@ -823,6 +824,8 @@ interface Props {
   onLayer?: (op: LayerOp) => void;
   onFx: (patch: Partial<Record<keyof Fx, Fx[keyof Fx]>>, what: string) => void;
   onProp: (key: string, value: unknown) => void;
+  /** Volta os itens do bloco à ordem do modelo (aparece quando algum item teve a ordem trocada). */
+  onResetOrder?: () => void;
   /** O bloco selecionado lista posts: quadro "De onde vêm os posts" no topo do painel. */
   postSource?: {
     onChange: (next: PostSource | undefined) => void;
@@ -1202,6 +1205,7 @@ export function Inspector({
   onOpenPath,
   onPost,
   onProp,
+  onResetOrder,
   postSource,
   onSelect,
   onSiteName,
@@ -1734,6 +1738,20 @@ export function Inspector({
             ))}
           </div>
         )}
+
+        {onResetOrder && hasElementOrders(selected) ? (
+          <div className="sbe-pinned">
+            <small className="sbe-pinned-h">Ordem dos itens</small>
+            <p className="sbe-hint">
+              Itens deste bloco foram trocados de lugar (arrastando ou pelas
+              setinhas). Se a montagem do bloco ficou estranha, volte à ordem do
+              modelo.
+            </p>
+            <button className="sbe-btn" onClick={onResetOrder} type="button">
+              Voltar à ordem original
+            </button>
+          </div>
+        ) : null}
 
         {postSource ? (
           <div className="sbe-pinned">

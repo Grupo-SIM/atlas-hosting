@@ -133,6 +133,7 @@ import {
   addFreeMedia,
   allRoots,
   ancestorsOf,
+  clearElementOrders,
   type DropTarget,
   duplicateBlock,
   findBlock,
@@ -6575,6 +6576,13 @@ export function SiteEditor({
                   targets: pendingReplica.targets,
                 }
               : undefined
+          }
+          onResetOrder={() =>
+            selected &&
+            edit(clearElementOrders(site, selected.id), {
+              id: selected.id,
+              label: `Voltou à ordem original · ${labelOf(selected.type)}`,
+            })
           }
           onResolveChannel={onResolveChannel}
           onSelect={select}
