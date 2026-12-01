@@ -329,6 +329,18 @@ aba IA (Atlas IA, veja abaixo), canvas com desktop/tablet/celular + zoom, desfaz
 - Ícones do editor são um subconjunto do lucide em `editor/icons.tsx` (gerado; sem dependência nova).
 - `SiteRenderer` aceita `narrow` para forçar o layout estreito no preview de celular/tablet (a media query não enxerga o quadro).
 
+## Formatos de imagem: HEIC e GIF
+
+O servidor converte toda imagem para WebP (`uploadSiteBuilderImage` em `frontend/src/lib/storj.ts`), com duas exceções
+decididas pelos primeiros bytes (`imageFileKind` em `frontend/src/lib/site-builder/image-format.ts`): **GIF** é gravado como
+veio (`.gif`, `image/gif`), porque o WebP do `sharp` guardaria só o primeiro quadro; **HEIC/HEIF** (iPhone, Mac) passa pelo
+`heic-convert` (WebAssembly; o `sharp` pré-compilado só lê AVIF) antes do WebP — fica em `serverExternalPackages`. A chave da
+biblioteca usa `storedImageExt` e a lista aceita `.gif`. No editor, `imageFormatError` aceita HEIC e `isHeicFile` faz o
+`ImageField` de anúncio enviar antes de abrir a prévia do corte (o navegador, fora o Safari, não mostra HEIC).
+GIF onde se aceita vídeo: `isGifFile` (`blocks/youtube.ts`) — `videoPlatform`/`linkVideo` aceitam link de GIF ("GIF animado",
+capa = o GIF), `placeVideo` põe o GIF como capa do post e imagem do cartão dos Vídeos curtos, o cartão dos Vídeos curtos e o
+destaque dos Vídeos em alta mostram o GIF sem botão de play, e o modal Vídeos tem "Enviar arquivo (MP4, WebM ou GIF)".
+
 ## Editor em telas menores (responsivo)
 
 O `SiteEditor` mede a própria largura (`ResizeObserver` no `.sbe`) e escolhe o layout (`layoutFor`), que vira classe no

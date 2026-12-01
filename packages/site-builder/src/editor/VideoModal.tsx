@@ -9,8 +9,9 @@ import {
   type ChannelVideoPage,
   linkVideo,
 } from "../blocks/channel-videos.js";
-import type { YouTubeChannel } from "../blocks/youtube.js";
+import { isGifFile, type YouTubeChannel } from "../blocks/youtube.js";
 import type { Site } from "../model/index.js";
+import { mediaKindOf, uploadSizeError } from "../upload-limits.js";
 import { ChannelField, FieldInput, type ResolveChannel, Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
@@ -127,6 +128,9 @@ export function VideoModal({
   const [link, setLink] = useState("");
   const [linkDraft, setLinkDraft] = useState<ChannelVideo | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
+  // Arquivo do computador (MP4, WebM ou GIF): envia e segue como um link colado.
+  const filePicker = useRef<HTMLInputElement>(null);
+  const [fileBusy, setFileBusy] = useState(false);
   const [linkError, setLinkError] = useState("");
 
   // Onde colocar.
@@ -227,12 +231,13 @@ export function VideoModal({
     const base = linkVideo(value);
     if (!base) {
       setLinkError(
-        "Esse link não é de um vídeo que o site sabe tocar. Use YouTube, Instagram (Reels), TikTok, Facebook, Vimeo ou um arquivo .mp4."
+        "Esse link não é de um vídeo que o site sabe tocar. Use YouTube, Instagram (Reels), TikTok, Facebook, Vimeo, um arquivo .mp4 ou um GIF."
       );
       return;
     }
     setLinkDraft(base);
-    if (!onInfo) return;
+    // GIF não tem página com título e capa para buscar: ele mesmo é a capa.
+    if (!onInfo || isGifFile(value)) return;
     setLinkBusy(true);
     try {
       const info = await onInfo(value);
@@ -513,7 +518,8 @@ export function VideoModal({
               {tab === "link" ? (
                 <div className="sbe-vid-link">
                   <p className="sbe-vid-note">
-                    Vídeo de outro lugar: Instagram (Reels), TikTok, Facebook, Vimeo, YouTube ou arquivo .mp4.
+                    Vídeo de outro lugar: Instagram (Reels), TikTok, Facebook, Vimeo, YouTube, arquivo .mp4 ou GIF (link ou
+                    enviado do computador).
                   </p>
                   <div className="sbe-row">
                     <input
@@ -545,6 +551,55 @@ export function VideoModal({
                       {linkBusy ? "Buscando..." : "Ler link"}
                     </button>
                   </div>
+                  {onUploadImage ? (
+                    <div className="sbe-row" style={{ justifyContent: "flex-start" }}>
+                      <button
+                        className="sbe-btn"
+                        disabled={fileBusy}
+                        onClick={() => filePicker.current?.click()}
+                        type="button"
+                      >
+                        <Icon name="upload" size={13} />
+                        {fileBusy ? "Enviando..." : "Enviar arquivo (MP4, WebM ou GIF)"}
+                      </button>
+                      <input
+                        accept="video/mp4,video/webm,image/gif"
+                        hidden
+                        onChange={e => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          const kind = mediaKindOf(file);
+                          const gif = file.type === "image/gif" || /\.gif$/i.test(file.name);
+                          if (!(kind === "video" || gif)) {
+                            setLinkError("Envie um vídeo MP4 ou WebM, ou um GIF.");
+                            return;
+                          }
+                          const tooBig = uploadSizeError(file, gif ? "image" : "video");
+                          if (tooBig) {
+                            setLinkError(tooBig);
+                            return;
+                          }
+                          setLinkError("");
+                          setFileBusy(true);
+                          void onUploadImage(file)
+                            .then(async url => {
+                              setLink(url);
+                              await readLink(url);
+                              // Título inicial: o nome do arquivo (a pessoa troca no campo).
+                              const name = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+                              setLinkDraft(d => (d && d.url === url && !d.title ? { ...d, title: name } : d));
+                            })
+                            .catch(err =>
+                              setLinkError(err instanceof Error ? err.message : "Não foi possível enviar o arquivo.")
+                            )
+                            .finally(() => setFileBusy(false));
+                        }}
+                        ref={filePicker}
+                        type="file"
+                      />
+                    </div>
+                  ) : null}
                   {linkError ? <small className="sbe-error">{linkError}</small> : null}
                   {linkDraft ? (
                     <div className="sbe-vid-linkcard">

@@ -180,7 +180,7 @@ export function MediaPanel({
         Enviar imagens ou vídeos
       </button>
       <input
-        accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,image/avif,video/mp4,video/webm"
+        accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,image/avif,image/heic,image/heif,.heic,.heif,video/mp4,video/webm"
         hidden
         multiple
         onChange={e => {

@@ -99,6 +99,7 @@ import { universoBlocks } from "./universo.js";
 import { viralpackBlocks } from "./viralpack.js";
 import { vslmilionarioBlocks } from "./vslmilionario.js";
 import {
+  isGifFile,
   isVideoFile,
   isYouTubeChannelId,
   latestVideoEmbed,
@@ -2587,6 +2588,8 @@ const shortVideos = defineBlock(
                   /^https?:\/\//i.test(item.video.trim())
                     ? item.video.trim()
                     : "";
+                // GIF no lugar do vídeo: ele mesmo é a imagem do cartão (já se mexe; sem botão de play).
+                const gif = isGifFile(item.video) ? item.video.trim() : "";
                 return (
                   <a
                     className="sb-short"
@@ -2609,12 +2612,12 @@ const shortVideos = defineBlock(
                         src={ctx.thumbnail ? undefined : file}
                       />
                     ) : (
-                      <Img alt="" src={item.image} />
+                      <Img alt="" src={gif || item.image} />
                     )}
                     {item.duration ? (
                       <span className="sb-short-time">{item.duration}</span>
                     ) : null}
-                    {file ? null : (
+                    {file || gif ? null : (
                       <span aria-hidden="true" className="sb-short-play" />
                     )}
                     <strong>{item.title}</strong>

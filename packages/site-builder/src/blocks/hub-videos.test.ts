@@ -87,3 +87,14 @@ describe("Vídeos em alta", () => {
     expect(hubFeedStale(undefined, "", "videos", now)).toBe(false);
   });
 });
+
+describe("GIF nos Vídeos em alta", () => {
+  test("link de GIF sem capa: o próprio GIF é a capa", () => {
+    expect(videoThumb({ image: "", url: "https://x.com/a.gif" })).toBe(
+      "https://x.com/a.gif"
+    );
+    expect(
+      videoThumb({ image: "/capa.webp", url: "https://x.com/a.gif" })
+    ).toBe("/capa.webp");
+  });
+});

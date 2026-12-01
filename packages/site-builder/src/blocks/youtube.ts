@@ -114,6 +114,13 @@ export type MediaSource =
 const VIDEO_FILE = /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;
 export const isVideoFile = (url: string) => VIDEO_FILE.test(url.trim());
 
+/**
+ * GIF animado (enviado ou link direto). Onde o site aceita vídeo (anúncios, Vídeos curtos, Vídeos em alta, posts pelo
+ * botão "Vídeos"), um GIF entra como uma imagem que se mexe sozinha: mudo, em loop, sem player.
+ */
+const GIF_FILE = /\.gif(\?|#|$)/i;
+export const isGifFile = (url: string) => GIF_FILE.test(url.trim());
+
 const hostOf = (u: URL) =>
   u.hostname.toLowerCase().replace(/^(www|m|mobile)\./, "");
 

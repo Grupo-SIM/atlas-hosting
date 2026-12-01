@@ -21,6 +21,7 @@ import {
   type WidgetsTeam,
 } from "./hub-widgets.js";
 import type { RenderContext } from "./types.js";
+import { isGifFile } from "./youtube.js";
 
 const str = (d = "") => z.string().default(d);
 
@@ -786,7 +787,10 @@ const hubVideos = defineBlock(
           <div className="sb-hub-player">
             <a className="sb-hub-stage" href={href(ctx, main.url)}>
               <Img alt="" src={main.image} />
-              <span aria-hidden="true" className="sb-hub-play" />
+              {/* GIF já se mexe: sem o botão de play. */}
+              {isGifFile(main.url) ? null : (
+                <span aria-hidden="true" className="sb-hub-play" />
+              )}
               <strong>{main.title}</strong>
             </a>
             <div className="sb-hub-playlist">

@@ -511,7 +511,7 @@ export function RichTextField({
                       : "Enviar imagem do computador"}
                 </button>
                 <input
-                  accept={inserting.kind === "video" ? "video/*" : "image/*"}
+                  accept={inserting.kind === "video" ? "video/*" : "image/*,.heic,.heif"}
                   hidden
                   onChange={e => {
                     const file = e.target.files?.[0];

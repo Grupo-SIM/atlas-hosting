@@ -6,7 +6,7 @@
  */
 import { type ChannelVideoKind, youtubeThumb } from "./channel-videos.js";
 import { SHORT_FEED_TTL_MS } from "./short-sources.js";
-import { parseYouTubeVideoId } from "./youtube.js";
+import { isGifFile, parseYouTubeVideoId } from "./youtube.js";
 
 export interface HubVideoItem {
   duration: string;
@@ -31,9 +31,10 @@ export interface HubVideosProps {
   kind: ChannelVideoKind;
 }
 
-/** Capa do vídeo: a escolhida; sem ela, a do próprio YouTube (link do YouTube); senão vazio. */
+/** Capa do vídeo: a escolhida; sem ela, a do próprio YouTube (link do YouTube), o próprio GIF (link de GIF); senão vazio. */
 export function videoThumb(item: { image?: string; url?: string }): string {
   if (item.image) return item.image;
+  if (item.url && isGifFile(item.url)) return item.url.trim();
   const id = parseYouTubeVideoId(item.url ?? "");
   return id ? youtubeThumb(id) : "";
 }

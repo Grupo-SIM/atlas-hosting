@@ -12,6 +12,7 @@ import {
 import {
   IMAGE_FORMATS,
   imageFormatError,
+  isHeicFile,
   mediaKindOf,
   UPLOAD_LIMIT_MB,
   uploadSizeError,
@@ -602,14 +603,17 @@ function ImageField({
   const setSrc = (src: string, framed?: AdFrame) =>
     onFramed ? onFramed(src, framed) : onChange(src);
 
-  const upload = async (file: File, framed?: AdFrame) => {
-    if (!onUpload) return;
+  /** Envia e grava; `true` se deu certo. */
+  const upload = async (file: File, framed?: AdFrame): Promise<boolean> => {
+    if (!onUpload) return false;
     setUploading(true);
     setError("");
     try {
       setSrc(await onUpload(file), framed);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha no envio");
+      return false;
     } finally {
       setUploading(false);
     }
@@ -633,6 +637,12 @@ function ImageField({
     const tooBig = uploadSizeError(file, kind);
     if (tooBig) {
       setError(tooBig);
+      return;
+    }
+    // Espaço de anúncio com foto HEIC (iPhone): o navegador não mostra o arquivo antes do envio. Envia primeiro (o
+    // servidor converte) e abre a prévia do corte com a imagem já convertida.
+    if (adSpec && isHeicFile(file)) {
+      if (await upload(file)) setViewing(true);
       return;
     }
     // Espaço de anúncio: mostra como a mídia fica cortada antes de enviar.
@@ -718,7 +728,9 @@ function ImageField({
             )}
           </button>
           <input
-            accept={media ? "image/*,video/*" : "image/*"}
+            accept={
+              media ? "image/*,.heic,.heif,video/*" : "image/*,.heic,.heif"
+            }
             hidden
             onChange={e => {
               const file = e.target.files?.[0];

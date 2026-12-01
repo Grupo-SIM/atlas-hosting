@@ -149,3 +149,65 @@ test("descrição: quebras de linha limpas e corte em parágrafo quando é longa
   expect(out.length).toBeLessThanOrEqual(4001);
   expect(out.endsWith("…")).toBe(true);
 });
+
+describe("GIF pelo botão Vídeos", () => {
+  const gifUrl = "https://cdn.exemplo.com/site-builder/library/x/anim.gif";
+
+  test("link de GIF é aceito e ele mesmo é a capa", () => {
+    const g = linkVideo(gifUrl);
+    expect(g?.platform).toBe("GIF animado");
+    expect(g?.image).toBe(gifUrl);
+  });
+
+  test("post: o GIF vira a capa (não um vídeo); Vídeos curtos: imagem do cartão; anúncio: a mídia", () => {
+    const site = portal();
+    const target = videoPlaceOptions(site).posts[0]?.value ?? "";
+    const short = videoPlaceOptions(site).shorts.find(s => !s.auto);
+    if (!short) throw new Error("sem Vídeos curtos");
+    const g = { ...(linkVideo(gifUrl) as ChannelVideo), title: "Promoção" };
+    const res = placeVideo(site, g, [
+      {
+        kind: "post",
+        layout: "full",
+        status: "published",
+        target,
+        withText: false,
+      },
+      { blockId: short.value, kind: "short" },
+      { kind: "ad", slot: "banner" },
+    ]);
+    const post = res.site.posts[0];
+    expect(post?.coverImage).toBe(gifUrl);
+    const items = findBlock(res.site, short.value)?.props.items as {
+      video: string;
+      image: string;
+    }[];
+    expect(items[0]?.image).toBe(gifUrl);
+    expect(items[0]?.video).toBe("");
+    expect(globalAds(res.site.theme).banner.items.at(-1)?.src).toBe(gifUrl);
+    expect(siteSchema.safeParse(res.site).success).toBe(true);
+  });
+
+  test("Vídeos curtos com GIF no campo do vídeo: o cartão mostra o GIF, sem botão de play", async () => {
+    const site = portal();
+    const short = videoPlaceOptions(site).shorts.find(s => !s.auto);
+    if (!short) throw new Error("sem Vídeos curtos");
+    const block = findBlock(site, short.value);
+    if (!block) throw new Error("sem bloco");
+    block.props.items = [
+      { duration: "", image: "", title: "G", url: "", video: gifUrl },
+    ];
+    // Este bloco fica no modelo das páginas de categoria.
+    const path = `/category/${site.categories[0]?.slug}/`;
+    const { prelude } = await prerender(
+      createElement(SiteRenderer, { mode: "view", path, site })
+    );
+    const html = await new Response(prelude).text();
+    const card = html.slice(
+      html.indexOf(`src="${gifUrl}"`) - 400,
+      html.indexOf(`src="${gifUrl}"`) + 300
+    );
+    expect(card).toContain("sb-short");
+    expect(card).not.toContain("sb-short-play");
+  });
+});

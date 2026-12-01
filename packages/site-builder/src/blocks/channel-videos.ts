@@ -6,7 +6,7 @@
  * (lives — agendadas, ao vivo e gravadas). O feed de cada uma traz os 15 mais recentes.
  */
 import { decodeXmlEntities } from "./short-sources.js";
-import { isVideoFile, parseMediaSource, parseYouTubeVideoId } from "./youtube.js";
+import { isGifFile, isVideoFile, parseMediaSource, parseYouTubeVideoId } from "./youtube.js";
 
 export type ChannelVideoKind = "lives" | "shorts" | "videos";
 
@@ -164,6 +164,7 @@ export function videoPlatform(url: string): string | null {
   const value = url.trim();
   if (!value) return null;
   if (isVideoFile(value)) return /^(https?:\/\/|\/)/i.test(value) ? "Arquivo de vídeo" : null;
+  if (isGifFile(value)) return /^(https?:\/\/|\/)/i.test(value) ? "GIF animado" : null;
   const media = parseMediaSource(value);
   if (media?.kind !== "embed" || media.title === "X") return null;
   // Post de foto do Instagram (`/p/`) também é "embed", mas não é vídeo garantido: aceita, a pessoa escolheu.
@@ -182,7 +183,8 @@ export function linkVideo(url: string): ChannelVideo | null {
     /facebook\.com\/(?:[^/]+\/)?reel/i.test(value);
   return {
     description: "",
-    image: yt ? youtubeThumb(yt) : "",
+    // GIF: ele mesmo é a capa (e o que aparece nos cartões, já se mexendo).
+    image: yt ? youtubeThumb(yt) : isGifFile(value) ? value : "",
     kind: "link",
     platform,
     publishedAt: "",

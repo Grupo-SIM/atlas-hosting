@@ -16,7 +16,7 @@ export function libraryPrefix(ownerId: string): string {
 }
 
 const VIDEO_EXT = new Set(["mp4", "webm"]);
-const IMAGE_EXT = new Set(["webp"]);
+const IMAGE_EXT = new Set(["gif", "webp"]);
 
 /** Nome do arquivo sem acento nem símbolo, para a chave (o nome de verdade volta com espaços na lista). */
 export function slugName(fileName: string): string {

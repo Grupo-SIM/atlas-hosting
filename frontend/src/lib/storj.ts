@@ -8,6 +8,7 @@ import {
 import { Upload } from "@aws-sdk/lib-storage";
 import sharp from "sharp";
 import { v4 as uuidv4 } from "uuid";
+import { imageFileKind, storedImageExt } from "@/lib/site-builder/image-format";
 
 const ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID;
 const SECRET_ACCESS_KEY = process.env.AWS_SECRET_ACCESS_KEY;
@@ -83,37 +84,82 @@ export async function deleteFile(key: string) {
   }
 }
 
+/** Reduz para no máximo 1600px de largura e converte para WebP. */
+const toSiteWebp = (input: Buffer) =>
+  // `density` só vale para SVG: logos vetoriais pequenos saem nítidos em vez de uma bitmap de poucos pixels.
+  sharp(input, { density: 192 })
+    .resize({ width: 1600, withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toBuffer();
+
+/** HEIC/HEIF (iPhone, Mac) para JPEG: o `sharp` do servidor não decodifica HEVC. Carregado só quando precisa. */
+async function heifToJpeg(input: Buffer): Promise<Buffer> {
+  const { default: convert } = await import("heic-convert");
+  // Os tipos do pacote pedem `ArrayBuffer`, mas o conversor percorre os bytes: precisa de `Uint8Array`/`Buffer`
+  // (com um `ArrayBuffer` puro ele falha). Testado com uma foto HEIC real do iPhone.
+  const bytes = new Uint8Array(input) as unknown as ArrayBuffer;
+  return Buffer.from(
+    await convert({ buffer: bytes, format: "JPEG", quality: 0.92 })
+  );
+}
+
 /**
- * Imagem de site do Criador de Sites: reduz para no máximo 1600px de largura e grava em WebP. `key` (terminada em
- * `.webp`) escolhe onde gravar, como na pasta da biblioteca da conta; sem ela, vai para a pasta geral.
+ * O que é gravado de uma imagem do Criador de Sites: GIF como veio (com a animação); HEIC/HEIF convertida; o resto
+ * reduzido e em WebP. Separado do envio para dar para testar sem o armazenamento.
+ */
+export async function prepareSiteImage(
+  buffer: Buffer
+): Promise<{ body: Buffer; contentType: string; ext: "gif" | "webp" }> {
+  const kind = imageFileKind(buffer);
+  if (kind === "gif") {
+    // Confere que é um GIF de verdade (o `sharp` lê o cabeçalho) e grava o arquivo original.
+    await sharp(buffer, { animated: true }).metadata();
+    return {
+      body: buffer,
+      contentType: "image/gif",
+      ext: storedImageExt(kind),
+    };
+  }
+  // Alguns HEIF (com AV1) o `sharp` lê direto; o do iPhone (HEVC) passa pelo conversor.
+  const body =
+    kind === "heif"
+      ? await toSiteWebp(buffer).catch(async () =>
+          toSiteWebp(await heifToJpeg(buffer))
+        )
+      : await toSiteWebp(buffer);
+  return { body, contentType: "image/webp", ext: storedImageExt(kind) };
+}
+
+/**
+ * Imagem de site do Criador de Sites: reduz para no máximo 1600px de largura e grava em WebP. HEIC/HEIF (fotos do
+ * iPhone e do Mac) é convertida antes; GIF é gravado como veio, para não perder a animação. `key` escolhe onde
+ * gravar (como na pasta da biblioteca da conta), terminada na extensão de `storedImageExt` (`.gif` ou `.webp`);
+ * sem ela, vai para a pasta geral.
  */
 export async function uploadSiteBuilderImage(
   file: Buffer | ArrayBuffer,
-  key = `site-builder/${uuidv4()}.webp`
+  key?: string
 ) {
   if (!ACCESS_KEY_ID || !SECRET_ACCESS_KEY || !BUCKET || !ENDPOINT) {
     throw new Error("Configurações do Storj incompletas no .env");
   }
 
   const buffer = file instanceof ArrayBuffer ? Buffer.from(file) : file;
-  // `density` só vale para SVG: logos vetoriais pequenos saem nítidos em vez de uma bitmap de poucos pixels.
-  const processedBuffer = await sharp(buffer, { density: 192 })
-    .resize({ width: 1600, withoutEnlargement: true })
-    .webp({ quality: 82 })
-    .toBuffer();
+  const image = await prepareSiteImage(buffer);
+  const finalKey = key ?? `site-builder/${uuidv4()}.${image.ext}`;
 
   const upload = new Upload({
     client: s3Client,
     params: {
-      Body: processedBuffer,
+      Body: image.body,
       Bucket: BUCKET,
-      ContentType: "image/webp",
-      Key: key,
+      ContentType: image.contentType,
+      Key: finalKey,
     },
   });
 
   await upload.done();
-  return key;
+  return finalKey;
 }
 
 const FONT_TYPES: Record<string, string> = {

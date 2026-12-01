@@ -15,9 +15,14 @@ import {
   videoKey,
   youtubeThumb,
 } from "../blocks/channel-videos.js";
-import { parseYouTubeVideoId } from "../blocks/youtube.js";
+import { isGifFile, parseYouTubeVideoId } from "../blocks/youtube.js";
 import type { Block, Site } from "../model/index.js";
-import { applyDraft, hasFront, type PostLayout, postTargets } from "./post-draft.js";
+import {
+  applyDraft,
+  hasFront,
+  type PostLayout,
+  postTargets,
+} from "./post-draft.js";
 import { setTheme, updatePost } from "./site-ops.js";
 import { allRoots, findBlock, updateBlockProps } from "./tree.js";
 
@@ -192,18 +197,20 @@ export function placeVideo(
   let postPath: string | undefined;
   let postId: string | undefined;
   const title = video.title.trim() || "Vídeo";
+  // GIF não é vídeo para tocar: no post vira a imagem de capa; nos Vídeos curtos, a imagem do cartão.
+  const gif = isGifFile(video.url);
 
   for (const place of places) {
     if (place.kind === "post") {
       const applied = applyDraft(
         next,
         {
-          image: video.image,
+          image: gif ? video.image || video.url : video.image,
           layout: place.layout,
           target: place.target,
           text: place.withText ? descriptionText(video.description) : "",
           title,
-          video: video.url,
+          video: gif ? "" : video.url,
         },
         null
       );
@@ -237,10 +244,10 @@ export function placeVideo(
         items: [
           {
             duration: "",
-            image: shortImage(video),
+            image: gif ? video.image || video.url : shortImage(video),
             title,
             url: video.url,
-            video: video.url,
+            video: gif ? "" : video.url,
           },
           ...items,
         ],

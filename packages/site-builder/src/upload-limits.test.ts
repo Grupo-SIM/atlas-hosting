@@ -3,6 +3,7 @@ import { adSizeOfKey, adSpec } from "./blocks/ads.js";
 import {
   formatSize,
   imageFormatError,
+  isHeicFile,
   mediaKindOf,
   UPLOAD_LIMIT_MB,
   uploadLimitBytes,
@@ -104,13 +105,26 @@ describe("tipo do arquivo escolhido", () => {
   });
 
   test("formatos de imagem que o editor não converte", () => {
-    expect(
-      imageFormatError({ name: "IMG_1.HEIC", type: "image/heic" })
-    ).toContain("não é aceito");
+    expect(imageFormatError({ name: "a.tiff", type: "image/tiff" })).toContain(
+      "não é aceito"
+    );
     expect(imageFormatError({ name: "a.bmp", type: "" })).not.toBeNull();
     expect(imageFormatError({ name: "logo.svg", type: "image/svg+xml" })).toBe(
       null
     );
     expect(imageFormatError({ name: "a.webp", type: "image/webp" })).toBe(null);
+    expect(imageFormatError({ name: "anim.gif", type: "image/gif" })).toBe(
+      null
+    );
+  });
+
+  test("HEIC do iPhone é aceita (o servidor converte) e é imagem mesmo sem tipo", () => {
+    expect(imageFormatError({ name: "IMG_1.HEIC", type: "image/heic" })).toBe(
+      null
+    );
+    expect(mediaKindOf({ name: "IMG_1.HEIC", type: "" })).toBe("image");
+    expect(isHeicFile({ name: "IMG_1.HEIC", type: "" })).toBe(true);
+    expect(isHeicFile({ name: "foto", type: "image/heif" })).toBe(true);
+    expect(isHeicFile({ name: "foto.jpg", type: "image/jpeg" })).toBe(false);
   });
 });

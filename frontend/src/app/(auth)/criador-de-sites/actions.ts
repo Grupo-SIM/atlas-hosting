@@ -2,6 +2,7 @@
 
 import {
   type Category,
+  IMAGE_FORMATS,
   imageFormatError,
   isAdminTemplate,
   isWordpressTemplate,
@@ -24,6 +25,7 @@ import {
   resolveSiteActor,
   saveProposal,
 } from "@/lib/site-builder/delegation";
+import { imageFileKind, storedImageExt } from "@/lib/site-builder/image-format";
 import { libraryKey } from "@/lib/site-builder/media-library";
 import {
   type LibraryItem,
@@ -264,19 +266,21 @@ export async function uploadSiteImage(
   }
 
   try {
+    const buffer = await file.arrayBuffer();
     const key = await uploadSiteBuilderImage(
-      await file.arrayBuffer(),
+      buffer,
       libraryKey(
         owner.ownerId,
         file.name,
-        "webp",
+        // GIF continua GIF (com a animação); o resto (HEIC do iPhone inclusive) vira WebP.
+        storedImageExt(imageFileKind(new Uint8Array(buffer))),
         Date.now(),
         crypto.randomUUID()
       )
     );
     const url = getStorjUrl(key);
     if (!url) return { error: "Não foi possível enviar a imagem.", ok: false };
-    // O tamanho guardado é o do WebP gerado; até a próxima lista, mostra o do arquivo enviado.
+    // O tamanho guardado é o do arquivo gravado (WebP gerado); até a próxima lista, mostra o do arquivo enviado.
     return { item: libraryItem(key, file.size) ?? undefined, ok: true, url };
   } catch (error) {
     console.error("Erro no upload de imagem do Criador de Sites:", error);
@@ -287,9 +291,13 @@ export async function uploadSiteImage(
         ok: false,
       };
     }
-    if (/unsupported image format|Input (buffer|file)/i.test(detail)) {
+    if (
+      /unsupported image format|Input (buffer|file)|heif|compression format/i.test(
+        detail
+      )
+    ) {
       return {
-        error: "Formato de imagem não suportado. Use PNG, JPG, WebP ou SVG.",
+        error: `Não foi possível ler esta imagem. Use ${IMAGE_FORMATS}.`,
         ok: false,
       };
     }

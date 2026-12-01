@@ -132,6 +132,7 @@ export {
   formatSize,
   IMAGE_FORMATS,
   imageFormatError,
+  isHeicFile,
   mediaKindOf,
   UPLOAD_LIMIT_MB,
   type UploadKind,

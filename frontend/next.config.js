@@ -48,7 +48,14 @@ const nextConfig = {
   output: "standalone",
   // Workspace: o root do monorepo (onde fica node_modules) entra no tracing.
   outputFileTracingRoot: path.join(__dirname, ".."),
-  serverExternalPackages: ["pg", "pg-native"],
+  // heic-convert carrega o decodificador (WebAssembly) em tempo de execução: fica fora do bundle do servidor.
+  serverExternalPackages: [
+    "pg",
+    "pg-native",
+    "heic-convert",
+    "heic-decode",
+    "libheif-js",
+  ],
   turbopack: {
     rules: {
       "*.svg": {

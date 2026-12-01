@@ -9,7 +9,7 @@ export type UploadKind = keyof typeof UPLOAD_LIMIT_MB;
 export const uploadLimitBytes = (kind: UploadKind): number =>
   UPLOAD_LIMIT_MB[kind] * 1024 * 1024;
 
-export const IMAGE_FORMATS = "JPG, PNG, WebP ou SVG";
+export const IMAGE_FORMATS = "JPG, PNG, WebP, GIF, SVG ou HEIC (iPhone)";
 export const VIDEO_FORMATS = "MP4 ou WebM";
 
 /** "12,4 MB", "340 KB". */
@@ -35,10 +35,11 @@ export function uploadSizeError(
   return `${SUBJECT[kind]} tem ${formatSize(file.size)}; o limite é de ${UPLOAD_LIMIT_MB[kind]} MB. Reduza o tamanho (ou comprima) e envie de novo.`;
 }
 
-const IMAGE_EXT = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|svg|avif|heic|heif)$/i;
 const VIDEO_EXT = /\.(mp4|m4v|mov|webm)$/i;
 const UNSUPPORTED_IMAGE =
-  /(?:^image\/(?:heic|heif|bmp|tiff?|x-icon|vnd\.microsoft\.icon)$)|\.(?:heic|heif|bmp|tiff?|ico|psd|ai|eps|raw|cr2|nef)$/i;
+  /(?:^image\/(?:bmp|tiff?|x-icon|vnd\.microsoft\.icon)$)|\.(?:bmp|tiff?|ico|psd|ai|eps|raw|cr2|nef)$/i;
+const HEIC = /(?:^image\/hei[cf](?:-sequence)?$)|\.hei[cf]$/i;
 
 /**
  * Imagem ou vídeo? Vale o tipo que o navegador informa e, quando ele vem vazio (acontece com `.svg` em alguns
@@ -57,13 +58,23 @@ export function mediaKindOf(file: {
   return null;
 }
 
-/** Imagem de um formato que o editor não converte (HEIC do iPhone, BMP, TIFF, ícone…); `null` se serve. */
+/**
+ * Foto HEIC/HEIF (iPhone, Mac). O servidor converte para WebP ao enviar, mas o navegador (fora o Safari) não consegue
+ * mostrar o arquivo antes disso: prévias locais (ex.: o corte do anúncio) esperam o envio.
+ */
+export function isHeicFile(file: { name?: string; type?: string }): boolean {
+  return (
+    HEIC.test((file.type ?? "").toLowerCase()) || HEIC.test(file.name ?? "")
+  );
+}
+
+/** Imagem de um formato que o editor não converte (BMP, TIFF, ícone…); `null` se serve. HEIC é aceita. */
 export function imageFormatError(file: {
   name?: string;
   type?: string;
 }): string | null {
   const type = (file.type ?? "").toLowerCase();
   if (UNSUPPORTED_IMAGE.test(type) || UNSUPPORTED_IMAGE.test(file.name ?? ""))
-    return `Este formato de imagem não é aceito. Use ${IMAGE_FORMATS} (no iPhone, exporte a foto como JPG).`;
+    return `Este formato de imagem não é aceito. Use ${IMAGE_FORMATS}.`;
   return null;
 }
