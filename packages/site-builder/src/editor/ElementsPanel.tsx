@@ -131,6 +131,12 @@ const KIT_THUMBS: Record<string, ReactNode> = {
     r(30, 10, 24, 24, C, 3),
     r(58, 10, 10, 24, G, 3),
   ],
+  kitVideoList: [
+    r(6, 4, 18, 36, C, 3),
+    r(30, 7, 22, 4, C),
+    ...[0, 1, 2].map(i => r(30, 15 + i * 5, 22 - i * 3, 2)),
+    r(30, 32, 16, 6, "#25d366", 2),
+  ],
 };
 
 /** Miniatura de cada elemento (desenho simples, sem renderizar o bloco de verdade). */

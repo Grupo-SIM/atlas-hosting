@@ -1,9 +1,11 @@
 import type { CSSProperties } from "react";
 import { z } from "zod";
 import { defineBlock } from "./define.js";
+import { frameProps } from "./frame.js";
 import { href, Img, newTab } from "./helpers.js";
 import { KIT_ICON_OPTIONS, KitIcon } from "./kit-icons.js";
 import type { RenderContext } from "./types.js";
+import { parseMediaSource } from "./youtube.js";
 
 /**
  * Elementos prontos do catálogo (painel "Elementos"). Cada um é a versão para o construtor de um componente real,
@@ -1154,6 +1156,200 @@ const kitCtaLead = defineBlock(
   }
 );
 
+/** Link do WhatsApp (`wa.me`) com o número só em dígitos e a mensagem pronta; sem número, "#". */
+export const whatsappLink = (number: string, message: string) => {
+  const digits = number.replace(/\D/g, "");
+  if (!digits) return "#";
+  return `https://wa.me/${digits}${message.trim() ? `?text=${encodeURIComponent(message.trim())}` : ""}`;
+};
+
+/**
+ * Vídeo vertical + lista + WhatsApp: o vídeo em pé (9:16; aceita deitado — "Inteiro" mostra sem cortar), ao lado o
+ * título, a lista com check e o botão do WhatsApp. Vídeo enviado, link do YouTube (inclusive Shorts), Instagram ou
+ * TikTok (`parseMediaSource`). No celular, o vídeo fica em cima.
+ */
+const kitVideoList = defineBlock(
+  z.object({
+    buttonLabel: str("Falar no WhatsApp"),
+    description: str(
+      "Veja em menos de um minuto como funciona e tire suas dúvidas direto com a gente."
+    ),
+    eyebrow: str("Assista"),
+    fit: z.enum(["cover", "contain"]).default("cover").catch("cover"),
+    format: z
+      .enum(["vertical", "horizontal"])
+      .default("vertical")
+      .catch("vertical"),
+    heading: str("Conheça na prática"),
+    items: z.array(z.object({ text: str(), title: str() })).default([
+      {
+        text: "Atendimento rápido, sem robô e sem enrolação.",
+        title: "Resposta no mesmo dia",
+      },
+      {
+        text: "Você recebe tudo explicado, passo a passo.",
+        title: "Do jeito mais simples",
+      },
+      {
+        text: "Sem taxa escondida: o preço combinado é o que você paga.",
+        title: "Preço justo e claro",
+      },
+    ]),
+    message: str("Olá! Vi o vídeo no site e quero saber mais."),
+    note: str("Respondemos de segunda a sábado, das 8h às 20h."),
+    poster: str(),
+    side: z.enum(["left", "right"]).default("left").catch("left"),
+    video: str(),
+    whatsapp: str(),
+  }),
+  {
+    fields: [
+      {
+        help: "Envie o vídeo ou cole o link (YouTube, Shorts, Instagram, TikTok ou arquivo .mp4). O quadro é feito para vídeo em pé, mas aceita deitado.",
+        key: "video",
+        kind: "media",
+        label: "Vídeo",
+      },
+      {
+        key: "poster",
+        kind: "image",
+        label: "Capa do vídeo (antes de dar play; opcional)",
+      },
+      {
+        key: "format",
+        kind: "select",
+        label: "Formato do quadro",
+        options: [
+          { label: "Em pé (9:16, Reels/Shorts)", value: "vertical" },
+          { label: "Deitado (16:9)", value: "horizontal" },
+        ],
+      },
+      {
+        key: "fit",
+        kind: "select",
+        label: "Ajuste do vídeo no quadro",
+        options: [
+          { label: "Preencher (corta as sobras)", value: "cover" },
+          { label: "Inteiro (vídeo deitado sem cortar)", value: "contain" },
+        ],
+      },
+      {
+        key: "side",
+        kind: "select",
+        label: "Lado do vídeo",
+        options: [
+          { label: "Vídeo à esquerda", value: "left" },
+          { label: "Vídeo à direita", value: "right" },
+        ],
+      },
+      { key: "eyebrow", kind: "text", label: "Etiqueta acima do título" },
+      { key: "heading", kind: "textarea", label: "Título" },
+      { key: "description", kind: "textarea", label: "Texto" },
+      {
+        itemFields: [
+          { key: "title", kind: "text", label: "Item" },
+          { key: "text", kind: "text", label: "Detalhe (opcional)" },
+        ],
+        key: "items",
+        kind: "list",
+        label: "Lista",
+      },
+      { key: "buttonLabel", kind: "text", label: "Botão do WhatsApp" },
+      {
+        help: "Com DDI e DDD, ex.: 55 11 99999-9999. Só os números valem.",
+        key: "whatsapp",
+        kind: "text",
+        label: "Número do WhatsApp",
+      },
+      {
+        key: "message",
+        kind: "textarea",
+        label: "Mensagem que já vem escrita",
+      },
+      { key: "note", kind: "text", label: "Aviso abaixo do botão" },
+    ],
+    group: "kitConversion",
+    label: "Vídeo vertical + lista + WhatsApp",
+    render: (p, ctx) => {
+      const media = p.video ? parseMediaSource(p.video) : null;
+      return (
+        <section className="kit kit-section kit-vlist">
+          <div className="kit-wrap kit-vlist-grid" data-side={p.side}>
+            <div className={`kit-vlist-media is-${p.format} fit-${p.fit}`}>
+              {media?.kind === "file" ? (
+                // biome-ignore lint/a11y/useMediaCaption: vídeo enviado pelo cliente; o construtor não recebe legendas
+                <video
+                  controls
+                  playsInline
+                  poster={p.poster || undefined}
+                  preload="metadata"
+                  src={media.src}
+                />
+              ) : media?.kind === "embed" ? (
+                <iframe
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                  allowFullScreen
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  title={p.heading || "Vídeo"}
+                  {...frameProps(ctx, media.src)}
+                />
+              ) : p.video || p.poster ? (
+                <Img alt="" src={p.video || p.poster} />
+              ) : (
+                <div className="kit-vlist-empty">
+                  <KitIcon name="play" size={34} />
+                  <span>
+                    {ctx.mode === "edit"
+                      ? "Envie o vídeo no painel"
+                      : "Vídeo em breve"}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div className="kit-vlist-text">
+              {p.eyebrow ? (
+                <span className="kit-eyebrow">{p.eyebrow}</span>
+              ) : null}
+              <h2 className="kit-h2">{p.heading}</h2>
+              {p.description ? (
+                <p className="kit-lead">{p.description}</p>
+              ) : null}
+              {p.items.length ? (
+                <ul className="kit-vlist-items">
+                  {p.items.map((it, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: itens da lista podem repetir o texto
+                    <li key={`${it.title}-${i}`}>
+                      <span className="kit-vlist-check">
+                        <KitIcon name="check" size={16} />
+                      </span>
+                      <div>
+                        <strong>{it.title}</strong>
+                        {it.text ? <p>{it.text}</p> : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {p.buttonLabel ? (
+                <a
+                  className="kit-btn kit-btn-whats"
+                  {...go(ctx, whatsappLink(p.whatsapp, p.message))}
+                >
+                  <KitIcon name="message" size={18} />
+                  {p.buttonLabel}
+                </a>
+              ) : null}
+              {p.note ? <small className="kit-note">{p.note}</small> : null}
+            </div>
+          </div>
+        </section>
+      );
+    },
+    type: "kitVideoList",
+  }
+);
+
 // ---------------------------------------------------------------- Informações e fechamento
 
 const kitFaq = defineBlock(
@@ -1349,6 +1545,7 @@ export const kitBlocks = [
   kitTestimonials,
   kitPricing,
   kitCtaLead,
+  kitVideoList,
   kitFaq,
   kitFooter,
 ];
