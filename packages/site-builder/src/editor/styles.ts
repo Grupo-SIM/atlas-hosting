@@ -332,8 +332,9 @@ export const editorCss = `
 .sbe-sw.big>button{width:28px;height:28px}
 .sbe-sw>button.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
 .sbe-sw>button.none{background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 50%/8px 8px}
-.sbe-toggle{width:34px;height:20px;border-radius:999px;border:0;padding:2px;background:#dcd9d1;display:flex;justify-content:flex-start}
-.sbe-toggle.on{background:var(--ink);justify-content:flex-end}
+/* Switch: cinza desligado, azul ligado (com prioridade, para nenhuma outra regra pintar por cima). */
+.sbe .sbe-toggle{flex:none;width:34px;height:20px;border-radius:999px;border:0;padding:2px;background:#cfd3da!important;display:flex;justify-content:flex-start;transition:background-color .15s}
+.sbe .sbe-toggle.on{background:#2f7bff!important;justify-content:flex-end}
 .sbe-vd-hubs{display:flex;flex-direction:column;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .sbe-vd-hubs>small{color:var(--mute);font-size:12px;line-height:1.45}
 .sbe-vd-hubs ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
@@ -475,7 +476,11 @@ export const editorCss = `
 .sbe-list{display:flex;flex-direction:column;gap:8px}
 .sbe-replicate{margin:10px 16px 0;padding:10px;border:1px solid var(--violet);border-radius:10px;background:rgba(106,90,216,.06);display:flex;flex-direction:column;gap:8px}
 .sbe-replicate button{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border:0;border-radius:8px;background:var(--violet);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer}
-.sbe-list-item{border:1px dashed #cfcbc2;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.sbe-list-item{border:1px dashed #cfcbc2;border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;gap:6px}
+.sbe .sbe-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:4px 2px;border:0;background:transparent;color:var(--ink);font-size:12.5px;font-weight:600;text-align:left;cursor:pointer}
+.sbe-list-head span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe-list-head svg{flex:none;color:var(--soft)}
+.sbe-list-item.open{border-style:solid;border-color:var(--field)}
 .sbe-drop{border:1.5px dashed #cfcbc2;background:#fff;border-radius:12px;padding:16px 12px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;cursor:pointer;color:var(--violet)}
 .sbe-drop.over{border-color:var(--violet);background:#f3f0fe}
 .sbe-drop b{font-size:13px;font-weight:500;color:var(--ink)}

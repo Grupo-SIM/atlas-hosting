@@ -138,99 +138,15 @@ export function FieldInput({
   }
 
   if (field.kind === "list") {
-    const items = Array.isArray(value) ? (value as Values[]) : [];
-    const itemFields = field.itemFields ?? [];
-    const update = (index: number, key: string, v: unknown) =>
-      onChange(items.map((it, i) => (i === index ? { ...it, [key]: v } : it)));
     return (
-      <div className="sbe-list">
-        {items.map((item, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: itens da lista não têm id estável
-          <div className="sbe-list-item" key={index}>
-            {itemFields
-              .filter(f => fieldVisible(f, item))
-              .map(f => (
-                <FieldInput
-                  adSpec={adSpec}
-                  field={f}
-                  key={f.key}
-                  onChange={v => update(index, f.key, v)}
-                  onResolveChannel={onResolveChannel}
-                  onUpload={onUpload}
-                  value={item[f.key]}
-                />
-              ))}
-            <div className="sbe-row">
-              <button
-                disabled={index === 0}
-                onClick={() => {
-                  const copy = [...items];
-                  const [moved] = copy.splice(index, 1);
-                  if (moved) copy.splice(index - 1, 0, moved);
-                  onChange(copy);
-                }}
-                type="button"
-              >
-                ↑
-              </button>
-              <button
-                disabled={index === items.length - 1}
-                onClick={() => {
-                  const copy = [...items];
-                  const [moved] = copy.splice(index, 1);
-                  if (moved) copy.splice(index + 1, 0, moved);
-                  onChange(copy);
-                }}
-                type="button"
-              >
-                ↓
-              </button>
-              <button
-                onClick={() =>
-                  onChange([
-                    ...items.slice(0, index + 1),
-                    structuredClone(item),
-                    ...items.slice(index + 1),
-                  ])
-                }
-                type="button"
-              >
-                Duplicar
-              </button>
-              <button
-                onClick={() => onChange(items.filter((_, i) => i !== index))}
-                type="button"
-              >
-                Remover
-              </button>
-            </div>
-          </div>
-        ))}
-        <button
-          onClick={() =>
-            onChange([
-              ...items,
-              Object.fromEntries(
-                itemFields.map(f => [
-                  f.key,
-                  f.kind === "number"
-                    ? 0
-                    : f.kind === "checklist"
-                      ? []
-                      : f.kind === "youtubeChannel"
-                        ? { id: "", input: "", name: "" }
-                        : f.kind === "select"
-                          ? (f.options?.[0]?.value ?? "")
-                          : "",
-                ])
-              ),
-            ])
-          }
-          type="button"
-        >
-          + Adicionar item
-        </button>
-      </div>
+      <ListField
+        adSpec={adSpec}
+        field={field}
+        onChange={onChange}
+        onResolveChannel={onResolveChannel}
+        onUpload={onUpload}
+        value={value}
+      />
     );
   }
 
@@ -375,6 +291,175 @@ export function FieldInput({
 }
 
 /** Imagem: arrastar e soltar ou clicar para enviar, ou colar a URL. */
+/** Nome de um item da lista quando fechado: o primeiro texto preenchido (título, nome…), senão "Item N". */
+function itemTitle(item: Values, fields: FieldDef[], index: number): string {
+  for (const f of fields) {
+    if (f.kind !== "text" && f.kind !== "textarea") continue;
+    const v = item[f.key];
+    if (typeof v === "string" && v.trim())
+      return v.replace(/\s+/g, " ").trim().slice(0, 60);
+  }
+  return `Item ${index + 1}`;
+}
+
+/**
+ * Campo `list`: cada item começa fechado, só com o nome (o painel não vira uma parede de campos); clicar abre os
+ * campos e os botões de ordem, duplicar e remover. Item novo ou duplicado já abre; ao mover, continua aberto.
+ */
+function ListField({
+  adSpec,
+  field,
+  onChange,
+  onResolveChannel,
+  onUpload,
+  value,
+}: {
+  adSpec?: AdSpec;
+  field: FieldDef;
+  onChange: (value: unknown) => void;
+  onResolveChannel?: ResolveChannel;
+  onUpload?: (file: File) => Promise<string>;
+  value: unknown;
+}) {
+  const items = Array.isArray(value) ? (value as Values[]) : [];
+  const itemFields = field.itemFields ?? [];
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const toggle = (index: number) =>
+    setOpen(prev => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  /** Reposiciona os itens abertos depois de mover/inserir/remover (`map`: índice antigo → novo, ou -1). */
+  const remap = (map: (i: number) => number, extra?: number) =>
+    setOpen(prev => {
+      const next = new Set<number>();
+      for (const i of prev) {
+        const j = map(i);
+        if (j >= 0) next.add(j);
+      }
+      if (extra !== undefined) next.add(extra);
+      return next;
+    });
+  const update = (index: number, key: string, v: unknown) =>
+    onChange(items.map((it, i) => (i === index ? { ...it, [key]: v } : it)));
+  const move = (index: number, by: -1 | 1) => {
+    const copy = [...items];
+    const [moved] = copy.splice(index, 1);
+    if (moved) copy.splice(index + by, 0, moved);
+    onChange(copy);
+    remap(i => (i === index ? index + by : i === index + by ? index : i));
+  };
+  return (
+    <div className="sbe-list">
+      {items.map((item, index) => {
+        const isOpen = open.has(index);
+        return (
+          <div
+            className={isOpen ? "sbe-list-item open" : "sbe-list-item"}
+            // biome-ignore lint/suspicious/noArrayIndexKey: itens da lista não têm id estável
+            key={index}
+          >
+            <button
+              aria-expanded={isOpen}
+              className="sbe-list-head"
+              onClick={() => toggle(index)}
+              type="button"
+            >
+              <span>{itemTitle(item, itemFields, index)}</span>
+              <Icon
+                name={isOpen ? "chevron-down" : "chevron-right"}
+                size={13}
+              />
+            </button>
+            {isOpen ? (
+              <>
+                {itemFields
+                  .filter(f => fieldVisible(f, item))
+                  .map(f => (
+                    <FieldInput
+                      adSpec={adSpec}
+                      field={f}
+                      key={f.key}
+                      onChange={v => update(index, f.key, v)}
+                      onResolveChannel={onResolveChannel}
+                      onUpload={onUpload}
+                      value={item[f.key]}
+                    />
+                  ))}
+                <div className="sbe-row">
+                  <button
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                    type="button"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    disabled={index === items.length - 1}
+                    onClick={() => move(index, 1)}
+                    type="button"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    onClick={() => {
+                      onChange([
+                        ...items.slice(0, index + 1),
+                        structuredClone(item),
+                        ...items.slice(index + 1),
+                      ]);
+                      remap(i => (i > index ? i + 1 : i), index + 1);
+                    }}
+                    type="button"
+                  >
+                    Duplicar
+                  </button>
+                  <button
+                    onClick={() => {
+                      onChange(items.filter((_, i) => i !== index));
+                      remap(i => (i === index ? -1 : i > index ? i - 1 : i));
+                    }}
+                    type="button"
+                  >
+                    Remover
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        );
+      })}
+      <button
+        onClick={() => {
+          onChange([
+            ...items,
+            Object.fromEntries(
+              itemFields.map(f => [
+                f.key,
+                f.kind === "number"
+                  ? 0
+                  : f.kind === "checklist"
+                    ? []
+                    : f.kind === "youtubeChannel"
+                      ? { id: "", input: "", name: "" }
+                      : f.kind === "select"
+                        ? (f.options?.[0]?.value ?? "")
+                        : "",
+              ])
+            ),
+          ]);
+          remap(i => i, items.length);
+        }}
+        type="button"
+      >
+        + Adicionar item
+      </button>
+    </div>
+  );
+}
+
 /** Campo `modal`: botão que abre um modal com explicações (`guide`) e outros campos do bloco (`itemFields`). */
 function FieldsModal({
   field,
