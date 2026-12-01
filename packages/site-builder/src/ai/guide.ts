@@ -19,6 +19,8 @@ Três áreas lado a lado:
 2. **Centro**: barra superior, barra de dispositivo e o canvas (o site ao vivo).
 3. **Painel direito (Inspetor)**: edita o que estiver selecionado; sem seleção, mostra o tema do site inteiro ("Página inteira · Tema").
 
+**Telas menores**: no tablet (editor com menos de 1000 px de largura) os dois painéis viram **gavetas** que abrem por cima do site, uma de cada vez, pelas setinhas das bordas; tocar no site escurecido fecha. No **celular** (menos de 640 px) aparece uma **barra de abas embaixo** — Camadas, Elementos, Mídia, Páginas, IA e **Editar** (o Inspetor; tem um ponto roxo quando há algo selecionado) — e cada aba abre na tela toda; tocar de novo na aba fecha. O site já abre na visão de celular, e os modais (Novo post, Anúncios, Vídeos, Revisar e publicar) ocupam a tela inteira. Escolher uma camada, um elemento ou uma mídia fecha a gaveta para mostrar o site; na barra flutuante de uma mídia, "Editar esta mídia" abre a aba Editar.
+
 ## Barra superior (centro)
 - **Endereço do site > seletor de página**: troca a página, post ou categoria exibida no canvas.
 - **Desfazer / Refazer**: setas (Ctrl+Z, Ctrl+Shift+Z). Cada resposta da IA vira um único passo de desfazer.

@@ -800,6 +800,7 @@ export function QuickBar({
   onEffect,
   onClose,
   onLayer,
+  onOpenPanel,
   onPickLayer,
   onStyle,
   posts,
@@ -826,6 +827,8 @@ export function QuickBar({
   /** Fecha a barra (tira a seleção do item). */
   onClose: () => void;
   onLayer: (op: LayerOp) => void;
+  /** Painéis em gaveta (tablet/celular): abre o painel "Editar" com o item. Sem isso, o painel já está ao lado. */
+  onOpenPanel?: () => void;
   onPickLayer: (blockId: string, path: string, label: string) => void;
   onStyle: (patch: Record<string, string | number>, what: string) => void;
   /** O bloco lista posts: aparece o menu "Posts" (de onde vêm os posts). */
@@ -922,7 +925,13 @@ export function QuickBar({
           <MediaMenu key={media.value} media={media} />
         ) : (
           <span className="sbq-note">
-            Edite esta mídia pelo painel da direita.
+            {onOpenPanel ? (
+              <button className="sbq-btn" onClick={onOpenPanel} type="button">
+                Editar esta mídia
+              </button>
+            ) : (
+              "Edite esta mídia pelo painel da direita."
+            )}
           </span>
         )
       ) : (

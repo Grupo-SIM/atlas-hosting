@@ -499,6 +499,9 @@ export const editorCss = `
 .sbe-fake-input{margin:10px;background:#f5f4f0;border:1px dashed #dcd9d1;border-radius:14px;padding:12px;font-size:13px;color:#b5b1a8;display:flex;align-items:center;justify-content:space-between}
 .sbe-fake-input span{width:28px;height:28px;border-radius:50%;background:#dcd9d1;color:#fff;display:flex;align-items:center;justify-content:center}
 
+/* Gaveta aberta: as barras flutuantes do canvas (fixas na tela) não ficam por cima dela. */
+.sbe-drawer-open .sbq-bar,.sbe-drawer-open .sbe-movebar,.sbe-drawer-open .sbe-mediabox,.sbe-drawer-open .sbe-framebar{visibility:hidden!important}
+.sbe-overlay .sbe .sbe-edge,.sbe.sbe-overlay .sbe-edge{width:24px;height:72px;margin-top:-36px;opacity:1}
 .sbe-scrim{position:absolute;inset:0;background:rgba(29,28,26,.28);display:flex;align-items:flex-start;justify-content:flex-end;padding:52px 12px 12px;z-index:50}
 .sbe-banner{flex-shrink:0;padding:8px 14px;background:#fdf1e0;border-bottom:1px solid #f1d3a6;color:#92550c;font-size:12px;line-height:1.45}
 .sbe-banner b{font-weight:600}
@@ -647,7 +650,7 @@ export const editorCss = `
 .sbe-rte-row input[type=range]{flex:1;min-width:80px;accent-color:#6a5ad8}
 .sbe-rte-size{flex:none;width:40px;font-size:12px;text-align:right}
 .sbe-rte-row .sbe-tabs2{flex-wrap:wrap}
-@container (max-width:760px){.sbe-modal-area .sbe-newpost .body{grid-template-rows:none;overflow:auto}.sbe-modal-area .sbe-newpost .sbe-post-form{overflow:visible}.sbe-modal-area .sbe-newpost .sbe-post-live{flex:none;height:520px}}
+@container (max-width:760px){.sbe-modal-area .sbe-newpost .body{grid-template-rows:none;grid-auto-rows:max-content;align-content:start;overflow:auto}.sbe-modal-area .sbe-newpost .sbe-post-form{overflow:visible}.sbe-modal-area .sbe-newpost .sbe-post-live{flex:none;height:520px}}
 .sbe-check{display:flex;align-items:center;gap:8px;font-size:12px;color:#55524c;cursor:pointer}
 .sbe-check input{width:auto;flex:none}
 .sbe-modal{position:fixed;inset:0;background:rgba(29,28,26,.4);display:flex;align-items:center;justify-content:center;padding:16px;z-index:60}
@@ -829,7 +832,7 @@ export const editorCss = `
 .sbe-vid-picked li{display:flex;align-items:center;gap:8px}
 .sbe-vid-picked img,.sbe-vid-noimg{width:56px;height:32px;flex:none;border-radius:6px;object-fit:cover;background:#e9e6df}
 .sbe-vid-picked input{flex:1;min-width:0}
-.sbe-vd-dests{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sbe-vd-dests{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:10px}
 .sbe .sbe-vd-dest{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:10px;border:1.5px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .sbe .sbe-vd-dest:hover{border-color:#1d1c1a55}
 .sbe .sbe-vd-dest.on{border-color:var(--violet);box-shadow:0 0 0 3px #6a5ad826}
@@ -897,5 +900,55 @@ export const editorCss = `
 .sbe-vd-summary{margin-right:auto;min-width:0;font-size:12.5px;color:var(--ink);line-height:1.4}
 .sbe-vd-summary b{font-weight:600}
 .sbe-vd-missing{color:var(--mute)}
-@container (max-width:760px){.sbe-modal-area .sbe-videodialog .body{grid-template-columns:1fr;grid-template-rows:none;overflow:auto}.sbe-modal-area .sbe-videodialog .sbe-vid-pick,.sbe-modal-area .sbe-videodialog .sbe-vid-side{overflow:visible}.sbe-vd-dests{grid-template-columns:1fr 1fr}}
+@container (max-width:760px){.sbe-modal-area .sbe-videodialog .body{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:max-content;align-content:start;overflow:auto}.sbe-modal-area .sbe-videodialog .sbe-vid-pick,.sbe-modal-area .sbe-videodialog .sbe-vid-side{overflow:visible}.sbe-vd-dests{grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr))}}
+
+/* ---------- Responsivo: gavetas (tablet) e celular. A classe vem do SiteEditor pela largura do editor. ---------- */
+.sbe{height:calc(100dvh - 4rem)}
+.sbe-overlay .sbe-panel-card,.sbe-phone .sbe-panel-card{position:absolute;top:0;bottom:0;z-index:40;width:min(340px,calc(100% - 48px))!important;opacity:1;box-shadow:0 12px 40px rgba(30,28,24,.22);transition:transform .26s cubic-bezier(.2,.8,.2,1),visibility .26s}
+.sbe-overlay .sbe-left,.sbe-phone .sbe-left{left:0;border-right:1px solid var(--line)}
+.sbe-overlay .sbe-right,.sbe-phone .sbe-right{right:0;border-left:1px solid var(--line)}
+.sbe-overlay .sbe-left>*,.sbe-overlay .sbe-right>*,.sbe-phone .sbe-left>*,.sbe-phone .sbe-right>*{min-width:0}
+.sbe-overlay .sbe-panel-card.collapsed,.sbe-phone .sbe-panel-card.collapsed{width:min(340px,calc(100% - 48px))!important;opacity:1;visibility:hidden}
+.sbe-overlay .sbe-left.collapsed,.sbe-phone .sbe-left.collapsed{transform:translateX(-102%)}
+.sbe-overlay .sbe-right.collapsed,.sbe-phone .sbe-right.collapsed{transform:translateX(102%)}
+.sbe-scrim{position:absolute;inset:0;z-index:39;background:rgba(29,28,26,.3);animation:sbe-fade-in .2s ease-out}
+@media (prefers-reduced-motion:reduce){.sbe-overlay .sbe-panel-card,.sbe-phone .sbe-panel-card{transition:none}}
+
+.sbe-phone{flex-direction:column}
+.sbe-phone .sbe-center{flex:1;min-height:0}
+.sbe-phone .sbe-panel-card,.sbe-phone .sbe-panel-card.collapsed{width:100%!important;bottom:calc(58px + env(safe-area-inset-bottom,0px));box-shadow:none;border:0}
+.sbe-phone .sbe-left>div:first-child:has(.sbe-tabgrid){display:none}
+.sbe-phone .sbe-edge{display:none}
+.sbe-phonenav{flex:none;display:flex;height:calc(58px + env(safe-area-inset-bottom,0px));padding:0 4px env(safe-area-inset-bottom,0px);background:var(--panel);border-top:1px solid var(--line);z-index:41;position:relative}
+.sbe .sbe-phonenav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px 0;border:0;background:transparent;color:var(--mute);font-size:10.5px;font-weight:500;position:relative}
+.sbe .sbe-phonenav button.on{color:var(--ink)}
+.sbe .sbe-phonenav button.on svg{color:var(--violet)}
+.sbe .sbe-phonenav button.on::before{content:"";position:absolute;top:0;left:22%;right:22%;height:2px;border-radius:0 0 2px 2px;background:var(--violet)}
+.sbe .sbe-phonenav button.dot::after{content:"";position:absolute;top:8px;left:calc(50% + 8px);width:7px;height:7px;border-radius:50%;background:var(--violet)}
+.sbe-phone .sbe-top{gap:4px;padding:0 6px}
+.sbe-phone .sbe-crumb{flex:0 1 auto;min-width:0}
+.sbe-phone .sbe-crumb strong{max-width:30vw}
+.sbe-phone .sbe-ads{padding:6px 10px;font-size:12px;gap:6px}
+.sbe-phone .sbe-lime{padding:7px 12px}
+.sbe-phone .sbe-bar2{padding:4px 8px}
+.sbe-phone .sbe-canvas{padding:8px}
+.sbe-phone .sbe-leftfoot{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px}
+.sbe-phone .sbe-leftfoot .sbe-btn:nth-child(3){grid-column:auto}
+.sbe-phone .sbe-leftfoot .sbe-btn{padding:8px 4px;font-size:12px;gap:4px}
+.sbe-phone .sbe-toast{top:auto;bottom:72px;max-width:calc(100% - 24px);white-space:normal}
+@media (hover:none){.sbl-mine .sbl-del{display:flex}}
+
+/* Modais no celular: tela inteira (os do tamanho da área já vêm assim do Modal) ou folha de baixo. */
+@media (max-width:639px){
+.sbe-modal{padding:0;align-items:flex-end}
+.sbe-modal .sbe-dialog{width:100%!important;max-width:100%;max-height:100dvh!important;border-radius:16px 16px 0 0;border-left:0;border-right:0;border-bottom:0}
+.sbe-modal-area .sbe-dialog{border-radius:0;border:0}
+.sbe-dialog header{padding:16px 16px 6px}
+.sbe-dialog footer{padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px))}
+.sbe-modal-area .sbe-postdialog header{padding:16px 16px 6px}
+.sbe-modal-area .sbe-postdialog header h3{font-size:19px}
+.sbe-modal-area .sbe-postdialog .body{padding:12px 16px;gap:18px}
+.sbe-modal-area .sbe-postdialog footer{padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px))}
+.sbe-adprev-body{padding:8px 16px 4px}
+}
 `;

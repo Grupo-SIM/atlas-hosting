@@ -28,6 +28,11 @@ export const useModal = () => useContext(ModalCtx);
 
 const EXIT_MS = 170;
 
+/** Abaixo desta largura de tela (celular) os modais ocupam a tela inteira. */
+export const PHONE_MAX_W = 640;
+const isPhone = () =>
+  typeof window !== "undefined" && window.innerWidth < PHONE_MAX_W;
+
 /**
  * Modal do editor, igual para todos: fundo escuro sobre a tela inteira (painéis e menu do Atlas inclusive),
  * janela que entra e sai com animação, Esc e clique no fundo fecham. Fica na página inteira (`document.body`),
@@ -81,9 +86,12 @@ export function Modal({
   const [rect, setRect] = useState<DOMRect | null>(
     () => area?.getBoundingClientRect() ?? null
   );
+  const [phone, setPhone] = useState(isPhone);
   useEffect(() => {
-    if (!area) return;
-    const measure = () => setRect(area.getBoundingClientRect());
+    const measure = () => {
+      setPhone(isPhone());
+      if (area) setRect(area.getBoundingClientRect());
+    };
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [area]);
@@ -98,15 +106,26 @@ export function Modal({
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
-  const style: CSSProperties | undefined = rect
-    ? {
-        height: Math.max(420, rect.height - 24),
-        left: rect.left + 12,
-        position: "fixed",
-        top: rect.top + 12,
-        width: Math.max(360, rect.width - 24),
-      }
-    : undefined;
+  // No celular, o modal do tamanho da área ocupa a tela inteira (a área do meio é a tela toda menos as barras).
+  const style: CSSProperties | undefined =
+    rect && phone
+      ? {
+          borderRadius: 0,
+          height: "100%",
+          left: 0,
+          position: "fixed",
+          top: 0,
+          width: "100%",
+        }
+      : rect
+        ? {
+            height: Math.max(420, rect.height - 24),
+            left: rect.left + 12,
+            position: "fixed",
+            top: rect.top + 12,
+            width: Math.max(360, rect.width - 24),
+          }
+        : undefined;
 
   const modal = (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicar no fundo fecha o modal

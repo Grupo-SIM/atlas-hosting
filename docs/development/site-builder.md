@@ -329,6 +329,20 @@ aba IA (Atlas IA, veja abaixo), canvas com desktop/tablet/celular + zoom, desfaz
 - Ícones do editor são um subconjunto do lucide em `editor/icons.tsx` (gerado; sem dependência nova).
 - `SiteRenderer` aceita `narrow` para forçar o layout estreito no preview de celular/tablet (a media query não enxerga o quadro).
 
+## Editor em telas menores (responsivo)
+
+O `SiteEditor` mede a própria largura (`ResizeObserver` no `.sbe`) e escolhe o layout (`layoutFor`), que vira classe no
+`.sbe`: `sbe-dock` (≥ 1000 px: painéis ao lado, redimensionáveis, escolha de aberto/fechado lembrada em `sbe-panels`),
+`sbe-overlay` (640–999 px: painéis viram gavetas por cima do canvas, uma de cada vez, com `.sbe-scrim`; `togglePanel` não
+grava a escolha) e `sbe-phone` (< 640 px, `PHONE_MAX_W` em `editor/Modal.tsx`: gavetas na largura toda e a barra
+`.sbe-phonenav` embaixo com as abas do painel esquerdo + "Editar"; o canvas começa no dispositivo celular). Com gaveta aberta
+o `.sbe` ganha `sbe-drawer-open`, que esconde as barras fixas do canvas (QuickBar, movebar, mediabox, framebar). Escolher
+camada/elemento/mídia chama `revealCanvas`. No celular o `Modal` com `area` ocupa a tela inteira e os outros viram folha de
+baixo (`@media (max-width:639px)` no fim de `editor/styles.ts`); os modais grandes (`.sbe-postdialog`) se ajustam pela
+`@container (max-width:760px)` deles — grids nesses modais precisam de `grid-auto-rows:max-content` (filhos com
+`min-height:0` encolhem a linha). Para conferir, um harness com o editor e o template Portal (sem banco) e screenshots do
+Chrome headless em 390/820/1280/1440 px.
+
 ## Pacote
 
 | Entry                       | Uso                                                                                                                     |

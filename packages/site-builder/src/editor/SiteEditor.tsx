@@ -96,6 +96,7 @@ import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { type LayerOp, reorderLayers } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
+import { PHONE_MAX_W } from "./Modal.js";
 import { stepOrder } from "./move-step.js";
 import { PostModal } from "./PostModal.js";
 import {
@@ -251,6 +252,14 @@ const browserStore = (): Pick<
 
 const PANELS_KEY = "sbe:panels";
 const PANEL_MIN = 200;
+/**
+ * Layout do editor pela largura dele: `dock` = painéis ao lado do site; `overlay` (tablet) = painéis viram gavetas por
+ * cima do site, uma de cada vez; `phone` = gavetas na largura toda e barra de abas embaixo.
+ */
+type EditorLayout = "dock" | "overlay" | "phone";
+const OVERLAY_MAX_W = 1000;
+const layoutFor = (w: number): EditorLayout =>
+  w < PHONE_MAX_W ? "phone" : w < OVERLAY_MAX_W ? "overlay" : "dock";
 const PANEL_MAX = 560;
 type LeftTab = "camadas" | "chat" | "elementos" | "midia" | "paginas";
 
@@ -720,8 +729,26 @@ export function SiteEditor({
   const [aiOpened, setAiOpened] = useState(false);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<EditorLayout>("dock");
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const docked = layout === "dock";
+  /** Fecha as gavetas (tablet/celular) para mostrar o site; no layout com painéis ao lado, não faz nada. */
+  const revealCanvas = () => {
+    if (layoutRef.current === "dock") return;
+    setLeftOpen(false);
+    setRightOpen(false);
+  };
   /** Abre ou recolhe um painel e lembra a escolha neste navegador (para a próxima vez que o editor abrir). */
   const togglePanel = (side: "left" | "right") => {
+    // Gavetas: uma de cada vez, e a escolha não vale para a próxima vez (ela é do layout com painéis ao lado).
+    if (!docked) {
+      const open = side === "left" ? !leftOpen : !rightOpen;
+      setLeftOpen(side === "left" && open);
+      setRightOpen(side === "right" && open);
+      return;
+    }
     const left = side === "left" ? !leftOpen : leftOpen;
     const right = side === "right" ? !rightOpen : rightOpen;
     setLeftOpen(left);
@@ -929,14 +956,46 @@ export function SiteEditor({
     });
   };
 
-  // Painéis: como a pessoa deixou da última vez (recolhidos ou não); sem isso, o esquerdo começa fechado em tela estreita.
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  // Layout pela largura do editor. Com painéis ao lado: como a pessoa deixou da última vez (recolhidos ou não); sem
+  // isso, o esquerdo começa fechado em tela estreita. Em gavetas (tablet/celular), começam fechadas.
   useEffect(() => {
-    const saved = browserStore().getItem("sbe-panels");
-    if (saved === "00" || saved === "01" || saved === "10" || saved === "11") {
-      setLeftOpen(saved[0] === "1");
-      setRightOpen(saved[1] === "1");
-    } else if (window.innerWidth < 1200) setLeftOpen(false);
-    return () => clearTimeout(toastTimer.current);
+    const el = rootRef.current;
+    if (!el) return;
+    let current: EditorLayout | null = null;
+    const apply = () => {
+      const next = layoutFor(el.clientWidth || window.innerWidth);
+      if (next === current) return;
+      const first = current === null;
+      current = next;
+      setLayout(next);
+      if (next !== "dock") {
+        setLeftOpen(false);
+        setRightOpen(false);
+        // No celular, o site começa na visão de celular (a de computador fica pequena demais para tocar).
+        if (first && next === "phone") setDevice("mobile");
+        return;
+      }
+      const saved = browserStore().getItem("sbe-panels");
+      if (
+        saved === "00" ||
+        saved === "01" ||
+        saved === "10" ||
+        saved === "11"
+      ) {
+        setLeftOpen(saved[0] === "1");
+        setRightOpen(saved[1] === "1");
+      } else {
+        setLeftOpen(window.innerWidth >= 1200);
+        setRightOpen(true);
+      }
+    };
+    apply();
+    if (!window.ResizeObserver) return;
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
   useEffect(() => {
@@ -4669,7 +4728,9 @@ export function SiteEditor({
       if (opts.notify) {
         e.preventDefault();
         flash(
-          "Esse texto tem formatação ou aparece em mais de um lugar. Edite pelo painel da direita."
+          layoutRef.current === "dock"
+            ? "Esse texto tem formatação ou aparece em mais de um lugar. Edite pelo painel da direita."
+            : "Esse texto tem formatação ou aparece em mais de um lugar. Edite pelo painel Editar."
         );
       }
       return;
@@ -5254,7 +5315,9 @@ export function SiteEditor({
   const dev = DEVICES.find(d => d.id === device) ?? DEVICES[0];
   const devW = dev?.width ?? 1280;
   const zoom = Math.max(0.05, Math.min(1, (availW - 32) / devW));
-  const wide = availW >= 620;
+  // Barra de cima: o que sai primeiro quando aperta (indicadores, depois o domínio, depois o texto dos botões).
+  const topRoomy = availW >= 900;
+  const topCompact = availW < 720;
 
   const pageLabel =
     route.kind === "page"
@@ -5734,8 +5797,16 @@ export function SiteEditor({
     // `data-local-feedback="off"`: o Atlas escurece todo botão tocado por até 2 s; no editor cada clique é instantâneo e
     // o item escolhido já fica marcado, então o escurecimento só deixava vários itens cinza ao mesmo tempo.
     <div
-      className={aiBusy ? "sbe sbe-ailock" : "sbe"}
+      className={[
+        "sbe",
+        `sbe-${layout}`,
+        !docked && (leftOpen || rightOpen) ? "sbe-drawer-open" : "",
+        aiBusy ? "sbe-ailock" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       data-local-feedback="off"
+      ref={rootRef}
     >
       <style>{editorCss}</style>
 
@@ -5749,7 +5820,7 @@ export function SiteEditor({
         }
         inert={!leftOpen}
         style={
-          panelW.left
+          panelW.left && docked
             ? ({
                 "--pw": `${panelW.left}px`,
                 width: panelW.left,
@@ -5811,13 +5882,19 @@ export function SiteEditor({
         {leftTab === "elementos" && (
           <ElementsPanel
             library={elementLibrary}
-            onAdd={type => addBlock(type)}
+            onAdd={type => {
+              addBlock(type);
+              revealCanvas();
+            }}
             onConfirm={setConfirm}
             onDrag={item => {
               draggingElement.current = item;
               if (!item) paintDropLine(null);
             }}
-            onInsertSaved={el => insertSaved(el)}
+            onInsertSaved={el => {
+              insertSaved(el);
+              revealCanvas();
+            }}
             version={elementsVersion}
           />
         )}
@@ -5833,7 +5910,10 @@ export function SiteEditor({
                 clearHover();
               }
             }}
-            onPick={pickMedia}
+            onPick={item => {
+              pickMedia(item);
+              revealCanvas();
+            }}
             version={mediaVersion}
           />
         )}
@@ -5849,10 +5929,12 @@ export function SiteEditor({
             onMove={moveTo}
             onSelect={id => {
               select(id);
+              revealCanvas();
               revealInCanvas(id);
             }}
             onSelectElement={(id, elementPath, label) => {
               selectElement(id, elementPath, label);
+              revealCanvas();
               revealInCanvas(id, elementPath);
             }}
             onShowElement={showElement}
@@ -5988,7 +6070,7 @@ export function SiteEditor({
         </div>
       </aside>
 
-      {leftOpen ? (
+      {leftOpen && docked ? (
         <div
           aria-hidden="true"
           className="sbe-resizer"
@@ -6045,8 +6127,12 @@ export function SiteEditor({
         <div className="sbe-top">
           <div className="sbe-crumb">
             <Icon name="globe" size={14} />
-            <span>{publish?.domain ?? site.name}</span>
-            <Icon name="chevron-right" size={12} />
+            {topRoomy ? (
+              <>
+                <span>{publish?.domain ?? site.name}</span>
+                <Icon name="chevron-right" size={12} />
+              </>
+            ) : null}
             <strong className="sbe-where" title={pageLabel}>
               {pageLabel}
             </strong>
@@ -6129,9 +6215,11 @@ export function SiteEditor({
             type="button"
           >
             <i aria-hidden="true" />
-            Anúncios {site.theme.ads === "on" ? "ligados" : "desligados"}
+            {topCompact
+              ? "Anúncios"
+              : `Anúncios ${site.theme.ads === "on" ? "ligados" : "desligados"}`}
           </button>
-          {wide && publish?.domain && publish.liveStatus ? (
+          {topRoomy && publish?.domain && publish.liveStatus ? (
             <span
               className={`sbe-pill ${LIVE_PILL[publish.liveStatus].cls}`}
               title={`${publish.domain} — ${LIVE_PILL[publish.liveStatus].hint}`}
@@ -6140,7 +6228,7 @@ export function SiteEditor({
               {LIVE_PILL[publish.liveStatus].text}
             </span>
           ) : null}
-          {wide ? (
+          {topRoomy || saveState === "error" ? (
             <span
               className={`sbe-pill ${pill.cls}`}
               title={saveState === "error" ? saveError : undefined}
@@ -6160,7 +6248,7 @@ export function SiteEditor({
               type="button"
             >
               <Icon name="rocket" size={14} />
-              {availW >= 420 ? "Revisar e publicar" : "Publicar"}
+              {topCompact ? "Publicar" : "Revisar e publicar"}
             </button>
           ) : null}
           {exitHref ? (
@@ -6193,7 +6281,7 @@ export function SiteEditor({
             {devW}px · {Math.round(zoom * 100)}%
           </span>
           <span className="sbe-spacer" />
-          {wide ? (
+          {availW >= 1000 ? (
             <span className="sbe-muted">
               {handActive
                 ? "Arraste para mover a tela · V volta para a seta"
@@ -6455,6 +6543,14 @@ export function SiteEditor({
               applyStyleAt(path, patch, what);
             }}
             onLayer={changeLayer}
+            onOpenPanel={
+              docked
+                ? undefined
+                : () => {
+                    setLeftOpen(false);
+                    setRightOpen(true);
+                  }
+            }
             onPickLayer={(blockId, path, label) => {
               selectElement(blockId, path, label);
               revealInCanvas(blockId, path);
@@ -6697,7 +6793,7 @@ export function SiteEditor({
         </button>
       </div>
 
-      {rightOpen ? (
+      {rightOpen && docked ? (
         <div
           aria-hidden="true"
           className="sbe-resizer"
@@ -6715,7 +6811,7 @@ export function SiteEditor({
         }
         inert={!rightOpen}
         style={
-          panelW.right
+          panelW.right && docked
             ? ({
                 "--pw": `${panelW.right}px`,
                 width: panelW.right,
@@ -6873,6 +6969,60 @@ export function SiteEditor({
           stylePath={elPath ? stylePathFor(elPath) : undefined}
         />
       </aside>
+
+      {/* Gaveta aberta (tablet): o fundo escurece e tocar nele fecha. */}
+      {layout === "overlay" && (leftOpen || rightOpen) ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: fundo da gaveta; o teclado fecha pelo botão do painel
+        <div className="sbe-scrim" onClick={revealCanvas} />
+      ) : null}
+
+      {layout === "phone" ? (
+        <nav aria-label="Painéis do editor" className="sbe-phonenav">
+          {(
+            [
+              ["camadas", "layers", "Camadas"],
+              ["elementos", "layout-template", "Elementos"],
+              ["midia", "image", "Mídia"],
+              ["paginas", "file-text", "Páginas"],
+              ["chat", "sparkles", "IA"],
+            ] as const
+          ).map(([tab, icon, label]) => {
+            const on = leftOpen && leftTab === tab;
+            return (
+              <button
+                aria-pressed={on}
+                className={on ? "on" : ""}
+                key={tab}
+                onClick={() => {
+                  if (on) {
+                    setLeftOpen(false);
+                    return;
+                  }
+                  setLeftTab(tab);
+                  if (tab === "chat") setAiOpened(true);
+                  setRightOpen(false);
+                  setLeftOpen(true);
+                }}
+                type="button"
+              >
+                <Icon name={icon} size={18} />
+                {label}
+              </button>
+            );
+          })}
+          <button
+            aria-pressed={rightOpen}
+            className={[rightOpen ? "on" : "", selected ? "dot" : ""]
+              .filter(Boolean)
+              .join(" ")}
+            onClick={() => togglePanel("right")}
+            type="button"
+          >
+            <Icon name="pencil" size={18} />
+            Editar
+          </button>
+        </nav>
+      ) : null}
 
       {toast ? (
         <div className="sbe-toast">
