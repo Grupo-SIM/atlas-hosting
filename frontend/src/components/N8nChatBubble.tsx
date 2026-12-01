@@ -519,6 +519,11 @@ export function N8nChatBubble() {
           border-radius: 10px;
         }
 
+        /* No editor de sites no celular, o lugar do balão é do botão "Novo post" do editor. */
+        body:has(.sbe-phone) #n8n-chat-bubble {
+          display: none !important;
+        }
+
         /* Balão arrastável: anda suave ao soltar; escondido numa borda, fica mais apagado até tocar. */
         #n8n-chat-bubble .chat-window-wrapper {
           transition: right 0.25s ease, bottom 0.25s ease, opacity 0.2s ease;

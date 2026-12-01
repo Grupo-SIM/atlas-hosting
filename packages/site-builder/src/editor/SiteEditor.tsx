@@ -7247,6 +7247,21 @@ export function SiteEditor({
         <div className="sbe-scrim" onClick={revealCanvas} />
       ) : null}
 
+      {/* Celular: no lugar do balão da Atlas IA (escondido nesta tela), o atalho para criar um post. */}
+      {layout === "phone" ? (
+        <button
+          className="sbe-newpost-fab"
+          onClick={() => {
+            revealCanvas();
+            setNewPost(true);
+          }}
+          type="button"
+        >
+          <Icon name="plus" size={18} />
+          Novo post
+        </button>
+      ) : null}
+
       {layout === "phone" ? (
         <nav aria-label="Painéis do editor" className="sbe-phonenav">
           {(

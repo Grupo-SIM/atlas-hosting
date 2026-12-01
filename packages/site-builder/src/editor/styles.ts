@@ -996,6 +996,9 @@ export const editorCss = `
 .sbe-phone .sbe-canvas{padding:8px}
 .sbe-phone .sbe-leftfoot{gap:6px;padding:8px}
 .sbe-phone .sbe-leftfoot .sbe-btn{padding:8px 4px;font-size:12px;gap:4px}
+.sbe .sbe-newpost-fab{position:absolute;right:16px;bottom:calc(58px + env(safe-area-inset-bottom,0px) + 16px);z-index:38;display:flex;align-items:center;gap:6px;padding:12px 18px;border:0;border-radius:999px;background:var(--lime);color:var(--ink);font-size:14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.22)}
+.sbe .sbe-newpost-fab:active{transform:scale(.97)}
+.sbe-drawer-open .sbe-newpost-fab{display:none}
 .sbe-phone .sbe-toast{top:auto;bottom:72px;max-width:calc(100% - 24px);white-space:normal}
 @media (hover:none){.sbl-mine .sbl-del{display:flex}}
 
