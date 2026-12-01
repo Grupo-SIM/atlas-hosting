@@ -58,6 +58,22 @@ export function repairSite(input: unknown): {
     page.slug = fixSlug(page.slug, false, note);
     page.status = fixStatus(page.status);
     page.blocks = repairBlocks(page.blocks, note);
+    if (page.colors !== undefined) {
+      const c = isObj(page.colors) ? page.colors : {};
+      const clean: Record<string, string> = {};
+      for (const k of ["bg", "text"] as const) {
+        const v = c[k];
+        if (
+          typeof v === "string" &&
+          v.trim() &&
+          v.length <= 600 &&
+          !/[;{}<>]/.test(v)
+        )
+          clean[k] = v.trim();
+      }
+      if (Object.keys(clean).length) page.colors = clean;
+      else delete page.colors;
+    }
     return page;
   });
 

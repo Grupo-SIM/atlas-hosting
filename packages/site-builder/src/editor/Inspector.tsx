@@ -26,6 +26,7 @@ import {
   HOVER_LABELS,
   HOVER_MS,
   type MenuItem,
+  type Page,
   type Post,
   type PostSource,
   type Site,
@@ -849,6 +850,9 @@ interface Props {
   getLiveColors?: (blockId: string, elPath: string) => LiveColors | undefined;
   selected?: Block;
   site: Site;
+  /** Página aberta no editor: a seção "Cores desta página" edita as cores dela. */
+  currentPage?: Page;
+  onPage?: (patch: Partial<Page>, what: string) => void;
 }
 
 /**
@@ -1210,6 +1214,8 @@ export function Inspector({
   onSelect,
   onSiteName,
   onStyle,
+  onPage,
+  currentPage,
   onTheme,
   onResolveChannel,
   onUploadImage,
@@ -1468,7 +1474,68 @@ export function Inspector({
                 />
               </div>
             ))}
+            <h4 className="sbe-h">Cor de tudo no site</h4>
+            <Tip
+              items={[
+                "Vale para todas as páginas, por cima das cores do modelo.",
+                'Bloco ou item com cor própria continua com a dele; a cor de uma página ("Cores desta página") vence esta.',
+              ]}
+            />
+            <ColorRow
+              colors={BOX_PALETTE}
+              gradient
+              label="Fundo de todas as páginas"
+              onChange={v => onTheme({ allBg: v }, "Fundo do site inteiro")}
+              override={site.theme.allBg || undefined}
+              placeholder="o do modelo"
+              resolve={c => c}
+            />
+            <ColorRow
+              colors={TEXT_PALETTE}
+              label="Letras de todas as páginas"
+              onChange={v => onTheme({ allText: v }, "Letras do site inteiro")}
+              override={site.theme.allText || undefined}
+              placeholder="as do modelo"
+              resolve={c => c}
+            />
           </Section>
+          {currentPage && onPage ? (
+            <Section scope="page" title="Cores desta página">
+              <Tip
+                items={[
+                  `Só na página "${currentPage.title}", por cima da cor do site inteiro.`,
+                  "Bloco ou item com cor própria continua com a dele.",
+                ]}
+              />
+              <ColorRow
+                colors={BOX_PALETTE}
+                gradient
+                label="Fundo desta página"
+                onChange={v =>
+                  onPage(
+                    { colors: { ...currentPage.colors, bg: v || undefined } },
+                    "Fundo da página"
+                  )
+                }
+                override={currentPage.colors?.bg || undefined}
+                placeholder="o do site"
+                resolve={c => c}
+              />
+              <ColorRow
+                colors={TEXT_PALETTE}
+                label="Letras desta página"
+                onChange={v =>
+                  onPage(
+                    { colors: { ...currentPage.colors, text: v || undefined } },
+                    "Letras da página"
+                  )
+                }
+                override={currentPage.colors?.text || undefined}
+                placeholder="as do site"
+                resolve={c => c}
+              />
+            </Section>
+          ) : null}
           <Section scope="page" title="Fonte">
             <Tip
               items={[

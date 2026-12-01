@@ -162,6 +162,27 @@ export function elementStylesCss(
   return css;
 }
 
+/**
+ * Fundo e letras de tudo num escopo (`root`: a raiz `.sb` do site): a cor do site inteiro (tema) e a de uma página.
+ * Vai no CSS antes dos blocos e com o peso de uma classe (`:where`), então a cor própria de um bloco ou item vence;
+ * entre site e página, a da página vem depois e vence. Valor inválido é ignorado.
+ */
+export function colorsCss(
+  root: string,
+  colors: { bg?: string; text?: string } | undefined
+): string {
+  let css = "";
+  const text = colors?.text?.trim();
+  const bg = colors?.bg?.trim();
+  if (text && isStyleEntry("color", text))
+    css += `${root} :where(*){color:${text}!important}`;
+  if (bg && isStyleEntry("background", bg)) {
+    const prop = /gradient|url\(/i.test(bg) ? "background" : "background-color";
+    css += `${root}{background:${bg}!important}${root} [data-block-id]>:where(:not(style,script,.sb-free)){${prop}:${bg}!important}`;
+  }
+  return css;
+}
+
 /** Preto ou branco legível sobre o fundo (hex); fundo desconhecido = preto. */
 export function contrastText(bg: string | undefined): string {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((bg ?? "").trim());

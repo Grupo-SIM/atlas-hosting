@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Site } from "./index.js";
 import { blockSchema } from "./index.js";
+import { STYLE_VALUE_MAX } from "./style.js";
 
 const status = z.enum(["draft", "published"]);
 const slug = z
@@ -30,6 +31,12 @@ export const siteSchema: z.ZodType<Site> = z.object({
     z.object({
       bare: z.boolean().optional(),
       blocks: z.array(blockSchema),
+      colors: z
+        .object({
+          bg: z.string().max(STYLE_VALUE_MAX).optional(),
+          text: z.string().max(STYLE_VALUE_MAX).optional(),
+        })
+        .optional(),
       id: z.string(),
       prose: z.boolean().optional(),
       slug,
@@ -41,12 +48,6 @@ export const siteSchema: z.ZodType<Site> = z.object({
   postLayout: z.array(blockSchema),
   posts: z.array(
     z.object({
-      blocks: z.array(blockSchema),
-      categoryId: z.string().nullable(),
-      coverImage: z.string().nullable(),
-      excerpt: z.string(),
-      id: z.string(),
-      layout: z.literal("small").optional(),
       ads: z
         .object({
           count: z.number().int().min(0).max(10),
@@ -54,6 +55,12 @@ export const siteSchema: z.ZodType<Site> = z.object({
           side: z.boolean(),
         })
         .optional(),
+      blocks: z.array(blockSchema),
+      categoryId: z.string().nullable(),
+      coverImage: z.string().nullable(),
+      excerpt: z.string(),
+      id: z.string(),
+      layout: z.literal("small").optional(),
       origem: z
         .object({ em: z.string().max(40), pdc: z.string().max(120) })
         .optional(),

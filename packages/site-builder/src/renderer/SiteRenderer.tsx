@@ -6,6 +6,7 @@ import { BLOCK_ANCHOR, type Block, type Site } from "../model/index.js";
 import { cleanLinks } from "../model/links.js";
 import {
   cleanStyle,
+  colorsCss,
   elementStylesCss,
   hoverCss,
   inheritedCss,
@@ -417,6 +418,18 @@ export function SiteRenderer({
       ) : (
         <style>{forFrame(fontFaces + siteCss + variantCss)}</style>
       )}
+      {/* Cor do site inteiro (tema) e desta página: antes dos blocos, que vencem com a cor própria deles. Na
+          miniatura não (várias miniaturas dividem a página e a regra de uma pintaria as outras). */}
+      {(() => {
+        if (thumbnail) return null;
+        const own =
+          colorsCss(".sb", { bg: site.theme.allBg, text: site.theme.allText }) +
+          colorsCss(
+            ".sb",
+            route.kind === "page" ? route.page.colors : undefined
+          );
+        return own ? <style>{forFrame(own)}</style> : null;
+      })()}
       {fonts ? <link href={fonts} rel="stylesheet" /> : null}
       {bare ? null : renderBlocks(site.header, ctx)}
       <main>

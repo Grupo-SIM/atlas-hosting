@@ -127,6 +127,7 @@ import {
   renameCategory,
   setMenu,
   setTheme,
+  updatePage,
   updatePost,
   withAdBlocks,
 } from "./site-ops.js";
@@ -6639,6 +6640,7 @@ export function SiteEditor({
         <Inspector
           canSaveElement={Boolean(elementLibrary)}
           crumbs={crumbs}
+          currentPage={currentPage}
           currentPost={site.posts.find(
             p => postPath(p).replace(/\/$/, "") === path.replace(/\/$/, "")
           )}
@@ -6696,6 +6698,20 @@ export function SiteEditor({
           }
           onOpenAd={kind => setAdModal({ kind })}
           onOpenPath={goTo}
+          onPage={(patch, what) => {
+            if (!currentPage) return;
+            // Cor vazia sai (o objeto de cores some quando não sobra nenhuma).
+            const colors = Object.fromEntries(
+              Object.entries(patch.colors ?? {}).filter(([, v]) => v)
+            );
+            edit(
+              updatePage(site, currentPage.id, {
+                ...patch,
+                colors: Object.keys(colors).length ? colors : undefined,
+              }),
+              { label: `${what} · ${currentPage.title}` }
+            );
+          }}
           onPost={(id, patch, what) =>
             edit(updatePost(site, id, patch), {
               key: `post-${id}-${Object.keys(patch).join()}`,

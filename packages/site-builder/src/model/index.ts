@@ -104,6 +104,11 @@ export interface Page {
   /** Página "solta": sem cabeçalho nem rodapé do site (ex.: link na bio). */
   bare?: boolean;
   blocks: Block[];
+  /**
+   * Cores só desta página (painel "Cores desta página"): fundo e letras de tudo nela, por cima da cor do site inteiro
+   * (`theme.allBg`/`allText`) e por baixo da cor própria de cada bloco ou item. Ver `colorsCss`.
+   */
+  colors?: PageColors;
   id: string;
   slug: string;
   status: PublishStatus;
@@ -112,6 +117,12 @@ export interface Page {
   prose?: boolean;
   /** Conteúdo em largura quase total (listas e arquivos), em vez da coluna centralizada. */
   wide?: boolean;
+}
+
+/** Fundo e letras que valem para tudo numa página (ou, no tema, no site inteiro). */
+export interface PageColors {
+  bg?: string;
+  text?: string;
 }
 
 export interface Category {

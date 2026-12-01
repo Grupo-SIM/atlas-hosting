@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   cleanStyle,
+  colorsCss,
   contrastText,
   elementStylesCss,
   hoverCss,
@@ -99,5 +100,24 @@ describe("itens novos do menu pegam a cor dos irmãos", () => {
     expect(elementStylesCss("h", links, "#fff")).toContain(
       ">:nth-child(1)>:nth-child(1)>*{color:#1c2b5a!important}"
     );
+  });
+});
+
+describe("cor de tudo no site e desta página", () => {
+  test("letras para tudo e fundo da raiz e das seções dos blocos", () => {
+    const css = colorsCss(".sb", { bg: "#101820", text: "#fafafa" });
+    expect(css).toContain(".sb :where(*){color:#fafafa!important}");
+    expect(css).toContain(".sb{background:#101820!important}");
+    expect(css).toContain(
+      ".sb [data-block-id]>:where(:not(style,script,.sb-free)){background-color:#101820!important}"
+    );
+  });
+
+  test("degradê vai como background; valor inválido ou vazio, nada", () => {
+    expect(
+      colorsCss(".sb", { bg: "linear-gradient(90deg, #000, #fff)" })
+    ).toContain("{background:linear-gradient(90deg, #000, #fff)!important}");
+    expect(colorsCss(".sb", { text: "red;}body{x" })).toBe("");
+    expect(colorsCss(".sb", undefined)).toBe("");
   });
 });
