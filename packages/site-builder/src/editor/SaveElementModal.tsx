@@ -101,13 +101,13 @@ export function SaveElementModal({
                       <span />
                     </button>
                   </div>
-                  <small>
-                    {follow
-                      ? "Ligado: o elemento continua sendo de categoria — mostra os posts da categoria da página onde for usado."
-                      : "Desligado: nas outras páginas ele mostra todos os posts, como um bloco comum."}{" "}
-                    Dá para trocar depois em “De onde vêm os posts”, com o
-                    elemento selecionado.
-                  </small>
+                  <Tip
+                    items={[
+                      "Ligado: o elemento continua sendo de categoria — mostra os posts da categoria da página onde for usado.",
+                      "Desligado: nas outras páginas ele mostra todos os posts, como um bloco comum.",
+                      "Dá para trocar depois em “De onde vêm os posts”, com o elemento selecionado.",
+                    ]}
+                  />
                 </div>
               ) : null}
               {rename ? null : (

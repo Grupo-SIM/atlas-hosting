@@ -2,6 +2,7 @@
 
 import type { PostSource, Site } from "../model/index.js";
 import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
+import { Tip } from "./fields.js";
 
 /** Frase do que o bloco está mostrando com esta origem. */
 export function describePostSource(site: Site, value?: PostSource): string {
@@ -86,10 +87,14 @@ export function PostSourceControls({
           value={skip}
         />
       </label>
-      <small className="sbe-hint">
-        {describePostSource(site, value)} Se o bloco também escolhe categoria no
-        Conteúdo, as duas valem juntas.
-      </small>
+      <small className="sbe-hint">{describePostSource(site, value)}</small>
+      <Tip
+        items={[
+          "Vale para este bloco: ele só mostra os posts da origem escolhida.",
+          "Se o bloco também escolhe categoria no Conteúdo, as duas valem juntas.",
+          "“A categoria da página aberta” serve para elementos do Layout das categorias; “Todas, sem seguir…” faz um desses virar comum.",
+        ]}
+      />
       {value ? (
         <button
           className="sbe-link"

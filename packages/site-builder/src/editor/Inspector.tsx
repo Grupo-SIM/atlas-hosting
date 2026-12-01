@@ -1819,11 +1819,13 @@ export function Inspector({
         {onResetOrder && hasElementOrders(selected) ? (
           <div className="sbe-pinned">
             <small className="sbe-pinned-h">Ordem dos itens</small>
-            <p className="sbe-hint">
-              Itens deste bloco foram trocados de lugar (arrastando ou pelas
-              setinhas). Se a montagem do bloco ficou estranha, volte à ordem do
-              modelo.
-            </p>
+            <p className="sbe-hint">Itens deste bloco mudaram de lugar.</p>
+            <Tip
+              items={[
+                "Eles foram trocados de lugar arrastando ou pelas setinhas.",
+                "Se a montagem do bloco ficou estranha, volte à ordem do modelo: só as trocas de lugar saem, o resto do estilo fica.",
+              ]}
+            />
             <button className="sbe-btn" onClick={onResetOrder} type="button">
               Voltar à ordem original
             </button>

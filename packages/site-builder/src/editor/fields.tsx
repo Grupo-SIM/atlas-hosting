@@ -120,7 +120,7 @@ export function FieldInput({
             <span />
           </button>
         </div>
-        {field.help ? <small>{field.help}</small> : null}
+        {field.help ? <Tip>{field.help}</Tip> : null}
       </div>
     );
   }

@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
-import { FieldInput } from "./fields.js";
+import { FieldInput, Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { linkProblem, normalizeLink } from "./link-rules.js";
 import { findLinkRefs, relinkSite } from "./links.js";
@@ -536,11 +536,12 @@ export function ContentPanel({
 
       {section === "modelos" && (
         <>
-          <p className="sbe-models-intro">
-            Partes que se repetem: o que você muda nelas muda em todas as
-            páginas onde aparecem. Uma página comum tem conteúdo próprio; o que
-            deve aparecer em todas vai no Cabeçalho ou no Rodapé.
-          </p>
+          <Tip
+            items={[
+              "Partes que se repetem: o que você muda nelas muda em todas as páginas onde aparecem.",
+              "Uma página comum tem conteúdo próprio; o que deve aparecer em todas vai no Cabeçalho ou no Rodapé.",
+            ]}
+          />
           <ul className="sbe-models">
             {parts.map(part => (
               <li key={part.key}>
@@ -634,11 +635,19 @@ function MenuSection({
   const single = places.length === 1;
   return (
     <>
-      <p className="sbe-models-intro">
-        {single
-          ? "Este menu aparece no cabeçalho (e no menu do celular), na faixa de links do topo quando ela segue o menu e na coluna Menu do rodapé, com os submenus. Mudou aqui, muda em todos."
-          : "O cabeçalho e o rodapé estão com listas diferentes: cada lugar mostra a sua, e cada uma se edita no seu grupo."}
-      </p>
+      <Tip
+        items={
+          single
+            ? [
+                "Este menu aparece no cabeçalho, no menu do celular, na faixa de links do topo (quando ela segue o menu) e na coluna Menu do rodapé, com os submenus.",
+                "Mudou aqui, muda em todos esses lugares.",
+              ]
+            : [
+                "O cabeçalho e o rodapé estão com listas diferentes: cada lugar mostra a sua.",
+                "Cada uma se edita no seu grupo; “Usar o menu do site aqui” junta de novo.",
+              ]
+        }
+      />
       {places.map(place => {
         if (place.kind === "menu")
           return (

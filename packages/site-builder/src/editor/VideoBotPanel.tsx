@@ -7,6 +7,7 @@ import {
 } from "../blocks/channel-videos.js";
 import { newBlockId } from "../blocks/registry.js";
 import type { Site } from "../model/index.js";
+import { Tip } from "./fields.js";
 import { hubVideosPlaces, setHubVideosAuto } from "./hub-videos-places.js";
 import { Icon } from "./icons.js";
 import {
@@ -261,12 +262,12 @@ export function VideoBotPanel({
         {hubs.length ? (
           <section className="sbe-vd-hubs">
             <b className="sbe-vd-h">“Vídeos em alta” das páginas</b>
-            <small>
-              Cada página escolhe: <b>automático</b> (os últimos vídeos do canal
-              entram sozinhos) ou <b>manual</b> (os links que você colou). Os
-              detalhes de cada uma (canal, vídeos, Shorts ou lives) ficam no
-              painel da direita, com o bloco selecionado.
-            </small>
+            <Tip
+              items={[
+                "Cada página escolhe: automático (os últimos vídeos do canal entram sozinhos) ou manual (os links que você colou).",
+                "Os detalhes de cada uma (canal, vídeos, Shorts ou lives) ficam no painel da direita, com o bloco selecionado.",
+              ]}
+            />
             <div className="sbe-row">
               <button
                 className="sbe-btn"
