@@ -346,12 +346,17 @@ suspensa recusa. No editor o estado entra fora do desfazer (`applyMaintenanceSta
 
 ## Formatos de imagem: HEIC e GIF
 
-O servidor converte toda imagem para WebP (`uploadSiteBuilderImage` em `frontend/src/lib/storj.ts`), com duas exceções
-decididas pelos primeiros bytes (`imageFileKind` em `frontend/src/lib/site-builder/image-format.ts`): **GIF** é gravado como
-veio (`.gif`, `image/gif`), porque o WebP do `sharp` guardaria só o primeiro quadro; **HEIC/HEIF** (iPhone, Mac) passa pelo
-`heic-convert` (WebAssembly; o `sharp` pré-compilado só lê AVIF) antes do WebP — fica em `serverExternalPackages`. A chave da
-biblioteca usa `storedImageExt` e a lista aceita `.gif`. No editor, `imageFormatError` aceita HEIC e `isHeicFile` faz o
-`ImageField` de anúncio enviar antes de abrir a prévia do corte (o navegador, fora o Safari, não mostra HEIC).
+Toda imagem enviada passa por `processUploadedImage` (`frontend/src/lib/image-process.ts`): o site (`prepareSiteImage` em
+`lib/storj.ts`, WebP até 1600px), a foto de perfil e os anexos HEIC do chat da IA (`api/site-builder/ai/chat`, viram
+JPEG). Ela aplica a rotação do EXIF (foto JPEG do celular em pé sai em pé) e lê **HEIC/HEIF** (iPhone, Mac) pelo
+`heic-decode` (libheif em WebAssembly; o `sharp` pré-compilado só lê AVIF): os pixels saem já girados pelo `irot`/`imir`
+e vão direto ao `sharp`, sem JPEG no meio (mantém a transparência; 12 MP ≈ 0,8 s, 48 MP ≈ 2,4 s e +190 MB). HEIF cortado
+(`isTruncatedHeif`, pela tabela `iloc`) é recusado com mensagem própria, em vez de sair com partes cinza. O pacote fica
+em `serverExternalPackages`. **GIF** é gravado como veio (`.gif`; o WebP guardaria só o 1º quadro). A detecção é pelos
+primeiros bytes (`imageFileKind` em `lib/site-builder/image-format.ts`). Fixtures em `frontend/src/lib/__fixtures__/heic`.
+No editor, `imageFormatError` aceita HEIC, `isHeicFile` reconhece pela extensão quando o tipo vem vazio (Windows), o
+`ImageField` de anúncio envia antes de abrir a prévia do corte (o navegador, fora o Safari, não mostra HEIC) e o chat da
+IA sobe a foto ao anexar para usar a convertida como miniatura (e reaproveita no envio).
 GIF onde se aceita vídeo: `isGifFile` (`blocks/youtube.ts`) — `videoPlatform`/`linkVideo` aceitam link de GIF ("GIF animado",
 capa = o GIF), `placeVideo` põe o GIF como capa do post e imagem do cartão dos Vídeos curtos, o cartão dos Vídeos curtos e o
 destaque dos Vídeos em alta mostram o GIF sem botão de play, e o modal Vídeos tem "Enviar arquivo (MP4, WebM ou GIF)".

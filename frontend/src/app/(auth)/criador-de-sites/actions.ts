@@ -291,6 +291,13 @@ export async function uploadSiteImage(
         ok: false,
       };
     }
+    if (/HEIF incompleto/.test(detail)) {
+      return {
+        error:
+          "Esta foto HEIC está incompleta ou corrompida. Envie de novo (ou, no iPhone, exporte a foto como JPG).",
+        ok: false,
+      };
+    }
     if (
       /unsupported image format|Input (buffer|file)|heif|compression format/i.test(
         detail

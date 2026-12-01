@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import type { Site } from "../model/index.js";
+import { isHeicFile } from "../upload-limits.js";
 import { Icon } from "./icons.js";
 import type {
   AiChatContext,
@@ -49,6 +50,8 @@ const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
 interface Attachment extends AiImage {
   file: File;
+  /** Já enviada (a foto HEIC sobe ao anexar, para a miniatura): o envio da mensagem reaproveita. */
+  uploaded?: string;
   id: string;
   /** Data URL, para a miniatura. */
   preview: string;
@@ -271,7 +274,10 @@ export function AiPanel({
   };
 
   const addFiles = async (files: File[]) => {
-    const images = files.filter(f => IMAGE_TYPES.includes(f.type));
+    // Foto HEIC do iPhone/Mac também (o servidor converte para a IA); o tipo pode vir vazio (Windows).
+    const images = files.filter(
+      f => IMAGE_TYPES.includes(f.type) || isHeicFile(f)
+    );
     if (images.length === 0) return;
     setError("");
     const room = MAX_IMAGES - attachments.length;
@@ -284,13 +290,26 @@ export function AiPanel({
         setError(`"${file.name || "imagem"}" passa de 5 MB.`);
         continue;
       }
-      const preview = await readAsDataUrl(file);
+      const dataUrl = await readAsDataUrl(file);
+      const heic = isHeicFile(file);
+      // O navegador (fora o Safari) não mostra HEIC: a miniatura é a foto já convertida pelo envio.
+      let uploaded: string | undefined;
+      if (heic && onUploadImage) {
+        setActivity("Convertendo a foto…");
+        uploaded = await onUploadImage(file).catch(() => undefined);
+        setActivity("");
+      }
       added.push({
-        data: preview.slice(preview.indexOf(",") + 1),
+        data: dataUrl.slice(dataUrl.indexOf(",") + 1),
         file,
         id: `${Date.now()}-${added.length}-${file.size}`,
-        mediaType: file.type,
-        preview,
+        mediaType: heic
+          ? /heif/i.test(file.type || file.name)
+            ? "image/heif"
+            : "image/heic"
+          : file.type,
+        preview: uploaded ?? dataUrl,
+        uploaded,
       });
     }
     if (added.length) setAttachments(list => [...list, ...added]);
@@ -343,9 +362,13 @@ export function AiPanel({
     try {
       // Guarda cada imagem no site (se der) para a IA poder usá-la em blocos; se falhar, ela ainda a vê.
       const images: AiImage[] = await Promise.all(
-        sending.map(async ({ data, file, mediaType }) => {
+        sending.map(async ({ data, file, mediaType, uploaded }) => {
           try {
-            return { data, mediaType, url: await onUploadImage?.(file) };
+            return {
+              data,
+              mediaType,
+              url: uploaded ?? (await onUploadImage?.(file)),
+            };
           } catch {
             return { data, mediaType };
           }
@@ -604,7 +627,13 @@ export function AiPanel({
           title="Arraste para aumentar ou diminuir · duplo clique volta ao automático"
         />
         <input
-          accept={IMAGE_TYPES.join(",")}
+          accept={[
+            ...IMAGE_TYPES,
+            "image/heic",
+            "image/heif",
+            ".heic",
+            ".heif",
+          ].join(",")}
           hidden
           multiple
           onChange={e => {

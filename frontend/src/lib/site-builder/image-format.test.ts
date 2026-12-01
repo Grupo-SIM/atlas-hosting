@@ -1,5 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { imageFileKind, storedImageExt } from "./image-format";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import {
+  heifDataEnd,
+  imageFileKind,
+  isTruncatedHeif,
+  storedImageExt,
+} from "./image-format";
+
+const fixture = (name: string) =>
+  new Uint8Array(
+    readFileSync(path.join(import.meta.dir, "..", "__fixtures__", "heic", name))
+  );
 
 const bytes = (s: string) => new Uint8Array([...s].map(c => c.charCodeAt(0)));
 
@@ -35,5 +47,31 @@ describe("imageFileKind", () => {
     expect(storedImageExt("gif")).toBe("gif");
     expect(storedImageExt("heif")).toBe("webp");
     expect(storedImageExt("other")).toBe("webp");
+  });
+});
+
+describe("HEIF cortado", () => {
+  test("arquivo inteiro: os dados terminam dentro dele", () => {
+    for (const name of [
+      "marcador.heic",
+      "marcador-girado-90.heic",
+      "marcador-transparente.heic",
+    ]) {
+      const bytes = fixture(name);
+      const end = heifDataEnd(bytes);
+      expect(end).not.toBeNull();
+      expect(end).toBeLessThanOrEqual(bytes.length);
+      expect(isTruncatedHeif(bytes)).toBe(false);
+    }
+  });
+
+  test("cortado no meio dos dados da imagem: detecta", () => {
+    expect(isTruncatedHeif(fixture("marcador-cortado.heic"))).toBe(true);
+  });
+
+  test("o que não é HEIF (ou não tem a tabela) não é dado como cortado", () => {
+    expect(heifDataEnd(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBeNull();
+    expect(isTruncatedHeif(new Uint8Array(0))).toBe(false);
+    expect(isTruncatedHeif(fixture("marcador.heic").slice(0, 100))).toBe(false);
   });
 });

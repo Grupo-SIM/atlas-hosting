@@ -8,6 +8,7 @@ import {
 import { Upload } from "@aws-sdk/lib-storage";
 import sharp from "sharp";
 import { v4 as uuidv4 } from "uuid";
+import { processUploadedImage } from "@/lib/image-process";
 import { imageFileKind, storedImageExt } from "@/lib/site-builder/image-format";
 
 const ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID;
@@ -37,14 +38,15 @@ export async function uploadProfilePicture(
 
   const buffer = file instanceof ArrayBuffer ? Buffer.from(file) : file;
 
-  // Processamento de imagem com Sharp
-  const processedBuffer = await sharp(buffer)
-    .resize(400, 400, {
-      fit: "cover",
-      position: "center",
-    })
-    .webp({ quality: 80 })
-    .toBuffer();
+  // Mesma leitura das imagens de site: HEIC do iPhone e foto em pé (EXIF) saem como aparecem no aparelho.
+  const processedBuffer = await processUploadedImage(buffer, image =>
+    image
+      .resize(400, 400, {
+        fit: "cover",
+        position: "center",
+      })
+      .webp({ quality: 80 })
+  );
 
   const key = `avatars/${uuidv4()}.webp`;
 
@@ -84,24 +86,9 @@ export async function deleteFile(key: string) {
   }
 }
 
-/** Reduz para no máximo 1600px de largura e converte para WebP. */
-const toSiteWebp = (input: Buffer) =>
-  // `density` só vale para SVG: logos vetoriais pequenos saem nítidos em vez de uma bitmap de poucos pixels.
-  sharp(input, { density: 192 })
-    .resize({ width: 1600, withoutEnlargement: true })
-    .webp({ quality: 82 })
-    .toBuffer();
-
-/** HEIC/HEIF (iPhone, Mac) para JPEG: o `sharp` do servidor não decodifica HEVC. Carregado só quando precisa. */
-async function heifToJpeg(input: Buffer): Promise<Buffer> {
-  const { default: convert } = await import("heic-convert");
-  // Os tipos do pacote pedem `ArrayBuffer`, mas o conversor percorre os bytes: precisa de `Uint8Array`/`Buffer`
-  // (com um `ArrayBuffer` puro ele falha). Testado com uma foto HEIC real do iPhone.
-  const bytes = new Uint8Array(input) as unknown as ArrayBuffer;
-  return Buffer.from(
-    await convert({ buffer: bytes, format: "JPEG", quality: 0.92 })
-  );
-}
+/** Imagem de site: no máximo 1600px de largura, em WebP. */
+const siteWebp = (image: sharp.Sharp) =>
+  image.resize({ width: 1600, withoutEnlargement: true }).webp({ quality: 82 });
 
 /**
  * O que é gravado de uma imagem do Criador de Sites: GIF como veio (com a animação); HEIC/HEIF convertida; o resto
@@ -120,13 +107,8 @@ export async function prepareSiteImage(
       ext: storedImageExt(kind),
     };
   }
-  // Alguns HEIF (com AV1) o `sharp` lê direto; o do iPhone (HEVC) passa pelo conversor.
-  const body =
-    kind === "heif"
-      ? await toSiteWebp(buffer).catch(async () =>
-          toSiteWebp(await heifToJpeg(buffer))
-        )
-      : await toSiteWebp(buffer);
+  // `density` só vale para SVG: logos vetoriais pequenos saem nítidos em vez de uma bitmap de poucos pixels.
+  const body = await processUploadedImage(buffer, siteWebp, { density: 192 });
   return { body, contentType: "image/webp", ext: storedImageExt(kind) };
 }
 

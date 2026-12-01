@@ -5,6 +5,7 @@ import {
   buildAiSystemPrompt,
   siteSchema,
 } from "@repo/site-builder";
+import { processUploadedImage } from "@/lib/image-process";
 import { getBuilderUser } from "@/lib/site-builder/access";
 import { turns } from "@/lib/site-builder/ai/turns";
 import {
@@ -13,6 +14,7 @@ import {
   workerChat,
   workerChatWithRetry,
 } from "@/lib/site-builder/ai/worker";
+import { imageFileKind } from "@/lib/site-builder/image-format";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
@@ -27,7 +29,11 @@ const IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/webp",
   "image/gif",
+  // Foto do iPhone/Mac: convertida para JPEG aqui (a IA não lê HEIC).
+  "image/heic",
+  "image/heif",
 ]);
+const HEIC_TYPES = new Set(["image/heic", "image/heif"]);
 
 interface ChatImage {
   data: string;
@@ -60,6 +66,41 @@ function parseImages(raw: unknown): ChatImage[] | null {
     });
   }
   return out;
+}
+
+/**
+ * HEIC/HEIF anexado vira JPEG (no máximo 1600px), girado como aparece no aparelho; o resto passa como veio.
+ * `null` se um HEIC não é HEIC de verdade ou não abre.
+ */
+async function readableImages(
+  images: ChatImage[]
+): Promise<ChatImage[] | null> {
+  try {
+    return await Promise.all(
+      images.map(async img => {
+        if (!HEIC_TYPES.has(img.mediaType)) return img;
+        const bytes = Buffer.from(img.data, "base64");
+        if (imageFileKind(bytes) !== "heif") throw new Error("não é HEIF");
+        const jpeg = await processUploadedImage(bytes, image =>
+          image
+            .resize({
+              fit: "inside",
+              height: 1600,
+              width: 1600,
+              withoutEnlargement: true,
+            })
+            .jpeg({ quality: 85 })
+        );
+        return {
+          ...img,
+          data: jpeg.toString("base64"),
+          mediaType: "image/jpeg",
+        };
+      })
+    );
+  } catch {
+    return null;
+  }
 }
 
 /** Diz à IA onde cada imagem anexada foi guardada, para ela poder usá-la nos campos de imagem. */
@@ -149,9 +190,19 @@ export async function POST(request: Request) {
   }
   const messages = parseMessages(body.messages);
   const site = siteSchema.safeParse(body.site);
-  const images = parseImages(body.images);
-  if (!(messages && images && site.success)) {
+  const parsed = parseImages(body.images);
+  if (!(messages && parsed && site.success)) {
     return Response.json({ error: "Pedido inválido." }, { status: 400 });
+  }
+  const images = await readableImages(parsed);
+  if (!images) {
+    return Response.json(
+      {
+        error:
+          "Não foi possível ler a foto HEIC anexada. Envie de novo (ou, no iPhone, exporte como JPG).",
+      },
+      { status: 400 }
+    );
   }
 
   const turnId = randomUUID();
