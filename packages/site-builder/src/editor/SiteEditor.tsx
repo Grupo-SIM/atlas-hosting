@@ -3923,9 +3923,61 @@ export function SiteEditor({
   const postSourceOf = (
     block: Block | undefined
   ):
-    | { onChange: (next: PostSource | undefined) => void; value?: PostSource }
+    | {
+        item?: string;
+        onChange: (next: PostSource | undefined) => void;
+        value?: PostSource;
+      }
     | undefined => {
     if (!block) return undefined;
+    // Coluna selecionada num bloco com colunas por categoria: a origem é a da coluna (as outras não mudam).
+    const per = getBlockDefinition(block.type)?.itemPosts;
+    const col =
+      per && block.id === selectedId && elPath
+        ? selectedItemEl()?.closest<HTMLElement>("[data-sb-item]")
+        : null;
+    const index = col ? Number(col.dataset.sbItem) : Number.NaN;
+    const items = per ? block.props[per.list] : undefined;
+    const entry =
+      per && Array.isArray(items) && Number.isInteger(index)
+        ? (items[index] as Record<string, unknown> | undefined)
+        : undefined;
+    if (per && entry) {
+      const category = String(entry[per.category] ?? "").trim();
+      const skip = per.skip ? Number(entry[per.skip]) || 0 : 0;
+      const name = String(entry.title ?? "").trim() || `${index + 1}`;
+      return {
+        item: name,
+        onChange: next => {
+          const list = [...(items as Record<string, unknown>[])];
+          list[index] = {
+            ...entry,
+            [per.category]: next?.category?.trim() ?? "",
+            ...(per.skip
+              ? { [per.skip]: Math.max(0, Math.floor(next?.skip ?? 0)) }
+              : {}),
+          };
+          let nextSite = updateBlockProps(siteRef.current, block.id, {
+            [per.list]: list,
+          });
+          // A categoria escolhida para o bloco inteiro filtrava as colunas todas: sai, para cada coluna valer.
+          if (block.posts?.category)
+            nextSite = setBlockPosts(nextSite, block.id, {
+              ...block.posts,
+              category: undefined,
+            });
+          edit(nextSite, {
+            id: block.id,
+            key: `posts-src:${block.id}:${index}`,
+            label: `De onde vêm os posts · coluna ${name}`,
+          });
+        },
+        value: {
+          ...(category ? { category } : {}),
+          ...(skip ? { skip } : {}),
+        },
+      };
+    }
     let lists = Boolean(block.posts);
     const node = lists ? null : blockEl(block.id);
     if (node) {

@@ -36,7 +36,10 @@ HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada míd
 esses posts (`renderer/post-source.ts`, `withPostSource`; categoria que não existe é ignorada). Esquema, `repairSite` e
 `withNewIds` conhecem o campo; `setBlockPosts` (`tree.ts`) grava. No editor, `postSourceOf` (`SiteEditor`) acha os blocos de
 posts pelos links para posts no DOM (ou `posts` já definido) e liga o quadro no topo do `Inspector` e o menu "Posts" da
-`QuickBar`, os dois com `PostSourceControls`.
+`QuickBar`, os dois com `PostSourceControls`. Bloco com colunas que puxam cada uma da sua categoria declara
+`itemPosts` na definição (`{ list, category, skip }`; hoje `hubSections` e `hubTop`) e marca cada coluna com
+`data-sb-item="<índice>"`: com um elemento de uma coluna selecionado, `postSourceOf` edita só aquele item da lista
+(`item` no quadro: "· coluna “Esporte”") e tira a categoria do `Block.posts`, que filtrava as colunas todas.
 
 **Economia, agenda e horóscopo automáticos** (`hubWidgets`, `auto: "yes"`): APIs públicas sem chave — Ibovespa do Yahoo Finance
 (`/v8/finance/chart/%5EBVSP`, exige User-Agent de navegador) + dólar/euro comerciais da AwesomeAPI (card no modelo dos portais:

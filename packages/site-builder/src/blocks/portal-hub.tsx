@@ -27,11 +27,22 @@ const str = (d = "") => z.string().default(d);
 
 type PostLike = ReturnType<typeof visiblePosts>[number];
 
-const columnSchema = z.object({ categorySlug: str(), title: str() });
+const columnSchema = z.object({
+  categorySlug: str(),
+  /** Quantos dos mais recentes da categoria a coluna pula ("De onde vêm os posts" com a coluna selecionada). */
+  skip: z.coerce.number().int().min(0).default(0).catch(0),
+  title: str(),
+});
 const COLUMN_FIELDS = [
   { key: "title", kind: "text", label: "Título da coluna" },
   { key: "categorySlug", kind: "text", label: "Categoria (endereço)" },
 ] as const;
+/** Cada coluna puxa da sua categoria: com a coluna selecionada, "De onde vêm os posts" muda só ela. */
+const COLUMN_POSTS = {
+  category: "categorySlug",
+  list: "columns",
+  skip: "skip",
+} as const;
 
 const cycle = (list: PostLike[], start: number, count: number) =>
   Array.from({ length: Math.min(count, list.length) }, (_, i) => {
@@ -39,13 +50,14 @@ const cycle = (list: PostLike[], start: number, count: number) =>
   });
 
 /** Posts da categoria primeiro, completando com os demais para a coluna nunca ficar curta. */
-const pool = (ctx: RenderContext, slug: string) => {
+const pool = (ctx: RenderContext, slug: string, skip = 0) => {
   const all = visiblePosts(ctx.site, ctx.mode);
   const cat = ctx.site.categories.find(c => c.slug === slug);
-  const mine = cat ? all.filter(p => p.categoryId === cat.id) : [];
+  const mine = cat ? all.filter(p => p.categoryId === cat.id) : all;
+  const from = mine.slice(skip);
   return {
     cat,
-    list: [...mine, ...all.filter(p => !mine.includes(p))],
+    list: [...from, ...all.filter(p => !from.includes(p))],
   };
 };
 
@@ -221,6 +233,7 @@ const hubSections = defineBlock(
       },
     ],
     group: "blog",
+    itemPosts: COLUMN_POSTS,
     label: "Seções por editoria (3 colunas)",
     render: (p, ctx) => {
       if (visiblePosts(ctx.site, ctx.mode).length === 0) return null;
@@ -236,12 +249,13 @@ const hubSections = defineBlock(
           ) : null}
           <div className="sb-hub-cols">
             {p.columns.map((col, i) => {
-              const { cat, list } = pool(ctx, col.categorySlug);
+              const { cat, list } = pool(ctx, col.categorySlug, col.skip);
               const [feat, ...rest] = list;
               if (!feat) return null;
               return (
                 <div
                   className={`sb-hub-editoria sb-hub-e${i % 3}`}
+                  data-sb-item={i}
                   key={col.title}
                 >
                   <h2 className="sb-hub-title">{col.title}</h2>
@@ -829,6 +843,7 @@ const hubTop = defineBlock(
       },
     ],
     group: "blog",
+    itemPosts: COLUMN_POSTS,
     label: "Ranking Top 5 por editoria",
     render: (p, ctx) => {
       if (visiblePosts(ctx.site, ctx.mode).length === 0) return null;
@@ -837,14 +852,20 @@ const hubTop = defineBlock(
           <h2 className="sb-hub-title sb-hub-title-blue">{p.title}</h2>
           <div className="sb-hub-cols">
             {p.columns.map((col, i) => (
-              <div className={`sb-hub-e${i % 3}`} key={col.title}>
+              <div
+                className={`sb-hub-e${i % 3}`}
+                data-sb-item={i}
+                key={col.title}
+              >
                 <h4>{col.title}</h4>
                 <ol>
-                  {cycle(pool(ctx, col.categorySlug).list, 0, 5).map(post => (
-                    <li key={post.id}>
-                      <a href={href(ctx, postPath(post))}>{post.title}</a>
-                    </li>
-                  ))}
+                  {cycle(pool(ctx, col.categorySlug, col.skip).list, 0, 5).map(
+                    post => (
+                      <li key={post.id}>
+                        <a href={href(ctx, postPath(post))}>{post.title}</a>
+                      </li>
+                    )
+                  )}
                 </ol>
               </div>
             ))}

@@ -16,6 +16,7 @@ export function defineBlock<S extends z.ZodTypeAny>(
     derive: spec.derive,
     fields: spec.fields,
     group: spec.group,
+    itemPosts: spec.itemPosts,
     label: spec.label,
     render: (props, ctx, children) => {
       const parsed = schema.safeParse(props);

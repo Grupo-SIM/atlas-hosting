@@ -829,6 +829,8 @@ interface Props {
   onResetOrder?: () => void;
   /** O bloco selecionado lista posts: quadro "De onde vêm os posts" no topo do painel. */
   postSource?: {
+    /** Coluna selecionada (bloco com colunas por categoria): muda só ela. */
+    item?: string;
     onChange: (next: PostSource | undefined) => void;
     value?: PostSource;
   };
@@ -1834,8 +1836,12 @@ export function Inspector({
 
         {postSource ? (
           <div className="sbe-pinned">
-            <small className="sbe-pinned-h">De onde vêm os posts</small>
+            <small className="sbe-pinned-h">
+              De onde vêm os posts
+              {postSource.item ? ` · coluna “${postSource.item}”` : ""}
+            </small>
             <PostSourceControls
+              item={postSource.item}
               onChange={postSource.onChange}
               site={site}
               value={postSource.value}

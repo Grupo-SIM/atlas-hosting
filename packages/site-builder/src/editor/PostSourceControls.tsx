@@ -29,10 +29,13 @@ export function describePostSource(site: Site, value?: PostSource): string {
  * mais recentes pular. Vale para qualquer bloco de posts (`Block.posts`, aplicado pelo renderer).
  */
 export function PostSourceControls({
+  item,
   onChange,
   site,
   value,
 }: {
+  /** Coluna (item) selecionada de um bloco com colunas por categoria: muda só ela (`BlockDefinition.itemPosts`). */
+  item?: string;
   onChange: (next: PostSource | undefined) => void;
   site: Site;
   value?: PostSource;
@@ -55,13 +58,19 @@ export function PostSourceControls({
           }
           value={category}
         >
-          <option value="">Padrão do bloco</option>
-          <option value={PAGE_CATEGORY}>
-            A categoria da página aberta (layout de categoria)
-          </option>
-          <option value={NO_CATEGORY}>
-            Todas ({site.posts.length}), sem seguir a categoria da página
-          </option>
+          {item ? (
+            <option value="">Todas as categorias ({site.posts.length})</option>
+          ) : (
+            <>
+              <option value="">Padrão do bloco</option>
+              <option value={PAGE_CATEGORY}>
+                A categoria da página aberta (layout de categoria)
+              </option>
+              <option value={NO_CATEGORY}>
+                Todas ({site.posts.length}), sem seguir a categoria da página
+              </option>
+            </>
+          )}
           {site.categories.map(c => (
             <option key={c.id} value={c.slug}>
               {c.name} ({count(c.id)})
@@ -87,15 +96,29 @@ export function PostSourceControls({
           value={skip}
         />
       </label>
-      <small className="sbe-hint">{describePostSource(site, value)}</small>
+      <small className="sbe-hint">
+        {item
+          ? describePostSource(site, value)
+              .replace("Mostra", `A coluna “${item}” mostra`)
+              .replace("do padrão do bloco", "de todas as categorias")
+          : describePostSource(site, value)}
+      </small>
       <Tip
-        items={[
-          "Vale para este bloco: ele só mostra os posts da origem escolhida.",
-          "Se o bloco também escolhe categoria no Conteúdo, as duas valem juntas.",
-          "“A categoria da página aberta” serve para elementos do Layout das categorias; “Todas, sem seguir…” faz um desses virar comum.",
-        ]}
+        items={
+          item
+            ? [
+                `Vale só para a coluna “${item}”: as outras colunas continuam com a categoria delas.`,
+                "Para mudar outra coluna, clique nela no canvas.",
+                "Quando faltam posts na categoria, a coluna completa com os mais recentes das outras.",
+              ]
+            : [
+                "Vale para este bloco: ele só mostra os posts da origem escolhida.",
+                "Se o bloco também escolhe categoria no Conteúdo, as duas valem juntas.",
+                "“A categoria da página aberta” serve para elementos do Layout das categorias; “Todas, sem seguir…” faz um desses virar comum.",
+              ]
+        }
       />
-      {value ? (
+      {value && !item ? (
         <button
           className="sbe-link"
           onClick={() => onChange(undefined)}

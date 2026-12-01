@@ -65,6 +65,8 @@ const PALETTE = [
 /** Fecha ao clicar fora ou apertar Esc. */
 /** Origem dos posts do bloco do item (menu "Posts"). */
 export interface QuickPosts {
+  /** Coluna selecionada (bloco com colunas por categoria): muda só ela. */
+  item?: string;
   onChange: (next: PostSource | undefined) => void;
   site: Site;
   value?: PostSource;
@@ -87,8 +89,12 @@ function PostsMenu({ posts }: { posts: QuickPosts }) {
       </button>
       {open ? (
         <div className="sbq-pop sbq-posts">
-          <b>De onde vêm os posts</b>
+          <b>
+            De onde vêm os posts
+            {posts.item ? ` · coluna “${posts.item}”` : ""}
+          </b>
           <PostSourceControls
+            item={posts.item}
             onChange={posts.onChange}
             site={posts.site}
             value={posts.value}

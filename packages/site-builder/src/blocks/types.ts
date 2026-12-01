@@ -120,9 +120,21 @@ export interface BlockDefinition {
   schema: z.ZodTypeAny;
   fields: FieldDef[];
   group: BlockGroup;
+  /**
+   * Bloco com colunas (ou itens) que puxam posts cada uma da sua categoria: selecionar uma coluna no canvas faz o
+   * "De onde vêm os posts" mudar só ela (`list`: a lista nas props; `category`/`skip`: os campos do item). O render
+   * marca cada item com `data-sb-item="<índice>"`.
+   */
+  itemPosts?: ItemPosts;
   label: string;
   render: RenderFn<unknown>;
   type: string;
+}
+
+export interface ItemPosts {
+  category: string;
+  list: string;
+  skip?: string;
 }
 
 export interface BlockSpec<S extends z.ZodTypeAny> {
@@ -132,6 +144,8 @@ export interface BlockSpec<S extends z.ZodTypeAny> {
   derive?: BlockDefinition["derive"];
   fields: FieldDef[];
   group: BlockGroup;
+  /** Ver `BlockDefinition.itemPosts`. */
+  itemPosts?: ItemPosts;
   label: string;
   render: RenderFn<z.infer<S>>;
   type: string;
