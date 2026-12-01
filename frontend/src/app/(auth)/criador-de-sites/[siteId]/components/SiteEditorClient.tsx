@@ -9,6 +9,7 @@ import {
   loadVideoInfo,
   loadWidgetsData,
   postEditorJson,
+  previewEditorImage,
 } from "@/lib/site-builder/editor-client";
 import { friendlyError } from "@/lib/site-builder/stale-action";
 import { resolveYoutubeChannel, type SaveSiteResult } from "../../actions";
@@ -146,6 +147,7 @@ export default function SiteEditorClient({
         onLoadShorts={loadShorts}
         onLoadVideos={loadChannelVideos}
         onLoadWidgets={loadWidgetsData}
+        onPreviewImage={previewEditorImage}
         onPublish={async (_site, password) => {
           try {
             return await republishSite({ password, siteId });

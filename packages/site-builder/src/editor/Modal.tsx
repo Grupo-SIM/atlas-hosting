@@ -62,6 +62,7 @@ export function Modal({
   onClose: () => void;
 }) {
   const [closing, setClosing] = useState(false);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const closingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -102,6 +103,10 @@ export function Modal({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // Modal aberto por cima de outro (ex.: recortar a imagem no Novo post): o Esc fecha só o de cima.
+      const open = document.querySelectorAll(".sbe-modal");
+      if (backdropRef.current && open[open.length - 1] !== backdropRef.current)
+        return;
       e.stopPropagation();
       apiRef.current.close();
     };
@@ -142,6 +147,7 @@ export function Modal({
         .filter(Boolean)
         .join(" ")}
       onClick={e => e.target === e.currentTarget && api.close()}
+      ref={backdropRef}
     >
       <div
         aria-label={label}

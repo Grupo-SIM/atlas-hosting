@@ -361,6 +361,16 @@ GIF onde se aceita vídeo: `isGifFile` (`blocks/youtube.ts`) — `videoPlatform`
 capa = o GIF), `placeVideo` põe o GIF como capa do post e imagem do cartão dos Vídeos curtos, o cartão dos Vídeos curtos e o
 destaque dos Vídeos em alta mostram o GIF sem botão de play, e o modal Vídeos tem "Enviar arquivo (MP4, WebM ou GIF)".
 
+## Ajustar imagem antes de enviar (Novo post)
+
+O `PostModal` embrulha o `onUploadImage` que passa à capa, ao `MediaField` e ao `RichTextField`: imagem escolhida abre
+`ImageCropDialog` (proporção de `CROP_ASPECTS`, zoom ≥ 1 e ponto fixo com a mesma conta de `adFrameCrop`/`adFrameStyle`
+dos anúncios; `cropPlan` em `editor/image-crop.ts`), que recorta num canvas (lado maior até 2400px; PNG mantém
+transparência, o resto JPEG 0,92) e devolve o arquivo; sem nada a cortar vai o original. Cancelar/Esc rejeita com erro
+sem mensagem (o campo não mostra nada). GIF, SVG e vídeo sobem direto. Foto que o navegador não abre (HEIC fora do
+Safari): `croppableSource` pede `onPreviewImage` — no Atlas, `previewEditorImage` → `POST /api/site-builder/preview-image`,
+que converte com `processUploadedImage` e devolve WebP **sem gravar**. Com Esc, o `Modal` só fecha o de cima.
+
 ## Capa dentro do post
 
 O que se põe no post aparece nele (e na prévia do Novo post): a capa (imagem, GIF ou vídeo — `Img` escolhe) vai no topo

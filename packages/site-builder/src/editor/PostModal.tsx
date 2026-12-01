@@ -13,7 +13,9 @@ import { postPageShowsCover } from "../blocks/post-cover.js";
 import type { Site } from "../model/index.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
+import { mediaKindOf as fileKindOf } from "../upload-limits.js";
 import { FieldInput } from "./fields.js";
+import { croppableSource, ImageCropDialog } from "./ImageCropDialog.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
 import {
@@ -107,6 +109,7 @@ export function PostModal({
   onApply,
   onClose,
   onOpen,
+  onPreviewImage,
   onUploadImage,
   site,
 }: {
@@ -119,10 +122,45 @@ export function PostModal({
   onClose: (path?: string) => void;
   /** Fecha e abre um endereço do site no canvas (post com texto que só o editor edita). */
   onOpen: (path: string) => void;
+  /** Foto que o navegador não abre (HEIC fora do Safari): o servidor devolve uma prévia para ajustar antes de enviar. */
+  onPreviewImage?: (file: File) => Promise<Blob>;
   onUploadImage?: (file: File) => Promise<string>;
   site: Site;
 }) {
   const targets = postTargets(site);
+  /**
+   * Imagem escolhida (capa, mídia ou imagem do texto) passa antes pelo "Ajustar imagem": proporção, zoom e o que
+   * fica. GIF (perderia a animação), SVG e vídeo sobem direto. Cancelar não envia nada (erro sem mensagem).
+   */
+  const [cropping, setCropping] = useState<{
+    file: File;
+    reject: () => void;
+    resolve: (file: File) => void;
+    src: string;
+  } | null>(null);
+  const uploadImage = onUploadImage
+    ? async (file: File): Promise<string> => {
+        const skip =
+          fileKindOf(file) !== "image" ||
+          /gif|svg/i.test(file.type) ||
+          /\.(gif|svg)$/i.test(file.name);
+        const src = skip ? null : await croppableSource(file, onPreviewImage);
+        if (!src) return onUploadImage(file);
+        try {
+          const chosen = await new Promise<File>((resolve, reject) =>
+            setCropping({
+              file,
+              reject: () => reject(new Error("")),
+              resolve,
+              src,
+            })
+          );
+          return await onUploadImage(chosen);
+        } finally {
+          URL.revokeObjectURL(src);
+        }
+      }
+    : undefined;
   // Sem categorias, as "abas" são as páginas.
   const pagesMode = targets.categories.length === 0;
   const tabs = pagesMode ? targets.pages : targets.categories;
@@ -342,6 +380,21 @@ export function PostModal({
     >
       {({ close, leave }) => (
         <>
+          {/* "Ajustar imagem" abre por cima (portal próprio) ao escolher uma imagem. */}
+          {cropping ? (
+            <ImageCropDialog
+              file={cropping.file}
+              onCancel={() => {
+                cropping.reject();
+                setCropping(null);
+              }}
+              onConfirm={file => {
+                cropping.resolve(file);
+                setCropping(null);
+              }}
+              src={cropping.src}
+            />
+          ) : null}
           <header>
             <div>
               <h3>{post ? "Editar post" : "Novo post"}</h3>
@@ -411,7 +464,7 @@ export function PostModal({
                       setF({ media: v, mediaKind: v ? "image" : "none" })
                     }
                     onPostPage={coverOnPostPage}
-                    onUpload={onUploadImage}
+                    onUpload={uploadImage}
                     value={form.media}
                   />
                   {form.textEditable ? (
@@ -419,7 +472,7 @@ export function PostModal({
                       key={`${path}:${formKey}`}
                       label="Texto do post"
                       onChange={text => setF({ text })}
-                      onUpload={onUploadImage}
+                      onUpload={uploadImage}
                       placeholder="Escreva o texto. Use a barra acima para título, subtítulo, negrito, link…"
                       value={form.text}
                     />
@@ -519,7 +572,7 @@ export function PostModal({
                       onChange={(mediaKind, media) =>
                         setContent(c => ({ ...c, media, mediaKind }))
                       }
-                      onUpload={onUploadImage}
+                      onUpload={uploadImage}
                     />
                   ) : (
                     <CoverField
@@ -531,7 +584,7 @@ export function PostModal({
                         }))
                       }
                       onPostPage={coverOnPostPage}
-                      onUpload={onUploadImage}
+                      onUpload={uploadImage}
                       value={content.mediaKind === "image" ? content.media : ""}
                     />
                   )}
@@ -539,7 +592,7 @@ export function PostModal({
                     key={`${path}:${formKey}`}
                     label="Texto (opcional)"
                     onChange={text => setContent(c => ({ ...c, text }))}
-                    onUpload={onUploadImage}
+                    onUpload={uploadImage}
                     placeholder="Escreva o texto. Use a barra acima para título, subtítulo, negrito, link…"
                     value={content.text}
                   />
@@ -596,7 +649,7 @@ function CoverField({
       />
       <small className="sbe-post-cover-note">
         {onPostPage
-          ? "Imagem, GIF ou vídeo: aparece no topo do post (e na prévia ao lado), nos cartões e no destaque. Mais fotos e vídeos no meio do conteúdo vão no texto (botões Imagem e Vídeo)."
+          ? "Imagem, GIF ou vídeo: aparece no topo do post (e na prévia ao lado), nos cartões e no destaque. Ao escolher a imagem, dá para recortar na proporção (16:9, 1:1, 4:5…) antes de enviar. Mais fotos e vídeos no meio do conteúdo vão no texto (botões Imagem e Vídeo)."
           : "Aparece nos cartões do início e das categorias. Neste site a capa dentro do post está desligada (bloco Conteúdo do post → Imagem de capa no topo do post)."}
       </small>
     </div>

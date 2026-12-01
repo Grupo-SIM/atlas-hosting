@@ -21,6 +21,7 @@ import {
   loadVideoInfo,
   loadWidgetsData,
   postEditorJson,
+  previewEditorImage,
 } from "@/lib/site-builder/editor-client";
 import { friendlyError } from "@/lib/site-builder/stale-action";
 import { aiConfig } from "../../../[siteId]/components/SiteEditorClient";
@@ -157,6 +158,7 @@ export default function TemplateEditorClient({
         onLoadShorts={loadShorts}
         onLoadVideos={loadChannelVideos}
         onLoadWidgets={loadWidgetsData}
+        onPreviewImage={previewEditorImage}
         onResolveChannel={async input => {
           try {
             const result = await resolveYoutubeChannel(input);

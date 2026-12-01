@@ -89,6 +89,31 @@ export async function uploadEditorFile<T extends { ok: boolean }>(
   return readEditorResponse<T>(res);
 }
 
+/**
+ * Prévia convertida (sem gravar) de uma foto que o navegador não abre (HEIC), para o "Ajustar imagem" do Novo post.
+ * Lança `Error` com a mensagem para a pessoa.
+ */
+export async function previewEditorImage(file: File): Promise<Blob> {
+  const data = new FormData();
+  data.append("file", file);
+  let res: Response;
+  try {
+    res = await fetch("/api/site-builder/preview-image", {
+      body: data,
+      credentials: "same-origin",
+      method: "POST",
+    });
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  if (res.ok && res.headers.get("content-type")?.startsWith("image/"))
+    return res.blob();
+  const failed = await readEditorResponse<{ ok: true }>(res);
+  throw new Error(
+    failed.ok ? "Não foi possível abrir a imagem." : failed.error
+  );
+}
+
 /** Últimos Shorts do canal, pela rota do editor. Lança `Error` com a mensagem para a pessoa. */
 export async function loadShorts(
   channelId: string

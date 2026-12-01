@@ -220,6 +220,11 @@ export interface SiteEditorProps {
   onSave: (site: Site) => Promise<SaveResult>;
   /** Envia o arquivo e devolve a URL pública. Sem isso, imagens aceitam só URL. */
   onUploadImage?: (file: File) => Promise<string>;
+  /**
+   * Prévia (sem gravar) de uma foto que o navegador não abre (HEIC fora do Safari), para o "Ajustar imagem" do Novo
+   * post. Sem isso, essa foto sobe sem ajuste.
+   */
+  onPreviewImage?: (file: File) => Promise<Blob>;
   /** Últimos Shorts de um canal do YouTube (bloco "Vídeos curtos" no modo automático). Sem isso, o modo não busca. */
   onLoadShorts?: (channelId: string) => Promise<ShortFeedItem[]>;
   /** Vídeos, Shorts ou lives do canal do YouTube do site (botão "Vídeos"). Sem isso, o modal só aceita links colados. */
@@ -709,6 +714,7 @@ export function SiteEditor({
   onPublish,
   onResolveChannel,
   onSave,
+  onPreviewImage,
   onUploadImage,
   onLoadShorts,
   onLoadVideos,
@@ -6961,6 +6967,7 @@ export function SiteEditor({
               setNewPost(false);
               goTo(to);
             }}
+            onPreviewImage={onPreviewImage}
             onUploadImage={onUploadImage}
             site={site}
           />

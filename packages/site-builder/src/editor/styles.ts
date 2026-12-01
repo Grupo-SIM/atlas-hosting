@@ -931,6 +931,20 @@ export const editorCss = `
 .sbe .sbe-maint-go{display:flex;align-items:center;gap:6px;padding:8px 16px;border:0;border-radius:999px;background:#2563eb;color:#fff;font-size:13px;font-weight:600}
 .sbe .sbe-maint-go:hover:not(:disabled){background:#1d4ed8}
 
+/* ---------- "Ajustar imagem" (Novo post): proporção, zoom e o que fica, antes de enviar ---------- */
+.sbe-dialog.sbe-cropdlg{width:min(720px,100%);max-height:calc(100vh - 32px)}
+.sbe-crop-body{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 20px 4px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.sbe-crop-aspects{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.sbe .sbe-crop-aspects button{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:12.5px}
+.sbe .sbe-crop-aspects button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.sbe-crop-box{position:relative;max-width:100%;overflow:hidden;border-radius:10px;background:#e9e7e1;box-shadow:0 0 0 1px rgba(0,0,0,.12);cursor:grab;touch-action:none;user-select:none}
+.sbe-crop-box.dragging{cursor:grabbing}
+.sbe-crop-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.sbe-crop-zoom{display:flex;align-items:center;gap:8px;width:min(100%,440px)}
+.sbe .sbe-crop-zoom input[type=range]{flex:1;width:auto;min-width:80px;accent-color:#6a5ad8}
+.sbe-crop-zoom .sbe-btn{flex:none;justify-content:center;min-width:32px;height:32px;padding:0 10px}
+.sbe-crop-info{font-size:12.5px;color:var(--mute);text-align:center}
+
 /* ---------- Responsivo: gavetas (tablet) e celular. A classe vem do SiteEditor pela largura do editor. ---------- */
 .sbe{height:calc(100dvh - 4rem)}
 .sbe-overlay .sbe-panel-card,.sbe-phone .sbe-panel-card{position:absolute;top:0;bottom:0;z-index:40;width:min(340px,calc(100% - 48px))!important;opacity:1;box-shadow:0 12px 40px rgba(30,28,24,.22);transition:transform .26s cubic-bezier(.2,.8,.2,1),visibility .26s}
