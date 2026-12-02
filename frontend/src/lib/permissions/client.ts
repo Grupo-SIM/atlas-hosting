@@ -1,6 +1,8 @@
+import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth/index";
-import type { User } from "@/lib/db/schema";
+import { db } from "@/lib/db";
+import { pgUser, type User } from "@/lib/db/schema";
 import { loadTeamAccess, type TeamAccess } from "./access";
 import { GRANTABLE_AREAS, isClientArea } from "./catalog";
 
@@ -9,20 +11,43 @@ import { GRANTABLE_AREAS, isClientArea } from "./catalog";
  * restrição). Quem tem acesso de equipe (a master deu acesso a uma conta, nova ou já existente) vê só as áreas do
  * painel do cliente que foram marcadas para ela: sem nada marcado, sobra só o essencial (Painel, perfil, suporte).
  *
+ * Subconta do Criador de Sites (conta de equipe criada por um cliente, não por admin) vê o painel inteiro, como qualquer
+ * cliente: a única restrição dela é só mexer nos posts dos sites que a conta principal liberou.
+ *
  * Se a leitura do acesso falhar, a conta é tratada como cliente comum: um erro nunca deixa ninguém sem o próprio painel.
  */
 export async function clientAreasFor(
   user: Pick<User, "id" | "isAdmin">
 ): Promise<ReadonlySet<string> | null> {
   if (user.isAdmin === true) return null;
-  return clientAreasOf(await loadTeamAccess(user.id));
+  const team = await loadTeamAccess(user.id);
+  if (!team) return null;
+  return clientAreasOf({
+    ...team,
+    subaccount: await createdByClient(team.parentUserId),
+  });
+}
+
+/** A conta de equipe foi criada por um cliente (subconta do Criador de Sites), e não por um admin? */
+async function createdByClient(parentUserId: string | null): Promise<boolean> {
+  if (!parentUserId) return false;
+  try {
+    const [parent] = await db
+      .select({ isAdmin: pgUser.isAdmin })
+      .from(pgUser)
+      .where(eq(pgUser.id, parentUserId))
+      .limit(1);
+    return parent ? parent.isAdmin !== true : false;
+  } catch {
+    return false;
+  }
 }
 
 /** A conta de equipe (ou `null` se não é de equipe) → as áreas do painel do cliente liberadas, ou `null` = tudo. */
 export function clientAreasOf(
-  team: Pick<TeamAccess, "levels"> | null
+  team: (Pick<TeamAccess, "levels"> & { subaccount?: boolean }) | null
 ): ReadonlySet<string> | null {
-  if (!team) return null;
+  if (!team || team.subaccount) return null;
   return new Set(
     GRANTABLE_AREAS.filter(
       a => isClientArea(a.key) && (team.levels[a.key] ?? "none") !== "none"

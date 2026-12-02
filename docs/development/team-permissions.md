@@ -43,7 +43,9 @@ Quem usa o Criador de Sites (e não é subconta) cria, em **Criador de Sites →
 contas que só **criam, editam, excluem e publicam posts** nos sites que ele marcar.
 
 - **Conta**: usuário de equipe filho da conta principal (`user_access.parent_user_id`, perfil `viewer`) com só a área
-  `client_site_builder` — o menu dela mostra só o Criador de Sites. E-mail já verificado, organização própria vazia.
+  `client_site_builder` (que dá acesso ao Criador). Ela vê o **painel inteiro**, como qualquer cliente (`clientAreasFor`:
+  conta de equipe criada por um cliente não tem restrição de área); a única restrição é nos sites liberados, só posts.
+  E-mail já verificado, organização própria vazia.
   Remover suspende a conta, apaga a senha e derruba as sessões (os posts ficam no site).
 - **Sites**: `builder_site_members` (site, subconta, papel `posts`), migration `frontend/drizzle/0019_builder_site_members.sql`.
   Sem a tabela, ninguém é subconta de site nenhum (as leituras devolvem vazio).

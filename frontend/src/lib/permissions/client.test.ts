@@ -7,6 +7,15 @@ describe("áreas do painel do cliente", () => {
     expect(clientAreasOf(null)).toBeNull();
   });
 
+  test("subconta do Criador de Sites (criada por cliente) vê o painel inteiro", () => {
+    expect(
+      clientAreasOf({
+        levels: { client_site_builder: "view" },
+        subaccount: true,
+      })
+    ).toBeNull();
+  });
+
   test("conta de equipe sem nada marcado fica sem nenhuma área do cliente", () => {
     expect(clientAreasOf({ levels: {} })?.size).toBe(0);
     expect(
