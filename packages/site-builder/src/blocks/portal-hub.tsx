@@ -539,6 +539,13 @@ const hubWidgets = defineBlock(
      * bloco antigo com valores digitados à mão ganha `no` ao abrir o editor (`editor/widgets-mode.ts`).
      */
     auto: z.enum(["yes", "no"]).default("yes").catch("yes"),
+    /** Botões embaixo de cada cartão (vazio no texto = sem botão); vazio no link = lista de editorias. */
+    ctaAgenda: str("Mais Esportes"),
+    ctaAgendaUrl: str(),
+    ctaEco: str("Mais Jornalismo"),
+    ctaEcoUrl: str(),
+    ctaHoro: str("Mais Entretenimento"),
+    ctaHoroUrl: str(),
     ecoChange: str("▼ 0,75%"),
     ecoHeadline: str("Ibovespa"),
     ecoNote: str("Valores de exemplo — edite no bloco."),
@@ -592,6 +599,16 @@ const hubWidgets = defineBlock(
       },
       { key: "ecoTitle", kind: "text", label: "Economia — título da coluna" },
       {
+        key: "ctaEco",
+        kind: "text",
+        label: "Economia — texto do botão embaixo (vazio = sem botão)",
+      },
+      {
+        key: "ctaEcoUrl",
+        kind: "url",
+        label: "Economia — link do botão (vazio = editorias)",
+      },
+      {
         key: "ecoHeadline",
         kind: "text",
         label: "Economia — índice (ex.: Ibovespa)",
@@ -626,6 +643,16 @@ const hubWidgets = defineBlock(
         showWhen: MANUAL,
       },
       { key: "agendaTitle", kind: "text", label: "Agenda — título da coluna" },
+      {
+        key: "ctaAgenda",
+        kind: "text",
+        label: "Agenda — texto do botão embaixo (vazio = sem botão)",
+      },
+      {
+        key: "ctaAgendaUrl",
+        kind: "url",
+        label: "Agenda — link do botão (vazio = editorias)",
+      },
       { key: "agendaHeadline", kind: "text", label: "Agenda — destaque" },
       {
         itemFields: [
@@ -657,6 +684,16 @@ const hubWidgets = defineBlock(
         label: "Agenda — botão que mostra os outros jogos",
       },
       { key: "horoTitle", kind: "text", label: "Horóscopo — título da coluna" },
+      {
+        key: "ctaHoro",
+        kind: "text",
+        label: "Horóscopo — texto do botão embaixo (vazio = sem botão)",
+      },
+      {
+        key: "ctaHoroUrl",
+        kind: "url",
+        label: "Horóscopo — link do botão (vazio = editorias)",
+      },
       {
         key: "horoSign",
         kind: "text",
@@ -768,6 +805,14 @@ const hubWidgets = defineBlock(
                 </small>
               </div>
             </div>
+            {p.ctaEco ? (
+              <a
+                className="sb-hub-more"
+                href={href(ctx, p.ctaEcoUrl || "/editorias/")}
+              >
+                {p.ctaEco}
+              </a>
+            ) : null}
           </div>
           <div className="sb-hub-editoria sb-hub-e1">
             <h2 className="sb-hub-title">{p.agendaTitle}</h2>
@@ -798,6 +843,14 @@ const hubWidgets = defineBlock(
                 ) : null}
               </div>
             </div>
+            {p.ctaAgenda ? (
+              <a
+                className="sb-hub-more"
+                href={href(ctx, p.ctaAgendaUrl || "/editorias/")}
+              >
+                {p.ctaAgenda}
+              </a>
+            ) : null}
           </div>
           <div className="sb-hub-editoria sb-hub-e2">
             <h2 className="sb-hub-title">{p.horoTitle}</h2>
@@ -866,6 +919,14 @@ const hubWidgets = defineBlock(
                 {auto ? (horo?.source ?? "") : p.horoNote}
               </small>
             </div>
+            {p.ctaHoro ? (
+              <a
+                className="sb-hub-more"
+                href={href(ctx, p.ctaHoroUrl || "/editorias/")}
+              >
+                {p.ctaHoro}
+              </a>
+            ) : null}
           </div>
         </section>
       );

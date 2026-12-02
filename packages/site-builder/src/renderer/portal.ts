@@ -452,6 +452,44 @@ ${S} .sb-hub-signs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));ga
 ${S} .sb-hub-signs button{aspect-ratio:1;border:0;border-radius:50%;background:none;color:#555;font-size:20px;line-height:1;cursor:pointer}
 ${S} .sb-hub-signs button:hover{background:#f3f3f3}
 ${S} .sb-hub-signs button.is-on{background:var(--hc);color:#fff}
+/* Economia, agenda e horóscopo: cartões no desenho do protótipo (título com barra, cartão de 440px, botão embaixo). */
+${S} .sb-hub-widgets .sb-hub-editoria{display:flex;flex-direction:column;gap:20px}
+${S} .sb-hub-widgets .sb-hub-title{margin:0;padding-bottom:12px;font-size:26px;font-weight:700}
+${S} .sb-hub-widgets .sb-hub-title::after{content:"";position:absolute;left:0;bottom:-2px;width:110px;height:3px;background:var(--hc)}
+${S} .sb-hub-widgets .sb-hub-e1 .sb-hub-title::after{width:100px}
+${S} .sb-hub-widgets .sb-hub-e2 .sb-hub-title::after{width:130px}
+${S} .sb-hub-widgets .sb-hub-panel{flex:1;gap:0;padding:20px 22px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.08);min-height:440px;box-sizing:border-box}
+${S} .sb-hub-widgets .sb-hub-eco>b{font-size:17px}
+${S} .sb-hub-widgets .sb-hub-eco>small:first-of-type{margin-top:6px;font-size:14px}
+${S} .sb-hub-widgets .sb-hub-eco .sb-hub-up,${S} .sb-hub-widgets .sb-hub-eco .sb-hub-down{margin:14px 0 26px;font-size:40px;font-weight:400;letter-spacing:-1px}
+${S} .sb-hub-widgets .sb-hub-spark-box{display:none}
+${S} .sb-hub-widgets .sb-hub-eco-head{padding-top:18px;margin-bottom:10px}
+${S} .sb-hub-widgets .sb-hub-eco-head small{font-weight:600;letter-spacing:.5px}
+${S} .sb-hub-widgets .sb-hub-eco dl{gap:10px 12px}
+${S} .sb-hub-widgets .sb-hub-eco dt{font-size:15px;font-weight:600}
+${S} .sb-hub-widgets .sb-hub-eco dd{padding:3px 8px;border-radius:3px;background:#f2f2f2;font-size:13px;font-weight:600}
+${S} .sb-hub-widgets .sb-hub-eco-foot,${S} .sb-hub-widgets .sb-hub-foot{align-items:flex-end;padding-top:24px;border-top:0;font-size:12px}
+${S} .sb-hub-widgets .sb-hub-eco-foot small,${S} .sb-hub-widgets .sb-hub-foot{color:#888}
+${S} .sb-hub-widgets .sb-hub-agenda>b{margin-bottom:6px}
+${S} .sb-hub-widgets .sb-hub-games{flex:1}
+${S} .sb-hub-widgets .sb-hub-game{gap:8px;padding:12px 0 18px;border-bottom-color:#e8e8e8}
+${S} .sb-hub-widgets .sb-hub-game-league{color:#555}
+${S} .sb-hub-widgets .sb-hub-game-row strong{font-size:24px}
+${S} .sb-hub-widgets .sb-hub-team{gap:10px;color:#444}
+${S} .sb-hub-widgets .sb-hub-team img{width:34px;height:26px;border-radius:4px}
+${S} .sb-hub-widgets .sb-hub-more-toggle{margin-top:auto;padding-top:16px}
+${S} .sb-hub-widgets .sb-hub-more-toggle summary{font-size:15px}
+${S} .sb-hub-widgets .sb-hub-horo-top{gap:16px}
+${S} .sb-hub-widgets .sb-hub-horo-top>div{gap:6px}
+${S} .sb-hub-widgets .sb-hub-horo-text{margin-top:4px;color:#444;line-height:1.55}
+${S} .sb-hub-widgets .sb-hub-horo-more{margin-top:6px}
+${S} .sb-hub-widgets .sb-hub-horo-icon{width:62px;height:62px;margin:11px;font-size:34px;box-shadow:0 0 0 11px color-mix(in srgb,var(--hc) 15%,transparent)}
+${S} .sb-hub-widgets .sb-hub-signs{margin-top:20px;padding:14px 0;justify-items:center;border-bottom:1px solid #e8e8e8;border-top-color:#e8e8e8}
+${S} .sb-hub-widgets .sb-hub-signs button{width:44px;height:44px;aspect-ratio:auto;font-size:22px;color:#666}
+${S} .sb-hub-widgets .sb-hub-signs button:hover,${S} .sb-hub-widgets .sb-hub-signs button.is-on{background:color-mix(in srgb,var(--hc) 15%,transparent)}
+${S} .sb-hub-widgets .sb-hub-signs button.is-on{color:var(--hc)}
+${S} .sb-hub-widgets .sb-hub-more{margin-top:0;padding:16px;border-radius:6px;font-size:16px;box-shadow:0 2px 4px rgba(0,0,0,.15)}
+${S} .sb-hub-widgets .sb-hub-more:hover{filter:brightness(.9)}
 ${S} .sb-hub-score{font-size:22px;font-weight:700;text-align:center}
 ${S} .sb-hub-live{align-self:center;padding:2px 8px;font-style:normal;border-radius:4px;background:var(--hub-green);color:#fff;font-size:11px;font-weight:700;text-transform:uppercase}
 ${S} .sb-hub-videos{padding-top:48px}
