@@ -90,10 +90,12 @@ const HubCard = ({
  */
 const FRONT_POSTS = {
   category: "categorySlug",
-  labels: ["Destaque", "Meio", "Direita"],
+  // Índices fixos (sites salvos usam 0–2): o destaque é a foto grande com os links; os cards embaixo dele são o 3.
+  labels: ["Destaque", "Meio", "Direita", "Cards abaixo do destaque"],
   list: "areas",
   skip: "skip",
-  starts: [0, 2, 6],
+  // Os cards já não repetem os posts do destaque: começam do 1º que sobra (0).
+  starts: [0, 2, 6, 0],
 } as const;
 const frontAreaSchema = z.object({
   categorySlug: str(),
@@ -157,12 +159,29 @@ const hubFront = defineBlock(
       const main = area(0, 0);
       const colB = area(1, 2);
       const colC = area(2, 6);
+      /** Cards abaixo do destaque: área própria (3); sem categoria, os posts que o destaque e os links não mostraram. */
+      const gridPosts = (shown: Set<string>) => {
+        const a = p.areas[3];
+        const cat =
+          a?.categorySlug &&
+          ctx.site.categories.find(c => c.slug === a.categorySlug);
+        const base = cat ? all.filter(post => post.categoryId === cat.id) : all;
+        const rest = base.filter(post => !shown.has(post.id));
+        return {
+          list: rest.length ? rest : base.length ? base : all,
+          start: a?.skip ?? 0,
+        };
+      };
       const lead = main.list[main.start];
       if (!lead) return null;
       // Posts do destaque (sem repetir quando a lista é curta) e os slides: cada imagem de cada um.
       const leads = cycle(main.list, main.start, p.leadCount);
       const slides = leadSlides(leads);
       const after = main.start + leads.length;
+      const links = cycle(main.list, after, 3);
+      const grid = gridPosts(
+        new Set([...leads, ...links].map(post => post.id))
+      );
       const slide = (s: (typeof slides)[number]) => (
         <a href={href(ctx, postPath(s.post))} key={s.key}>
           <Img alt="" src={s.src} />
@@ -171,8 +190,8 @@ const hubFront = defineBlock(
       );
       return (
         <section className="sb-container sb-hub-top">
-          <div className="sb-hub-main" data-sb-item={0}>
-            <div className="sb-hub-lead">
+          <div className="sb-hub-main">
+            <div className="sb-hub-lead" data-sb-item={0}>
               {slides.length > 1 ? (
                 <div
                   className="si-car sb-hub-slides"
@@ -203,15 +222,15 @@ const hubFront = defineBlock(
                 slides.map(slide)
               )}
               <ul>
-                {cycle(main.list, after, 3).map(post => (
+                {links.map(post => (
                   <li key={post.id}>
                     <a href={href(ctx, postPath(post))}>{post.title}</a>
                   </li>
                 ))}
               </ul>
             </div>
-            <div className="sb-hub-grid">
-              {cycle(main.list, after + 3, 6).map(post => (
+            <div className="sb-hub-grid" data-sb-item={3}>
+              {cycle(grid.list, grid.start, 6).map(post => (
                 <HubCard ctx={ctx} key={post.id} post={post} sub />
               ))}
             </div>

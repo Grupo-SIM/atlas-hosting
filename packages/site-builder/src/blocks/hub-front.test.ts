@@ -41,7 +41,8 @@ async function render(s: Site): Promise<string> {
 /** Links de post dentro de uma das áreas (pelo `data-sb-item`). */
 function areaLinks(html: string, item: number): string[] {
   const start = html.indexOf(`data-sb-item="${item}"`);
-  const next = html.indexOf(`data-sb-item="${item + 1}"`, start);
+  // Até a próxima área (as áreas não ficam umas dentro das outras).
+  const next = html.indexOf("data-sb-item=", start + 1);
   const part = html.slice(
     start,
     next === -1 ? html.indexOf("</section>", start) : next
@@ -113,5 +114,43 @@ describe("Vitrine do portal: cada área com a sua categoria", () => {
     expect(imgs).toHaveLength(3);
     expect(imgs).toContain("https://ex.com/2.jpg");
     expect(imgs).toContain("https://ex.com/3.jpg");
+  });
+
+  test("destaque e cards de baixo são áreas separadas: a categoria de um não muda o outro", async () => {
+    const base = site();
+    const cat = base.categories.find(c =>
+      base.posts.some(p => p.categoryId === c.id)
+    );
+    if (!cat) throw new Error("template sem categoria com posts");
+    const inCat = new Set(
+      base.posts.filter(p => p.categoryId === cat.id).map(p => `/${p.slug}/`)
+    );
+    const before = await render(base);
+
+    // Categoria só no destaque: o destaque muda, os cards de baixo não.
+    const onlyLead = await render(site([{ categorySlug: cat.slug }]));
+    expect(inCat.has(areaLinks(onlyLead, 0)[0] as string)).toBe(true);
+    expect(areaLinks(onlyLead, 3).length).toBeGreaterThan(0);
+    for (const link of areaLinks(onlyLead, 3)) {
+      // os cards continuam com todas as categorias, sem repetir o que o destaque mostra
+      expect(areaLinks(onlyLead, 0)).not.toContain(link);
+    }
+    expect(areaLinks(onlyLead, 1)).toEqual(areaLinks(before, 1));
+
+    // Categoria só nos cards: os cards mudam, o destaque não.
+    const onlyCards = await render(
+      site([{}, {}, {}, { categorySlug: cat.slug }])
+    );
+    expect(areaLinks(onlyCards, 0)).toEqual(areaLinks(before, 0));
+    expect(inCat.has(areaLinks(onlyCards, 3)[0] as string)).toBe(true);
+  });
+
+  test("sem nada escolhido, os cards de baixo continuam os posts seguintes ao destaque, como antes", async () => {
+    const html = await render(site());
+    const newest = [...site().posts]
+      .filter(p => p.status === "published")
+      .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+    // destaque = 1º, links = 2º a 4º, cards a partir do 5º
+    expect(areaLinks(html, 3)[0]).toBe(`/${newest[4]?.slug}/`);
   });
 });
