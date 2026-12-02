@@ -246,6 +246,12 @@ export async function createSubaccount(
     .from(pgUser)
     .where(sql`lower(${pgUser.email}) = ${email}`)
     .limit(1);
+  // Subconta removida antes (conta-casca suspensa, criada como subconta): volta a ser subconta, com nome e senha novos.
+  if (existing && (await removedSubaccount(existing.id))) {
+    const basics = checkSubaccountInput(input, true);
+    if (basics) return { error: basics, ok: false };
+    return reviveSubaccount(principalId, existing.id, input);
+  }
   // E-mail que já tem conta no Atlas: vincula a conta dela (sem mexer em nome nem senha).
   if (existing) return linkExisting(principalId, existing.id, input.siteIds);
   const basics = checkSubaccountInput(input, true);
@@ -322,6 +328,79 @@ export async function createSubaccount(
     };
   }
   return { id, linked: false, ok: true };
+}
+
+/** Subconta criada e depois removida: suspensa e apagada, organização "(subconta)" e sem acesso de equipe. */
+async function removedSubaccount(userId: string): Promise<boolean> {
+  const [u] = await db
+    .select({
+      deletedAt: pgUser.deletedAt,
+      isAdmin: pgUser.isAdmin,
+      suspendedAt: pgUser.suspendedAt,
+    })
+    .from(pgUser)
+    .where(eq(pgUser.id, userId))
+    .limit(1);
+  if (!u || u.isAdmin || !(u.deletedAt || u.suspendedAt)) return false;
+  if (!(await createdHere(userId))) return false;
+  const [access] = await db
+    .select({ userId: pgUserAccess.userId })
+    .from(pgUserAccess)
+    .where(eq(pgUserAccess.userId, userId))
+    .limit(1);
+  return !access;
+}
+
+/** Reativa a conta de uma subconta removida como subconta desta conta principal (nome e senha novos). */
+async function reviveSubaccount(
+  principalId: string,
+  userId: string,
+  input: SubaccountInput
+): Promise<Result<{ id: string; linked: boolean }>> {
+  const sites = await ownSiteIds(principalId, input.siteIds);
+  const password = await hash(input.password);
+  const name = input.name.trim();
+  try {
+    await db.transaction(async tx => {
+      await tx
+        .update(pgUser)
+        .set({
+          deletedAt: null,
+          name,
+          password,
+          suspendedAt: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(pgUser.id, userId), eq(pgUser.isAdmin, false)));
+      await tx.insert(pgUserAccess).values({
+        accessAll: null,
+        parentUserId: principalId,
+        profile: "viewer",
+        userId,
+      });
+      await tx
+        .insert(pgUserAreaPermission)
+        .values({ area: BUILDER_AREA, level: "view", userId })
+        .onConflictDoNothing();
+      if (sites.length > 0) {
+        await tx
+          .insert(pgBuilderSiteMember)
+          .values(
+            sites.map(siteId => ({
+              createdBy: principalId,
+              role: "posts" as const,
+              siteId,
+              userId,
+            }))
+          )
+          .onConflictDoNothing();
+      }
+    });
+  } catch (error) {
+    console.error("[subcontas] falha ao reativar:", error);
+    return { error: "Não foi possível criar a subconta.", ok: false };
+  }
+  return { id: userId, linked: false, ok: true };
 }
 
 /**
