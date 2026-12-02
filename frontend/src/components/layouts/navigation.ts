@@ -4,7 +4,6 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   type LucideIcon,
-  Mail,
   Package,
   Server,
   Shield,
@@ -78,15 +77,17 @@ export const clientNavigation: NavigationItem[] = [
     match: "/criador-de-sites",
     name: "Criador de Sites",
   },
-  {
-    area: "client_email",
-    emailProOnly: true,
-    href: "/email-profissional",
-    icon: Mail,
-    match: "/email-profissional",
-    name: "E-mail profissional",
-    showForAdmin: true,
-  },
+  // E-mail profissional (Purelymail): desativado por enquanto. Para voltar, descomente o item (e o import de `Mail`
+  // do lucide-react) e ligue `ENABLED` em `app/(auth)/email-profissional/layout.tsx`.
+  // {
+  //   area: "client_email",
+  //   emailProOnly: true,
+  //   href: "/email-profissional",
+  //   icon: Mail,
+  //   match: "/email-profissional",
+  //   name: "E-mail profissional",
+  //   showForAdmin: true,
+  // },
   {
     area: "client_affiliate",
     href: "/affiliate",
