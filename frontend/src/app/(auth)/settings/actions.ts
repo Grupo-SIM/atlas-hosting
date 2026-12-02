@@ -247,9 +247,14 @@ export async function changePasswordAction(
       where: eq(pgUser.id, user.id),
     });
 
-    if (!userData?.password) {
+    if (!userData) {
+      return { message: "Usuário não encontrado.", success: false };
+    }
+    // Conta criada pelo Google ou GitHub não tem senha: não há "senha atual" para conferir.
+    if (!userData.password) {
       return {
-        message: "Usuário não encontrado.",
+        message:
+          'Sua conta entra pelo Google ou GitHub e ainda não tem senha. Para criar uma, saia e use "Esqueceu a senha?" na tela de login.',
         success: false,
       };
     }

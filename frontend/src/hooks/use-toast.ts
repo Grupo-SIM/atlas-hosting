@@ -2,6 +2,7 @@
 
 // Inspired by react-hot-toast library
 import * as React from "react";
+import { toast as sonner } from "sonner";
 
 import type { ToastActionElement, ToastProps } from "@/components/ui/toast";
 
@@ -139,32 +140,24 @@ function dispatch(action: Action) {
 
 type Toast = Omit<ToasterToast, "id">;
 
-function toast({ ...props }: Toast) {
+/**
+ * Mostra o aviso pelo sonner, que é o `<Toaster />` montado no layout raiz (`app/layout.tsx`). O `<Toaster />` antigo
+ * do shadcn (`components/ui/toaster`) não está montado na maioria das telas, e por isso os avisos deste hook não
+ * apareciam: erro de senha, sucesso ao salvar etc. ficavam invisíveis ("nada acontece"). Mesma assinatura de antes.
+ */
+function toast({ description, title, variant }: Toast) {
   const id = genId();
-
-  const update = (props: ToasterToast) =>
-    dispatch({
-      toast: { ...props, id },
-      type: "UPDATE_TOAST",
-    });
-  const dismiss = () => dispatch({ toastId: id, type: "DISMISS_TOAST" });
-
-  dispatch({
-    toast: {
-      ...props,
-      id,
-      onOpenChange: open => {
-        if (!open) dismiss();
-      },
-      open: true,
-    },
-    type: "ADD_TOAST",
-  });
+  const message = title ?? description ?? "";
+  const options = title && description ? { description, id } : { id };
+  if (variant === "destructive") sonner.error(message, options);
+  else if (typeof title === "string" && /sucesso/i.test(title))
+    sonner.success(message, options);
+  else sonner(message, options);
 
   return {
-    dismiss,
+    dismiss: () => sonner.dismiss(id),
     id,
-    update,
+    update: (_props: ToasterToast) => undefined,
   };
 }
 
