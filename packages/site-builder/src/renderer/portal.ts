@@ -486,7 +486,7 @@ ${S} .sb-hub-widgets .sb-hub-horo-more{margin-top:6px}
 ${S} .sb-hub-widgets .sb-hub-horo-icon{width:62px;height:62px;margin:11px;font-size:34px;box-shadow:0 0 0 11px var(--hring,color-mix(in srgb,var(--hc) 15%,transparent))}
 ${S} .sb-hub-widgets .sb-hub-signs{margin-top:20px;padding:14px 0;justify-items:center;border-bottom:1px solid #e8e8e8;border-top-color:#e8e8e8}
 ${S} .sb-hub-widgets .sb-hub-signs button{width:44px;height:44px;aspect-ratio:auto;font-size:22px;color:#666}
-${S} .sb-hub-widgets .sb-hub-signs button:hover,${S} .sb-hub-widgets .sb-hub-signs button.is-on{background:color-mix(in srgb,var(--hc) 15%,transparent)}
+${S} .sb-hub-widgets .sb-hub-signs button:hover,${S} .sb-hub-widgets .sb-hub-signs button.is-on{background:var(--hhover,color-mix(in srgb,var(--hc) 15%,transparent))}
 ${S} .sb-hub-widgets .sb-hub-signs button.is-on{color:var(--hc)}
 ${S} .sb-hub-widgets .sb-hub-more{margin-top:0;padding:16px;border-radius:6px;font-size:16px;box-shadow:0 2px 4px rgba(0,0,0,.15)}
 ${S} .sb-hub-widgets .sb-hub-more:hover{filter:brightness(.9)}

@@ -523,12 +523,14 @@ const BAR_COLOR =
 
 /**
  * Cores próprias de uma coluna do "Economia, agenda e horóscopo": a faixa embaixo do título (`--hbar`) e, no
- * Horóscopo, o anel em volta do ícone do signo (`--hring`). Valor vazio ou inválido = a cor padrão da coluna.
+ * Horóscopo, o anel em volta do ícone do signo (`--hring`) e o fundo dos signos da grade ao passar o mouse e no
+ * marcado (`--hhover`). Valor vazio ou inválido = a cor padrão da coluna.
  */
-const barStyle = (bar: string, ring = "") => {
+const barStyle = (bar: string, ring = "", hover = "") => {
   const style: Record<string, string> = {};
   if (bar && BAR_COLOR.test(bar.trim())) style["--hbar"] = bar.trim();
   if (ring && BAR_COLOR.test(ring.trim())) style["--hring"] = ring.trim();
+  if (hover && BAR_COLOR.test(hover.trim())) style["--hhover"] = hover.trim();
   return Object.keys(style).length ? (style as CSSProperties) : undefined;
 };
 
@@ -577,6 +579,8 @@ const hubWidgets = defineBlock(
     feed: z.record(z.unknown()).default({}),
     horoBar: str(),
     horoDates: str("21/03 a 19/04"),
+    /** Fundo dos signos da grade ao passar o mouse e do signo marcado; vazio = um tom claro da cor da coluna. */
+    horoHover: str(),
     horoLink: str("Leia a previsão completa ›"),
     /** Para onde o botão leva; vazio = a previsão do signo na Personare. */
     horoLinkUrl: str(),
@@ -725,6 +729,12 @@ const hubWidgets = defineBlock(
         kind: "color",
         label:
           "Horóscopo — cor do anel em volta do ícone do signo (vazio = padrão)",
+      },
+      {
+        key: "horoHover",
+        kind: "color",
+        label:
+          "Horóscopo — fundo dos signos ao passar o mouse e do marcado (vazio = padrão)",
       },
       {
         key: "ctaHoro",
@@ -899,7 +909,7 @@ const hubWidgets = defineBlock(
           </div>
           <div
             className="sb-hub-editoria sb-hub-e2"
-            style={barStyle(p.horoBar, p.horoRing)}
+            style={barStyle(p.horoBar, p.horoRing, p.horoHover)}
           >
             <h2 className="sb-hub-title">{p.horoTitle}</h2>
             <div className="sb-hub-panel sb-hub-horo">

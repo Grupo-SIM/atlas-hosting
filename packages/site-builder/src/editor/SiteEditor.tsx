@@ -113,6 +113,7 @@ import {
   type Arrange,
   type LiveText,
   QuickBar,
+  type QuickBlockColor,
   type QuickKind,
   type QuickLink,
   type QuickMedia,
@@ -6081,7 +6082,36 @@ export function SiteEditor({
         ? el.parentElement
         : null;
     const effectPath = wrap && node ? pathWithin(wrap, node) : elPath;
+    // Cores do bloco que não são de um elemento (anel do ícone do signo, fundo dos signos ao passar o mouse): viram
+    // botões de cor na barra quando o item clicado é o que elas pintam.
+    const blockColors: QuickBlockColor[] = [];
+    if (selected.type === "hubWidgets" && elPath) {
+      const prop = (key: string, label: string, title: string) => ({
+        label,
+        onPick: (c: string) =>
+          edit(updateBlockProps(siteRef.current, selected.id, { [key]: c }), {
+            id: selected.id,
+            key: `${selected.id}-p${key}`,
+            label: `${title} · ${labelOf(selected.type)}`,
+          }),
+        title,
+        value: String(selected.props[key] ?? "") || undefined,
+      });
+      if (el.closest(".sb-hub-horo-icon"))
+        blockColors.push(
+          prop("horoRing", "Anel", "Cor do anel em volta do ícone")
+        );
+      if (el.closest(".sb-hub-signs button"))
+        blockColors.push(
+          prop(
+            "horoHover",
+            "Ao passar o mouse",
+            "Fundo dos signos ao passar o mouse e do marcado"
+          )
+        );
+    }
     return {
+      blockColors,
       effectPath,
       effectStyle:
         (effectPath ? selected.elStyles?.[effectPath] : selected.style) ?? {},
@@ -6862,6 +6892,7 @@ export function SiteEditor({
             barRef={el => {
               quickRef.current = el;
             }}
+            blockColors={quick.blockColors}
             customFonts={customFonts(site.theme)}
             effectStyle={quick.effectStyle}
             hasText={quick.hasText}

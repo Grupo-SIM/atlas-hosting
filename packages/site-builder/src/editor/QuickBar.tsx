@@ -133,12 +133,15 @@ function ColorMenu({
   label,
   onPick,
   resolve,
+  title,
   value,
 }: {
   allowNone?: boolean;
   label: string;
   onPick: (color: string) => void;
   resolve: (color: string) => string;
+  /** Dica do botão; sem ela, o próprio rótulo. */
+  title?: string;
   /** Cor que o elemento mostra agora (hex), para o quadradinho e o seletor. */
   value?: string;
 }) {
@@ -164,7 +167,7 @@ function ColorMenu({
         aria-expanded={open}
         className={open ? "sbq-btn on" : "sbq-btn"}
         onClick={() => setOpen(o => !o)}
-        title={label}
+        title={title ?? label}
         type="button"
       >
         <i
@@ -254,6 +257,15 @@ function ColorMenu({
 }
 
 export type QuickKind = "box" | "image" | "text" | "video";
+
+/** Cor guardada no bloco (não no elemento) que o item clicado mostra, ex.: o anel em volta do ícone do signo. */
+export interface QuickBlockColor {
+  label: string;
+  onPick: (color: string) => void;
+  /** Dica do botão (o que a cor pinta). */
+  title: string;
+  value?: string;
+}
 
 /** Como o texto está agora na tela (lido do DOM), para os botões mostrarem o estado certo. */
 export interface LiveText {
@@ -803,6 +815,7 @@ const Toggle = ({
 export function QuickBar({
   arrange,
   barRef,
+  blockColors,
   customFonts,
   effectStyle,
   hasText,
@@ -824,6 +837,8 @@ export function QuickBar({
 }: {
   arrange: Arrange;
   barRef: (el: HTMLDivElement | null) => void;
+  /** Cores do bloco que o item clicado mostra (anel do ícone do signo, fundo dos signos ao passar o mouse). */
+  blockColors?: QuickBlockColor[];
   customFonts: { name: string; url: string }[];
   /** Estilo do elemento que a borda e a sombra mudam (a moldura da mídia, quando ela tem). */
   effectStyle: Record<string, string | number | undefined>;
@@ -1042,7 +1057,7 @@ export function QuickBar({
                   }
                   title={a.label}
                 >
-                  <Icon name={a.icon} size={14} />
+                  <Icon name={a.icon} size={18} strokeWidth={2.2} />
                 </Toggle>
               ))}
             </fieldset>
@@ -1091,6 +1106,17 @@ export function QuickBar({
             resolve={resolve}
             value={bg}
           />
+          {blockColors?.map(c => (
+            <ColorMenu
+              allowNone
+              key={c.label}
+              label={c.label}
+              onPick={c.onPick}
+              resolve={resolve}
+              title={c.title}
+              value={c.value ? resolve(c.value) : undefined}
+            />
+          ))}
         </>
       )}
       {link ? <LinkMenu link={link} /> : null}

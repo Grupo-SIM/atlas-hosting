@@ -4,9 +4,10 @@ import type { SVGProps } from "react";
 type Node = [string, Record<string, string>][];
 const nodes: Record<string, Node> = {
   "align-center": [
-    ["path", { d: "M17 12H7" }],
-    ["path", { d: "M19 18H5" }],
-    ["path", { d: "M21 6H3" }],
+    ["path", { d: "M3 5h18" }],
+    ["path", { d: "M6 10h12" }],
+    ["path", { d: "M3 15h18" }],
+    ["path", { d: "M6 20h12" }],
   ],
   "align-center-horizontal": [
     ["path", { d: "M2 12h20" }],
@@ -33,19 +34,22 @@ const nodes: Record<string, Node> = {
     ["path", { d: "M22 22V2" }],
   ],
   "align-justify": [
-    ["path", { d: "M3 6h18" }],
-    ["path", { d: "M3 12h18" }],
-    ["path", { d: "M3 18h18" }],
+    ["path", { d: "M3 5h18" }],
+    ["path", { d: "M3 10h18" }],
+    ["path", { d: "M3 15h18" }],
+    ["path", { d: "M3 20h18" }],
   ],
   "align-left": [
-    ["path", { d: "M15 12H3" }],
-    ["path", { d: "M17 18H3" }],
-    ["path", { d: "M21 6H3" }],
+    ["path", { d: "M3 5h18" }],
+    ["path", { d: "M3 10h12" }],
+    ["path", { d: "M3 15h18" }],
+    ["path", { d: "M3 20h12" }],
   ],
   "align-right": [
-    ["path", { d: "M21 12H9" }],
-    ["path", { d: "M21 18H7" }],
-    ["path", { d: "M21 6H3" }],
+    ["path", { d: "M3 5h18" }],
+    ["path", { d: "M9 10h12" }],
+    ["path", { d: "M3 15h18" }],
+    ["path", { d: "M9 20h12" }],
   ],
   "align-start-horizontal": [
     ["rect", { height: "16", rx: "2", width: "6", x: "4", y: "6" }],
