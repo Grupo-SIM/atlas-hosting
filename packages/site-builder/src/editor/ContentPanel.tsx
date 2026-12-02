@@ -61,6 +61,8 @@ interface Props {
   onUploadImage?: (file: File) => Promise<string>;
   /** Partes que se repetem (cabeçalho, rodapé, layout dos posts e das categorias). */
   parts: SharedPart[];
+  /** Subconta "só posts": abre direto em Posts, sem as abas de páginas, categorias e partes do site. */
+  postsOnly?: boolean;
   setPath: (path: string) => void;
   site: Site;
 }
@@ -76,11 +78,14 @@ export function ContentPanel({
   onOpenPart,
   onUploadImage,
   parts,
+  postsOnly = false,
   setPath,
   site,
   siteUrl,
 }: Props) {
-  const [section, setSection] = useState<Section>("paginas");
+  const [section, setSection] = useState<Section>(
+    postsOnly ? "posts" : "paginas"
+  );
 
   /** Endereço completo para "Copiar link": com o domínio do site quando ele está publicado, senão só o caminho. */
   const linkTo = (path: string) => (siteUrl ? `${siteUrl}${path}` : path);
@@ -185,7 +190,7 @@ export function ContentPanel({
 
   return (
     <div className="sbe-pad">
-      <div className="sbe-tabs2">
+      <div className="sbe-tabs2" hidden={postsOnly}>
         {SECTIONS.map(s => (
           <button
             className={section === s.id ? "on" : ""}

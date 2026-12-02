@@ -37,6 +37,7 @@ import {
 import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
 import type { Block, PostSource, Site } from "../model/index.js";
 import { dropPlace, movePlace, type Place } from "../model/place.js";
+import { onlyPostsChanged } from "../model/posts-only.js";
 import {
   FRAME_ZOOM_MAX,
   type Frame,
@@ -205,6 +206,11 @@ export type { SaveResult } from "./types.js";
 export interface SiteEditorProps {
   /** Atlas IA (aba "IA"). Sem isso a aba continua "em breve". */
   ai?: AiConfig;
+  /**
+   * Subconta "só posts" (criada pela conta principal): só cria, edita, exclui e publica posts. O resto do site não
+   * é selecionável nem editável (e o servidor grava só os posts de todo jeito).
+   */
+  postsOnly?: boolean;
   /** Switch "Manutenção" no topo (só nos sites do usuário; o editor de templates não passa). */
   maintenance?: MaintenanceConfig;
   /** Prefixo das URLs do canvas (o editor intercepta os cliques, mas os hrefs precisam ser coerentes). */
@@ -270,6 +276,8 @@ const browserStore = (): Pick<
   }
 };
 
+const POSTS_ONLY_MESSAGE =
+  "Nesta conta você só pode criar e editar posts. O resto do site é editado pela conta principal.";
 const PANELS_KEY = "sbe:panels";
 const PANEL_MIN = 200;
 /**
@@ -707,6 +715,7 @@ const stripBase = (raw: string, basePath: string) =>
 const isRepeated = (el: Element) => !!el.closest("[data-repeat-list] > *");
 
 export function SiteEditor({
+  postsOnly = false,
   ai,
   basePath = "/site",
   exitHref,
@@ -745,7 +754,9 @@ export function SiteEditor({
 
   const [path, setPath] = useState("/");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [leftTab, setLeftTab] = useState<LeftTab>("camadas");
+  const [leftTab, setLeftTab] = useState<LeftTab>(
+    postsOnly ? "paginas" : "camadas"
+  );
   // A IA edita o site por conta própria: enquanto trabalha, o usuário não edita junto (as edições se perderiam).
   const [aiBusy, setAiBusy] = useState(false);
   const [aiOpened, setAiOpened] = useState(false);
@@ -919,6 +930,8 @@ export function SiteEditor({
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(""), 2400);
   }, []);
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
 
   useEffect(() => {
     try {
@@ -1057,7 +1070,16 @@ export function SiteEditor({
   }, [log, storageKey]);
 
   /** Aplica a edição; `meta.key` agrupa edições seguidas do mesmo campo num único passo de desfazer. */
+  const postsOnlyRef = useRef(postsOnly);
+  postsOnlyRef.current = postsOnly;
   const edit = useCallback((next: Site, meta: EditMeta = {}) => {
+    // Subconta "só posts": qualquer mudança fora dos posts é recusada (as automáticas, em silêncio).
+    if (postsOnlyRef.current && !onlyPostsChanged(siteRef.current, next)) {
+      if (meta.label && !meta.key?.startsWith("widgets-feed")) {
+        flashRef.current?.(POSTS_ONLY_MESSAGE);
+      }
+      return;
+    }
     setHistory(h => {
       const now = Date.now();
       // Um turno da IA (`ai:<id>`) é um passo só de desfazer, por mais que demore entre uma ferramenta e outra.
@@ -1318,7 +1340,7 @@ export function SiteEditor({
   const widgetsLoading = useRef(new Set<string>());
   useEffect(() => {
     const load = onLoadWidgetsRef.current;
-    if (!load) return;
+    if (!load || postsOnly) return;
     const walk = (blocks: Block[]): Block[] =>
       blocks.flatMap(b => [b, ...walk(b.children ?? [])]);
     for (const [, blocks] of allRoots(site)) {
@@ -1354,7 +1376,7 @@ export function SiteEditor({
           );
       }
     }
-  }, [site, edit]);
+  }, [site, edit, postsOnly]);
 
   // Ao abrir: se um salvamento anterior falhou, a cópia do navegador pode ser recuperada.
   useEffect(() => {
@@ -4064,7 +4086,18 @@ export function SiteEditor({
     return node && elPath ? elementAt(node, elPath) : null;
   };
 
+  /** Subconta "só posts": o item clicado é de fora de um post (layout, cabeçalho, página)? Então nada acontece. */
+  const lockedForPosts = (target: EventTarget | null): boolean => {
+    if (!postsOnly || !(target instanceof Element)) return false;
+    const id = target.closest("[data-block-id]")?.getAttribute("data-block-id");
+    return Boolean(id && !rootOf(site, id)?.startsWith("post:"));
+  };
   const onCanvasClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (lockedForPosts(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (handActive) {
       e.preventDefault();
       return;
@@ -5129,6 +5162,11 @@ export function SiteEditor({
   };
 
   const onCanvasDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (lockedForPosts(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (handActive || inlineEdit.current?.el.contains(e.target as Node)) return;
     const target = e.target as HTMLElement;
     const block = target.closest<HTMLElement>("[data-block-id]");
@@ -6166,7 +6204,16 @@ export function SiteEditor({
       >
         <div style={{ borderBottom: "1px solid var(--line2)", padding: 10 }}>
           {/* Abas em blocos quadrados, duas por fileira (Camadas | Elementos, Mídia | Páginas, IA). */}
-          <div className="sbe-tabgrid">
+          {postsOnly ? (
+            <p className="sbe-postsonly-head">
+              <Icon name="file-text" size={16} />
+              <span>
+                <b>Posts</b>
+                Você cria, edita e publica os posts deste site.
+              </span>
+            </p>
+          ) : null}
+          <div className="sbe-tabgrid" hidden={postsOnly}>
             <button
               className={leftTab === "camadas" ? "on" : ""}
               onClick={() => setLeftTab("camadas")}
@@ -6301,6 +6348,7 @@ export function SiteEditor({
               onOpenPart={openPart}
               onUploadImage={onUploadImage}
               parts={sharedParts(site, route)}
+              postsOnly={postsOnly}
               setPath={setPath}
               site={site}
               siteUrl={
@@ -6396,6 +6444,7 @@ export function SiteEditor({
           </button>
           <button
             className="sbe-btn round"
+            hidden={postsOnly}
             onClick={() => setAdModal({ kind: "banner", pick: true })}
             title="Anúncios do site: imagens, vídeos e links de cada posição"
             type="button"
@@ -6563,6 +6612,7 @@ export function SiteEditor({
           <button
             aria-pressed={site.theme.ads === "on"}
             className={site.theme.ads === "on" ? "sbe-ads on" : "sbe-ads off"}
+            hidden={postsOnly}
             onClick={() => setAds(site.theme.ads !== "on")}
             title="Mostrar ou esconder os espaços de anúncio"
             type="button"
@@ -6689,7 +6739,9 @@ export function SiteEditor({
             <span className="sbe-muted">
               {handActive
                 ? "Arraste para mover a tela · V volta para a seta"
-                : "Clique seleciona · Duplo clique edita o texto · Ctrl+C / Ctrl+V copia e cola · H mão · Ctrl+Z desfaz · Pinça ou Ctrl + roda = zoom"}
+                : postsOnly
+                  ? "Abra um post na lista · Clique no texto do post para editar · Ctrl+Z desfaz"
+                  : "Clique seleciona · Duplo clique edita o texto · Ctrl+C / Ctrl+V copia e cola · H mão · Ctrl+Z desfaz · Pinça ou Ctrl + roda = zoom"}
             </span>
           ) : null}
           {originalSite ? (
@@ -6726,8 +6778,18 @@ export function SiteEditor({
           }}
           onDragOver={onCanvasDragOver}
           onDragStart={e => e.preventDefault()}
-          onDrop={onCanvasDrop}
+          onDrop={e => {
+            if (postsOnly) {
+              e.preventDefault();
+              return;
+            }
+            onCanvasDrop(e);
+          }}
           onPointerDownCapture={e => {
+            if (lockedForPosts(e.target) && e.button === 0 && !handActive) {
+              e.stopPropagation();
+              return;
+            }
             if (inlineEdit.current?.el.contains(e.target as Node)) return;
             if ((e.target as HTMLElement).closest(".sbe-mediabox")) return;
             // Mãozinha (ou botão do meio do mouse): arrastar leva a tela, sem selecionar nem mover nada.
@@ -7104,6 +7166,7 @@ export function SiteEditor({
             }}
             onPreviewImage={onPreviewImage}
             onUploadImage={onUploadImage}
+            postsOnly={postsOnly}
             site={site}
             siteUrl={publish?.domain ? `https://${publish.domain}` : undefined}
           />
@@ -7226,155 +7289,167 @@ export function SiteEditor({
             : undefined
         }
       >
-        <Inspector
-          canSaveElement={Boolean(elementLibrary)}
-          crumbs={crumbs}
-          currentPage={currentPage}
-          currentPost={site.posts.find(
-            p => postPath(p).replace(/\/$/, "") === path.replace(/\/$/, "")
-          )}
-          elLabel={elPath ? elName : ""}
-          elPath={elPath}
-          focusHint={focusHint}
-          getLiveColors={readColors}
-          onAction={blockAction}
-          onAnchor={anchor =>
-            selected &&
-            edit(setBlockAnchor(site, selected.id, anchor), {
-              id: selected.id,
-              label: `Âncora · ${labelOf(selected.type)}`,
-            })
-          }
-          onBlockProp={(blockId, key, value) =>
-            edit(updateBlockProps(site, blockId, { [key]: value }), {
-              key: `${blockId}-${key}`,
-              label: "Texto do post",
-            })
-          }
-          onCategory={(id, name) =>
-            edit(renameCategory(site, id, name), {
-              key: `cat-name-${id}`,
-              label: `Categoria · ${name}`,
-            })
-          }
-          onDuplicatePost={(postId, countKey, count) => {
-            if (!selected) return;
-            const copy = duplicatePost(site, postId);
-            if (!copy) return;
-            edit(
-              updateBlockProps(copy.site, selected.id, { [countKey]: count }),
-              {
+        {postsOnly && !selected ? (
+          <div className="sbe-postsonly-note">
+            <b>Editando posts</b>
+            <p>
+              Abra um post na lista à esquerda (ou crie um em "Novo post") e
+              clique no texto, imagem ou vídeo do post para editar. O layout, o
+              cabeçalho, o menu e as páginas do site são editados pela conta
+              principal.
+            </p>
+          </div>
+        ) : (
+          <Inspector
+            canSaveElement={Boolean(elementLibrary)}
+            crumbs={crumbs}
+            currentPage={currentPage}
+            currentPost={site.posts.find(
+              p => postPath(p).replace(/\/$/, "") === path.replace(/\/$/, "")
+            )}
+            elLabel={elPath ? elName : ""}
+            elPath={elPath}
+            focusHint={focusHint}
+            getLiveColors={readColors}
+            onAction={blockAction}
+            onAnchor={anchor =>
+              selected &&
+              edit(setBlockAnchor(site, selected.id, anchor), {
                 id: selected.id,
-                key: `${selected.id}-dup-${copy.post.id}`,
-                label: `Duplicou “${copy.post.title}” · ${labelOf(selected.type)}`,
-              }
-            );
-          }}
-          onFx={(patch, what) =>
-            selected &&
-            edit(updateBlockFx(site, selected.id, elPath, patch), {
-              id: selected.id,
-              key: `${selected.id}-fx${elPath}-${Object.keys(patch).join()}`,
-              label: `${what} · ${labelOf(selected.type)}`,
-            })
-          }
-          onLayer={changeLayer}
-          onMenu={menu =>
-            edit(setMenu(site, menu), {
-              key: "menu-edit",
-              label: "Menu do site",
-            })
-          }
-          onOpenAd={kind => setAdModal({ kind })}
-          onOpenPath={goTo}
-          onPage={(patch, what) => {
-            if (!currentPage) return;
-            // Cor vazia sai (o objeto de cores some quando não sobra nenhuma).
-            const colors = Object.fromEntries(
-              Object.entries(patch.colors ?? {}).filter(([, v]) => v)
-            );
-            edit(
-              updatePage(site, currentPage.id, {
-                ...patch,
-                colors: Object.keys(colors).length ? colors : undefined,
-              }),
-              { label: `${what} · ${currentPage.title}` }
-            );
-          }}
-          onPost={(id, patch, what) =>
-            edit(updatePost(site, id, patch), {
-              key: `post-${id}-${Object.keys(patch).join()}`,
-              label: `${what} do post · ${site.posts.find(p => p.id === id)?.title ?? ""}`,
-            })
-          }
-          onProp={(key, value) => {
-            if (!selected) return;
-            // O bloco pode gravar outros campos junto (`derive`), ex.: copiar as categorias para a lista própria.
-            const def = getBlockDefinition(selected.type);
-            const extra = def?.derive?.(
-              key,
-              { ...def.defaults, ...selected.props, [key]: value },
-              site
-            );
-            edit(
-              updateBlockProps(site, selected.id, { [key]: value, ...extra }),
-              {
-                id: selected.id,
-                key: `${selected.id}-${key}`,
-                label: `Editou · ${labelOf(selected.type)}`,
-              }
-            );
-          }}
-          onReplicate={
-            pendingReplica
-              ? {
-                  run: () => askReplica(pendingReplica),
-                  targets: pendingReplica.targets,
-                }
-              : undefined
-          }
-          onResetOrder={() =>
-            selected &&
-            edit(clearElementOrders(site, selected.id), {
-              id: selected.id,
-              label: `Voltou à ordem original · ${labelOf(selected.type)}`,
-            })
-          }
-          onResolveChannel={onResolveChannel}
-          onSelect={select}
-          onSiteName={name =>
-            edit(
-              { ...site, name: name || site.name },
-              { key: "site-name", label: "Nome do site" }
-            )
-          }
-          onStyle={applyStyle}
-          onTheme={(patch, what) => {
-            if (patch.ads !== undefined) {
-              setAds(patch.ads === "on");
-              return;
+                label: `Âncora · ${labelOf(selected.type)}`,
+              })
             }
-            edit(setTheme(site, patch), {
-              key: `theme-${Object.keys(patch).join()}`,
-              kind: "Tema",
-              label: `Tema · ${what}`,
-            });
-          }}
-          onUploadFont={onUploadFont}
-          onUploadImage={onUploadImage}
-          postSource={postSourceOf(selected ?? undefined)}
-          selected={selected}
-          sharedNote={
-            selected
-              ? (() => {
-                  const root = ancestorsOf(site, selected.id)?.root;
-                  return root ? sharedNote(site, root) : undefined;
-                })()
-              : undefined
-          }
-          site={site}
-          stylePath={elPath ? stylePathFor(elPath) : undefined}
-        />
+            onBlockProp={(blockId, key, value) =>
+              edit(updateBlockProps(site, blockId, { [key]: value }), {
+                key: `${blockId}-${key}`,
+                label: "Texto do post",
+              })
+            }
+            onCategory={(id, name) =>
+              edit(renameCategory(site, id, name), {
+                key: `cat-name-${id}`,
+                label: `Categoria · ${name}`,
+              })
+            }
+            onDuplicatePost={(postId, countKey, count) => {
+              if (!selected) return;
+              const copy = duplicatePost(site, postId);
+              if (!copy) return;
+              edit(
+                updateBlockProps(copy.site, selected.id, { [countKey]: count }),
+                {
+                  id: selected.id,
+                  key: `${selected.id}-dup-${copy.post.id}`,
+                  label: `Duplicou “${copy.post.title}” · ${labelOf(selected.type)}`,
+                }
+              );
+            }}
+            onFx={(patch, what) =>
+              selected &&
+              edit(updateBlockFx(site, selected.id, elPath, patch), {
+                id: selected.id,
+                key: `${selected.id}-fx${elPath}-${Object.keys(patch).join()}`,
+                label: `${what} · ${labelOf(selected.type)}`,
+              })
+            }
+            onLayer={changeLayer}
+            onMenu={menu =>
+              edit(setMenu(site, menu), {
+                key: "menu-edit",
+                label: "Menu do site",
+              })
+            }
+            onOpenAd={kind => setAdModal({ kind })}
+            onOpenPath={goTo}
+            onPage={(patch, what) => {
+              if (!currentPage) return;
+              // Cor vazia sai (o objeto de cores some quando não sobra nenhuma).
+              const colors = Object.fromEntries(
+                Object.entries(patch.colors ?? {}).filter(([, v]) => v)
+              );
+              edit(
+                updatePage(site, currentPage.id, {
+                  ...patch,
+                  colors: Object.keys(colors).length ? colors : undefined,
+                }),
+                { label: `${what} · ${currentPage.title}` }
+              );
+            }}
+            onPost={(id, patch, what) =>
+              edit(updatePost(site, id, patch), {
+                key: `post-${id}-${Object.keys(patch).join()}`,
+                label: `${what} do post · ${site.posts.find(p => p.id === id)?.title ?? ""}`,
+              })
+            }
+            onProp={(key, value) => {
+              if (!selected) return;
+              // O bloco pode gravar outros campos junto (`derive`), ex.: copiar as categorias para a lista própria.
+              const def = getBlockDefinition(selected.type);
+              const extra = def?.derive?.(
+                key,
+                { ...def.defaults, ...selected.props, [key]: value },
+                site
+              );
+              edit(
+                updateBlockProps(site, selected.id, { [key]: value, ...extra }),
+                {
+                  id: selected.id,
+                  key: `${selected.id}-${key}`,
+                  label: `Editou · ${labelOf(selected.type)}`,
+                }
+              );
+            }}
+            onReplicate={
+              pendingReplica
+                ? {
+                    run: () => askReplica(pendingReplica),
+                    targets: pendingReplica.targets,
+                  }
+                : undefined
+            }
+            onResetOrder={() =>
+              selected &&
+              edit(clearElementOrders(site, selected.id), {
+                id: selected.id,
+                label: `Voltou à ordem original · ${labelOf(selected.type)}`,
+              })
+            }
+            onResolveChannel={onResolveChannel}
+            onSelect={select}
+            onSiteName={name =>
+              edit(
+                { ...site, name: name || site.name },
+                { key: "site-name", label: "Nome do site" }
+              )
+            }
+            onStyle={applyStyle}
+            onTheme={(patch, what) => {
+              if (patch.ads !== undefined) {
+                setAds(patch.ads === "on");
+                return;
+              }
+              edit(setTheme(site, patch), {
+                key: `theme-${Object.keys(patch).join()}`,
+                kind: "Tema",
+                label: `Tema · ${what}`,
+              });
+            }}
+            onUploadFont={onUploadFont}
+            onUploadImage={onUploadImage}
+            postSource={postSourceOf(selected ?? undefined)}
+            selected={selected}
+            sharedNote={
+              selected
+                ? (() => {
+                    const root = ancestorsOf(site, selected.id)?.root;
+                    return root ? sharedNote(site, root) : undefined;
+                  })()
+                : undefined
+            }
+            site={site}
+            stylePath={elPath ? stylePathFor(elPath) : undefined}
+          />
+        )}
       </aside>
 
       {/* Gaveta aberta (tablet): o fundo escurece e tocar nele fecha. */}
@@ -7408,30 +7483,32 @@ export function SiteEditor({
               ["paginas", "file-text", "Páginas"],
               ["chat", "sparkles", "IA"],
             ] as const
-          ).map(([tab, icon, label]) => {
-            const on = leftOpen && leftTab === tab;
-            return (
-              <button
-                aria-pressed={on}
-                className={on ? "on" : ""}
-                key={tab}
-                onClick={() => {
-                  if (on) {
-                    setLeftOpen(false);
-                    return;
-                  }
-                  setLeftTab(tab);
-                  if (tab === "chat") setAiOpened(true);
-                  setRightOpen(false);
-                  setLeftOpen(true);
-                }}
-                type="button"
-              >
-                <Icon name={icon} size={18} />
-                {label}
-              </button>
-            );
-          })}
+          )
+            .filter(([tab]) => !postsOnly || tab === "paginas")
+            .map(([tab, icon, label]) => {
+              const on = leftOpen && leftTab === tab;
+              return (
+                <button
+                  aria-pressed={on}
+                  className={on ? "on" : ""}
+                  key={tab}
+                  onClick={() => {
+                    if (on) {
+                      setLeftOpen(false);
+                      return;
+                    }
+                    setLeftTab(tab);
+                    if (tab === "chat") setAiOpened(true);
+                    setRightOpen(false);
+                    setLeftOpen(true);
+                  }}
+                  type="button"
+                >
+                  <Icon name={icon} size={18} />
+                  {label}
+                </button>
+              );
+            })}
           <button
             onClick={() => {
               revealCanvas();

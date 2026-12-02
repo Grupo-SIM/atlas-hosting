@@ -9,11 +9,13 @@ import {
 } from "@repo/site-builder";
 import { LayoutTemplate } from "lucide-react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { hasAreaAccess } from "@/lib/permissions/access";
 import {
   canUseWordpressTemplates,
   requireBuilderUser,
 } from "@/lib/site-builder/access";
+import { isSubaccount } from "@/lib/site-builder/members";
 import { templateThumb } from "@/lib/site-builder/template-thumbs";
 import {
   getTemplateDrafts,
@@ -33,6 +35,8 @@ export const metadata: Metadata = {
 
 export default async function NewSitePage() {
   const user = await requireBuilderUser();
+  // Subconta só escreve posts nos sites liberados; criar site é com a conta principal.
+  if (await isSubaccount(user.id)) redirect("/criador-de-sites");
   // Admin master e quem ele liberou veem a chave do modo Dev (editar os templates de demonstração).
   const devAvailable = await hasAreaAccess(user, "admin_templates", "edit");
   const [exclusivity, overrides, drafts] = await Promise.all([

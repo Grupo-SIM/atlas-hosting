@@ -159,6 +159,11 @@ export default async function SiteEditorPage({
                   : "none"
               }
             />
+          ) : actor.postsOnly ? (
+            <>
+              <strong>Você edita os posts deste site.</strong> Crie, edite e
+              publique posts; o resto do site é com a conta principal.
+            </>
           ) : actor.delegated ? (
             <>
               <strong>Site de cliente.</strong> Você está editando como o dono
@@ -172,6 +177,7 @@ export default async function SiteEditorPage({
         maintenanceText={maintenanceDefaultText(site.templateId)}
         metrics={metrics}
         originalSite={original?.site}
+        postsOnly={actor.postsOnly === true}
         publishSetup={{
           atlasVmMonthlyBrl: targets.atlasVm.enabled
             ? targets.atlasVm.monthlyBrl

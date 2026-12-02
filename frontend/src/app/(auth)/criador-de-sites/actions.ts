@@ -7,6 +7,7 @@ import {
   isAdminTemplate,
   isWordpressTemplate,
   mediaKindOf,
+  mergePostsOnly,
   type Post,
   UPLOAD_LIMIT_MB,
   uploadLimitBytes,
@@ -32,6 +33,7 @@ import {
   libraryItem,
   libraryOwner,
 } from "@/lib/site-builder/media-owner";
+import { isSubaccount } from "@/lib/site-builder/members";
 import { checkSiteContent } from "@/lib/site-builder/site-content";
 import { takeDown } from "@/lib/site-builder/takedown";
 import { getEffectiveTemplate } from "@/lib/site-builder/templates";
@@ -53,6 +55,8 @@ const MAX_VIDEO_BYTES = uploadLimitBytes("video");
 
 type ActionResult = { ok: true } | { error: string; ok: false };
 
+const SUBACCOUNT_MESSAGE =
+  "Subcontas fazem posts nos sites liberados pela conta principal; criar sites é com ela.";
 export type SaveSiteResult =
   | {
       aviso?: string;
@@ -93,6 +97,8 @@ export async function createSite(input: {
 }): Promise<{ ok: true; siteId: string } | { error: string; ok: false }> {
   const user = await getBuilderUser();
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
+  if (await isSubaccount(user.id))
+    return { error: SUBACCOUNT_MESSAGE, ok: false };
 
   const template = await getEffectiveTemplate(input.templateId);
   if (!template || (isAdminTemplate(template.id) && !user.isAdmin)) {
@@ -185,6 +191,11 @@ export async function saveSite(
   // Conserta o que seria recusado (um estilo inválido, uma página sem título) em vez de perder o site inteiro.
   const parsed = checkSiteContent(content);
   if (!parsed.ok) return { error: parsed.error, ok: false };
+  // Subconta "só posts": o que vale é o site gravado, com os posts dela por cima. Layout, páginas, tema, menu e
+  // categorias que vierem do navegador são ignorados.
+  const site = actor.postsOnly
+    ? mergePostsOnly(actor.site.content, parsed.site)
+    : parsed.site;
 
   // Admin editando site de cliente: validação automática (padrão) salva direto; as outras guardam uma proposta que o
   // dono ou o Lucas valida, e o site real só muda se for aprovada.
@@ -198,23 +209,22 @@ export async function saveSite(
 
   const mesclar =
     abertoEm && !Number.isNaN(Date.parse(abertoEm))
-      ? postsQueChegaram(actor.site.content, parsed.site, abertoEm)
+      ? postsQueChegaram(actor.site.content, site, abertoEm)
       : { categories: [], posts: [] };
   const novos = new Set(mesclar.posts.map(p => p.id));
   const merged = {
-    ...parsed.site,
-    categories: [...parsed.site.categories, ...mesclar.categories],
-    posts: [
-      ...mesclar.posts,
-      ...parsed.site.posts.filter(p => !novos.has(p.id)),
-    ],
+    ...site,
+    categories: actor.postsOnly
+      ? site.categories
+      : [...site.categories, ...mesclar.categories],
+    posts: [...mesclar.posts, ...site.posts.filter(p => !novos.has(p.id))],
   };
 
   const updated = await db
     .update(pgBuilderSite)
     .set({
       content: merged,
-      name: parsed.site.name,
+      name: site.name,
       updatedAt: agora,
     })
     .where(

@@ -37,6 +37,23 @@ Sites → Novo site. Detalhes em `docs/development/site-builder.md`.
   e mapeie a rota em `ADMIN_ROUTE_AREAS`. Sem isso, usuário de equipe não entra (falha fechada).
 - Equipe é criada com organização própria (vazia) e `emailVerified` preenchido (entra direto com a senha definida).
 
+## Subcontas "só posts" do Criador de Sites
+
+Quem usa o Criador de Sites (e não é subconta) cria, em **Criador de Sites → Subcontas** (`/criador-de-sites/subcontas`),
+contas que só **criam, editam, excluem e publicam posts** nos sites que ele marcar.
+
+- **Conta**: usuário de equipe filho da conta principal (`user_access.parent_user_id`, perfil `viewer`) com só a área
+  `client_site_builder` — o menu dela mostra só o Criador de Sites. E-mail já verificado, organização própria vazia.
+  Remover suspende a conta, apaga a senha e derruba as sessões (os posts ficam no site).
+- **Sites**: `builder_site_members` (site, subconta, papel `posts`), migration `frontend/drizzle/0019_builder_site_members.sql`.
+  Sem a tabela, ninguém é subconta de site nenhum (as leituras devolvem vazio).
+- **Servidor** (`lib/site-builder/members.ts`, `resolveSiteActor` → `postsOnly`): `saveSite` grava **só os posts** por
+  cima do conteúdo salvo (`mergePostsOnly` do `@repo/site-builder`); publica só de novo no mesmo endereço e servidor;
+  tirar do ar, manutenção, aprovações, a tela de publicar (domínio), criar e excluir site são recusados.
+- **Editor** (`postsOnly` no `SiteEditor`): só a lista de posts e "Novo post"; o canvas só seleciona blocos de dentro de
+  um post; `edit()` recusa qualquer mudança fora dos posts (`onlyPostsChanged`). Sem IA, Elementos, Camadas, Mídia,
+  Anúncios, Manutenção e "Restaurar original".
+
 ## Falta (fase B)
 
 Áreas do painel do cliente (hospedagem, domínios, e-mail, faturas, Criador de Sites) com o usuário de equipe enxergando a

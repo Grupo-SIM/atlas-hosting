@@ -49,6 +49,36 @@ export const builderSiteRelations = relations(pgBuilderSite, ({ one }) => ({
 }));
 
 /**
+ * Subcontas "só posts": a conta principal (dona do site) cria uma subconta e escolhe em quais sites ela pode criar,
+ * editar, excluir e publicar posts — e mais nada (o servidor grava só os posts; ver `mergePostsOnly`).
+ */
+export const pgBuilderSiteMember = pgTable(
+  "builder_site_members",
+  {
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    /** Conta principal que liberou o site (o dono do site). */
+    createdBy: uuid("created_by").references(() => pgUser.id, {
+      onDelete: "set null",
+    }),
+    role: text("role", { enum: ["posts"] })
+      .default("posts")
+      .notNull(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => pgBuilderSite.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => pgUser.id, { onDelete: "cascade" }),
+  },
+  table => [
+    primaryKey({ columns: [table.siteId, table.userId] }),
+    index("builder_site_members_user_idx").on(table.userId),
+  ]
+);
+
+export type BuilderSiteMember = typeof pgBuilderSiteMember.$inferSelect;
+
+/**
  * Visualizações de cada post de um site publicado, por dia (fuso de São Paulo). O script do site avisa a visita
  * (uma por sessão do navegador); os blocos "Mais lidos" somam o período escolhido. Sem dado pessoal: só a contagem.
  */

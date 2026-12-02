@@ -198,6 +198,10 @@ export const editorCss = `
 .sbq-use{flex:none;height:30px;padding:0 10px;border:0;border-radius:8px;background:var(--ink);color:#fff}
 .sbq-use:disabled{opacity:.4}
 .sbe .sbq-font{width:130px;height:30px;padding:0 6px}
+.sbe-postsonly-head{display:flex;gap:10px;align-items:flex-start;margin:0 0 4px;padding:10px 12px;border-radius:12px;background:var(--violet-bg);color:var(--ink);font-size:12px;line-height:1.4}
+.sbe-postsonly-head b{display:block;font-size:14px;margin-bottom:2px}
+.sbe-postsonly-note{padding:20px 16px;color:var(--mute);font-size:13px;line-height:1.5}
+.sbe-postsonly-note b{display:block;color:var(--ink);font-size:14px;margin-bottom:6px}
 .sbq-align{display:flex;gap:2px;margin:0;padding:2px;border:0;border-radius:8px;background:#fff;min-width:0}
 .sbq-align .sbq-tog{display:grid;place-items:center;width:30px;height:28px;border:0;border-radius:6px;background:none;color:#444746}
 .sbq-align .sbq-tog:hover{background:#f1f3f4}

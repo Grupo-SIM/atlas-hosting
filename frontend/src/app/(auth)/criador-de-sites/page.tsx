@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { desc, eq, sql } from "drizzle-orm";
-import { Crown, LayoutTemplate, Plus } from "lucide-react";
+import { Crown, LayoutTemplate, PenLine, Plus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,6 +9,7 @@ import { pgBuilderPublication, pgBuilderSite } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
 import { requireBuilderUser } from "@/lib/site-builder/access";
 import { pendingForReviewer } from "@/lib/site-builder/delegation";
+import { isSubaccount, memberSites } from "@/lib/site-builder/members";
 import { loadThumbSites } from "@/lib/site-builder/thumb-sites";
 import ClientSitesModal from "./components/ClientSitesModal";
 import { Frame } from "./components/Frame";
@@ -28,6 +29,8 @@ export default async function SiteBuilderPage({
   searchParams: Promise<{ status?: string }>;
 }) {
   const user = await requireBuilderUser();
+  // Subconta "só posts": vê só os sites que a conta principal liberou, para escrever posts.
+  if (await isSubaccount(user.id)) return <SubaccountSites userId={user.id} />;
   const filter = parseSiteFilter((await searchParams).status);
   // Admin master e quem ele liberou veem os sites de todos os clientes; as alterações que eles propõem nos MEUS sites
   // esperam a minha aprovação.
@@ -94,6 +97,14 @@ export default async function SiteBuilderPage({
             </div>
             <div className="flex flex-wrap gap-2">
               {canBrowse ? <ClientSitesModal canEdit={canEditClients} /> : null}
+              <Link
+                className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
+                href="/criador-de-sites/subcontas"
+                title="Contas que só criam e publicam posts nos sites que você escolher"
+              >
+                <Users className="size-[15px]" />
+                Subcontas
+              </Link>
               <Link
                 className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
                 href="/criador-de-sites/exclusividades"
@@ -188,6 +199,61 @@ export default async function SiteBuilderPage({
                   Ver todos os sites
                 </Link>
               )}
+            </div>
+          )}
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/** "Sites" da subconta: os sites liberados pela conta principal, cada um com "Editar posts". */
+async function SubaccountSites({ userId }: { userId: string }) {
+  const sites = await memberSites(userId);
+  return (
+    <Frame
+      crumbs={[{ label: "Sites" }]}
+      icon={<LayoutTemplate className="size-[15px]" />}
+    >
+      <div className="flex-1 overflow-auto px-5 pt-9 pb-20 md:px-10">
+        <div className="flex flex-col gap-7">
+          <div className="flex flex-col gap-1.5">
+            <h1 className="font-medium text-[28px] tracking-[-0.02em]">
+              Sites para postar
+            </h1>
+            <p className="text-[color:var(--sbx-mute)] text-sm">
+              Você cria, edita e publica posts nestes sites. O resto de cada
+              site é com a conta principal.
+            </p>
+          </div>
+          {sites.length === 0 ? (
+            <p className="rounded-xl border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-5 py-8 text-center text-[color:var(--sbx-mute)] text-sm">
+              Nenhum site liberado ainda. Peça para a conta principal liberar um
+              site para você.
+            </p>
+          ) : (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[18px]">
+              {sites.map(site => (
+                <div
+                  className="flex flex-col gap-3 rounded-2xl border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] p-5"
+                  key={site.id}
+                >
+                  <div className="flex flex-col gap-1">
+                    <span className="font-medium text-[17px]">{site.name}</span>
+                    <span className="text-[13px] text-[color:var(--sbx-mute)]">
+                      De {site.ownerName} · atualizado em{" "}
+                      {format(site.updatedAt, "dd/MM/yyyy")}
+                    </span>
+                  </div>
+                  <Link
+                    className="flex items-center justify-center gap-1.5 rounded-full bg-[#1d1c1a] px-4 py-2.5 font-medium text-sm text-white"
+                    href={`/criador-de-sites/${site.id}`}
+                  >
+                    <PenLine className="size-[15px]" />
+                    Editar posts
+                  </Link>
+                </div>
+              ))}
             </div>
           )}
         </div>

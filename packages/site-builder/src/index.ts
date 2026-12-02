@@ -98,6 +98,7 @@ export {
 } from "./maintenance.js";
 export { diffSites, type SiteChange } from "./model/diff.js";
 export * from "./model/index.js";
+export { mergePostsOnly, onlyPostsChanged } from "./model/posts-only.js";
 export { describeSiteIssue, repairSite } from "./model/repair.js";
 export { siteSchema } from "./model/schema.js";
 export {

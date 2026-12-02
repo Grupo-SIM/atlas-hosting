@@ -15,6 +15,7 @@ import {
 } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
 import { isMasterAdmin, MASTER_ADMIN_EMAIL } from "@/lib/permissions/master";
+import { memberRole } from "./members";
 import { checkSiteContent } from "./site-content";
 
 const UUID_RE =
@@ -114,6 +115,11 @@ export async function listDelegatedAdmins(): Promise<DelegatedAdmin[]> {
 export interface SiteActor {
   /** O usuário não é o dono: é um admin liberado pelo master editando o site de um cliente. */
   delegated: boolean;
+  /**
+   * Subconta "só posts" da conta principal: cria, edita, exclui e publica (no mesmo endereço) posts, e mais nada.
+   * O salvamento grava só os posts por cima do que está salvo.
+   */
+  postsOnly?: boolean;
   owner: { id: string; organizationId: string | null };
   site: BuilderSite;
 }
@@ -134,7 +140,9 @@ export async function resolveSiteActor(
     .limit(1);
   if (!site) return null;
   const mine = site.userId === user.id;
-  if (!(mine || (await hasAreaAccess(user, "admin_templates", "edit")))) {
+  const admin = !mine && (await hasAreaAccess(user, "admin_templates", "edit"));
+  const member = mine || admin ? null : await memberRole(user.id, site.id);
+  if (!(mine || admin || member)) {
     return null;
   }
   const [owner] = await db
@@ -143,6 +151,8 @@ export async function resolveSiteActor(
     .where(eq(pgUser.id, site.userId))
     .limit(1);
   if (!owner) return null;
+  if (member === "posts")
+    return { delegated: false, owner, postsOnly: true, site };
   return { delegated: !mine, owner, site };
 }
 

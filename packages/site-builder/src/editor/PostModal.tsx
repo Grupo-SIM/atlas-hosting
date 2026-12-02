@@ -18,17 +18,17 @@ import type { Site } from "../model/index.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { mediaKindOf as fileKindOf } from "../upload-limits.js";
-import { FieldInput } from "./fields.js";
 import {
   COVER_MARKER,
   type CoverCards,
   type CoverSlot,
   measureCoverSlots,
 } from "./cover-slots.js";
+import { FieldInput } from "./fields.js";
 import { croppableSource, ImageCropDialog } from "./ImageCropDialog.js";
-import { PostCreatedDialog } from "./PostCreatedDialog.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
+import { PostCreatedDialog } from "./PostCreatedDialog.js";
 import {
   applyContent,
   applyDraft,
@@ -177,6 +177,7 @@ export function PostModal({
   onOpen,
   onPreviewImage,
   onUploadImage,
+  postsOnly = false,
   site,
   siteUrl,
 }: {
@@ -192,13 +193,18 @@ export function PostModal({
   /** Foto que o navegador não abre (HEIC fora do Safari): o servidor devolve uma prévia para ajustar antes de enviar. */
   onPreviewImage?: (file: File) => Promise<Blob>;
   onUploadImage?: (file: File) => Promise<string>;
+  /** Subconta "só posts": sem "+ Nova categoria…" (escolhe entre as que existem). */
+  postsOnly?: boolean;
   site: Site;
   /** `https://dominio` do site publicado: o "Post criado" copia o link do post nele. */
   siteUrl?: string;
 }) {
   const targets = postTargets(site);
   /** Post acabou de ser criado: aviso com "Copiar link" e "Ir para a página do post". */
-  const [created, setCreated] = useState<{ path: string; title: string } | null>(null);
+  const [created, setCreated] = useState<{
+    path: string;
+    title: string;
+  } | null>(null);
   /**
    * Imagem escolhida (capa, mídia ou imagem do texto) passa antes pelo "Ajustar imagem": proporção, zoom e o que
    * fica. GIF (perderia a animação), SVG e vídeo sobem direto. Cancelar não envia nada (erro sem mensagem).
@@ -216,44 +222,44 @@ export function PostModal({
   } | null>(null);
   const makeUpload = (cover: boolean) =>
     onUploadImage
-    ? async (file: File): Promise<string> => {
-        const skip =
-          fileKindOf(file) !== "image" ||
-          /gif|svg/i.test(file.type) ||
-          /\.(gif|svg)$/i.test(file.name);
-        const src = skip ? null : await croppableSource(file, onPreviewImage);
-        if (!src) return onUploadImage(file);
-        try {
-          const chosen = await new Promise<{
-            file: File;
-            focus: CoverFocus | null;
-          }>((resolve, reject) => {
-            setCropping({
-              file,
-              reject: () => reject(new Error("")),
-              resolve,
-              slots: cover ? null : undefined,
-              src,
-              title: (form?.title ?? content.title).trim(),
+      ? async (file: File): Promise<string> => {
+          const skip =
+            fileKindOf(file) !== "image" ||
+            /gif|svg/i.test(file.type) ||
+            /\.(gif|svg)$/i.test(file.name);
+          const src = skip ? null : await croppableSource(file, onPreviewImage);
+          if (!src) return onUploadImage(file);
+          try {
+            const chosen = await new Promise<{
+              file: File;
+              focus: CoverFocus | null;
+            }>((resolve, reject) => {
+              setCropping({
+                file,
+                reject: () => reject(new Error("")),
+                resolve,
+                slots: cover ? null : undefined,
+                src,
+                title: (form?.title ?? content.title).trim(),
+              });
+              // Capa: mede os cartões do site com o post já colocado (o modal abre antes, e as proporções chegam).
+              if (cover)
+                void measureCover()
+                  .catch(() => ({ cards: null, slots: [] as CoverSlot[] }))
+                  .then(({ cards, slots }) =>
+                    setCropping(c =>
+                      c && c.src === src ? { ...c, cards, slots } : c
+                    )
+                  );
             });
-            // Capa: mede os cartões do site com o post já colocado (o modal abre antes, e as proporções chegam).
-            if (cover)
-              void measureCover()
-                .catch(() => ({ cards: null, slots: [] as CoverSlot[] }))
-                .then(({ cards, slots }) =>
-                  setCropping(c =>
-                    c && c.src === src ? { ...c, cards, slots } : c
-                  )
-                );
-          });
-          const url = await onUploadImage(chosen.file);
-          // Capa: o ponto escolhido para o outro cartão (ex.: o da lista) vai no endereço (`withCoverFocus`).
-          return cover ? withCoverFocus(url, chosen.focus) : url;
-        } finally {
-          URL.revokeObjectURL(src);
+            const url = await onUploadImage(chosen.file);
+            // Capa: o ponto escolhido para o outro cartão (ex.: o da lista) vai no endereço (`withCoverFocus`).
+            return cover ? withCoverFocus(url, chosen.focus) : url;
+          } finally {
+            URL.revokeObjectURL(src);
+          }
         }
-      }
-    : undefined;
+      : undefined;
   const uploadCover = makeUpload(true);
   const uploadInline = makeUpload(false);
   // Sem categorias, as "abas" são as páginas.
@@ -355,7 +361,11 @@ export function PostModal({
     cards: CoverCards | null;
     slots: CoverSlot[];
   }> => {
-    const withMark = { ...content, media: COVER_MARKER, mediaKind: "image" as const };
+    const withMark = {
+      ...content,
+      media: COVER_MARKER,
+      mediaKind: "image" as const,
+    };
     const mine: PostLayout = post && form ? form.layout : layout;
     // O site com este post (no modelo `l`) e a capa marcador.
     const mark = (l: PostLayout) => {
@@ -363,11 +373,18 @@ export function PostModal({
         return {
           catId: form.category.slice(4) || null,
           postPage: path as string | undefined,
-          site: applyPostForm(site, post.id, { ...form, layout: l, media: COVER_MARKER, mediaKind: "image" }),
+          site: applyPostForm(site, post.id, {
+            ...form,
+            layout: l,
+            media: COVER_MARKER,
+            mediaKind: "image",
+          }),
         };
       if (pageHost) {
         const res = applyContent(site, pageHost, withMark, blockId);
-        return res ? { catId: null, postPage: undefined, site: res.site } : null;
+        return res
+          ? { catId: null, postPage: undefined, site: res.site }
+          : null;
       }
       const res = applyDraft(site, toPostDraft(tab, withMark, l), null);
       return res
@@ -396,7 +413,9 @@ export function PostModal({
     const biggest = async (l: PostLayout) => {
       const m = l === mine ? made : mark(l);
       if (!m) return null;
-      const found = await measureCoverSlots(m.site, [{ label: "Início", path: home }]);
+      const found = await measureCoverSlots(m.site, [
+        { label: "Início", path: home },
+      ]);
       return found[0] ?? null;
     };
     const full = await biggest("full");
@@ -424,7 +443,10 @@ export function PostModal({
       // O aviso fica ao lado do botão; o título vazio ganha o cursor (e a borda vermelha).
       if (/título/i.test(error)) {
         titleRef.current?.focus();
-        titleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        titleRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
       }
       return;
     }
@@ -560,12 +582,12 @@ export function PostModal({
           {/* "Ajustar imagem" abre por cima (portal próprio) ao escolher uma imagem. */}
           {cropping ? (
             <ImageCropDialog
+              cards={cropping.cards}
               file={cropping.file}
               onCancel={() => {
                 cropping.reject();
                 setCropping(null);
               }}
-              cards={cropping.cards}
               onConfirm={(file, focus) => {
                 cropping.resolve({ file, focus });
                 setCropping(null);
@@ -635,7 +657,9 @@ export function PostModal({
                           {o.label}
                         </option>
                       ))}
-                      <option value={NEW_CATEGORY}>+ Nova categoria…</option>
+                      {postsOnly ? null : (
+                        <option value={NEW_CATEGORY}>+ Nova categoria…</option>
+                      )}
                     </select>
                   </label>
                   {creatingCat === "form" ? (
@@ -708,11 +732,13 @@ export function PostModal({
                           {o.label}
                         </option>
                       ))}
-                      {pagesMode ? null : (
+                      {pagesMode || postsOnly ? null : (
                         <option value={NEW_CATEGORY}>+ Nova categoria…</option>
                       )}
                     </select>
-                    <small>Escolha aqui ou clique na aba no menu da prévia.</small>
+                    <small>
+                      Escolha aqui ou clique na aba no menu da prévia.
+                    </small>
                   </label>
                   {creatingCat === "tab" ? (
                     <NewCategoryField
@@ -771,7 +797,9 @@ export function PostModal({
                   <label className="sbe-field">
                     <span>Título{pagesMode ? " (opcional)" : ""}</span>
                     <input
-                      aria-invalid={tried && !pagesMode && !content.title.trim()}
+                      aria-invalid={
+                        tried && !pagesMode && !content.title.trim()
+                      }
                       maxLength={POST_TITLE_MAX}
                       onChange={e =>
                         setContent(c => ({ ...c, title: e.target.value }))
@@ -832,7 +860,11 @@ export function PostModal({
               Fechar
             </button>
             <button className="sbe-btn dark" onClick={save} type="button">
-              {post ? "Salvar post" : blockId ? "Salvar alterações" : "Criar post"}
+              {post
+                ? "Salvar post"
+                : blockId
+                  ? "Salvar alterações"
+                  : "Criar post"}
             </button>
           </footer>
         </>
@@ -854,7 +886,9 @@ function TitleCount({ value }: { value: string }) {
   return (
     <small
       aria-live="polite"
-      className={n > POST_TITLE_CARD ? "sbe-title-count warn" : "sbe-title-count"}
+      className={
+        n > POST_TITLE_CARD ? "sbe-title-count warn" : "sbe-title-count"
+      }
     >
       {n}/{POST_TITLE_MAX}
       {n > POST_TITLE_CARD
@@ -914,7 +948,9 @@ function LayoutPicker({
   title: string;
   value: PostLayout;
 }) {
-  const img = cover ? { backgroundImage: `url("${cover.replace(/"/g, "%22")}")` } : undefined;
+  const img = cover
+    ? { backgroundImage: `url("${cover.replace(/"/g, "%22")}")` }
+    : undefined;
   const name = title.trim() || "Título do post";
   return (
     <div className="sbe-field">
@@ -930,9 +966,7 @@ function LayoutPicker({
             <b>{name}</b>
           </span>
           <strong>Em destaque</strong>
-          <small>
-            Foto completa no cartão grande; os outros posts descem.
-          </small>
+          <small>Foto completa no cartão grande; os outros posts descem.</small>
         </button>
         <button
           aria-pressed={value === "small"}
@@ -1058,7 +1092,11 @@ function PostPreview({
   const d = useDeferredValue(draft);
   const shown = useMemo(() => {
     if (d.kind === "post")
-      return { mark: "", markKey: "", site: applyPostForm(site, d.postId, d.form) };
+      return {
+        mark: "",
+        markKey: "",
+        site: applyPostForm(site, d.postId, d.form),
+      };
     if (d.kind === "page" && (d.blockId || hasContent(d.content))) {
       const res = applyContent(site, d.host, d.content, d.blockId, PREVIEW_ID);
       if (res)
@@ -1124,8 +1162,8 @@ function PostPreview({
     <section aria-label="Prévia" className="sbe-post-live-col">
       <div className="sbe-post-live-head">
         <b>
-          Prévia · {routeName(shown.site, shownPath)} · clique numa aba do menu ou
-          num post para editá-lo
+          Prévia · {routeName(shown.site, shownPath)} · clique numa aba do menu
+          ou num post para editá-lo
         </b>
         <div className="sbe-tabs2">
           {(Object.keys(DEVICES) as Device[]).map(k => (

@@ -92,6 +92,7 @@ export default function SiteEditorClient({
   maintenanceText,
   metrics,
   originalSite,
+  postsOnly = false,
   publishSetup,
   publishWithPassword,
   siteId,
@@ -108,6 +109,8 @@ export default function SiteEditorClient({
   /** Ranking dos posts (mais lidos…) do site no ar, para as listas automáticas do canvas. */
   metrics?: SiteMetrics;
   originalSite?: Site;
+  /** Subconta "só posts": o editor só cria, edita e publica posts (sem manutenção, IA, restaurar nem configurar a publicação). */
+  postsOnly?: boolean;
   /** Dados do modal de endereço e servidor (aberto ao publicar pela primeira vez). */
   publishSetup: PublishSetup;
   /** A última publicação foi numa VPS do usuário, que pode exigir a senha SSH. */
@@ -126,23 +129,27 @@ export default function SiteEditorClient({
   return (
     <>
       <SiteEditor
-        ai={aiConfig}
+        ai={postsOnly ? undefined : aiConfig}
         banner={banner}
         basePath={`/criador-de-sites/${siteId}`}
-        elementLibrary={elements}
+        elementLibrary={postsOnly ? undefined : elements}
         exitHref="/criador-de-sites"
         initialSite={initialSite}
         library={library}
-        maintenance={{
-          defaultText: maintenanceText,
-          onSet: async input => {
-            try {
-              return await setSiteMaintenance({ ...input, siteId });
-            } catch (error) {
-              return { error: friendlyError(error), ok: false };
-            }
-          },
-        }}
+        maintenance={
+          postsOnly
+            ? undefined
+            : {
+                defaultText: maintenanceText,
+                onSet: async input => {
+                  try {
+                    return await setSiteMaintenance({ ...input, siteId });
+                  } catch (error) {
+                    return { error: friendlyError(error), ok: false };
+                  }
+                },
+              }
+        }
         metrics={metrics}
         onLoadShorts={loadShorts}
         onLoadVideos={loadChannelVideos}
@@ -177,12 +184,14 @@ export default function SiteEditorClient({
         onUploadFont={uploadSiteFontFile}
         onUploadImage={file => uploadSiteMedia(file, siteId)}
         onVideoInfo={loadVideoInfo}
-        originalSite={originalSite}
+        originalSite={postsOnly ? undefined : originalSite}
+        postsOnly={postsOnly}
         publish={{
           askPassword: publishWithPassword,
           domain,
           liveStatus: live ?? undefined,
-          onSetup: () => setSetupOpen(true),
+          // Subconta não escolhe endereço nem servidor: só republica onde a conta principal já publicou.
+          onSetup: postsOnly ? undefined : () => setSetupOpen(true),
         }}
         storageKey={siteId}
       />
