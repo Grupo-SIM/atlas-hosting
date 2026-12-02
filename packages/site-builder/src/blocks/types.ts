@@ -137,6 +137,11 @@ export interface ItemPosts {
   category: string;
   /** Nome de cada item pelo índice, quando o item não tem `title` (ex.: as áreas da Vitrine). */
   labels?: readonly string[];
+  /**
+   * De que posição da lista cada item começa no padrão (a Vitrine: destaque 0, meio 2, direita 6). Quando a categoria
+   * do bloco inteiro vira categoria por item, os outros itens recebem a categoria e este "pular", e não mudam.
+   */
+  starts?: readonly number[];
   list: string;
   skip?: string;
 }

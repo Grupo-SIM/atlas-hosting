@@ -91,6 +91,7 @@ const FRONT_POSTS = {
   labels: ["Destaque", "Meio", "Direita"],
   list: "areas",
   skip: "skip",
+  starts: [0, 2, 6],
 } as const;
 const frontAreaSchema = z.object({
   categorySlug: str(),
@@ -140,12 +141,16 @@ const hubFront = defineBlock(
     label: "Vitrine do portal (3 colunas)",
     render: (p, ctx) => {
       const all = visiblePosts(ctx.site, ctx.mode);
-      /** Posts de uma área e de onde ela começa: a categoria dela, ou o padrão (todas, da posição de sempre). */
+      /**
+       * Posts de uma área e de onde ela começa: só os da categoria dela, a partir do "pular" (como o filtro do bloco
+       * inteiro fazia), ou o padrão (todas, da posição de sempre). Categoria sem post nenhum cai em todas.
+       */
       const area = (i: number, start: number) => {
         const a = p.areas[i];
-        return a?.categorySlug || a?.skip
-          ? { list: pool(ctx, a.categorySlug, a.skip).list, start: 0 }
-          : { list: all, start };
+        if (!(a?.categorySlug || a?.skip)) return { list: all, start };
+        const cat = ctx.site.categories.find(c => c.slug === a.categorySlug);
+        const mine = cat ? all.filter(post => post.categoryId === cat.id) : all;
+        return { list: mine.length ? mine : all, start: a.skip };
       };
       const main = area(0, 0);
       const colB = area(1, 2);

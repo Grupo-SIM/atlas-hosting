@@ -3958,7 +3958,36 @@ export function SiteEditor({
           const list = Array.isArray(items)
             ? [...(items as Record<string, unknown>[])]
             : [];
-          for (let i = list.length; i < index; i++) list[i] = {};
+          // Quantos itens o bloco desenha (a lista salva pode ser menor, ex.: Vitrine antiga sem áreas).
+          const count = Math.max(
+            list.length,
+            index + 1,
+            per.labels?.length ?? 0,
+            blockEl(block.id)?.querySelectorAll("[data-sb-item]").length ?? 0
+          );
+          for (let i = list.length; i < count; i++) list[i] = {};
+          // A categoria do bloco inteiro sai (senão filtraria todos os itens). Os outros itens, que a seguiam, passam a
+          // tê-la como própria, na mesma posição: só o item escolhido muda na tela.
+          const whole = block.posts?.category?.trim();
+          if (whole && whole !== PAGE_CATEGORY && whole !== NO_CATEGORY) {
+            const baseSkip = Math.max(0, Math.floor(block.posts?.skip ?? 0));
+            for (let j = 0; j < count; j++) {
+              const other = list[j] as Record<string, unknown>;
+              if (j === index || String(other[per.category] ?? "").trim())
+                continue;
+              list[j] = {
+                ...other,
+                [per.category]: whole,
+                ...(per.skip
+                  ? {
+                      [per.skip]:
+                        baseSkip +
+                        (per.starts?.[j] ?? (Number(other[per.skip]) || 0)),
+                    }
+                  : {}),
+              };
+            }
+          }
           list[index] = {
             ...entry,
             [per.category]: next?.category?.trim() ?? "",
@@ -3969,12 +3998,17 @@ export function SiteEditor({
           let nextSite = updateBlockProps(siteRef.current, block.id, {
             [per.list]: list,
           });
-          // A categoria escolhida para o bloco inteiro filtrava as colunas todas: sai, para cada coluna valer.
-          if (block.posts?.category)
+          // A categoria escolhida para o bloco inteiro filtrava as colunas todas: sai, para cada coluna valer. Quando ela
+          // passou para os itens (acima), o "pular" do bloco também passou e sai junto.
+          if (block.posts?.category) {
+            const moved =
+              whole && whole !== PAGE_CATEGORY && whole !== NO_CATEGORY;
             nextSite = setBlockPosts(nextSite, block.id, {
               ...block.posts,
               category: undefined,
+              ...(moved ? { skip: undefined } : {}),
             });
+          }
           edit(nextSite, {
             id: block.id,
             key: `posts-src:${block.id}:${index}`,
