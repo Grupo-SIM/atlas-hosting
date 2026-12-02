@@ -338,6 +338,22 @@ ${S} .sb-hub-lead{border-radius:12px;overflow:hidden;background:var(--sb-accent)
 ${S} .sb-hub-lead>a{position:relative;display:block;aspect-ratio:16/10;background:#000}
 ${S} .sb-hub-lead>a img{width:100%;height:100%;object-fit:cover}
 ${S} .sb-hub-lead>a strong{position:absolute;inset:auto 0 0 0;padding:90px 24px 20px;background:linear-gradient(transparent,rgba(0,0,0,.85));color:#fff;font-size:clamp(1.5rem,2.6vw,2.2rem);line-height:1.1;letter-spacing:-.02em}
+${S} .sb-hub-slides{position:relative;aspect-ratio:16/10;background:#000}
+${S} .sb-hub-slides .si-car-track{position:absolute;inset:0}
+${S} .sb-hub-slides .si-car-track>a{position:absolute;inset:0;display:block;opacity:0;pointer-events:none;transition:opacity .6s ease}
+${S} .sb-hub-slides .si-car-track>a:first-child,${S} .sb-hub-slides .si-car-track>a.on{opacity:1;pointer-events:auto}
+${S}.sb-js .sb-hub-slides .si-car-track>a:first-child:not(.on){opacity:0;pointer-events:none}
+${S} .sb-hub-slides a img,${S} .sb-hub-slides a .sb-img-empty{width:100%;height:100%;min-height:0;object-fit:cover}
+${S} .sb-hub-slides a strong{position:absolute;inset:auto 0 0 0;padding:90px 24px 20px;background:linear-gradient(transparent,rgba(0,0,0,.85));color:#fff;font-size:clamp(1.5rem,2.6vw,2.2rem);line-height:1.1;letter-spacing:-.02em}
+${S} .sb-hub-slides .si-car-arrow,${S} .sb-hub-slides .si-car-dots{display:none}
+${S}.sb-js .sb-hub-slides:not(.is-static) .si-car-arrow{position:absolute;top:calc(50% - 20px);z-index:2;display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0 0 3px;border:0;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:28px;line-height:1;cursor:pointer;opacity:0;transition:opacity .2s}
+${S}.sb-js .sb-hub-slides:hover .si-car-arrow,${S}.sb-js .sb-hub-slides .si-car-arrow:focus-visible{opacity:1}
+${S} .sb-hub-slides .si-car-arrow.prev{left:12px}
+${S} .sb-hub-slides .si-car-arrow.next{right:12px}
+${S}.sb-js .sb-hub-slides:not(.is-static) .si-car-dots{position:absolute;top:14px;right:16px;z-index:2;display:flex;gap:6px}
+${S} .sb-hub-slides .si-car-dots button{width:9px;height:9px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.55);cursor:pointer}
+${S} .sb-hub-slides .si-car-dots button.on{background:#fff;transform:scale(1.25)}
+@media (prefers-reduced-motion:reduce){${S} .sb-hub-slides .si-car-track>a{transition:none}}
 ${S} .sb-hub-lead ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:0;padding:18px 24px;list-style:none}
 ${S} .sb-hub-lead li a{display:block;color:#fff;font-size:14px;font-weight:700;line-height:1.3}
 ${S} .sb-hub-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding-top:24px;border-top:1px solid #e4e4e4}

@@ -483,6 +483,38 @@ export function ContentPanel({
                 value={currentPost.coverImage ?? ""}
               />
               <FieldInput
+                field={{
+                  itemFields: [{ key: "src", kind: "image", label: "Imagem" }],
+                  key: "gallery",
+                  kind: "list",
+                  label: "Mais imagens para o destaque (slide)",
+                }}
+                onChange={v =>
+                  edit(
+                    updatePost(site, currentPost.id, {
+                      // Item vazio fica (acabou de ser adicionado e ainda não tem imagem); o slide ignora.
+                      gallery: (Array.isArray(v) ? v : [])
+                        .map(item =>
+                          String((item as { src?: unknown })?.src ?? "").trim()
+                        )
+                        .slice(0, 12),
+                    }),
+                    {
+                      key: `og-${currentPost.id}`,
+                      label: `Imagens do destaque · ${currentPost.title}`,
+                    }
+                  )
+                }
+                onUpload={onUploadImage}
+                value={(currentPost.gallery ?? []).map(src => ({ src }))}
+              />
+              <Tip
+                items={[
+                  "Na Vitrine do portal, quando este post está no destaque, a capa e estas imagens passam em slide, com o título do post.",
+                  "Para vários posts passarem no destaque, selecione a Vitrine e aumente “Posts no destaque”.",
+                ]}
+              />
+              <FieldInput
                 field={{ key: "excerpt", kind: "textarea", label: "Resumo" }}
                 onChange={v =>
                   edit(

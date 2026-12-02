@@ -59,6 +59,7 @@ export const siteSchema: z.ZodType<Site> = z.object({
       categoryId: z.string().nullable(),
       coverImage: z.string().nullable(),
       excerpt: z.string(),
+      gallery: z.array(z.string().max(2048)).max(12).optional(),
       id: z.string(),
       layout: z.literal("small").optional(),
       origem: z

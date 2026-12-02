@@ -97,10 +97,44 @@ const frontAreaSchema = z.object({
   skip: z.coerce.number().int().min(0).default(0).catch(0),
 });
 
+/**
+ * Slides do destaque da Vitrine: cada post do destaque com a capa e as "Mais imagens para o destaque" dele
+ * (`Post.gallery`); um slide por imagem, todos com o título do post. Post sem imagem nenhuma vira um slide sem foto.
+ */
+function leadSlides(posts: PostLike[]) {
+  return posts.flatMap(post => {
+    const images = [post.coverImage, ...(post.gallery ?? [])].filter(
+      (src): src is string => Boolean(src?.trim())
+    );
+    return (images.length ? images : [null]).map((src, i) => ({
+      key: `${post.id}-${i}`,
+      post,
+      src,
+    }));
+  });
+}
+
 const hubFront = defineBlock(
-  z.object({ areas: z.array(frontAreaSchema).default([]) }),
+  z.object({
+    areas: z.array(frontAreaSchema).default([]),
+    /** Quantos posts passam no destaque (slide); 1 = um post só (as imagens extras dele ainda passam). */
+    leadCount: z.coerce.number().int().min(1).max(6).default(1).catch(1),
+    /** Segundos de cada slide do destaque. */
+    leadSeconds: z.coerce.number().min(2).max(30).default(6).catch(6),
+  }),
   {
-    fields: [],
+    fields: [
+      {
+        key: "leadCount",
+        kind: "number",
+        label: "Posts no destaque (mais de 1 = slide)",
+      },
+      {
+        key: "leadSeconds",
+        kind: "number",
+        label: "Segundos de cada slide do destaque",
+      },
+    ],
     group: "blog",
     itemPosts: FRONT_POSTS,
     label: "Vitrine do portal (3 colunas)",
@@ -118,16 +152,51 @@ const hubFront = defineBlock(
       const colC = area(2, 6);
       const lead = main.list[main.start];
       if (!lead) return null;
+      // Posts do destaque (sem repetir quando a lista é curta) e os slides: cada imagem de cada um.
+      const leads = cycle(main.list, main.start, p.leadCount);
+      const slides = leadSlides(leads);
+      const after = main.start + leads.length;
+      const slide = (s: (typeof slides)[number]) => (
+        <a href={href(ctx, postPath(s.post))} key={s.key}>
+          <Img alt="" src={s.src} />
+          <strong>{s.post.title}</strong>
+        </a>
+      );
       return (
         <section className="sb-container sb-hub-top">
           <div className="sb-hub-main" data-sb-item={0}>
             <div className="sb-hub-lead">
-              <a href={href(ctx, postPath(lead))}>
-                <Img alt="" src={lead.coverImage} />
-                <strong>{lead.title}</strong>
-              </a>
+              {slides.length > 1 ? (
+                <div
+                  className="si-car sb-hub-slides"
+                  data-delay={Math.round(p.leadSeconds * 1000)}
+                  data-dots="1"
+                  data-fade="1"
+                  data-si-car=""
+                  data-speed="600"
+                >
+                  <div className="si-car-track">{slides.map(slide)}</div>
+                  <button
+                    aria-label="Anterior"
+                    className="si-car-arrow prev"
+                    type="button"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    aria-label="Próximo"
+                    className="si-car-arrow next"
+                    type="button"
+                  >
+                    ›
+                  </button>
+                  <div className="si-car-dots" />
+                </div>
+              ) : (
+                slides.map(slide)
+              )}
               <ul>
-                {cycle(main.list, main.start + 1, 3).map(post => (
+                {cycle(main.list, after, 3).map(post => (
                   <li key={post.id}>
                     <a href={href(ctx, postPath(post))}>{post.title}</a>
                   </li>
@@ -135,7 +204,7 @@ const hubFront = defineBlock(
               </ul>
             </div>
             <div className="sb-hub-grid">
-              {cycle(main.list, main.start + 4, 6).map(post => (
+              {cycle(main.list, after + 3, 6).map(post => (
                 <HubCard ctx={ctx} key={post.id} post={post} sub />
               ))}
             </div>

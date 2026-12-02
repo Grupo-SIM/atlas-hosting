@@ -148,6 +148,11 @@ export interface Post {
   categoryId: string | null;
   coverImage: string | null;
   excerpt: string;
+  /**
+   * Mais imagens do post para o destaque em slide (Vitrine do portal): a capa e estas passam uma a uma no destaque,
+   * com o título do post. Vazio = só a capa.
+   */
+  gallery?: string[];
   id: string;
   /**
    * Modelo do post nas páginas com Manchete: vazio = foto completa (entra no destaque, pelo mais recente); `small` =

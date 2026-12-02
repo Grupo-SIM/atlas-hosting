@@ -5,15 +5,27 @@ import type { Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { getTemplate } from "../templates/index.js";
 
-/** Portal com a home só com a Vitrine, com as áreas dadas. */
-function site(areas?: unknown[]): Site {
+/** Portal com a home só com a Vitrine, com as áreas (e outras props) dadas. */
+function site(areas?: unknown[], props: Record<string, unknown> = {}): Site {
   const s: Site = structuredClone(getTemplate("portal-noticias")?.site as Site);
   const home = s.pages.find(p => p.slug === "");
   if (home)
     home.blocks = [
-      { id: "vit", props: areas ? { areas } : {}, type: "hubFront" },
+      {
+        id: "vit",
+        props: { ...(areas ? { areas } : {}), ...props },
+        type: "hubFront",
+      },
     ];
   return s;
+}
+
+/** Slides do destaque (links dentro do carrossel), ou `[]` sem carrossel. */
+function slides(html: string): string[] {
+  const start = html.indexOf('class="si-car-track"');
+  if (start === -1) return [];
+  const part = html.slice(start, html.indexOf("si-car-arrow", start));
+  return [...part.matchAll(/<img[^>]*src="([^"]+)"/g)].map(m => m[1] as string);
 }
 
 async function render(s: Site): Promise<string> {
@@ -64,5 +76,42 @@ describe("Vitrine do portal: cada área com a sua categoria", () => {
   test("bloco salvo sem áreas desenha igual ao de antes, com as 3 áreas marcadas para o editor", async () => {
     const html = await render(site());
     for (const i of [0, 1, 2]) expect(html).toContain(`data-sb-item="${i}"`);
+  });
+
+  test("destaque com 1 post e só a capa: sem slide, igual a antes", async () => {
+    const html = await render(site());
+    expect(html).not.toContain("data-si-car");
+  });
+
+  test("vários posts no destaque viram slide; links e cards continuam com os posts seguintes", async () => {
+    const base = site();
+    const html = await render(
+      site(undefined, { leadCount: 3, leadSeconds: 4 })
+    );
+    expect(html).toContain("data-si-car");
+    expect(html).toContain('data-delay="4000"');
+    expect(slides(html)).toHaveLength(3);
+    // O primeiro link embaixo do destaque é o 4º post (os 3 primeiros estão no slide).
+    const newest = [...base.posts]
+      .filter(p => p.status === "published")
+      .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+    const list = html.slice(html.indexOf("<ul>", html.indexOf("si-car-dots")));
+    expect(list).toContain(`/${newest[3]?.slug}/`);
+  });
+
+  test("mais imagens do post: a capa e cada imagem extra viram slides do mesmo post", async () => {
+    const s = site();
+    const newest = [...s.posts]
+      .filter(p => p.status === "published")
+      .sort((a, b) =>
+        (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "")
+      )[0];
+    if (!newest) throw new Error("sem posts");
+    newest.gallery = ["https://ex.com/2.jpg", "", "https://ex.com/3.jpg"];
+    const html = await render(s);
+    const imgs = slides(html);
+    expect(imgs).toHaveLength(3);
+    expect(imgs).toContain("https://ex.com/2.jpg");
+    expect(imgs).toContain("https://ex.com/3.jpg");
   });
 });
