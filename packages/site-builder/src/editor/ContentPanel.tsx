@@ -5,11 +5,9 @@ import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
 import { FieldInput, Tip } from "./fields.js";
 import { Icon } from "./icons.js";
-import { linkProblem, normalizeLink } from "./link-rules.js";
+import { LinkInput } from "./LinkInput.js";
 import { findLinkRefs, relinkSite } from "./links.js";
 import {
-  isExternalLink,
-  linkTargets,
   menuOnlyItems,
   menuPath,
   menuPlaces,
@@ -795,7 +793,7 @@ function LinkField({
   site,
   value,
 }: {
-  /** Texto do item: ao desligar o externo, o sistema acha a página com esse nome. */
+  /** Texto do item: ao ligar o switch, o sistema acha a página ou categoria com esse nome. */
   label: string;
   onChange: (href: string) => void;
   /**
@@ -806,83 +804,30 @@ function LinkField({
   site: Site;
   value: string;
 }) {
-  const [external, setExternal] = useState(() => isExternalLink(value));
-  const targets = linkTargets(site);
-  const target = targetOf(site, value);
-  const problem = external ? linkProblem(value) : undefined;
+  const create =
+    onCreateCategory && canCreateCategory(site, label)
+      ? [
+          {
+            label: `+ Criar a categoria “${label.trim()}”`,
+            value: NEW_CATEGORY,
+          },
+        ]
+      : undefined;
   return (
     <div className="sbe-field sbe-linkfield">
       <span>Abre</span>
-      {external ? (
-        <>
-          <input
-            aria-invalid={Boolean(problem)}
-            onBlur={() => {
-              const fixed = normalizeLink(value);
-              if (fixed !== value) onChange(fixed);
-            }}
-            onChange={e => onChange(e.target.value)}
-            placeholder="https://… (outro site, WhatsApp, Instagram…)"
-            type="text"
-            value={value}
-          />
-          {problem ? <small className="sbe-fielderr">{problem}</small> : null}
-        </>
-      ) : (
-        <select
-          onChange={e => {
-            if (e.target.value === NEW_CATEGORY)
-              onCreateCategory?.(label.trim());
-            else onChange(e.target.value);
-          }}
-          value={target ? target.href : value}
-        >
-          {(["Páginas", "Categorias"] as const).map(group =>
-            targets.some(t => t.group === group) ? (
-              <optgroup key={group} label={group}>
-                {targets
-                  .filter(t => t.group === group)
-                  .map(t => (
-                    <option key={t.href} value={t.href}>
-                      {t.label}
-                    </option>
-                  ))}
-              </optgroup>
-            ) : null
-          )}
-          {target ? null : (
-            <option value={value}>
-              Outro endereço do site: {value || "—"}
-            </option>
-          )}
-          {onCreateCategory && canCreateCategory(site, label) ? (
-            <option value={NEW_CATEGORY}>
-              + Criar a categoria “{label.trim()}”
-            </option>
-          ) : null}
-        </select>
-      )}
-      <div className="sbe-line sbe-linkfield-ext">
-        <span>Link externo</span>
-        <button
-          aria-checked={external}
-          aria-label="Link externo"
-          className={external ? "sbe-toggle on" : "sbe-toggle"}
-          onClick={() => {
-            if (external) {
-              setExternal(false);
-              onChange(targetForLabel(site, label));
-            } else {
-              setExternal(true);
-              onChange("https://");
-            }
-          }}
-          role="switch"
-          type="button"
-        >
-          <span />
-        </button>
-      </div>
+      {/* Mesmo controle de todo link do editor: ligado = página ou categoria do site; desligado = link externo. */}
+      <LinkInput
+        autoTarget={() => {
+          const href = targetForLabel(site, label);
+          return targetOf(site, href) && href !== "/" ? href : undefined;
+        }}
+        extraOptions={create}
+        onChange={onChange}
+        onExtra={() => onCreateCategory?.(label.trim())}
+        placeholder="https://… (outro site, WhatsApp, Instagram…)"
+        value={value}
+      />
     </div>
   );
 }

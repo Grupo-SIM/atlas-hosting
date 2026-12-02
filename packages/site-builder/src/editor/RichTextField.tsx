@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { LinkInput } from "./LinkInput.js";
 import {
   htmlToMarkdown,
   markdownToHtml,
@@ -310,9 +311,9 @@ export function RichTextField({
     <button
       aria-pressed={on}
       className={on ? "on" : ""}
+      onClick={onClick}
       // Não tira o foco do texto (senão a seleção some antes do comando).
       onMouseDown={e => e.preventDefault()}
-      onClick={onClick}
       title={title}
       type="button"
     >
@@ -435,23 +436,16 @@ export function RichTextField({
         ) : null}
         {linking ? (
           <div className="sbe-rte-panel">
-            <label className="sbe-rte-row">
+            <div className="sbe-rte-row sbe-rte-linkrow">
               <span>Link</span>
-              <input
-                // biome-ignore lint/a11y/noAutofocus: o campo aparece porque a pessoa clicou em Link
+              <LinkInput
                 autoFocus
-                onChange={e => setLinking({ ...linking, url: e.target.value })}
-                onKeyDown={e => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    applyLink();
-                  }
-                }}
+                onChange={url => setLinking({ ...linking, url })}
+                onEnter={() => applyLink()}
                 placeholder="https://site.com.br/pagina"
-                type="url"
                 value={linking.url}
               />
-            </label>
+            </div>
             <div className="sbe-rte-actions">
               <button
                 className="sbe-btn"
@@ -558,10 +552,10 @@ export function RichTextField({
           data-empty={empty ? "true" : undefined}
           data-placeholder={placeholder}
           onBlur={emit}
+          onClick={e => pickMedia(e.target as HTMLElement)}
           onFocus={() =>
             document.execCommand("defaultParagraphSeparator", false, "p")
           }
-          onClick={e => pickMedia(e.target as HTMLElement)}
           onInput={emit}
           onKeyUp={refresh}
           onPaste={e => {

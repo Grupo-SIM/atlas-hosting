@@ -100,11 +100,13 @@ import { Icon } from "./icons.js";
 import { inlineTarget } from "./inline-text.js";
 import { type BlockBox, pointTarget } from "./insert-point.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
+import { LinkTargetsContext } from "./LinkInput.js";
 import { type LayerOp, reorderLayers } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
 import { PHONE_MAX_W } from "./Modal.js";
+import { linkTargets } from "./menu-places.js";
 import { stepOrder } from "./move-step.js";
 import { PostModal } from "./PostModal.js";
 import {
@@ -143,7 +145,6 @@ import {
 } from "./site-ops.js";
 import { startSort } from "./sort-drag.js";
 import { splitStackedBlocks } from "./split-sections.js";
-import { keepManualWidgets } from "./widgets-mode.js";
 import { editorCss } from "./styles.js";
 import {
   addFreeMedia,
@@ -196,6 +197,7 @@ import {
   VideoModal,
 } from "./VideoModal.js";
 import { VideoPopup } from "./VideoPopup.js";
+import { keepManualWidgets } from "./widgets-mode.js";
 
 export type { SaveResult } from "./types.js";
 
@@ -904,6 +906,10 @@ export function SiteEditor({
   );
 
   const route = useMemo(() => resolveRoute(site, path, "edit"), [site, path]);
+  const linkTargetList = useMemo(
+    () => linkTargets(site),
+    [site.pages, site.categories]
+  );
   const dirty = site !== savedRef.current;
   const mainRoot = rootForRoute(route);
 
@@ -6092,7 +6098,7 @@ export function SiteEditor({
     };
   })();
 
-  return (
+  const tree = (
     // `data-local-feedback="off"`: o Atlas escurece todo botão tocado por até 2 s; no editor cada clique é instantâneo e
     // o item escolhido já fica marcado, então o escurecimento só deixava vários itens cinza ao mesmo tempo.
     <div
@@ -7449,5 +7455,11 @@ export function SiteEditor({
         </div>
       ) : null}
     </div>
+  );
+  // Todo campo de link do editor (painel, barra, menu, texto) escolhe entre as páginas e categorias deste site.
+  return (
+    <LinkTargetsContext.Provider value={linkTargetList}>
+      {tree}
+    </LinkTargetsContext.Provider>
   );
 }

@@ -22,6 +22,7 @@ import { AdPreviewDialog } from "./AdPreviewDialog.js";
 import { ratioLabel } from "./ad-crop.js";
 import { ColorPickerButton } from "./ColorPicker.js";
 import { Icon } from "./icons.js";
+import { LinkInput } from "./LinkInput.js";
 import { linkProblem, mediaUrlProblem, normalizeLink } from "./link-rules.js";
 import { Modal } from "./Modal.js";
 
@@ -230,6 +231,16 @@ export function FieldInput({
     );
   }
 
+  // Link de navegação: `div` (não `label`), senão clicar no título do campo ligaria/desligaria o switch.
+  if (field.kind === "url" && isNavLink(field))
+    return (
+      <div className="sbe-field">
+        <span>{field.label}</span>
+        <LinkInput onChange={onChange} value={str} />
+        {field.help ? <Tip label="Ajuda">{field.help}</Tip> : null}
+      </div>
+    );
+
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: o controle muda conforme o tipo do campo
     <label className="sbe-field">
@@ -296,6 +307,19 @@ export function FieldInput({
         <Tip items={field.optionHelp[str].split("\n").filter(Boolean)} />
       ) : null}
     </label>
+  );
+}
+
+/**
+ * Campo `url` que é um link de navegação (botão, logo, card, banner…): ganha o switch "Página ou categoria do site".
+ * Endereços que não são para onde o visitante vai — vídeo do YouTube/Vimeo, a URL que recebe um formulário, mapa
+ * incorporado, telefone, endereço de busca — continuam só texto.
+ */
+export function isNavLink(field: Pick<FieldDef, "key" | "label">): boolean {
+  // Vídeo (YouTube/Vimeo, .mp4), destino de formulário, mapa incorporado, telefone e busca não são páginas.
+  if (/video|loader|action|embed|phone/i.test(field.key)) return false;
+  return !/^(v[ií]deo|link do v[ií]deo|telefone)|recebe|formul[áa]rio envia/i.test(
+    field.label.trim()
   );
 }
 

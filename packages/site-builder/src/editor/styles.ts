@@ -657,6 +657,11 @@ export const editorCss = `
 .sbe-rte-row{display:flex;align-items:center;gap:10px}
 .sbe-rte-row>span{flex:none;width:58px;font-size:12px;font-weight:600;color:var(--ink)}
 .sbe-rte-row>input{flex:1;min-width:0}
+.sbe-rte-linkrow{align-items:flex-start}
+.sbe-rte-linkrow>span{padding-top:4px}
+.sbe-linkinput{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px}
+.sbe-linkinput>select,.sbe-linkinput>input{width:100%}
+.sbe .sbe-linkinput-switch{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute)}
 .sbe-rte-actions{display:flex;justify-content:flex-end;gap:6px}
 .sbe-rte-media{cursor:pointer;box-sizing:border-box}
 .sbe-rte-media:hover{border-color:#6a5ad866}

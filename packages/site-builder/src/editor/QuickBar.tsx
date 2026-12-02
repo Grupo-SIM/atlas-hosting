@@ -14,6 +14,7 @@ import {
 import { FieldInput } from "./fields.js";
 import type { AlignScope, AlignTo } from "./groups.js";
 import { Icon } from "./icons.js";
+import { LinkInput } from "./LinkInput.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import { linkProblem, normalizeLink } from "./link-rules.js";
 import type { LiveColors } from "./live-colors.js";
@@ -562,25 +563,16 @@ function LinkMenu({ link }: { link: QuickLink }) {
       {open ? (
         <div className="sbq-pop sbq-link">
           <b>Ao clicar, vai para</b>
-          <input
-            aria-invalid={Boolean(problem)}
-            // biome-ignore lint/a11y/noAutofocus: o menu abre para digitar o link
+          <LinkInput
             autoFocus
-            onChange={e => setDraft(e.target.value)}
-            onKeyDown={e => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              apply();
-            }}
-            placeholder="https://outro-site.com.br ou /pagina-do-site/"
-            type="text"
+            onChange={setDraft}
+            onEnter={apply}
             value={draft}
           />
-          {problem ? <small className="sbe-fielderr">{problem}</small> : null}
           <p className="sbq-hint">
             {external
               ? "Outro site: abre em uma nova aba, e o seu site continua aberto."
-              : "Cole o endereço de outro site (https://…) ou de uma página deste site (ex.: /category/politica/)."}
+              : "Ligue o switch para escolher uma página ou categoria do site; desligado, cole o link de outro site (https://…)."}
           </p>
           <div className="sbq-ops">
             <button disabled={Boolean(problem)} onClick={apply} type="button">
