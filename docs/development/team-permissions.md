@@ -46,6 +46,11 @@ contas que só **criam, editam, excluem e publicam posts** nos sites que ele mar
   `client_site_builder` (que dá acesso ao Criador). Ela vê o **painel inteiro**, como qualquer cliente (`clientAreasFor`:
   conta de equipe criada por um cliente não tem restrição de área); a única restrição é nos sites liberados, só posts.
   E-mail já verificado, organização própria vazia.
+- **E-mail que já tem conta**: a conta existente é **vinculada** (nome, e-mail e senha não mudam; ela segue com os
+  próprios sites e serviços e ganha, no Criador, a seção "Sites para postar"). Recusa admin, a própria conta principal,
+  conta suspensa e conta que já é de outra equipe. Remover só desfaz o vínculo (não suspende). "Subconta criada" ×
+  "vinculada" pelo nome da organização (`... (subconta)`), como `createdByTeam` faz com `(equipe)`; `isSubaccount`
+  (não cria site, Criador só com os sites liberados) vale só para a criada.
   Remover suspende a conta, apaga a senha e derruba as sessões (os posts ficam no site).
 - **Sites**: `builder_site_members` (site, subconta, papel `posts`), migration `frontend/drizzle/0019_builder_site_members.sql`.
   Sem a tabela, ninguém é subconta de site nenhum (as leituras devolvem vazio).

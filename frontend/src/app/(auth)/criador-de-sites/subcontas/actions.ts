@@ -33,15 +33,16 @@ const clean = (input: SubaccountInput): SubaccountInput => ({
     : [],
 });
 
+/** Cria a subconta; se o e-mail já tem conta no Atlas, vincula a conta existente (`linked: true`). */
 export async function createSubaccountAction(
   input: SubaccountInput
-): Promise<Result> {
+): Promise<{ linked: boolean; ok: true } | { error: string; ok: false }> {
   const user = await principal();
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
   const result = await createSubaccount(user.id, clean(input));
   if (!result.ok) return result;
   revalidatePath(PATH);
-  return { ok: true };
+  return { linked: result.linked, ok: true };
 }
 
 export async function updateSubaccountAction(

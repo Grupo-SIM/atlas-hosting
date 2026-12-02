@@ -92,6 +92,7 @@ export default function SubaccountsManager({
               <span className="font-medium">{sub.name}</span>
               <span className="text-[13px] text-[color:var(--sbx-mute)]">
                 {sub.email}
+                {sub.existing ? " · conta vinculada" : ""}
               </span>
               <span className="text-[13px]">
                 {sub.siteIds.length === 0
@@ -114,7 +115,11 @@ export default function SubaccountsManager({
                 Editar
               </Button>
               <ConfirmActionButton
-                confirmation={`A subconta de ${sub.name} deixa de entrar e perde o acesso aos sites. Os posts que ela fez continuam nos sites.`}
+                confirmation={
+                  sub.existing
+                    ? `${sub.name} deixa de postar nos seus sites. A conta dela continua normal. Os posts que ela fez continuam nos sites.`
+                    : `A subconta de ${sub.name} deixa de entrar e perde o acesso aos sites. Os posts que ela fez continuam nos sites.`
+                }
                 disabled={pending}
                 label="Remover subconta?"
                 onConfirm={() => remove(sub)}
@@ -148,6 +153,8 @@ function SubaccountForm({
   const [password, setPassword] = useState("");
   const [chosen, setChosen] = useState<string[]>(subaccount?.siteIds ?? []);
   const creating = subaccount === null;
+  // Conta que já existia e foi vinculada: nome, e-mail e senha são dela; aqui só os sites.
+  const linked = subaccount?.existing === true;
 
   const toggle = (id: string, on: boolean) =>
     setChosen(c => (on ? [...c, id] : c.filter(x => x !== id)));
@@ -164,9 +171,11 @@ function SubaccountForm({
         return;
       }
       toast.success(
-        creating
-          ? `Subconta criada. ${name} já pode entrar com ${email} e a senha definida.`
-          : "Subconta salva."
+        !creating
+          ? "Subconta salva."
+          : "linked" in result && result.linked
+            ? `Conta de ${email} vinculada. Ela entra com o login dela e já pode postar nos sites marcados.`
+            : `Subconta criada. ${name} já pode entrar com ${email} e a senha definida.`
       );
       onDone();
       router.refresh();
@@ -178,50 +187,56 @@ function SubaccountForm({
       <h2 className="font-medium text-lg">
         {creating ? "Nova subconta" : `Editar ${subaccount.name}`}
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sub-name">Nome</Label>
-          <Input
-            autoComplete="off"
-            id="sub-name"
-            maxLength={120}
-            onChange={e => setName(e.target.value)}
-            required
-            value={name}
-          />
+      {linked ? (
+        <p className="text-[color:var(--sbx-mute)] text-sm">
+          Conta que já existia no Atlas, vinculada como subconta: o nome, o
+          e-mail ({subaccount?.email}) e a senha são dela. Aqui você escolhe só
+          em quais sites ela pode postar.
+        </p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="sub-name">Nome</Label>
+            <Input
+              autoComplete="off"
+              id="sub-name"
+              maxLength={120}
+              onChange={e => setName(e.target.value)}
+              value={name}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="sub-email">E-mail (é o login)</Label>
+            <Input
+              autoComplete="off"
+              id="sub-email"
+              maxLength={200}
+              onChange={e => setEmail(e.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <Label htmlFor="sub-password">
+              {creating ? "Senha" : "Nova senha (deixe vazio para manter)"}
+            </Label>
+            <Input
+              autoComplete="new-password"
+              id="sub-password"
+              maxLength={128}
+              onChange={e => setPassword(e.target.value)}
+              type="password"
+              value={password}
+            />
+            <small className="text-[color:var(--sbx-mute)] text-xs">
+              {creating
+                ? "Mínimo de 8 caracteres; a pessoa entra direto, sem confirmar o e-mail. Se o e-mail já tem conta no Atlas, a conta dela é vinculada (nome e senha não mudam, e a senha daqui é ignorada)."
+                : "Mínimo de 8 caracteres. Trocar a senha desconecta a pessoa."}
+            </small>
+          </div>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sub-email">E-mail (é o login)</Label>
-          <Input
-            autoComplete="off"
-            id="sub-email"
-            maxLength={200}
-            onChange={e => setEmail(e.target.value)}
-            required
-            type="email"
-            value={email}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <Label htmlFor="sub-password">
-            {creating ? "Senha" : "Nova senha (deixe vazio para manter)"}
-          </Label>
-          <Input
-            autoComplete="new-password"
-            id="sub-password"
-            maxLength={128}
-            minLength={creating ? 8 : undefined}
-            onChange={e => setPassword(e.target.value)}
-            required={creating}
-            type="password"
-            value={password}
-          />
-          <small className="text-[color:var(--sbx-mute)] text-xs">
-            Mínimo de 8 caracteres. Passe a senha para a pessoa; ela entra
-            direto, sem confirmar o e-mail.
-          </small>
-        </div>
-      </div>
+      )}
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 font-medium text-sm">

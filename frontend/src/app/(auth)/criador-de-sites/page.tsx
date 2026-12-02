@@ -59,7 +59,10 @@ export default async function SiteBuilderPage({
     .orderBy(desc(pgBuilderSite.updatedAt));
 
   // Quem pode ver os sites dos clientes fica nesta tela mesmo sem site próprio (o botão "Sites de clientes" está aqui).
-  if (mySites.length === 0 && !canBrowse) redirect("/criador-de-sites/novo");
+  // Conta vinculada como subconta de alguém: além dos próprios sites, os sites em que ela posta.
+  const postSites = await memberSites(user.id);
+  if (mySites.length === 0 && !canBrowse && postSites.length === 0)
+    redirect("/criador-de-sites/novo");
 
   const live = mySites.filter(s => s.publicationStatus === "published").length;
   const waiting = mySites.length - live;
@@ -113,6 +116,19 @@ export default async function SiteBuilderPage({
               </Link>
             </div>
           </div>
+
+          {postSites.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <h2 className="font-medium text-lg">Sites para postar</h2>
+                <p className="text-[color:var(--sbx-mute)] text-sm">
+                  Liberados por outra conta: você cria, edita e publica posts
+                  nestes sites.
+                </p>
+              </div>
+              <PostSitesGrid sites={postSites} />
+            </div>
+          ) : null}
 
           {pending.length > 0 ? (
             <PendingChanges
@@ -224,32 +240,43 @@ async function SubaccountSites({ userId }: { userId: string }) {
               site para você.
             </p>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[18px]">
-              {sites.map(site => (
-                <div
-                  className="flex flex-col gap-3 rounded-2xl border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] p-5"
-                  key={site.id}
-                >
-                  <div className="flex flex-col gap-1">
-                    <span className="font-medium text-[17px]">{site.name}</span>
-                    <span className="text-[13px] text-[color:var(--sbx-mute)]">
-                      De {site.ownerName} · atualizado em{" "}
-                      {format(site.updatedAt, "dd/MM/yyyy")}
-                    </span>
-                  </div>
-                  <Link
-                    className="flex items-center justify-center gap-1.5 rounded-full bg-[#1d1c1a] px-4 py-2.5 font-medium text-sm text-white"
-                    href={`/criador-de-sites/${site.id}`}
-                  >
-                    <PenLine className="size-[15px]" />
-                    Editar posts
-                  </Link>
-                </div>
-              ))}
-            </div>
+            <PostSitesGrid sites={sites} />
           )}
         </div>
       </div>
     </Frame>
+  );
+}
+
+/** Cartões dos sites em que a conta posta (liberados por uma conta principal), com "Editar posts". */
+function PostSitesGrid({
+  sites,
+}: {
+  sites: Awaited<ReturnType<typeof memberSites>>;
+}) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[18px]">
+      {sites.map(site => (
+        <div
+          className="flex flex-col gap-3 rounded-2xl border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] p-5"
+          key={site.id}
+        >
+          <div className="flex flex-col gap-1">
+            <span className="font-medium text-[17px]">{site.name}</span>
+            <span className="text-[13px] text-[color:var(--sbx-mute)]">
+              De {site.ownerName} · atualizado em{" "}
+              {format(site.updatedAt, "dd/MM/yyyy")}
+            </span>
+          </div>
+          <Link
+            className="flex items-center justify-center gap-1.5 rounded-full bg-[#1d1c1a] px-4 py-2.5 font-medium text-sm text-white"
+            href={`/criador-de-sites/${site.id}`}
+          >
+            <PenLine className="size-[15px]" />
+            Editar posts
+          </Link>
+        </div>
+      ))}
+    </div>
   );
 }

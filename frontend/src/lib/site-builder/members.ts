@@ -91,30 +91,38 @@ export async function memberSites(userId: string): Promise<MemberSite[]> {
   }
 }
 
-/** A conta é subconta de alguém (tem conta principal no Criador)? Subconta não cria nem exclui sites. */
+const CREATED_ORG = / \(subconta\)$/;
+
+/** A organização da conta é a que a conta principal criou junto com a subconta ("Nome (subconta)")? */
+async function createdHere(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ org: pgOrganization.name })
+    .from(pgUser)
+    .innerJoin(pgOrganization, eq(pgOrganization.id, pgUser.organizationId))
+    .where(eq(pgUser.id, userId))
+    .limit(1);
+  return CREATED_ORG.test(row?.org ?? "");
+}
+
+/**
+ * A conta é uma subconta **criada** por uma conta principal (conta nova, só para postar)? Ela não cria nem exclui sites
+ * e o Criador mostra só os sites liberados. Conta que já existia e foi **vinculada** como subconta não é: segue com os
+ * próprios sites e ganha, além deles, os sites em que pode postar.
+ */
 export async function isSubaccount(userId: string): Promise<boolean> {
-  try {
-    const [row] = await db
-      .select({ userId: pgBuilderSiteMember.userId })
-      .from(pgBuilderSiteMember)
-      .where(eq(pgBuilderSiteMember.userId, userId))
-      .limit(1);
-    if (row) return true;
-  } catch (error) {
-    if (!missingTable(error)) console.error("[subcontas] leitura:", error);
-  }
-  // Subconta sem nenhum site liberado ainda continua sendo subconta.
   const [access] = await db
     .select({ parent: pgUserAccess.parentUserId })
     .from(pgUserAccess)
     .innerJoin(pgUser, eq(pgUser.id, pgUserAccess.parentUserId))
     .where(and(eq(pgUserAccess.userId, userId), eq(pgUser.isAdmin, false)))
     .limit(1);
-  return Boolean(access?.parent);
+  return Boolean(access?.parent) && (await createdHere(userId));
 }
 
 export interface SubaccountRow {
   email: string;
+  /** Conta que já existia e foi vinculada: nome, e-mail e senha são dela (não se mexem); remover só desfaz o vínculo. */
+  existing: boolean;
   id: string;
   name: string;
   siteIds: string[];
@@ -125,9 +133,15 @@ export async function listSubaccounts(
   principalId: string
 ): Promise<SubaccountRow[]> {
   const users = await db
-    .select({ email: pgUser.email, id: pgUser.id, name: pgUser.name })
+    .select({
+      email: pgUser.email,
+      id: pgUser.id,
+      name: pgUser.name,
+      org: pgOrganization.name,
+    })
     .from(pgUserAccess)
     .innerJoin(pgUser, eq(pgUser.id, pgUserAccess.userId))
+    .leftJoin(pgOrganization, eq(pgOrganization.id, pgUser.organizationId))
     .where(
       and(eq(pgUserAccess.parentUserId, principalId), isNull(pgUser.deletedAt))
     )
@@ -150,8 +164,9 @@ export async function listSubaccounts(
   } catch (error) {
     if (!missingTable(error)) console.error("[subcontas] lista:", error);
   }
-  return users.map(u => ({
+  return users.map(({ org, ...u }) => ({
     ...u,
+    existing: !CREATED_ORG.test(org ?? ""),
     siteIds: links.filter(l => l.userId === u.id).map(l => l.siteId),
   }));
 }
@@ -222,16 +237,19 @@ export function checkSubaccountInput(
 export async function createSubaccount(
   principalId: string,
   input: SubaccountInput
-): Promise<Result<{ id: string }>> {
-  const basics = checkSubaccountInput(input, true);
-  if (basics) return { error: basics, ok: false };
+): Promise<Result<{ id: string; linked: boolean }>> {
   const email = input.email.trim().toLowerCase();
+  if (!EMAIL.test(email) || email.length > 200)
+    return { error: "Informe um e-mail válido.", ok: false };
   const [existing] = await db
     .select({ id: pgUser.id })
     .from(pgUser)
     .where(sql`lower(${pgUser.email}) = ${email}`)
     .limit(1);
-  if (existing) return { error: "Este e-mail já está cadastrado.", ok: false };
+  // E-mail que já tem conta no Atlas: vincula a conta dela (sem mexer em nome nem senha).
+  if (existing) return linkExisting(principalId, existing.id, input.siteIds);
+  const basics = checkSubaccountInput(input, true);
+  if (basics) return { error: basics, ok: false };
 
   const sites = await ownSiteIds(principalId, input.siteIds);
   const name = input.name.trim();
@@ -303,7 +321,88 @@ export async function createSubaccount(
       ok: false,
     };
   }
-  return { id, ok: true };
+  return { id, linked: false, ok: true };
+}
+
+/**
+ * Vincula uma conta que já existe como subconta "só posts": ela continua com tudo o que é dela (nome, senha, sites,
+ * serviços) e ganha acesso de posts aos sites escolhidos. Recusa admin, a própria conta principal, conta suspensa e
+ * conta que já é de outra equipe.
+ */
+async function linkExisting(
+  principalId: string,
+  userId: string,
+  siteIds: string[]
+): Promise<Result<{ id: string; linked: boolean }>> {
+  if (userId === principalId)
+    return { error: "Esse é o e-mail da sua própria conta.", ok: false };
+  const [target] = await db
+    .select({
+      deletedAt: pgUser.deletedAt,
+      isAdmin: pgUser.isAdmin,
+      suspendedAt: pgUser.suspendedAt,
+    })
+    .from(pgUser)
+    .where(eq(pgUser.id, userId))
+    .limit(1);
+  if (!target || target.deletedAt || target.suspendedAt)
+    return { error: "Esta conta não está ativa.", ok: false };
+  if (target.isAdmin)
+    return {
+      error: "Esta conta é de administrador e não pode ser subconta.",
+      ok: false,
+    };
+  const [access] = await db
+    .select({ parent: pgUserAccess.parentUserId })
+    .from(pgUserAccess)
+    .where(eq(pgUserAccess.userId, userId))
+    .limit(1);
+  if (access) {
+    return {
+      error:
+        access.parent === principalId
+          ? "Esta conta já é sua subconta: edite os sites dela na lista."
+          : "Esta conta já faz parte de outra equipe.",
+      ok: false,
+    };
+  }
+  const sites = await ownSiteIds(principalId, siteIds);
+  try {
+    await db.transaction(async tx => {
+      await tx.insert(pgUserAccess).values({
+        accessAll: null,
+        parentUserId: principalId,
+        profile: "viewer",
+        userId,
+      });
+      await tx
+        .insert(pgUserAreaPermission)
+        .values({ area: BUILDER_AREA, level: "view", userId })
+        .onConflictDoNothing();
+      if (sites.length > 0) {
+        await tx
+          .insert(pgBuilderSiteMember)
+          .values(
+            sites.map(siteId => ({
+              createdBy: principalId,
+              role: "posts" as const,
+              siteId,
+              userId,
+            }))
+          )
+          .onConflictDoNothing();
+      }
+    });
+  } catch (error) {
+    console.error("[subcontas] falha ao vincular:", error);
+    return {
+      error: missingTable(error)
+        ? "Subcontas ainda não estão ativas no servidor (falta aplicar a atualização do banco)."
+        : "Não foi possível vincular a conta.",
+      ok: false,
+    };
+  }
+  return { id: userId, linked: true, ok: true };
 }
 
 /** Troca nome, e-mail, senha (opcional; derruba as sessões) e os sites da subconta. */
@@ -314,6 +413,9 @@ export async function updateSubaccount(
 ): Promise<Result> {
   if (!(await ownsSubaccount(principalId, subId)))
     return { error: "Subconta não encontrada.", ok: false };
+  // Conta vinculada (já existia): só os sites mudam; nome, e-mail e senha são dela.
+  const linked = !(await createdHere(subId));
+  if (linked) return setSites(principalId, subId, input.siteIds);
   const basics = checkSubaccountInput(input, false);
   if (basics) return { error: basics, ok: false };
   const email = input.email.trim().toLowerCase();
@@ -373,13 +475,99 @@ export async function updateSubaccount(
   return { ok: true };
 }
 
-/** Remove a subconta: some dos sites, a conta é suspensa, a senha apagada e as sessões derrubadas. */
+/** Troca só os sites desta conta principal liberados para a subconta. */
+async function setSites(
+  principalId: string,
+  subId: string,
+  siteIds: string[]
+): Promise<Result> {
+  const sites = await ownSiteIds(principalId, siteIds);
+  try {
+    await db.transaction(async tx => {
+      const mine = await tx
+        .select({ id: pgBuilderSite.id })
+        .from(pgBuilderSite)
+        .where(eq(pgBuilderSite.userId, principalId));
+      const mineIds = mine.map(r => r.id);
+      if (mineIds.length > 0) {
+        await tx
+          .delete(pgBuilderSiteMember)
+          .where(
+            and(
+              eq(pgBuilderSiteMember.userId, subId),
+              inArray(pgBuilderSiteMember.siteId, mineIds)
+            )
+          );
+      }
+      if (sites.length > 0) {
+        await tx.insert(pgBuilderSiteMember).values(
+          sites.map(siteId => ({
+            createdBy: principalId,
+            role: "posts" as const,
+            siteId,
+            userId: subId,
+          }))
+        );
+      }
+    });
+  } catch (error) {
+    console.error("[subcontas] falha ao salvar sites:", error);
+    return { error: "Não foi possível salvar os sites.", ok: false };
+  }
+  return { ok: true };
+}
+
+/**
+ * Remove a subconta. Criada aqui: some dos sites, a conta é suspensa, a senha apagada e as sessões derrubadas.
+ * Vinculada (já existia): só perde o vínculo e o acesso aos sites desta conta principal; a conta dela continua normal.
+ */
 export async function removeSubaccount(
   principalId: string,
   subId: string
 ): Promise<Result> {
   if (!(await ownsSubaccount(principalId, subId)))
     return { error: "Subconta não encontrada.", ok: false };
+  if (!(await createdHere(subId))) {
+    try {
+      await db.transaction(async tx => {
+        const mine = await tx
+          .select({ id: pgBuilderSite.id })
+          .from(pgBuilderSite)
+          .where(eq(pgBuilderSite.userId, principalId));
+        const mineIds = mine.map(r => r.id);
+        if (mineIds.length > 0) {
+          await tx
+            .delete(pgBuilderSiteMember)
+            .where(
+              and(
+                eq(pgBuilderSiteMember.userId, subId),
+                inArray(pgBuilderSiteMember.siteId, mineIds)
+              )
+            );
+        }
+        await tx
+          .delete(pgUserAreaPermission)
+          .where(
+            and(
+              eq(pgUserAreaPermission.userId, subId),
+              eq(pgUserAreaPermission.area, BUILDER_AREA)
+            )
+          );
+        await tx
+          .delete(pgUserAccess)
+          .where(
+            and(
+              eq(pgUserAccess.userId, subId),
+              eq(pgUserAccess.parentUserId, principalId)
+            )
+          );
+      });
+    } catch (error) {
+      console.error("[subcontas] falha ao desvincular:", error);
+      return { error: "Não foi possível remover o vínculo.", ok: false };
+    }
+    return { ok: true };
+  }
   try {
     await db.transaction(async tx => {
       await tx
