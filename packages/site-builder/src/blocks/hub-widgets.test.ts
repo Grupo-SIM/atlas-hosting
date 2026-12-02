@@ -14,6 +14,7 @@ import {
   pickGames,
   splitMatch,
   widgetsStale,
+  yahooCurrencies,
 } from "./hub-widgets.js";
 
 describe("dados automáticos de Economia, Agenda e Horóscopo", () => {
@@ -252,5 +253,50 @@ describe("dados automáticos de Economia, Agenda e Horóscopo", () => {
     expect(horoscopeLink("escorpiao")).toBe(
       "https://www.personare.com.br/horoscopo-do-dia/escorpiao"
     );
+  });
+});
+
+describe("moedas pelo Yahoo Finance (reserva da AwesomeAPI)", () => {
+  const chart = (price: number, prev: number, time = 1796239993) => ({
+    chart: {
+      result: [
+        {
+          meta: {
+            chartPreviousClose: prev,
+            regularMarketPrice: price,
+            regularMarketTime: time,
+          },
+        },
+      ],
+    },
+  });
+
+  test("dólar, euro, libra e bitcoin (em dólar × dólar) no formato da AwesomeAPI", () => {
+    const out = yahooCurrencies({
+      btcUsd: chart(60000, 59000),
+      eur: chart(6.04, 6.07),
+      gbp: chart(7.25, 7.27),
+      usd: chart(5.5, 5.6),
+    });
+    expect(out?.USDBRL?.bid).toBe("5.5");
+    expect(Number(out?.BTCBRL?.bid)).toBeCloseTo(330000, 0);
+    expect(Number(out?.USDBRL?.pctChange)).toBeCloseTo(-1.7857, 3);
+    const eco = parseEconomy(out, undefined, "Yahoo Finance");
+    expect(eco?.rows.map(r => r.label)).toEqual([
+      "Dólar Comercial",
+      "Euro",
+      "Libra",
+      "Bitcoin",
+    ]);
+    expect(eco?.source).toBe("fonte: Yahoo Finance");
+  });
+
+  test("sem o dólar não há reserva; moeda que falhou fica de fora", () => {
+    expect(yahooCurrencies({ eur: chart(6, 6) })).toBeNull();
+    const out = yahooCurrencies({
+      btcUsd: { chart: { result: null } },
+      usd: chart(5.5, 5.6),
+    });
+    expect(Object.keys(out ?? {})).toEqual(["USDBRL"]);
   });
 });

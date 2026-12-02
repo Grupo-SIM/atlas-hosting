@@ -25,6 +25,7 @@ export default function Sidebar({
   emailPro = false,
   hasAdminAreas = false,
   isAdmin,
+  manageSubaccounts = false,
 }: {
   canAccessSiteBuilder?: boolean;
   /** Áreas do painel do cliente liberadas; `null` = sem restrição. */
@@ -34,6 +35,8 @@ export default function Sidebar({
   /** Usuário de equipe com acesso a alguma área de administração: mostra o botão do painel, sem virar admin. */
   hasAdminAreas?: boolean;
   isAdmin: boolean;
+  /** Conta principal do Criador de Sites: mostra "Subcontas". */
+  manageSubaccounts?: boolean;
 }) {
   const [isCompact, setIsCompact] = useState(true);
 
@@ -44,6 +47,7 @@ export default function Sidebar({
       clientAreas,
       emailPro,
       isAdmin,
+      manageSubaccounts,
     }),
     ...(isAdmin || hasAdminAreas ? [adminEntryItem] : []),
   ];
@@ -135,7 +139,11 @@ function NavItem({
   const isActive = goesToAdmin
     ? inAdminMode
     : pathname === item.href ||
-      Boolean(item.match && pathname.startsWith(item.match));
+      Boolean(
+        item.match &&
+          pathname.startsWith(item.match) &&
+          !(item.matchExcept && pathname.startsWith(item.matchExcept))
+      );
 
   const handleAdminModeSwitch = (
     event: React.MouseEvent<HTMLAnchorElement>

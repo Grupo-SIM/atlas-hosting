@@ -44,6 +44,7 @@ export {
   spDay,
   type WidgetsData,
   widgetsStale,
+  yahooCurrencies,
 } from "./blocks/hub-widgets.js";
 export {
   createBlock,

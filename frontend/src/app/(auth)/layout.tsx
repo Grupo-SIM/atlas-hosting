@@ -10,7 +10,11 @@ import { getUser } from "@/lib/auth";
 import { isEmailProEnabled } from "@/lib/email-pro/service";
 import { hasAnyAdminArea, hasAreaAccess } from "@/lib/permissions/access";
 import { clientAreasFor } from "@/lib/permissions/client";
-import { canAccessSiteBuilder } from "@/lib/site-builder/access";
+import {
+  canAccessSiteBuilder,
+  getBuilderUser,
+} from "@/lib/site-builder/access";
+import { isSubaccount } from "@/lib/site-builder/members";
 import { RenewalPendingBanner } from "./components";
 
 export const metadata: Metadata = {
@@ -39,6 +43,11 @@ export default async function AuthLayout({
   const areas = await clientAreasFor(user);
   const clientAreas = areas ? [...areas] : null;
   const emailPro = isEmailProEnabled();
+  // "Subcontas" na sidebar: só quem usa o Criador de Sites e não é, ela mesma, subconta (a mesma regra da página).
+  const builderUser = showBuilder ? await getBuilderUser() : null;
+  const manageSubaccounts = Boolean(
+    builderUser && !(await isSubaccount(builderUser.id))
+  );
 
   return (
     <div className="flex max-h-screen min-h-screen overflow-hidden bg-background">
@@ -56,6 +65,7 @@ export default async function AuthLayout({
         emailPro={emailPro}
         hasAdminAreas={hasAdminAreas}
         isAdmin={user.isAdmin || false}
+        manageSubaccounts={manageSubaccounts}
       />
       <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
         <ImpersonationBanner />
@@ -65,6 +75,7 @@ export default async function AuthLayout({
           emailPro={emailPro}
           hasAdminAreas={hasAdminAreas}
           isAdmin={user.isAdmin || false}
+          manageSubaccounts={manageSubaccounts}
         />
 
         <main className="flex-1 overflow-y-auto border-border bg-background md:border-l">

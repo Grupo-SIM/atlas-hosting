@@ -30,6 +30,7 @@ export default async function Topbar({
   emailPro,
   hasAdminAreas,
   isAdmin,
+  manageSubaccounts,
   ...props
 }: PropsWithChildren<
   HTMLAttributes<HTMLHeadElement> & {
@@ -39,6 +40,8 @@ export default async function Topbar({
     emailPro?: boolean;
     hasAdminAreas?: boolean;
     isAdmin?: boolean;
+    /** Conta principal do Criador de Sites: mostra "Subcontas" no menu. */
+    manageSubaccounts?: boolean;
   }
 >) {
   const user = await getUser();
@@ -57,6 +60,7 @@ export default async function Topbar({
         emailPro={emailPro}
         hasAdminAreas={hasAdminAreas}
         isAdmin={isAdmin ?? false}
+        manageSubaccounts={manageSubaccounts}
       />
       <div className="flex flex-1 items-center justify-end gap-3">
         {children}

@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { desc, eq, sql } from "drizzle-orm";
-import { Crown, LayoutTemplate, PenLine, Plus, Users } from "lucide-react";
+import { Crown, LayoutTemplate, PenLine, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -97,14 +97,6 @@ export default async function SiteBuilderPage({
             </div>
             <div className="flex flex-wrap gap-2">
               {canBrowse ? <ClientSitesModal canEdit={canEditClients} /> : null}
-              <Link
-                className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
-                href="/criador-de-sites/subcontas"
-                title="Contas que só criam e publicam posts nos sites que você escolher"
-              >
-                <Users className="size-[15px]" />
-                Subcontas
-              </Link>
               <Link
                 className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
                 href="/criador-de-sites/exclusividades"

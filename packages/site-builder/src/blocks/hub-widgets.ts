@@ -1,7 +1,8 @@
 /**
  * Dados automáticos do bloco "Economia, agenda e horóscopo" (`hubWidgets`, Portal), de APIs públicas:
  * - Economia: Ibovespa do Yahoo Finance (`query1.finance.yahoo.com/v8/finance/chart/^BVSP`, sem chave), com o gráfico
- *   do dia (5 em 5 min), e dólar, euro, libra e bitcoin da AwesomeAPI (`economia.awesomeapi.com.br`, sem chave);
+ *   do dia (5 em 5 min), e dólar, euro, libra e bitcoin da AwesomeAPI (`economia.awesomeapi.com.br`, sem chave) ou,
+ *   quando ela não responde (cota esgotada), do Yahoo Finance (`yahooCurrencies`);
  * - Agenda: placar público da ESPN (`site.api.espn.com`, um dia por vez por liga, sem chave), com o escudo de cada time
  *   (`team.logo`, redimensionado pelo CDN da ESPN): os jogos de hoje e, faltando, os dos próximos dias;
  * - Horóscopo: freehoroscopeapi.com (em inglês, com a data), traduzido pelo MyMemory; "Leia a previsão completa" vai
@@ -324,7 +325,9 @@ export function parseIbovespa(json: unknown):
  */
 export function parseEconomy(
   currencies: unknown,
-  ibovespa?: unknown
+  ibovespa?: unknown,
+  /** Quem deu as moedas, para o rodapé ("AwesomeAPI" ou, na reserva, "Yahoo Finance"). */
+  currencySource = "AwesomeAPI"
 ): WidgetsEconomy | undefined {
   const d = (currencies ?? {}) as Record<
     string,
@@ -361,9 +364,12 @@ export function parseEconomy(
     hasUsd ? (num(usd?.timestamp) || 0) * 1000 : 0,
   ].filter(t => t > 0);
   const sources = [
-    ibov ? "Yahoo Finance" : "",
-    rows.length ? "AwesomeAPI" : "",
-  ].filter(Boolean);
+    ...new Set(
+      [ibov ? "Yahoo Finance" : "", rows.length ? currencySource : ""].filter(
+        Boolean
+      )
+    ),
+  ];
   const head = ibov
     ? {
         change: ibov.change,
@@ -541,4 +547,61 @@ export function widgetsStale(
   if (!feed || feed.key !== key) return true;
   const at = Date.parse(feed.at ?? "");
   return Number.isNaN(at) || now - at > 10 * 60 * 1000;
+}
+
+/** Preço, fechamento anterior e hora (s) de um gráfico do Yahoo Finance (`/v8/finance/chart/<símbolo>`). */
+function yahooQuote(
+  json: unknown
+): { prev: number; price: number; time: number } | null {
+  const meta = (
+    json as {
+      chart?: { result?: { meta?: Record<string, unknown> }[] | null };
+    }
+  )?.chart?.result?.[0]?.meta;
+  const price = num(meta?.regularMarketPrice);
+  const prev = num(meta?.chartPreviousClose ?? meta?.previousClose);
+  if (!(Number.isFinite(price) && price > 0)) return null;
+  return { prev, price, time: num(meta?.regularMarketTime) || 0 };
+}
+
+/**
+ * Reserva das moedas quando a AwesomeAPI não responde (cota esgotada para o IP do servidor): os gráficos do Yahoo
+ * Finance de `USDBRL=X`, `EURBRL=X`, `GBPBRL=X` e `BTC-USD` (o bitcoin em reais = em dólar × dólar), no mesmo formato
+ * da AwesomeAPI, para o `parseEconomy`. Sem o dólar, `null`.
+ */
+export function yahooCurrencies(charts: {
+  btcUsd?: unknown;
+  eur?: unknown;
+  gbp?: unknown;
+  usd?: unknown;
+}): Record<
+  string,
+  { bid: string; pctChange: string; timestamp: string }
+> | null {
+  const usd = yahooQuote(charts.usd);
+  if (!usd) return null;
+  const row = (
+    q: { prev: number; price: number; time: number },
+    factor = 1
+  ) => ({
+    bid: String(q.price * factor),
+    pctChange:
+      Number.isFinite(q.prev) && q.prev > 0
+        ? String((q.price / q.prev - 1) * 100)
+        : "",
+    timestamp: String(q.time),
+  });
+  const out: Record<
+    string,
+    { bid: string; pctChange: string; timestamp: string }
+  > = {
+    USDBRL: row(usd),
+  };
+  const eur = yahooQuote(charts.eur);
+  if (eur) out.EURBRL = row(eur);
+  const gbp = yahooQuote(charts.gbp);
+  if (gbp) out.GBPBRL = row(gbp);
+  const btc = yahooQuote(charts.btcUsd);
+  if (btc) out.BTCBRL = row(btc, usd.price);
+  return out;
 }

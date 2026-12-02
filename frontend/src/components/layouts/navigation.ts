@@ -9,6 +9,7 @@ import {
   Shield,
   ShoppingCart,
   Ticket,
+  UserPlus,
   Users,
   Wallet,
 } from "lucide-react";
@@ -30,6 +31,10 @@ export interface NavigationItem {
   adminModeSwitch?: "enter" | "exit";
   /** Prefixo que mantém o item ativo em rotas internas (ex.: o editor), além do `href`. */
   match?: string;
+  /** Prefixo dentro do `match` que pertence a outro item da sidebar (não marca este como ativo). */
+  matchExcept?: string;
+  /** Item só existe para a conta principal do Criador de Sites (quem cria subcontas; subconta não vê). */
+  subaccountsOnly?: boolean;
   /** Área do painel do cliente que libera o item para contas com acesso de equipe (sem área, todo mundo vê). */
   area?: string;
 }
@@ -75,7 +80,16 @@ export const clientNavigation: NavigationItem[] = [
     href: "/criador-de-sites",
     icon: LayoutTemplate,
     match: "/criador-de-sites",
+    matchExcept: "/criador-de-sites/subcontas",
     name: "Criador de Sites",
+  },
+  {
+    href: "/criador-de-sites/subcontas",
+    icon: UserPlus,
+    match: "/criador-de-sites/subcontas",
+    name: "Subcontas",
+    showForAdmin: true,
+    subaccountsOnly: true,
   },
   // E-mail profissional (Purelymail): desativado por enquanto. Para voltar, descomente o item (e o import de `Mail`
   // do lucide-react) e ligue `ENABLED` em `app/(auth)/email-profissional/layout.tsx`.
@@ -108,6 +122,7 @@ export function getClientNavigation({
   clientAreas = null,
   emailPro = false,
   isAdmin,
+  manageSubaccounts = false,
 }: {
   canAccessSiteBuilder: boolean;
   /** E-mail profissional configurado (`PURELYMAIL_API_TOKEN` e `PURELYMAIL_PROFIT_FEE`). */
@@ -115,9 +130,12 @@ export function getClientNavigation({
   /** Áreas do painel do cliente liberadas para a conta; `null` = sem restrição (cliente comum e admin). */
   clientAreas?: readonly string[] | null;
   isAdmin: boolean;
+  /** Conta principal do Criador de Sites (não é subconta): mostra "Subcontas". */
+  manageSubaccounts?: boolean;
 }): NavigationItem[] {
   return clientNavigation.filter(item => {
     if (item.adminOnly) return isAdmin;
+    if (item.subaccountsOnly) return manageSubaccounts;
     if (item.builderOnly) return canAccessSiteBuilder || isAdmin;
     if (item.emailProOnly && !emailPro) return false;
     if (item.area && clientAreas && !clientAreas.includes(item.area))

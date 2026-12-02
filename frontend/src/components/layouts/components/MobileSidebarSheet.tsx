@@ -21,6 +21,7 @@ export function MobileSidebarSheet({
   emailPro = false,
   hasAdminAreas = false,
   isAdmin,
+  manageSubaccounts = false,
 }: {
   canAccessSiteBuilder?: boolean;
   /** Áreas do painel do cliente liberadas; `null` = sem restrição. */
@@ -30,6 +31,8 @@ export function MobileSidebarSheet({
   /** Usuário de equipe com acesso a alguma área de administração: mostra o botão do painel, sem virar admin. */
   hasAdminAreas?: boolean;
   isAdmin: boolean;
+  /** Conta principal do Criador de Sites: mostra "Subcontas". */
+  manageSubaccounts?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -42,6 +45,7 @@ export function MobileSidebarSheet({
       clientAreas,
       emailPro,
       isAdmin,
+      manageSubaccounts,
     }),
     ...(isAdmin || hasAdminAreas ? [adminEntryItem] : []),
   ];

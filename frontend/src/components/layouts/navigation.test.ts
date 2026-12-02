@@ -38,6 +38,17 @@ describe("getClientNavigation", () => {
     expect(hrefs(null)).toContain("/vouchers");
   });
 
+  test("Subcontas só aparece para a conta principal do Criador de Sites", () => {
+    const has = (manageSubaccounts: boolean) =>
+      getClientNavigation({
+        canAccessSiteBuilder: true,
+        isAdmin: false,
+        manageSubaccounts,
+      }).some(i => i.href === "/criador-de-sites/subcontas");
+    expect(has(true)).toBe(true);
+    expect(has(false)).toBe(false);
+  });
+
   test("o Criador de Sites segue a própria regra, não as áreas do cliente", () => {
     const hasBuilder = getClientNavigation({
       canAccessSiteBuilder: true,
