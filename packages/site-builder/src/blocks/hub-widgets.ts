@@ -1,21 +1,33 @@
 /**
  * Dados automáticos do bloco "Economia, agenda e horóscopo" (`hubWidgets`, Portal), de APIs públicas:
- * - Economia: Ibovespa do Yahoo Finance (`query1.finance.yahoo.com/v8/finance/chart/^BVSP`, sem chave) e dólar e euro
- *   comerciais da AwesomeAPI (`economia.awesomeapi.com.br`, sem chave);
- * - Agenda: placar público da ESPN (`site.api.espn.com`, jogos do dia por liga, sem chave), com o escudo de cada time
- *   (`team.logo`, redimensionado pelo CDN da ESPN);
- * - Horóscopo: freehoroscopeapi.com (em inglês), traduzido pelo MyMemory.
+ * - Economia: Ibovespa do Yahoo Finance (`query1.finance.yahoo.com/v8/finance/chart/^BVSP`, sem chave), com o gráfico
+ *   do dia (5 em 5 min), e dólar, euro, libra e bitcoin da AwesomeAPI (`economia.awesomeapi.com.br`, sem chave);
+ * - Agenda: placar público da ESPN (`site.api.espn.com`, um dia por vez por liga, sem chave), com o escudo de cada time
+ *   (`team.logo`, redimensionado pelo CDN da ESPN): os jogos de hoje e, faltando, os dos próximos dias;
+ * - Horóscopo: freehoroscopeapi.com (em inglês, com a data), traduzido pelo MyMemory; "Leia a previsão completa" vai
+ *   para a página do signo na Personare.
  * O Atlas busca e guarda em cache (`/api/site-builder/widgets`); esta parte é pura (sem rede): as listas de signos e
  * ligas e a leitura das respostas.
  */
+
+export interface WidgetsEconomyRow {
+  /** Variação no dia, em %. */
+  change?: number;
+  /** Símbolo do ícone ("US$", "€", "£", "BTC"; o ₿ falta em muitas fontes). */
+  code?: string;
+  label: string;
+  value: string;
+}
 
 export interface WidgetsEconomy {
   /** Variação do destaque no dia, em % (positivo = subiu). */
   change: number;
   /** "Ibovespa" (ou "Dólar hoje", quando o Yahoo não respondeu). */
   headline: string;
-  /** Moedas com o valor de compra. */
-  rows: { label: string; value: string }[];
+  /** Moedas com o valor de compra e a variação do dia. */
+  rows: WidgetsEconomyRow[];
+  /** Gráfico do dia do destaque: os fechamentos de 5 em 5 min (no máximo 60 pontos). */
+  spark?: number[];
   /** "fonte: Yahoo Finance · AwesomeAPI" — só as fontes que responderam. */
   source?: string;
   /** "178.348 pts (+1.775,89)". */
@@ -32,6 +44,12 @@ export interface WidgetsTeam {
 
 export interface WidgetsGame {
   away?: WidgetsTeam;
+  /** Jogo em andamento: o minuto ("67'", "Intervalo"). */
+  clock?: string;
+  /** Início, em ISO (para ordenar hoje e os próximos dias). */
+  start?: string;
+  /** Jogo de outro dia: "sáb 05/12" (hoje fica vazio). */
+  when?: string;
   /** O meio da linha: o placar ("5 × 0") ou, antes do jogo, o horário de Brasília ("19:30"). */
   center?: string;
   home?: WidgetsTeam;
@@ -42,7 +60,11 @@ export interface WidgetsGame {
 }
 
 export interface WidgetsHoroscope {
+  /** Dia da previsão: "terça, 02/12". */
+  date?: string;
   dates: string;
+  /** "Leia a previsão completa": a página do signo (Personare). */
+  link?: string;
   /** Nome do signo em português ("Leão"). */
   sign: string;
   /** "fonte: …" do rodapé. */
@@ -53,7 +75,8 @@ export interface WidgetsHoroscope {
 }
 
 export interface WidgetsData {
-  agenda?: { games: WidgetsGame[] };
+  /** `today`: algum dos jogos é hoje (senão o título vira "Próximos jogos"). */
+  agenda?: { games: WidgetsGame[]; today?: boolean };
   at: string;
   economia?: WidgetsEconomy;
   horoscopo?: WidgetsHoroscope;
@@ -211,22 +234,83 @@ export function updatedLabel(ms: number): string {
   return `atualizado ${parts.day}/${parts.month}/${parts.year} ${parts.hour}h${parts.minute}`;
 }
 
-/** Gráfico do Yahoo Finance (`/v8/finance/chart/^BVSP`) → pontos, variação no dia e hora do último negócio. */
-export function parseIbovespa(
-  json: unknown
-): { change: number; diff: number; points: number; time: number } | undefined {
-  const meta = (
+const WEEKDAYS = [
+  "domingo",
+  "segunda",
+  "terça",
+  "quarta",
+  "quinta",
+  "sexta",
+  "sábado",
+];
+
+/** Dia "AAAA-MM-DD" em Brasília. */
+export function spDay(ms: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+  }).format(new Date(ms));
+}
+
+/** "AAAA-MM-DD" → "terça, 02/12" (`short`: "ter 02/12"). */
+export function dayLabel(day: string, short = false): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
+  if (!m) return "";
+  const week =
+    WEEKDAYS[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()] ?? "";
+  return short
+    ? `${week.slice(0, 3)} ${m[3]}/${m[2]}`
+    : `${week}, ${m[3]}/${m[2]}`;
+}
+
+/** Página com a previsão completa do signo (Personare). */
+export const horoscopeLink = (sign: string) =>
+  `https://www.personare.com.br/horoscopo-do-dia/${sign}`;
+
+/** No máximo `max` pontos, pegando de espaço em espaço (o último sempre entra). */
+function thin(points: number[], max: number): number[] {
+  if (points.length <= max) return points;
+  const step = (points.length - 1) / (max - 1);
+  return Array.from(
+    { length: max },
+    (_, i) => points[Math.round(i * step)] as number
+  );
+}
+
+/** Gráfico do Yahoo Finance (`/v8/finance/chart/^BVSP`) → pontos, variação no dia, hora do último negócio e o gráfico. */
+export function parseIbovespa(json: unknown):
+  | {
+      change: number;
+      closes: number[];
+      diff: number;
+      points: number;
+      time: number;
+    }
+  | undefined {
+  const result = (
     json as {
-      chart?: { result?: { meta?: Record<string, unknown> }[] };
+      chart?: {
+        result?: {
+          indicators?: { quote?: { close?: (number | null)[] }[] };
+          meta?: Record<string, unknown>;
+        }[];
+      };
     } | null
-  )?.chart?.result?.[0]?.meta;
+  )?.chart?.result?.[0];
+  const meta = result?.meta;
   const points = num(meta?.regularMarketPrice);
   const prev = num(meta?.chartPreviousClose ?? meta?.previousClose);
   if (!(Number.isFinite(points) && Number.isFinite(prev) && prev > 0))
     return undefined;
   const diff = points - prev;
+  const closes = (result?.indicators?.quote?.[0]?.close ?? []).filter(
+    (v): v is number => typeof v === "number" && Number.isFinite(v)
+  );
   return {
     change: (diff / prev) * 100,
+    closes: thin(closes, 60),
     diff,
     points,
     time: (num(meta?.regularMarketTime) || 0) * 1000,
@@ -251,15 +335,27 @@ export function parseEconomy(
   const hasUsd = Boolean(usd) && Number.isFinite(bid);
   const ibov = parseIbovespa(ibovespa);
   if (!(hasUsd || ibov)) return undefined;
-  const rows = [
-    ["Dólar Comercial", d.USDBRL],
-    ["Euro Comercial", d.EURBRL],
-  ]
-    .map(([label, q]) => ({
-      label: label as string,
-      value: quote(num((q as Record<string, unknown> | undefined)?.bid)),
-    }))
-    .filter(r => r.value);
+  const rows: WidgetsEconomyRow[] = (
+    [
+      ["Dólar Comercial", "US$", d.USDBRL],
+      ["Euro", "€", d.EURBRL],
+      ["Libra", "£", d.GBPBRL],
+      ["Bitcoin", "BTC", d.BTCBRL],
+    ] as const
+  ).flatMap(([label, code, q]) => {
+    const value = num(q?.bid);
+    if (!Number.isFinite(value)) return [];
+    const change = num(q?.pctChange);
+    return [
+      {
+        ...(Number.isFinite(change) ? { change } : {}),
+        code,
+        label,
+        // Bitcoin vale milhares: sem centavos.
+        value: value >= 1000 ? `R$ ${fmt(value, 0)}` : quote(value),
+      },
+    ];
+  });
   const times = [
     ibov?.time ?? 0,
     hasUsd ? (num(usd?.timestamp) || 0) * 1000 : 0,
@@ -282,6 +378,7 @@ export function parseEconomy(
   return {
     ...head,
     rows,
+    ...(ibov && ibov.closes.length > 1 ? { spark: ibov.closes } : {}),
     source: `fonte: ${sources.join(" · ")}`,
     ...(times.length ? { updated: updatedLabel(Math.max(...times)) } : {}),
   };
@@ -322,14 +419,24 @@ export function splitMatch(
     : undefined;
 }
 
-/** Placar da ESPN (`/sports/soccer/<liga>/scoreboard`) → jogos do dia; horário em Brasília antes de começar. */
-export function parseScoreboard(json: unknown, league: string): WidgetsGame[] {
+/**
+ * Placar da ESPN (`/sports/soccer/<liga>/scoreboard?dates=`) → jogos; horário de Brasília antes de começar, minuto
+ * durante, placar depois. Jogo de outro dia que não `today` ("AAAA-MM-DD", Brasília) leva o dia ("sáb 05/12").
+ */
+export function parseScoreboard(
+  json: unknown,
+  league: string,
+  today?: string
+): WidgetsGame[] {
   const events = ((json ?? {}) as { events?: unknown[] }).events ?? [];
   return events.flatMap(raw => {
     const e = raw as {
       competitions?: { competitors?: EspnCompetitor[] }[];
       date?: string;
-      status?: { type?: { state?: string } };
+      status?: {
+        displayClock?: string;
+        type?: { shortDetail?: string; state?: string };
+      };
     };
     const teams = e.competitions?.[0]?.competitors ?? [];
     const home = teams.find(t => t.homeAway === "home") ?? teams[0];
@@ -357,17 +464,49 @@ export function parseScoreboard(json: unknown, league: string): WidgetsGame[] {
       logo: espnLogo(t?.team?.logo),
       name: name(t),
     });
+    const day = e.date ? spDay(Date.parse(e.date)) : "";
+    const live = state === "in";
+    const detail = e.status?.type?.shortDetail ?? "";
+    const clock = live
+      ? /^HT$|half/i.test(detail)
+        ? "Intervalo"
+        : (e.status?.displayClock ?? "").replace(/\s+/g, "")
+      : "";
     return [
       {
         away: team(away),
         center,
+        ...(clock ? { clock } : {}),
         home: team(home),
         league,
-        live: state === "in",
+        live,
         match,
+        ...(e.date ? { start: e.date } : {}),
+        ...(today && day && day !== today ? { when: dayLabel(day, true) } : {}),
       },
     ];
   });
+}
+
+/**
+ * Os jogos do card: ao vivo primeiro, depois por horário (hoje antes dos próximos dias), até `max`. `lists` são as
+ * ligas, cada uma já com os seus dias.
+ */
+export function pickGames(lists: WidgetsGame[][], max = 12): WidgetsGame[] {
+  return lists
+    .flat()
+    .sort(
+      (a, b) =>
+        Number(b.live) - Number(a.live) ||
+        (a.start ?? "").localeCompare(b.start ?? "")
+    )
+    .slice(0, max);
+}
+
+/** Data da previsão (`{ data: { date: "2026-12-02" } }`) → "terça, 02/12". */
+export function horoscopeDate(json: unknown): string {
+  const date = (json as { data?: { date?: unknown } } | null)?.data?.date;
+  return typeof date === "string" ? dayLabel(date) : "";
 }
 
 /** Texto do horóscopo (`{ data: { horoscope } }` da freehoroscopeapi.com), ainda em inglês. */

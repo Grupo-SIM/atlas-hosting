@@ -1,13 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
   chunkText,
+  dayLabel,
   espnLogo,
   findSign,
+  horoscopeDate,
+  horoscopeLink,
   parseEconomy,
   parseHoroscope,
   parseIbovespa,
   parseScoreboard,
   pctLabel,
+  pickGames,
   splitMatch,
   widgetsStale,
 } from "./hub-widgets.js";
@@ -37,8 +41,13 @@ describe("dados automáticos de Economia, Agenda e Horóscopo", () => {
     expect(eco?.sub).toBe("178.348 pts (+1.774,89)");
     expect(eco?.change).toBeCloseTo(1.005, 2);
     expect(eco?.rows).toEqual([
-      { label: "Dólar Comercial", value: "R$ 5,569" },
-      { label: "Euro Comercial", value: "R$ 6,063" },
+      {
+        change: -0.75,
+        code: "US$",
+        label: "Dólar Comercial",
+        value: "R$ 5,569",
+      },
+      { code: "€", label: "Euro", value: "R$ 6,063" },
     ]);
     // o mais recente dos dois: 30/11/2026 20:42:55 em Brasília
     expect(eco?.updated).toBe("atualizado 30/11/2026 20h42");
@@ -109,6 +118,7 @@ describe("dados automáticos de Economia, Agenda e Horóscopo", () => {
       league: "Brasileirão Série A",
       live: false,
       match: "SAO × CAP · 19:00",
+      start: "2026-12-01T22:00Z",
     });
     expect(games[1]).toMatchObject({
       center: "2 × 1",
@@ -167,5 +177,80 @@ describe("dados automáticos de Economia, Agenda e Horóscopo", () => {
     expect(
       widgetsStale({ ...feed, at: "2026-12-01T11:00:00Z" }, "aries|bra.1", now)
     ).toBe(true);
+  });
+
+  test("moedas: libra e bitcoin (sem centavos), cada uma com a variação do dia", () => {
+    const eco = parseEconomy({
+      BTCBRL: { bid: "337782", pctChange: "0.151" },
+      GBPBRL: { bid: "7.28065", pctChange: "-0.06" },
+      USDBRL: { bid: "5.5922", pctChange: "0.4256" },
+    });
+    expect(eco?.rows.map(r => [r.code, r.value, r.change])).toEqual([
+      ["US$", "R$ 5,592", 0.4256],
+      ["£", "R$ 7,281", -0.06],
+      ["BTC", "R$ 337.782", 0.151],
+    ]);
+  });
+
+  test("gráfico do dia do Ibovespa: fechamentos de 5 em 5 min, no máximo 60 pontos", () => {
+    const closes = Array.from({ length: 85 }, (_, i) => 170000 + i * 10);
+    const eco = parseEconomy(null, {
+      chart: {
+        result: [
+          {
+            indicators: { quote: [{ close: [null, ...closes] }] },
+            meta: {
+              chartPreviousClose: 169000,
+              regularMarketPrice: 170840,
+              regularMarketTime: 1,
+            },
+          },
+        ],
+      },
+    });
+    expect(eco?.spark).toHaveLength(60);
+    expect(eco?.spark?.[0]).toBe(170000);
+    expect(eco?.spark?.[59]).toBe(170840);
+  });
+
+  test("jogos de outro dia levam a data; ao vivo, o minuto; ordem: ao vivo, depois por horário", () => {
+    const ev = (state: string, date: string, extra: object = {}) => ({
+      competitions: [
+        {
+          competitors: [
+            { homeAway: "home", score: "1", team: { abbreviation: "AAA" } },
+            { homeAway: "away", score: "0", team: { abbreviation: "BBB" } },
+          ],
+        },
+      ],
+      date,
+      status: { type: { state }, ...extra },
+    });
+    const [later] = parseScoreboard(
+      { events: [ev("pre", "2026-12-05T15:30Z")] },
+      "Premier League",
+      "2026-12-02"
+    );
+    expect(later?.when).toBe("sáb 05/12");
+    const [live] = parseScoreboard(
+      { events: [ev("in", "2026-12-02T22:00Z", { displayClock: "67'" })] },
+      "Brasileirão",
+      "2026-12-02"
+    );
+    expect(live?.when).toBeUndefined();
+    expect(live?.clock).toBe("67'");
+    const picked = pickGames([[later as never], [live as never]]);
+    expect(picked.map(g => g.live)).toEqual([true, false]);
+  });
+
+  test("horóscopo: dia da previsão e link da página do signo", () => {
+    expect(dayLabel("2026-12-02")).toBe("quarta, 02/12");
+    expect(horoscopeDate({ data: { date: "2026-12-02" } })).toBe(
+      "quarta, 02/12"
+    );
+    expect(horoscopeDate({})).toBe("");
+    expect(horoscopeLink("escorpiao")).toBe(
+      "https://www.personare.com.br/horoscopo-do-dia/escorpiao"
+    );
   });
 });

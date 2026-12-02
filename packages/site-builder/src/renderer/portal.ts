@@ -407,6 +407,24 @@ ${S} .sb-hub-eco-head small{font-size:11px;font-weight:700;letter-spacing:.06em;
 ${S} .sb-hub-eco dl{margin:0;gap:10px 12px}
 ${S} .sb-hub-eco dt{font-weight:400}
 ${S} .sb-hub-eco dd{padding:0;background:none;font-size:14px;font-weight:700;text-align:right}
+${S} .sb-hub-spark-box:empty{display:none}
+${S} .sb-hub-spark{display:block;width:100%;height:44px;margin:-4px 0 10px;overflow:visible}
+${S} .sb-hub-spark .line{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}
+${S} .sb-hub-spark.is-up .line{stroke:#15803d}
+${S} .sb-hub-spark.is-down .line{stroke:#dc2626}
+${S} .sb-hub-spark.is-up .area{fill:rgba(21,128,61,.12)}
+${S} .sb-hub-spark.is-down .area{fill:rgba(220,38,38,.12)}
+${S} .sb-hub-eco dt{display:flex;align-items:center;gap:8px}
+${S} .sb-hub-cur{display:inline-grid;place-items:center;min-width:28px;height:22px;padding:0 5px;border-radius:999px;background:color-mix(in srgb,var(--hc) 12%,transparent);color:var(--hc);font-size:11px;font-style:normal;font-weight:700}
+${S} .sb-hub-eco dd{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+${S} .sb-hub-chg{font-size:11px;font-weight:700;color:var(--sb-muted)}
+${S} .sb-hub-chg.is-up{color:#15803d}
+${S} .sb-hub-chg.is-down{color:#dc2626}
+${S} .sb-hub-game-when{padding:1px 6px;border-radius:4px;background:#f0f0f0;color:var(--sb-fg);font-size:11px;font-weight:700;text-transform:capitalize}
+${S} .sb-hub-horo-day{color:var(--sb-muted)!important;font-weight:400!important;font-size:12px}
+${S} .sb-hub-horo .sb-hub-horo-text{-webkit-line-clamp:4}
+${S} .sb-hub-horo-more{display:inline-block;margin-top:10px;color:var(--hc);font-size:14px;font-weight:700;text-decoration:none}
+${S} .sb-hub-horo-more:hover{text-decoration:underline}
 ${S} .sb-hub-eco-foot,${S} .sb-hub-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:auto;padding-top:12px;border-top:1px solid #e4e4e4;font-size:11px}
 ${S} .sb-hub-eco-foot small:empty,${S} .sb-hub-foot:empty,${S} .sb-hub-horo-icon:empty{display:none}
 ${S} .sb-hub-games{display:flex;flex-direction:column}

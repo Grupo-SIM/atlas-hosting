@@ -1,31 +1,40 @@
 import {
   type Block,
   chunkText,
+  horoscopeDate,
+  horoscopeLink,
   isLeague,
   isSign,
   LEAGUES,
   parseEconomy,
   parseHoroscope,
   parseScoreboard,
+  pickGames,
   SIGNS,
   type Site,
+  spDay,
   type WidgetsData,
 } from "@repo/site-builder";
 
 /**
  * Dados do bloco "Economia, agenda e horóscopo" (Portal) de APIs públicas, com cache em memória — os sites publicados
  * pedem a cada visita, e as APIs gratuitas têm limite:
- * - economia: Ibovespa do Yahoo Finance + dólar e euro da AwesomeAPI, 5 min (uma das duas basta);
- * - jogos do dia: placar da ESPN por liga (data de Brasília), 2 min;
+ * - economia: Ibovespa do Yahoo Finance (com o gráfico do dia) + dólar, euro, libra e bitcoin da AwesomeAPI, 1 min
+ *   (uma das duas basta);
+ * - jogos: placar da ESPN por liga, um dia por vez (a ESPN não aceita período no futebol): hoje (1 min) e, se não
+ *   der 4 jogos, os próximos dias (10 min cada), até 6 dias à frente;
  * - horóscopo: freehoroscopeapi.com (inglês) + tradução do MyMemory, uma vez por signo por dia (a grade de signos do
  *   site pede cada um quando clicado). Se o tradutor recusar (limite diário), sai o texto em inglês e ele só é
  *   tentado de novo depois de 30 min.
  * Falha numa fonte: devolve o último valor bom dela (ou nada) e as outras seguem.
  */
 const CURRENCIES_URL =
-  "https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL";
+  "https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,GBP-BRL,BTC-BRL";
 const IBOVESPA_URL =
-  "https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?interval=1d&range=1d";
+  "https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?interval=5m&range=1d";
+/** Jogos que o card mostra; menos que isso hoje, completa com os próximos dias. */
+const GAMES_WANTED = 4;
+const DAYS_AHEAD = 6;
 /** O Yahoo recusa pedidos sem User-Agent de navegador. */
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -60,7 +69,12 @@ async function getJson(
   headers: Record<string, string> = {}
 ): Promise<unknown> {
   const res = await fetch(url, {
-    headers: { Accept: "application/json", ...headers },
+    // ESPN (e o Yahoo) recusam pedidos sem User-Agent de navegador em alguns ambientes.
+    headers: {
+      Accept: "application/json",
+      "User-Agent": BROWSER_UA,
+      ...headers,
+    },
     redirect: "follow",
     signal: AbortSignal.timeout(8000),
   });
@@ -69,14 +83,14 @@ async function getJson(
 }
 
 /** Data de hoje em Brasília, como a ESPN quer (AAAAMMDD). */
-const todaySp = () =>
+const todaySp = (ahead = 0) =>
   new Intl.DateTimeFormat("en-CA", {
     day: "2-digit",
     month: "2-digit",
     timeZone: "America/Sao_Paulo",
     year: "numeric",
   })
-    .format(new Date())
+    .format(new Date(Date.now() + ahead * 86_400_000))
     .replaceAll("-", "");
 
 /** Até quando não tentar traduzir (o MyMemory recusou, provavelmente pelo limite diário). */
@@ -111,53 +125,77 @@ export async function loadWidgets(query: {
       : ["bra.1"]
   ).slice(0, 3);
   const day = todaySp();
-  const [economia, lists, horo] = await Promise.all([
-    cached("economia", 5 * 60_000, async () => {
+  const todayIso = spDay(Date.now());
+  /** Jogos de uma liga num dia (AAAAMMDD), com cache: hoje 1 min, outros dias 10 min. */
+  const gamesOf = (league: string, date: string) =>
+    cached(
+      `jogos:${league}:${date}`,
+      date === day ? 60_000 : 10 * 60_000,
+      async () =>
+        parseScoreboard(
+          await getJson(scoreboardUrl(league, date)),
+          LEAGUES.find(l => l.value === league)?.label ?? league,
+          todayIso
+        )
+    );
+  const agenda = async () => {
+    const lists = (await Promise.all(leagues.map(l => gamesOf(l, day)))).map(
+      l => l ?? []
+    );
+    const todayCount = lists.flat().length;
+    // Poucos jogos hoje: os próximos dias, um de cada vez, até completar.
+    for (let ahead = 1; ahead <= DAYS_AHEAD; ahead++) {
+      if (lists.flat().length >= GAMES_WANTED) break;
+      const date = todaySp(ahead);
+      const more = await Promise.all(leagues.map(l => gamesOf(l, date)));
+      more.forEach((g, i) => {
+        lists[i]?.push(...(g ?? []));
+      });
+    }
+    return { games: pickGames(lists), today: todayCount > 0 };
+  };
+  const [economia, agendaData, horo] = await Promise.all([
+    cached("economia", 60_000, async () => {
       const [currencies, ibovespa] = await Promise.all([
         getJson(CURRENCIES_URL).catch(() => null),
-        getJson(IBOVESPA_URL, { "User-Agent": BROWSER_UA }).catch(() => null),
+        getJson(IBOVESPA_URL).catch(() => null),
       ]);
       const eco = parseEconomy(currencies, ibovespa);
       if (!eco) throw new Error("cotação sem dados");
       return eco;
     }),
-    Promise.all(
-      leagues.map(league =>
-        cached(`jogos:${league}:${day}`, 2 * 60_000, async () =>
-          parseScoreboard(
-            await getJson(scoreboardUrl(league, day)),
-            LEAGUES.find(l => l.value === league)?.label ?? league
-          )
-        )
-      )
-    ),
+    agenda().catch(() => undefined),
     (async () => {
       const en = await cached(
         `horoscopo-en:${sign.value}:${day}`,
         24 * 60 * 60_000,
         async () => {
-          const text = parseHoroscope(await getJson(horoscopeUrl(sign.en)));
+          const json = await getJson(horoscopeUrl(sign.en));
+          const text = parseHoroscope(json);
           if (!text) throw new Error("horóscopo vazio");
-          return text;
+          return { date: horoscopeDate(json), text };
         }
       );
       if (!en) return undefined;
       const pt = await cached(
         `horoscopo:${sign.value}:${day}`,
         24 * 60 * 60_000,
-        () => translate(en)
+        () => translate(en.text)
       );
-      return pt
-        ? {
-            source: "fonte: Free Horoscope API · tradução automática",
-            text: pt,
-          }
-        : { source: "fonte: Free Horoscope API", text: en };
+      return {
+        date: en.date,
+        link: horoscopeLink(sign.value),
+        ...(pt
+          ? {
+              source: "fonte: Free Horoscope API · tradução automática",
+              text: pt,
+            }
+          : { source: "fonte: Free Horoscope API", text: en.text }),
+      };
     })(),
   ]);
-  const games = lists.filter(l => l !== undefined);
   return {
-    ...(games.length ? { agenda: { games: games.flat() } } : {}),
+    ...(agendaData ? { agenda: agendaData } : {}),
     at: new Date().toISOString(),
     ...(economia ? { economia } : {}),
     ...(horo

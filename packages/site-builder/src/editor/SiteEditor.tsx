@@ -143,6 +143,7 @@ import {
 } from "./site-ops.js";
 import { startSort } from "./sort-drag.js";
 import { splitStackedBlocks } from "./split-sections.js";
+import { keepManualWidgets } from "./widgets-mode.js";
 import { editorCss } from "./styles.js";
 import {
   addFreeMedia,
@@ -3905,7 +3906,8 @@ export function SiteEditor({
   // Portal) viram dois. (2) Site que já estava com anúncios ligados: cria os blocos de anúncio que faltam.
   useEffect(() => {
     const first = siteRef.current;
-    const split = splitStackedBlocks(first);
+    // (3) "Economia, agenda e horóscopo" antigo com valores digitados à mão continua manual (o padrão virou automático).
+    const split = keepManualWidgets(splitStackedBlocks(first));
     const next = first.theme.ads === "on" ? withAdBlocks(split) : split;
     if (next === first) return;
     edit(

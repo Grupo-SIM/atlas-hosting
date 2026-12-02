@@ -30,6 +30,8 @@ export {
 } from "./blocks/hub-videos.js";
 export {
   chunkText,
+  horoscopeDate,
+  horoscopeLink,
   isLeague,
   isSign,
   LEAGUES,
@@ -37,7 +39,9 @@ export {
   parseHoroscope,
   parseIbovespa,
   parseScoreboard,
+  pickGames,
   SIGNS,
+  spDay,
   type WidgetsData,
   widgetsStale,
 } from "./blocks/hub-widgets.js";

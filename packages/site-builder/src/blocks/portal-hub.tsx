@@ -12,11 +12,13 @@ import {
 import { hubVideoList } from "./hub-videos.js";
 import {
   findSign,
+  horoscopeLink,
   LEAGUES,
   pctLabel,
   SIGNS,
   splitMatch,
   type WidgetsData,
+  type WidgetsEconomyRow,
   type WidgetsGame,
   type WidgetsTeam,
 } from "./hub-widgets.js";
@@ -401,7 +403,51 @@ const hubSections = defineBlock(
 const MANUAL = { equals: "no", key: "auto" };
 
 /** Jogos que a Agenda mostra de cara; os outros abrem em "Mais jogos". */
-const GAMES_SHOWN = 3;
+const GAMES_SHOWN = 4;
+
+/** Gráfico do dia do índice (linha e área), em SVG: sobe = verde, cai = vermelho. */
+export function sparkPath(
+  points: number[],
+  w = 100,
+  h = 32
+): { area: string; line: string } {
+  if (points.length < 2) return { area: "", line: "" };
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min || 1;
+  const xy = points.map((v, i) => [
+    (i / (points.length - 1)) * w,
+    h - 2 - ((v - min) / span) * (h - 4),
+  ]);
+  const line = xy
+    .map(([x, y], i) => `${i ? "L" : "M"}${x?.toFixed(1)} ${y?.toFixed(1)}`)
+    .join(" ");
+  return { area: `${line} L${w} ${h} L0 ${h} Z`, line };
+}
+
+function Spark({ points, up }: { points: number[]; up: boolean }) {
+  const { area, line } = sparkPath(points);
+  if (!line) return null;
+  return (
+    <svg
+      aria-hidden="true"
+      className={up ? "sb-hub-spark is-up" : "sb-hub-spark is-down"}
+      preserveAspectRatio="none"
+      viewBox="0 0 100 32"
+    >
+      <path className="area" d={area} />
+      <path className="line" d={line} />
+    </svg>
+  );
+}
+
+/** Variação pequena ao lado do valor de uma moeda: "▲ 0,43%" / "▼ 0,10%". */
+const rowChange = (change?: number) =>
+  typeof change === "number" && Number.isFinite(change) ? (
+    <small className={change < 0 ? "sb-hub-chg is-down" : "sb-hub-chg is-up"}>
+      {pctLabel(change)}
+    </small>
+  ) : null;
 
 function HubTeam({ away, team }: { away?: boolean; team: WidgetsTeam }) {
   const logo = team.logo ? <img alt="" loading="lazy" src={team.logo} /> : null;
@@ -431,7 +477,13 @@ function HubGame({
     <div className={extra ? "sb-hub-game sb-hub-game-x" : "sb-hub-game"}>
       <small className="sb-hub-game-league">
         {game.league}
-        {game.live ? <em className="sb-hub-live">{liveLabel}</em> : null}
+        {game.when ? <b className="sb-hub-game-when">{game.when}</b> : null}
+        {game.live ? (
+          <em className="sb-hub-live">
+            {liveLabel}
+            {game.clock ? ` ${game.clock}` : ""}
+          </em>
+        ) : null}
       </small>
       {home && away ? (
         <div className="sb-hub-game-row">
@@ -463,8 +515,11 @@ const hubWidgets = defineBlock(
     agendaHeadline: str("Jogos de hoje"),
     agendaMore: str("Mais jogos ›"),
     agendaTitle: str("Agenda"),
-    /** "yes" = economia, jogos e horóscopo de APIs públicas (`blocks/hub-widgets.ts`), guardados em `feed`. */
-    auto: z.enum(["yes", "no"]).default("no").catch("no"),
+    /**
+     * "yes" = economia, jogos e horóscopo de APIs públicas (`blocks/hub-widgets.ts`), guardados em `feed`. É o padrão;
+     * bloco antigo com valores digitados à mão ganha `no` ao abrir o editor (`editor/widgets-mode.ts`).
+     */
+    auto: z.enum(["yes", "no"]).default("yes").catch("yes"),
     ecoChange: str("▼ 0,75%"),
     ecoHeadline: str("Ibovespa"),
     ecoNote: str("Valores de exemplo — edite no bloco."),
@@ -478,6 +533,8 @@ const hubWidgets = defineBlock(
     feed: z.record(z.unknown()).default({}),
     horoDates: str("21/03 a 19/04"),
     horoLink: str("Leia a previsão completa ›"),
+    /** Para onde o botão leva; vazio = a previsão do signo na Personare. */
+    horoLinkUrl: str(),
     horoNote: str(""),
     horoSign: str("Áries"),
     horoText: str(
@@ -492,7 +549,7 @@ const hubWidgets = defineBlock(
   {
     fields: [
       {
-        help: "Ligado: o Ibovespa, o dólar e o euro, os jogos do dia e o horóscopo vêm de APIs públicas e se atualizam sozinhos no site. Desligado: você escreve os valores no painel.",
+        help: "Ligado: o Ibovespa (com o gráfico do dia), dólar, euro, libra e bitcoin, os jogos de hoje e dos próximos dias e o horóscopo do dia vêm de APIs públicas gratuitas e se atualizam sozinhos no site (a cada minuto com a página aberta). Desligado: você escreve os valores no painel.",
         key: "auto",
         kind: "switch",
         label: "Dados automáticos (APIs públicas)",
@@ -602,7 +659,13 @@ const hubWidgets = defineBlock(
       {
         key: "horoLink",
         kind: "text",
-        label: "Horóscopo — botão que abre a previsão completa",
+        label: "Horóscopo — texto do botão da previsão completa",
+      },
+      {
+        key: "horoLinkUrl",
+        kind: "url",
+        label:
+          "Horóscopo — link do botão (vazio = previsão do signo na Personare)",
       },
       {
         key: "horoNote",
@@ -658,16 +721,25 @@ const hubWidgets = defineBlock(
               >
                 {change}
               </p>
+              <div className="sb-hub-spark-box" data-w="eco-spark">
+                {eco?.spark ? <Spark points={eco.spark} up={up} /> : null}
+              </div>
               <div className="sb-hub-eco-head">
                 <small>Moedas</small>
                 <small>Compra</small>
               </div>
               <dl data-w="eco-rows">
-                {ecoRows.flatMap((r, i) => [
+                {ecoRows.flatMap((r: WidgetsEconomyRow, i) => [
                   // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
-                  <dt key={`t${i}`}>{r.label}</dt>,
+                  <dt key={`t${i}`}>
+                    {r.code ? <i className="sb-hub-cur">{r.code}</i> : null}
+                    {r.label}
+                  </dt>,
                   // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
-                  <dd key={`d${i}`}>{r.value}</dd>,
+                  <dd key={`d${i}`}>
+                    {r.value}
+                    {rowChange(r.change)}
+                  </dd>,
                 ])}
               </dl>
               <div className="sb-hub-eco-foot">
@@ -681,10 +753,14 @@ const hubWidgets = defineBlock(
           <div className="sb-hub-editoria sb-hub-e1">
             <h2 className="sb-hub-title">{p.agendaTitle}</h2>
             <div className="sb-hub-panel sb-hub-agenda">
-              <b>{p.agendaHeadline}</b>
+              <b data-w="agenda-title">
+                {auto && feed.agenda?.today === false
+                  ? "Próximos jogos"
+                  : p.agendaHeadline}
+              </b>
               <div className="sb-hub-games" data-w="games">
                 {agenda.length === 0 && auto ? (
-                  <small>Sem jogos hoje nesses campeonatos.</small>
+                  <small>Sem jogos nos próximos dias nesses campeonatos.</small>
                 ) : (
                   agenda.slice(0, 12).map((g, i) => (
                     <HubGame
@@ -715,6 +791,11 @@ const hubWidgets = defineBlock(
                   <small data-w="horo-dates">
                     {horo?.dates ?? (auto ? sign.dates : p.horoDates)}
                   </small>
+                  {auto ? (
+                    <small className="sb-hub-horo-day" data-w="horo-date">
+                      {horo?.date ? `Previsão de ${horo.date}` : ""}
+                    </small>
+                  ) : null}
                   <p className="sb-hub-horo-text" data-w="horo-text">
                     {horo?.text ?? p.horoText}
                   </p>
@@ -723,9 +804,27 @@ const hubWidgets = defineBlock(
                   {horoSign?.symbol ?? ""}
                 </span>
               </div>
-              <details className="sb-hub-more-toggle">
-                <summary>{p.horoLink}</summary>
-              </details>
+              {p.horoLink ? (
+                <a
+                  className="sb-hub-horo-more"
+                  data-custom={p.horoLinkUrl ? "1" : undefined}
+                  data-w="horo-link"
+                  href={
+                    p.horoLinkUrl
+                      ? href(ctx, p.horoLinkUrl)
+                      : (horo?.link ??
+                        (horoSign ? horoscopeLink(horoSign.value) : "#"))
+                  }
+                  rel="noopener"
+                  target={
+                    !p.horoLinkUrl || /^https?:/i.test(p.horoLinkUrl)
+                      ? "_blank"
+                      : undefined
+                  }
+                >
+                  {p.horoLink}
+                </a>
+              ) : null}
               {auto ? (
                 <div className="sb-hub-signs">
                   {SIGNS.map(s => (

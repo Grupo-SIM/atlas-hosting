@@ -53,7 +53,7 @@ pelo `onInsertSaved`. Rede nova: acrescente em `SOCIAL_NETWORKS` (o path do `ico
 publicado + `postPath`, com seleção do campo se a área de transferência falhar — e Ir para a página do post, que é o
 `onOpen` do modal).
 
-**Economia, agenda e horóscopo automáticos** (`hubWidgets`, `auto: "yes"`): APIs públicas sem chave — Ibovespa do Yahoo Finance
+**Economia, agenda e horóscopo automáticos** (`hubWidgets`, `auto: "yes"`, o padrão desde 12/2026 — bloco antigo com campos manuais gravados ganha `auto: "no"` ao abrir o editor, `editor/widgets-mode.ts`; todas as chamadas levam User-Agent de navegador, sem ele ESPN e Yahoo respondem 403 em alguns ambientes; gráfico do dia do Ibovespa por `interval=5m`; agenda dia a dia na ESPN, que não aceita período no futebol, até 4 jogos; "Leia a previsão completa" → Personare ou `horoLinkUrl`; o runtime recarrega a cada 60 s): APIs públicas sem chave — Ibovespa do Yahoo Finance
 (`/v8/finance/chart/%5EBVSP`, exige User-Agent de navegador) + dólar/euro comerciais da AwesomeAPI (card no modelo dos portais:
 pontos, %, "Moedas | Compra", "atualizado …" e "fonte: …"; sem o Yahoo, o dólar vira o destaque), placar da ESPN (`?dates=` de Brasília, até 3 ligas;
 escudos por `espnLogo`, 64px pelo `combiner` do CDN; 3 jogos e o resto em "Mais jogos", um `<details>` que mostra os
