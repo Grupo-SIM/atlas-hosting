@@ -23,6 +23,7 @@ const GROUP_LABEL: Record<BlockGroup, string> = {
   kitHeader: "Cabeçalho",
   kitHero: "Hero",
   kitInfo: "Informações e fechamento",
+  kitNews: "Notícias",
   kitSocial: "Prova social",
   kitSocialIcons: "Redes sociais",
   layout: "Estrutura",

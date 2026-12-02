@@ -32,6 +32,7 @@ const GROUPS: { id: BlockGroup; label: string }[] = [
   { id: "kitSocial", label: "Prova social" },
   { id: "kitConversion", label: "Conversão e preços" },
   { id: "kitInfo", label: "Informações e fechamento" },
+  { id: "kitNews", label: "Notícias" },
   { id: "kitSocialIcons", label: "Redes sociais" },
 ];
 
@@ -146,6 +147,18 @@ const r = (x: number, y: number, w: number, h: number, fill = G, rx = 1.5) => (
 
 /** Miniaturas dos elementos prontos: o desenho da seção em linhas e blocos. */
 const KIT_THUMBS: Record<string, ReactNode> = {
+  // Colunista: foto redonda e nome em cima; artigos em linhas entre dois anúncios altos.
+  columnist: [
+    <circle cx="8" cy="8" fill={C} key="foto" r="5" />,
+    r(16, 4, 22, 3, C),
+    r(16, 9, 30, 2),
+    r(4, 17, 10, 24),
+    r(18, 18, 24, 2),
+    r(18, 24, 20, 2),
+    r(18, 30, 24, 2),
+    r(18, 36, 18, 2),
+    r(46, 17, 10, 24),
+  ],
   kitBento: [
     r(4, 4, 34, 17, C, 3),
     r(41, 4, 15, 17, G, 3),

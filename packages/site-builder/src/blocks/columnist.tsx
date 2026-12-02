@@ -93,8 +93,8 @@ const columnist = defineBlock(
         label: "Rótulo dos anúncios (vazio = sem rótulo)",
       },
     ],
-    group: "blog",
-    label: "Colunista: perfil, artigos e anúncios",
+    group: "kitNews",
+    label: "Colunista",
     render: (p, ctx) => {
       const { cat, list } = columnPosts(ctx, p.categorySlug);
       const posts = list.slice(0, p.count);
