@@ -97,6 +97,26 @@ export const siteCss = `
 .sb-news-sidecol[data-ads="2"] .sb-ad-side .sb-ad-box{aspect-ratio:1}
 .sb-news-sidecol[data-ads="3"] .sb-ad-side .sb-ad-box{aspect-ratio:300/250}
 .sb-news-sidecol .sb-ad{padding-block:0}
+.sb-colpage-head{display:flex;align-items:center;gap:24px;margin-bottom:40px}
+.sb-colpage-photo{width:112px;height:112px;flex:none;border-radius:50%;object-fit:cover;overflow:hidden;min-height:0}
+.sb-colpage-name{margin:0 0 8px;font-size:clamp(1.6rem,3vw,2.2rem);line-height:1.1}
+.sb-colpage-bio{margin:0;max-width:720px;color:var(--sb-muted);font-size:17px;line-height:1.5}
+.sb-colpage-body{display:flex;align-items:flex-start;gap:32px}
+.sb-colpage-ad{flex:0 0 300px;position:sticky;top:24px}
+.sb-colpage-ad:empty{display:none}
+.sb-colpage-ad .sb-ad{padding-block:0}
+.sb-colpage-main{flex:1;min-width:0}
+.sb-colpage-list{margin:0;padding:0;list-style:none}
+.sb-colpage-list li{border-bottom:1px solid color-mix(in srgb,var(--sb-fg) 12%,transparent)}
+.sb-colpage-list li:first-child{border-top:1px solid color-mix(in srgb,var(--sb-fg) 12%,transparent)}
+.sb-colpage-list a{display:flex;flex-direction:column;gap:6px;padding:18px 4px;color:inherit;text-decoration:none}
+.sb-colpage-list strong{font-size:19px;line-height:1.3}
+.sb-colpage-list a:hover strong{color:var(--sb-accent)}
+.sb-colpage-list small{color:var(--sb-muted);font-size:13px}
+.sb-colpage-empty{margin:0;padding:24px;border:2px dashed color-mix(in srgb,var(--sb-fg) 20%,transparent);border-radius:8px;text-align:center;color:var(--sb-muted)}
+.sb-colpage-more{display:inline-block;margin-top:20px;color:var(--sb-accent);font-weight:700;text-decoration:none}
+@media (max-width:1100px){.sb-colpage-body{flex-wrap:wrap}.sb-colpage-main{flex:1 1 100%;order:-1}.sb-colpage-ad{position:static;flex:1 1 260px;max-width:300px;margin-inline:auto}}
+@media (max-width:600px){.sb-colpage-head{flex-direction:column;text-align:center}.sb-colpage-photo{width:96px;height:96px}}
 .sb-ad-more{border:2px dashed rgba(127,127,127,.5);border-radius:8px;padding:12px;text-align:center;font-size:13px;line-height:1.35;opacity:.75}
 .sb-btn{display:inline-block;border:0;border-radius:6px;padding:10px 22px;font-weight:600;font-size:16px;cursor:pointer;font-family:var(--sb-font-heading)}
 .sb-btn-lg{font-size:24px;padding:14px 26px}

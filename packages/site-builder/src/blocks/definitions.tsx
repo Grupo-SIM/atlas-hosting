@@ -17,6 +17,7 @@ import { atlasBlocks } from "./atlas.js";
 import { shapeBlocks } from "./basic-shapes.js";
 import { centralBlocks, Eyebrow } from "./central.js";
 import { chartBlocks } from "./charts.js";
+import { columnistBlocks } from "./columnist.js";
 import { consultoriaBlocks } from "./consultoria.js";
 import { corteBlocks } from "./corte.js";
 import { defineBlock } from "./define.js";
@@ -3308,6 +3309,7 @@ export const blockDefinitions: BlockDefinition[] = [
   newsFeed,
   shortVideos,
   ...portalHubBlocks,
+  ...columnistBlocks,
   ...centralBlocks,
   ...marketplaceBlocks,
   ...margemBlocks,
