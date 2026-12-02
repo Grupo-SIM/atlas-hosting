@@ -6158,7 +6158,9 @@ export function SiteEditor({
             "horoHover",
             "Ao passar o mouse",
             "Fundo dos signos ao passar o mouse e do marcado"
-          )
+          ),
+          prop("horoSelBg", "Marcado: fundo", "Fundo do signo marcado"),
+          prop("horoSelText", "Marcado: ícone", "Cor do ícone do signo marcado")
         );
     }
     return {

@@ -524,13 +524,23 @@ const BAR_COLOR =
 /**
  * Cores próprias de uma coluna do "Economia, agenda e horóscopo": a faixa embaixo do título (`--hbar`) e, no
  * Horóscopo, o anel em volta do ícone do signo (`--hring`) e o fundo dos signos da grade ao passar o mouse e no
- * marcado (`--hhover`). Valor vazio ou inválido = a cor padrão da coluna.
+ * marcado (`--hhover`), e o fundo e o ícone do signo marcado (`--hselbg`, `--hseltext`). Valor vazio ou inválido = a
+ * cor padrão da coluna.
  */
-const barStyle = (bar: string, ring = "", hover = "") => {
+const barStyle = (
+  bar: string,
+  ring = "",
+  hover = "",
+  selBg = "",
+  selText = ""
+) => {
   const style: Record<string, string> = {};
   if (bar && BAR_COLOR.test(bar.trim())) style["--hbar"] = bar.trim();
   if (ring && BAR_COLOR.test(ring.trim())) style["--hring"] = ring.trim();
   if (hover && BAR_COLOR.test(hover.trim())) style["--hhover"] = hover.trim();
+  if (selBg && BAR_COLOR.test(selBg.trim())) style["--hselbg"] = selBg.trim();
+  if (selText && BAR_COLOR.test(selText.trim()))
+    style["--hseltext"] = selText.trim();
   return Object.keys(style).length ? (style as CSSProperties) : undefined;
 };
 
@@ -587,6 +597,10 @@ const hubWidgets = defineBlock(
     horoNote: str(""),
     /** Cor do anel em volta do ícone do signo; vazio = um tom claro da cor da coluna. */
     horoRing: str(),
+    /** Fundo do signo marcado na grade; vazio = o mesmo de "ao passar o mouse". */
+    horoSelBg: str(),
+    /** Cor do ícone do signo marcado; vazio = a cor da coluna. */
+    horoSelText: str(),
     horoSign: str("Áries"),
     horoText: str(
       "O céu aponta que o momento pode pedir foco nas prioridades e atenção na área dos prazeres."
@@ -735,6 +749,18 @@ const hubWidgets = defineBlock(
         kind: "color",
         label:
           "Horóscopo — fundo dos signos ao passar o mouse e do marcado (vazio = padrão)",
+      },
+      {
+        key: "horoSelBg",
+        kind: "color",
+        label:
+          "Horóscopo — fundo do signo marcado (vazio = o de passar o mouse)",
+      },
+      {
+        key: "horoSelText",
+        kind: "color",
+        label:
+          "Horóscopo — cor do ícone do signo marcado (vazio = cor da coluna)",
       },
       {
         key: "ctaHoro",
@@ -909,7 +935,13 @@ const hubWidgets = defineBlock(
           </div>
           <div
             className="sb-hub-editoria sb-hub-e2"
-            style={barStyle(p.horoBar, p.horoRing, p.horoHover)}
+            style={barStyle(
+              p.horoBar,
+              p.horoRing,
+              p.horoHover,
+              p.horoSelBg,
+              p.horoSelText
+            )}
           >
             <h2 className="sb-hub-title">{p.horoTitle}</h2>
             <div className="sb-hub-panel sb-hub-horo">
