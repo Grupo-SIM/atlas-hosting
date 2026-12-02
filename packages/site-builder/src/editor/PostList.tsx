@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import type { Post, Site } from "../model/index.js";
 import { Icon } from "./icons.js";
 
@@ -184,9 +192,10 @@ export function PostList({
 }
 
 /**
- * Três pontinhos na linha do post: Trocar de categoria (a lista de categorias abre ali mesmo, com a atual marcada) e
- * Excluir post. O menu abre dentro da linha, embaixo do post, porque o grupo tem rolagem própria e cortaria um menu
- * flutuante. Fecha com Esc ou clicando fora.
+ * Três pontinhos na linha do post: Trocar de categoria (a lista de categorias abre no próprio menu, com a atual
+ * marcada) e Excluir post. O menu flutua por cima da lista, sem empurrar nada: é desenhado fora do grupo (que tem
+ * rolagem própria e cortaria o menu), colado nos pontinhos, e abre para cima quando não cabe embaixo. Fecha com Esc,
+ * clicando fora ou rolando a lista.
  */
 function PostMenu({
   onMove,
@@ -201,22 +210,70 @@ function PostMenu({
 }) {
   const [open, setOpen] = useState<false | "menu" | "move">(false);
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+
+  // Posição do menu na tela, a partir dos pontinhos: embaixo e alinhado à direita; sem espaço embaixo, em cima.
+  useLayoutEffect(() => {
+    if (!(open && button.current)) {
+      setPlace(null);
+      return;
+    }
+    const b = button.current.getBoundingClientRect();
+    const width = Math.min(260, window.innerWidth - 16);
+    const left = Math.max(
+      8,
+      Math.min(b.right - width, window.innerWidth - width - 8)
+    );
+    const below = window.innerHeight - b.bottom - 12;
+    const above = b.top - 12;
+    const want = root.current?.scrollHeight ?? 0;
+    const up = want > below && above > below;
+    setPlace({
+      left,
+      maxHeight: Math.max(120, up ? above : below),
+      width,
+      ...(up
+        ? { bottom: window.innerHeight - b.top + 4 }
+        : { top: b.bottom + 4 }),
+    });
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
+    const inside = (t: EventTarget | null) =>
+      Boolean(
+        t instanceof Node &&
+          (root.current?.contains(t) || button.current?.contains(t))
+      );
     const down = (e: PointerEvent) => {
-      if (!root.current?.parentElement?.contains(e.target as Node))
-        setOpen(false);
+      if (!inside(e.target)) setOpen(false);
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
+    // Rolar a lista (ou a página) tiraria o menu de perto do post: fecha. Rolar dentro do menu não.
+    const scroll = (e: Event) => {
+      if (!inside(e.target)) setOpen(false);
+    };
+    const resize = () => setOpen(false);
     window.addEventListener("pointerdown", down);
     window.addEventListener("keydown", key);
+    window.addEventListener("scroll", scroll, true);
+    window.addEventListener("resize", resize);
     return () => {
       window.removeEventListener("pointerdown", down);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", scroll, true);
+      window.removeEventListener("resize", resize);
     };
   }, [open]);
+
+  // O menu vai para a raiz do editor (as cores e estilos dele valem lá), fora da caixa do grupo.
+  const host =
+    typeof document === "undefined"
+      ? null
+      : (button.current?.closest<HTMLElement>(".sbe") ?? document.body);
 
   const current = post.categoryId ?? null;
   const choices = [
@@ -231,64 +288,77 @@ function PostMenu({
         aria-label={`Opções do post "${post.title}"`}
         className={open ? "sbe-postmore on" : "sbe-postmore"}
         onClick={() => setOpen(o => (o ? false : "menu"))}
+        ref={button}
         title="Opções"
         type="button"
       >
         <Icon name="more-horizontal" size={16} />
       </button>
-      {open ? (
-        <div className="sbe-postmenu" ref={root} role="menu">
-          {open === "menu" ? (
-            <>
-              {onMove ? (
-                <button
-                  onClick={() => setOpen("move")}
-                  role="menuitem"
-                  type="button"
-                >
-                  <Icon name="layers" size={14} />
-                  <span>Trocar de categoria</span>
-                  <Icon name="chevron-right" size={14} />
-                </button>
-              ) : null}
-              {onRemove ? (
-                <button
-                  className="danger"
-                  onClick={() => {
-                    setOpen(false);
-                    onRemove(post);
-                  }}
-                  role="menuitem"
-                  type="button"
-                >
-                  <Icon name="trash-2" size={14} />
-                  <span>Excluir post</span>
-                </button>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <small className="sbe-postmenu-h">Mover para a categoria</small>
-              {choices.map(c => (
-                <button
-                  aria-checked={c.id === current}
-                  className={c.id === current ? "on" : undefined}
-                  key={c.id ?? NONE}
-                  onClick={() => {
-                    setOpen(false);
-                    if (c.id !== current) onMove?.(post, c.id);
-                  }}
-                  role="menuitemradio"
-                  type="button"
-                >
-                  <span>{c.name}</span>
-                  {c.id === current ? <Icon name="check" size={14} /> : null}
-                </button>
-              ))}
-            </>
-          )}
-        </div>
-      ) : null}
+      {open && host
+        ? createPortal(
+            <div
+              className="sbe-postmenu"
+              ref={root}
+              role="menu"
+              style={place ?? { left: -9999, top: 0, visibility: "hidden" }}
+            >
+              {open === "menu" ? (
+                <>
+                  {onMove ? (
+                    <button
+                      onClick={() => setOpen("move")}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <Icon name="layers" size={14} />
+                      <span>Trocar de categoria</span>
+                      <Icon name="chevron-right" size={14} />
+                    </button>
+                  ) : null}
+                  {onRemove ? (
+                    <button
+                      className="danger"
+                      onClick={() => {
+                        setOpen(false);
+                        onRemove(post);
+                      }}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <Icon name="trash-2" size={14} />
+                      <span>Excluir post</span>
+                    </button>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <small className="sbe-postmenu-h">
+                    Mover para a categoria
+                  </small>
+                  {choices.map(c => (
+                    <button
+                      aria-checked={c.id === current}
+                      className={c.id === current ? "on" : undefined}
+                      key={c.id ?? NONE}
+                      onClick={() => {
+                        setOpen(false);
+                        if (c.id !== current) onMove?.(post, c.id);
+                      }}
+                      role="menuitemradio"
+                      type="button"
+                    >
+                      <span>{c.name}</span>
+                      {c.id === current ? (
+                        <Icon name="check" size={14} />
+                      ) : null}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>,
+            host
+          )
+        : null}
     </>
   );
 }

@@ -465,7 +465,7 @@ export const editorCss = `
 .sbe .sbe-postitem .sbe-postrow{padding-right:34px}
 .sbe .sbe-postmore{position:absolute;top:8px;right:6px;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--soft);cursor:pointer}
 .sbe .sbe-postmore:hover,.sbe .sbe-postmore:focus-visible,.sbe .sbe-postmore.on{background:var(--chip);color:var(--ink)}
-.sbe-postmenu{display:flex;flex-direction:column;margin:2px 4px 6px 52px;padding:4px;background:#fff;border:1px solid var(--field);border-radius:10px;box-shadow:0 6px 18px rgba(30,28,24,.12)}
+.sbe-postmenu{position:fixed;z-index:1000;display:flex;flex-direction:column;padding:4px;overflow:auto;overscroll-behavior:contain;background:#fff;border:1px solid var(--field);border-radius:10px;box-shadow:0 12px 32px rgba(30,28,24,.18)}
 .sbe .sbe-postmenu button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:0;border-radius:7px;background:transparent;font-size:13px;text-align:left;color:var(--ink);cursor:pointer}
 .sbe .sbe-postmenu button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbe .sbe-postmenu button:hover{background:var(--chip)}
