@@ -6135,6 +6135,19 @@ export function SiteEditor({
         title,
         value: String(selected.props[key] ?? "") || undefined,
       });
+      // Título de uma coluna (Economia, Agenda, Horóscopo): a linha colorida embaixo dele.
+      const column = el.closest(".sb-hub-title")?.closest(".sb-hub-editoria");
+      const barKey = column?.classList.contains("sb-hub-e0")
+        ? "ecoBar"
+        : column?.classList.contains("sb-hub-e1")
+          ? "agendaBar"
+          : column?.classList.contains("sb-hub-e2")
+            ? "horoBar"
+            : null;
+      if (barKey)
+        blockColors.push(
+          prop(barKey, "Faixa", "Cor da linha colorida embaixo do título")
+        );
       if (el.closest(".sb-hub-horo-icon"))
         blockColors.push(
           prop("horoRing", "Anel", "Cor do anel em volta do ícone")
