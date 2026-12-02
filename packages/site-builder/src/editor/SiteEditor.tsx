@@ -5893,6 +5893,7 @@ export function SiteEditor({
             : "box";
     const cs = getComputedStyle(el);
     const live: LiveText = {
+      align: cs.textAlign,
       bold: Number.parseInt(cs.fontWeight, 10) >= 600,
       italic: cs.fontStyle === "italic",
       size: Number.parseFloat(cs.fontSize) || 16,

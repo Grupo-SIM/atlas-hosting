@@ -2372,13 +2372,14 @@ export function Inspector({
             </div>
             <div className="sbe-line">
               <span>Alinhamento</span>
-              <div style={{ width: 110 }}>
+              <div style={{ width: 144 }}>
                 <Seg
                   onPick={v => set("textAlign", "Alinhamento")(v)}
                   options={[
                     { icon: "align-left", value: "left" },
                     { icon: "align-center", value: "center" },
                     { icon: "align-right", value: "right" },
+                    { icon: "align-justify", value: "justify" },
                   ]}
                   value={(st.textAlign as string | undefined) ?? "left"}
                 />

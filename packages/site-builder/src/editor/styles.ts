@@ -198,6 +198,7 @@ export const editorCss = `
 .sbq-use{flex:none;height:30px;padding:0 10px;border:0;border-radius:8px;background:var(--ink);color:#fff}
 .sbq-use:disabled{opacity:.4}
 .sbe .sbq-font{width:130px;height:30px;padding:0 6px}
+.sbq-align{display:flex;gap:2px;margin:0;padding:0;border:0;min-width:0}
 .sbq-size{display:flex;align-items:center;border:1px solid var(--field);border-radius:8px;overflow:hidden}
 .sbq-size button{width:24px;height:28px;border:0;background:#fff;color:var(--ink);font-size:14px}
 .sbe .sbq-size input[type=number]{width:46px;height:28px;padding:0;border:0;border-radius:0;text-align:center}

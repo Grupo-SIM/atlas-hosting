@@ -455,7 +455,7 @@ ${S} .sb-hub-signs button.is-on{background:var(--hc);color:#fff}
 /* Economia, agenda e horóscopo: cartões no desenho do protótipo (título com barra, cartão de 440px, botão embaixo). */
 ${S} .sb-hub-widgets .sb-hub-editoria{display:flex;flex-direction:column;gap:20px}
 ${S} .sb-hub-widgets .sb-hub-title{margin:0;padding-bottom:12px;font-size:26px;font-weight:700}
-${S} .sb-hub-widgets .sb-hub-title::after{content:"";position:absolute;left:0;bottom:-2px;width:110px;height:3px;background:var(--hc)}
+${S} .sb-hub-widgets .sb-hub-title::after{content:"";position:absolute;left:0;bottom:-2px;width:110px;height:3px;background:var(--hbar,var(--hc))}
 ${S} .sb-hub-widgets .sb-hub-e1 .sb-hub-title::after{width:100px}
 ${S} .sb-hub-widgets .sb-hub-e2 .sb-hub-title::after{width:130px}
 ${S} .sb-hub-widgets .sb-hub-panel{flex:1;gap:0;padding:20px 22px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.08);min-height:440px;box-sizing:border-box}
@@ -483,7 +483,7 @@ ${S} .sb-hub-widgets .sb-hub-horo-top{gap:16px}
 ${S} .sb-hub-widgets .sb-hub-horo-top>div{gap:6px}
 ${S} .sb-hub-widgets .sb-hub-horo-text{margin-top:4px;color:#444;line-height:1.55}
 ${S} .sb-hub-widgets .sb-hub-horo-more{margin-top:6px}
-${S} .sb-hub-widgets .sb-hub-horo-icon{width:62px;height:62px;margin:11px;font-size:34px;box-shadow:0 0 0 11px color-mix(in srgb,var(--hc) 15%,transparent)}
+${S} .sb-hub-widgets .sb-hub-horo-icon{width:62px;height:62px;margin:11px;font-size:34px;box-shadow:0 0 0 11px var(--hring,color-mix(in srgb,var(--hc) 15%,transparent))}
 ${S} .sb-hub-widgets .sb-hub-signs{margin-top:20px;padding:14px 0;justify-items:center;border-bottom:1px solid #e8e8e8;border-top-color:#e8e8e8}
 ${S} .sb-hub-widgets .sb-hub-signs button{width:44px;height:44px;aspect-ratio:auto;font-size:22px;color:#666}
 ${S} .sb-hub-widgets .sb-hub-signs button:hover,${S} .sb-hub-widgets .sb-hub-signs button.is-on{background:color-mix(in srgb,var(--hc) 15%,transparent)}

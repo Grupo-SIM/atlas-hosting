@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { z } from "zod";
 import type { Site } from "../model/index.js";
 import { defineBlock } from "./define.js";
@@ -517,8 +518,24 @@ function HubGame({
   );
 }
 
+const BAR_COLOR =
+  /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%]+\)|var\(--[\w-]+\)|[a-z]+)$/i;
+
+/**
+ * Cores próprias de uma coluna do "Economia, agenda e horóscopo": a faixa embaixo do título (`--hbar`) e, no
+ * Horóscopo, o anel em volta do ícone do signo (`--hring`). Valor vazio ou inválido = a cor padrão da coluna.
+ */
+const barStyle = (bar: string, ring = "") => {
+  const style: Record<string, string> = {};
+  if (bar && BAR_COLOR.test(bar.trim())) style["--hbar"] = bar.trim();
+  if (ring && BAR_COLOR.test(ring.trim())) style["--hring"] = ring.trim();
+  return Object.keys(style).length ? (style as CSSProperties) : undefined;
+};
+
 const hubWidgets = defineBlock(
   z.object({
+    /** Cor da faixa embaixo do título de cada coluna; vazio = a cor da coluna (tema, verde, laranja). */
+    agendaBar: str(),
     agendaGames: z
       .array(
         z.object({
@@ -546,6 +563,7 @@ const hubWidgets = defineBlock(
     ctaEcoUrl: str(),
     ctaHoro: str("Mais Entretenimento"),
     ctaHoroUrl: str(),
+    ecoBar: str(),
     ecoChange: str("▼ 0,75%"),
     ecoHeadline: str("Ibovespa"),
     ecoNote: str("Valores de exemplo — edite no bloco."),
@@ -557,11 +575,14 @@ const hubWidgets = defineBlock(
     ecoTitle: str("Economia"),
     /** Últimos dados buscados (o site publicado sai com eles e o script atualiza ao abrir). */
     feed: z.record(z.unknown()).default({}),
+    horoBar: str(),
     horoDates: str("21/03 a 19/04"),
     horoLink: str("Leia a previsão completa ›"),
     /** Para onde o botão leva; vazio = a previsão do signo na Personare. */
     horoLinkUrl: str(),
     horoNote: str(""),
+    /** Cor do anel em volta do ícone do signo; vazio = um tom claro da cor da coluna. */
+    horoRing: str(),
     horoSign: str("Áries"),
     horoText: str(
       "O céu aponta que o momento pode pedir foco nas prioridades e atenção na área dos prazeres."
@@ -598,6 +619,11 @@ const hubWidgets = defineBlock(
         showWhen: { equals: "yes", key: "auto" },
       },
       { key: "ecoTitle", kind: "text", label: "Economia — título da coluna" },
+      {
+        key: "ecoBar",
+        kind: "color",
+        label: "Economia — cor da faixa embaixo do título (vazio = padrão)",
+      },
       {
         key: "ctaEco",
         kind: "text",
@@ -644,6 +670,11 @@ const hubWidgets = defineBlock(
       },
       { key: "agendaTitle", kind: "text", label: "Agenda — título da coluna" },
       {
+        key: "agendaBar",
+        kind: "color",
+        label: "Agenda — cor da faixa embaixo do título (vazio = padrão)",
+      },
+      {
         key: "ctaAgenda",
         kind: "text",
         label: "Agenda — texto do botão embaixo (vazio = sem botão)",
@@ -684,6 +715,17 @@ const hubWidgets = defineBlock(
         label: "Agenda — botão que mostra os outros jogos",
       },
       { key: "horoTitle", kind: "text", label: "Horóscopo — título da coluna" },
+      {
+        key: "horoBar",
+        kind: "color",
+        label: "Horóscopo — cor da faixa embaixo do título (vazio = padrão)",
+      },
+      {
+        key: "horoRing",
+        kind: "color",
+        label:
+          "Horóscopo — cor do anel em volta do ícone do signo (vazio = padrão)",
+      },
       {
         key: "ctaHoro",
         kind: "text",
@@ -766,7 +808,7 @@ const hubWidgets = defineBlock(
               : undefined
           }
         >
-          <div className="sb-hub-editoria sb-hub-e0">
+          <div className="sb-hub-editoria sb-hub-e0" style={barStyle(p.ecoBar)}>
             <h2 className="sb-hub-title">{p.ecoTitle}</h2>
             <div className="sb-hub-panel sb-hub-eco">
               <b data-w="eco-title">{eco?.headline ?? p.ecoHeadline}</b>
@@ -814,7 +856,10 @@ const hubWidgets = defineBlock(
               </a>
             ) : null}
           </div>
-          <div className="sb-hub-editoria sb-hub-e1">
+          <div
+            className="sb-hub-editoria sb-hub-e1"
+            style={barStyle(p.agendaBar)}
+          >
             <h2 className="sb-hub-title">{p.agendaTitle}</h2>
             <div className="sb-hub-panel sb-hub-agenda">
               <b data-w="agenda-title">
@@ -852,7 +897,10 @@ const hubWidgets = defineBlock(
               </a>
             ) : null}
           </div>
-          <div className="sb-hub-editoria sb-hub-e2">
+          <div
+            className="sb-hub-editoria sb-hub-e2"
+            style={barStyle(p.horoBar, p.horoRing)}
+          >
             <h2 className="sb-hub-title">{p.horoTitle}</h2>
             <div className="sb-hub-panel sb-hub-horo">
               <div className="sb-hub-horo-top">

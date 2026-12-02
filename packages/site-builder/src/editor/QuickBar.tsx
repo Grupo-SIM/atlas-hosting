@@ -257,6 +257,8 @@ export type QuickKind = "box" | "image" | "text" | "video";
 
 /** Como o texto está agora na tela (lido do DOM), para os botões mostrarem o estado certo. */
 export interface LiveText {
+  /** Alinhamento calculado (`text-align`), para marcar o botão certo quando o item não tem um próprio. */
+  align?: string;
   bold: boolean;
   italic: boolean;
   size: number;
@@ -757,6 +759,21 @@ function EffectsMenu({
   );
 }
 
+const TEXT_ALIGNS = [
+  { icon: "align-left", label: "Alinhar à esquerda", value: "left" },
+  { icon: "align-center", label: "Centralizar", value: "center" },
+  { icon: "align-right", label: "Alinhar à direita", value: "right" },
+  { icon: "align-justify", label: "Justificar", value: "justify" },
+] as const;
+
+/** `start`/`end` (o padrão do navegador) contam como esquerda/direita. */
+const normalizeAlign = (v: string | undefined) =>
+  v === "start" || v === "-webkit-left"
+    ? "left"
+    : v === "end" || v === "-webkit-right"
+      ? "right"
+      : v;
+
 const Toggle = ({
   children,
   on,
@@ -828,7 +845,10 @@ export function QuickBar({
   /** Painéis em gaveta (tablet/celular): abre o painel "Editar" com o item. Sem isso, o painel já está ao lado. */
   onOpenPanel?: () => void;
   onPickLayer: (blockId: string, path: string, label: string) => void;
-  onStyle: (patch: Record<string, string | number>, what: string) => void;
+  onStyle: (
+    patch: Record<string, string | number | undefined>,
+    what: string
+  ) => void;
   /** O bloco lista posts: aparece o menu "Posts" (de onde vêm os posts). */
   posts?: QuickPosts;
   resolve: (color: string) => string;
@@ -845,6 +865,9 @@ export function QuickBar({
   const underline = style.textDecoration
     ? String(style.textDecoration).includes("underline")
     : (liveText?.underline ?? false);
+  const align = normalizeAlign(
+    typeof style.textAlign === "string" ? style.textAlign : liveText?.align
+  );
   const textColor =
     typeof style.color === "string" ? resolve(style.color) : liveColors?.color;
   const bg =
@@ -998,6 +1021,31 @@ export function QuickBar({
               resolve={resolve}
               value={textColor}
             />
+          ) : null}
+          {hasText ? (
+            <fieldset aria-label="Alinhamento do texto" className="sbq-align">
+              {TEXT_ALIGNS.map(a => (
+                <Toggle
+                  key={a.value}
+                  on={align === a.value}
+                  onClick={() =>
+                    // Clicar no que já está marcado volta ao padrão do bloco (sem alinhamento próprio).
+                    onStyle(
+                      {
+                        textAlign:
+                          align === a.value && style.textAlign
+                            ? undefined
+                            : a.value,
+                      },
+                      "Alinhamento"
+                    )
+                  }
+                  title={a.label}
+                >
+                  <Icon name={a.icon} size={14} />
+                </Toggle>
+              ))}
+            </fieldset>
           ) : null}
           {kind === "text" ? (
             <>

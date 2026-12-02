@@ -32,6 +32,11 @@ const nodes: Record<string, Node> = {
     ["rect", { height: "6", rx: "2", width: "9", x: "9", y: "14" }],
     ["path", { d: "M22 22V2" }],
   ],
+  "align-justify": [
+    ["path", { d: "M3 6h18" }],
+    ["path", { d: "M3 12h18" }],
+    ["path", { d: "M3 18h18" }],
+  ],
   "align-left": [
     ["path", { d: "M15 12H3" }],
     ["path", { d: "M17 18H3" }],
