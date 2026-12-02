@@ -50,8 +50,62 @@ import {
   removeContent,
 } from "./post-draft.js";
 import { RichTextField } from "./RichTextField.js";
+import { addCategory } from "./site-ops.js";
 
 /** Uma alteração salva pelo modal (vai para o histórico do editor). */
+/** Opção "+ Nova categoria…" da lista de abas: abre o campo para criar ali mesmo. */
+const NEW_CATEGORY = "__nova-categoria__";
+
+/**
+ * Campo para criar uma categoria sem sair do modal (Enter ou "Criar"; Esc cancela). Categoria com o mesmo nome de uma
+ * que já existe não é criada de novo: a existente é escolhida.
+ */
+function NewCategoryField({
+  onCancel,
+  onCreate,
+}: {
+  onCancel: () => void;
+  onCreate: (name: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const ok = name.trim().length > 0;
+  return (
+    <div className="sbe-newcat">
+      <input
+        aria-label="Nome da nova categoria"
+        // biome-ignore lint/a11y/noAutofocus: o campo aparece porque a pessoa escolheu criar a categoria agora
+        autoFocus
+        maxLength={60}
+        onChange={e => setName(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === "Enter" && ok) {
+            e.preventDefault();
+            onCreate(name.trim());
+          }
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            onCancel();
+          }
+        }}
+        placeholder="Nome da categoria (ex.: Colunistas)"
+        type="text"
+        value={name}
+      />
+      <button
+        className="sbe-btn dark"
+        disabled={!ok}
+        onClick={() => onCreate(name.trim())}
+        type="button"
+      >
+        Criar
+      </button>
+      <button className="sbe-btn" onClick={onCancel} type="button">
+        Cancelar
+      </button>
+    </div>
+  );
+}
+
 export interface AppliedEdit {
   kind: "Editado" | "Novo" | "Removido";
   label: string;
@@ -260,6 +314,18 @@ export function PostModal({
     setForm(post ? postToForm(post) : null);
   }, [path]);
 
+  /** "+ Nova categoria…" aberto: em qual lista (a do post aberto ou a da aba do post novo). */
+  const [creatingCat, setCreatingCat] = useState<"form" | "tab" | null>(null);
+  /** Cria a categoria (ou acha a de mesmo nome), grava no site e devolve o valor dela na lista (`cat:<id>`). */
+  const createCategory = (name: string): string => {
+    const norm = (v: string) => v.trim().toLowerCase();
+    const same = site.categories.find(c => norm(c.name) === norm(name));
+    if (same) return `cat:${same.id}`;
+    const next = addCategory(site, name);
+    const cat = next.categories[next.categories.length - 1];
+    onApply({ kind: "Novo", label: `Categoria · ${name}`, site: next });
+    return cat ? `cat:${cat.id}` : "";
+  };
   const goTab = (value: string) => {
     setTab(value);
     // Criando um post: a aba é a categoria dele, e a prévia continua mostrando o post novo.
@@ -557,7 +623,11 @@ export function PostModal({
                   <label className="sbe-field">
                     <span>Aba (categoria do post)</span>
                     <select
-                      onChange={e => setF({ category: e.target.value })}
+                      onChange={e => {
+                        if (e.target.value === NEW_CATEGORY)
+                          setCreatingCat("form");
+                        else setF({ category: e.target.value });
+                      }}
                       value={form.category}
                     >
                       {targets.categories.map(o => (
@@ -565,8 +635,19 @@ export function PostModal({
                           {o.label}
                         </option>
                       ))}
+                      <option value={NEW_CATEGORY}>+ Nova categoria…</option>
                     </select>
                   </label>
+                  {creatingCat === "form" ? (
+                    <NewCategoryField
+                      onCancel={() => setCreatingCat(null)}
+                      onCreate={name => {
+                        const value = createCategory(name);
+                        setCreatingCat(null);
+                        if (value) setF({ category: value });
+                      }}
+                    />
+                  ) : null}
                   {front ? (
                     <LayoutPicker
                       cover={form.media}
@@ -614,15 +695,35 @@ export function PostModal({
                     <span>
                       {pagesMode ? "Aba (página)" : "Aba (categoria do post)"}
                     </span>
-                    <select onChange={e => goTab(e.target.value)} value={tab}>
+                    <select
+                      onChange={e => {
+                        if (e.target.value === NEW_CATEGORY)
+                          setCreatingCat("tab");
+                        else goTab(e.target.value);
+                      }}
+                      value={tab}
+                    >
                       {tabs.map(o => (
                         <option key={o.value} value={o.value}>
                           {o.label}
                         </option>
                       ))}
+                      {pagesMode ? null : (
+                        <option value={NEW_CATEGORY}>+ Nova categoria…</option>
+                      )}
                     </select>
                     <small>Escolha aqui ou clique na aba no menu da prévia.</small>
                   </label>
+                  {creatingCat === "tab" ? (
+                    <NewCategoryField
+                      onCancel={() => setCreatingCat(null)}
+                      onCreate={name => {
+                        const value = createCategory(name);
+                        setCreatingCat(null);
+                        if (value) goTab(value);
+                      }}
+                    />
+                  ) : null}
                   {blockId ? (
                     <div className="sbe-post-editing">
                       <span>Alterando um post desta página.</span>

@@ -399,6 +399,14 @@ export function ContentPanel({
           />
           <PostList
             currentId={currentPost?.id}
+            onMove={(p, categoryId) =>
+              edit(updatePost(site, p.id, { categoryId }), {
+                label: `Categoria · ${p.title} → ${
+                  site.categories.find(c => c.id === categoryId)?.name ??
+                  "Sem categoria"
+                }`,
+              })
+            }
             onOpen={p => goTo(`/${p.slug}/`)}
             onRemove={askRemovePost}
             site={site}
@@ -664,7 +672,9 @@ function MenuSection({
                 items={site.menu}
                 make={() => ({ href: "/", label: "Novo item" })}
                 name="Menu"
-                onChange={(next, meta) => edit(setMenu(site, next), meta)}
+                onChange={(next, meta, base) =>
+                  edit(setMenu(base ?? site, next), meta)
+                }
                 set={(m, v) => ({ ...m, href: v.url, label: v.label })}
                 site={site}
               />
@@ -685,9 +695,11 @@ function MenuSection({
               items={ownLinks(block, key)}
               make={() => ({ label: "Novo item", url: "/" })}
               name={name}
-              onChange={(next, meta) =>
+              onChange={(next, meta, base) =>
                 edit(
-                  updateBlockProps(site, place.blockId, { [key]: next }),
+                  updateBlockProps(base ?? site, place.blockId, {
+                    [key]: next,
+                  }),
                   meta
                 )
               }
@@ -725,15 +737,40 @@ function MenuSection({
  * sozinho). Com o switch "Link externo" ligado: um campo para colar o endereço de fora (outro site, WhatsApp…).
  * Desligar volta para a página ou categoria com o mesmo nome do item (ou a inicial).
  */
+/** Dá para criar uma categoria com o texto do item: tem nome e ainda não existe categoria com ele. */
+function canCreateCategory(site: Site, label: string): boolean {
+  const norm = (v: string) =>
+    v
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+  const name = norm(label);
+  return (
+    Boolean(name) &&
+    name !== "novo item" &&
+    !site.categories.some(c => norm(c.name) === name)
+  );
+}
+
+/** Valor da opção "+ Criar categoria" no select do link. */
+const NEW_CATEGORY = "__nova-categoria__";
+
 function LinkField({
   label,
   onChange,
+  onCreateCategory,
   site,
   value,
 }: {
   /** Texto do item: ao desligar o externo, o sistema acha a página com esse nome. */
   label: string;
   onChange: (href: string) => void;
+  /**
+   * Item sem página nem categoria com o nome dele ("XPTO"): a opção "+ Criar categoria" cria a categoria e aponta o
+   * item para ela — a aba vira uma categoria de verdade (aparece no Novo post e no Trocar de categoria).
+   */
+  onCreateCategory?: (name: string) => void;
   site: Site;
   value: string;
 }) {
@@ -761,7 +798,11 @@ function LinkField({
         </>
       ) : (
         <select
-          onChange={e => onChange(e.target.value)}
+          onChange={e => {
+            if (e.target.value === NEW_CATEGORY)
+              onCreateCategory?.(label.trim());
+            else onChange(e.target.value);
+          }}
           value={target ? target.href : value}
         >
           {(["Páginas", "Categorias"] as const).map(group =>
@@ -782,6 +823,11 @@ function LinkField({
               Outro endereço do site: {value || "—"}
             </option>
           )}
+          {onCreateCategory && canCreateCategory(site, label) ? (
+            <option value={NEW_CATEGORY}>
+              + Criar a categoria “{label.trim()}”
+            </option>
+          ) : null}
         </select>
       )}
       <div className="sbe-line sbe-linkfield-ext">
@@ -826,7 +872,8 @@ function LinkListEditor<T>({
   make: () => T;
   /** Nome da lista no histórico ("Menu", "Rodapé"…). */
   name: string;
-  onChange: (next: T[], meta: EditMeta) => void;
+  /** `base`: site já com outra mudança junto (ex.: a categoria nova criada pelo item), aplicado numa edição só. */
+  onChange: (next: T[], meta: EditMeta, base?: Site) => void;
   set: (item: T, value: OwnLink) => T;
   site: Site;
 }) {
@@ -863,6 +910,16 @@ function LinkListEditor<T>({
                   label: `${name} · ${v.label}`,
                 })
               }
+              onCreateCategory={categoryName => {
+                const withCat = addCategory(site, categoryName);
+                const cat = withCat.categories[withCat.categories.length - 1];
+                if (!cat) return;
+                onChange(
+                  patch({ ...v, url: `/category/${cat.slug}/` }),
+                  { kind: "Novo", label: `Categoria · ${categoryName}` },
+                  withCat
+                );
+              }}
               site={site}
               value={v.url}
             />

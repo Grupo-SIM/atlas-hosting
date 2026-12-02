@@ -463,10 +463,19 @@ export const editorCss = `
 .sbe-postrow em.draft{background:#f5a6231f;color:#a36100}
 .sbe-postitem{position:relative}
 .sbe .sbe-postitem .sbe-postrow{padding-right:34px}
-.sbe .sbe-postdel{position:absolute;top:50%;right:6px;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--soft);cursor:pointer}
-.sbe .sbe-postdel:hover,.sbe .sbe-postdel:focus-visible{background:#fff;color:var(--danger);box-shadow:0 0 0 1px var(--line)}
-.sbe .sbe-postrow.on+.sbe-postdel{color:#ffffffb3}
-.sbe .sbe-postrow.on+.sbe-postdel:hover,.sbe .sbe-postrow.on+.sbe-postdel:focus-visible{color:var(--danger)}
+.sbe .sbe-postmore{position:absolute;top:8px;right:6px;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--soft);cursor:pointer}
+.sbe .sbe-postmore:hover,.sbe .sbe-postmore:focus-visible,.sbe .sbe-postmore.on{background:var(--chip);color:var(--ink)}
+.sbe-postmenu{display:flex;flex-direction:column;margin:2px 4px 6px 52px;padding:4px;background:#fff;border:1px solid var(--field);border-radius:10px;box-shadow:0 6px 18px rgba(30,28,24,.12)}
+.sbe .sbe-postmenu button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:0;border-radius:7px;background:transparent;font-size:13px;text-align:left;color:var(--ink);cursor:pointer}
+.sbe .sbe-postmenu button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe .sbe-postmenu button:hover{background:var(--chip)}
+.sbe .sbe-postmenu button.danger{color:var(--danger)}
+.sbe .sbe-postmenu button.on{font-weight:600;color:var(--violet)}
+.sbe-newcat{display:flex;gap:6px;align-items:center;margin:-4px 0 12px}
+.sbe-newcat input{flex:1;min-width:0}
+.sbe-postmenu-h{padding:4px 10px 6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.sbe .sbe-postrow.on+.sbe-postmore{color:#ffffffb3}
+.sbe .sbe-postrow.on+.sbe-postmore:hover,.sbe .sbe-postrow.on+.sbe-postmore:focus-visible,.sbe .sbe-postrow.on+.sbe-postmore.on{color:var(--ink)}
 .sbe-checklist{margin:0;padding:0;border:0;min-width:0;flex-direction:row;flex-wrap:wrap;gap:6px}
 .sbe-checklist legend{width:100%;padding:0;margin-bottom:4px}
 .sbe-checklist label{display:flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--field);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer}

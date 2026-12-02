@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Post, Site } from "../model/index.js";
 import { Icon } from "./icons.js";
 
@@ -21,17 +21,21 @@ const fold = (text: string) =>
 /**
  * Lista de posts da aba Páginas → Posts: busca, filtro por categoria e grupos por categoria (do mais novo para o
  * mais antigo), cada post com a capa, a data e os selos de rascunho e de origem (Produção de Conteúdo).
- * O grupo do post aberto começa aberto; com busca, todos abrem. Cada linha tem a lixeira (`onRemove`).
+ * O grupo do post aberto começa aberto; com busca, todos abrem. Cada linha tem os três pontinhos: Trocar de categoria
+ * (`onMove`) e Excluir post (`onRemove`).
  */
 export function PostList({
   currentId,
+  onMove,
   onOpen,
   onRemove,
   site,
 }: {
   currentId?: string;
+  /** "Trocar de categoria" no menu do post (`null` = sem categoria). */
+  onMove?: (post: Post, categoryId: string | null) => void;
   onOpen: (post: Post) => void;
-  /** Lixeira na linha do post (pede a confirmação de quem chama). */
+  /** "Excluir post" no menu do post (pede a confirmação de quem chama). */
   onRemove?: (post: Post) => void;
   site: Site;
 }) {
@@ -124,7 +128,7 @@ export function PostList({
               <ul>
                 {g.posts.map(p => (
                   <li
-                    className={onRemove ? "sbe-postitem" : undefined}
+                    className={onRemove || onMove ? "sbe-postitem" : undefined}
                     key={p.id}
                   >
                     <button
@@ -160,16 +164,13 @@ export function PostList({
                         </small>
                       </span>
                     </button>
-                    {onRemove ? (
-                      <button
-                        aria-label={`Excluir o post "${p.title}"`}
-                        className="sbe-postdel"
-                        onClick={() => onRemove(p)}
-                        title="Excluir post"
-                        type="button"
-                      >
-                        <Icon name="trash-2" size={14} />
-                      </button>
+                    {onRemove || onMove ? (
+                      <PostMenu
+                        onMove={onMove}
+                        onRemove={onRemove}
+                        post={p}
+                        site={site}
+                      />
                     ) : null}
                   </li>
                 ))}
@@ -179,5 +180,115 @@ export function PostList({
         ))
       )}
     </div>
+  );
+}
+
+/**
+ * Três pontinhos na linha do post: Trocar de categoria (a lista de categorias abre ali mesmo, com a atual marcada) e
+ * Excluir post. O menu abre dentro da linha, embaixo do post, porque o grupo tem rolagem própria e cortaria um menu
+ * flutuante. Fecha com Esc ou clicando fora.
+ */
+function PostMenu({
+  onMove,
+  onRemove,
+  post,
+  site,
+}: {
+  onMove?: (post: Post, categoryId: string | null) => void;
+  onRemove?: (post: Post) => void;
+  post: Post;
+  site: Site;
+}) {
+  const [open, setOpen] = useState<false | "menu" | "move">(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      if (!root.current?.parentElement?.contains(e.target as Node))
+        setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  const current = post.categoryId ?? null;
+  const choices = [
+    ...site.categories.map(c => ({ id: c.id as string | null, name: c.name })),
+    { id: null, name: "Sem categoria" },
+  ];
+
+  return (
+    <>
+      <button
+        aria-expanded={Boolean(open)}
+        aria-label={`Opções do post "${post.title}"`}
+        className={open ? "sbe-postmore on" : "sbe-postmore"}
+        onClick={() => setOpen(o => (o ? false : "menu"))}
+        title="Opções"
+        type="button"
+      >
+        <Icon name="more-horizontal" size={16} />
+      </button>
+      {open ? (
+        <div className="sbe-postmenu" ref={root} role="menu">
+          {open === "menu" ? (
+            <>
+              {onMove ? (
+                <button
+                  onClick={() => setOpen("move")}
+                  role="menuitem"
+                  type="button"
+                >
+                  <Icon name="layers" size={14} />
+                  <span>Trocar de categoria</span>
+                  <Icon name="chevron-right" size={14} />
+                </button>
+              ) : null}
+              {onRemove ? (
+                <button
+                  className="danger"
+                  onClick={() => {
+                    setOpen(false);
+                    onRemove(post);
+                  }}
+                  role="menuitem"
+                  type="button"
+                >
+                  <Icon name="trash-2" size={14} />
+                  <span>Excluir post</span>
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <small className="sbe-postmenu-h">Mover para a categoria</small>
+              {choices.map(c => (
+                <button
+                  aria-checked={c.id === current}
+                  className={c.id === current ? "on" : undefined}
+                  key={c.id ?? NONE}
+                  onClick={() => {
+                    setOpen(false);
+                    if (c.id !== current) onMove?.(post, c.id);
+                  }}
+                  role="menuitemradio"
+                  type="button"
+                >
+                  <span>{c.name}</span>
+                  {c.id === current ? <Icon name="check" size={14} /> : null}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      ) : null}
+    </>
   );
 }
