@@ -3938,18 +3938,27 @@ export function SiteEditor({
         : null;
     const index = col ? Number(col.dataset.sbItem) : Number.NaN;
     const items = per ? block.props[per.list] : undefined;
+    // Bloco salvo antes de ter a lista (ex.: Vitrine): a área ainda sem entrada começa vazia e é criada na escolha.
     const entry =
-      per && Array.isArray(items) && Number.isInteger(index)
-        ? (items[index] as Record<string, unknown> | undefined)
+      per && col && Number.isInteger(index) && index >= 0
+        ? ((Array.isArray(items)
+            ? (items[index] as Record<string, unknown> | undefined)
+            : undefined) ?? {})
         : undefined;
     if (per && entry) {
       const category = String(entry[per.category] ?? "").trim();
       const skip = per.skip ? Number(entry[per.skip]) || 0 : 0;
-      const name = String(entry.title ?? "").trim() || `${index + 1}`;
+      const name =
+        String(entry.title ?? "").trim() ||
+        per.labels?.[index] ||
+        `${index + 1}`;
       return {
         item: name,
         onChange: next => {
-          const list = [...(items as Record<string, unknown>[])];
+          const list = Array.isArray(items)
+            ? [...(items as Record<string, unknown>[])]
+            : [];
+          for (let i = list.length; i < index; i++) list[i] = {};
           list[index] = {
             ...entry,
             [per.category]: next?.category?.trim() ?? "",

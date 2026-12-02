@@ -81,51 +81,81 @@ const HubCard = ({
   </article>
 );
 
-const hubFront = defineBlock(z.object({}), {
-  fields: [],
-  group: "blog",
-  label: "Vitrine do portal (3 colunas)",
-  render: (_p, ctx) => {
-    const all = visiblePosts(ctx.site, ctx.mode);
-    const lead = all[0];
-    if (!lead) return null;
-    return (
-      <section className="sb-container sb-hub-top">
-        <div className="sb-hub-main">
-          <div className="sb-hub-lead">
-            <a href={href(ctx, postPath(lead))}>
-              <Img alt="" src={lead.coverImage} />
-              <strong>{lead.title}</strong>
-            </a>
-            <ul>
-              {cycle(all, 1, 3).map(post => (
-                <li key={post.id}>
-                  <a href={href(ctx, postPath(post))}>{post.title}</a>
-                </li>
+/**
+ * As 3 áreas da Vitrine (destaque, coluna do meio, coluna da direita), cada uma com a sua categoria: com uma área
+ * selecionada, "De onde vêm os posts" muda só ela. Sem nada escolhido, cada área segue o padrão de sempre (os mais
+ * recentes de todas, a partir da sua posição).
+ */
+const FRONT_POSTS = {
+  category: "categorySlug",
+  labels: ["Destaque", "Meio", "Direita"],
+  list: "areas",
+  skip: "skip",
+} as const;
+const frontAreaSchema = z.object({
+  categorySlug: str(),
+  skip: z.coerce.number().int().min(0).default(0).catch(0),
+});
+
+const hubFront = defineBlock(
+  z.object({ areas: z.array(frontAreaSchema).default([]) }),
+  {
+    fields: [],
+    group: "blog",
+    itemPosts: FRONT_POSTS,
+    label: "Vitrine do portal (3 colunas)",
+    render: (p, ctx) => {
+      const all = visiblePosts(ctx.site, ctx.mode);
+      /** Posts de uma área e de onde ela começa: a categoria dela, ou o padrão (todas, da posição de sempre). */
+      const area = (i: number, start: number) => {
+        const a = p.areas[i];
+        return a?.categorySlug || a?.skip
+          ? { list: pool(ctx, a.categorySlug, a.skip).list, start: 0 }
+          : { list: all, start };
+      };
+      const main = area(0, 0);
+      const colB = area(1, 2);
+      const colC = area(2, 6);
+      const lead = main.list[main.start];
+      if (!lead) return null;
+      return (
+        <section className="sb-container sb-hub-top">
+          <div className="sb-hub-main" data-sb-item={0}>
+            <div className="sb-hub-lead">
+              <a href={href(ctx, postPath(lead))}>
+                <Img alt="" src={lead.coverImage} />
+                <strong>{lead.title}</strong>
+              </a>
+              <ul>
+                {cycle(main.list, main.start + 1, 3).map(post => (
+                  <li key={post.id}>
+                    <a href={href(ctx, postPath(post))}>{post.title}</a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="sb-hub-grid">
+              {cycle(main.list, main.start + 4, 6).map(post => (
+                <HubCard ctx={ctx} key={post.id} post={post} sub />
               ))}
-            </ul>
+            </div>
           </div>
-          <div className="sb-hub-grid">
-            {cycle(all, 4, 6).map(post => (
-              <HubCard ctx={ctx} key={post.id} post={post} sub />
+          <div className="sb-hub-col sb-hub-col-b" data-sb-item={1}>
+            {cycle(colB.list, colB.start, 4).map(post => (
+              <HubCard ctx={ctx} key={post.id} post={post} />
             ))}
           </div>
-        </div>
-        <div className="sb-hub-col sb-hub-col-b">
-          {cycle(all, 2, 4).map(post => (
-            <HubCard ctx={ctx} key={post.id} post={post} />
-          ))}
-        </div>
-        <div className="sb-hub-col sb-hub-col-c">
-          {cycle(all, 6, 4).map(post => (
-            <HubCard ctx={ctx} key={post.id} post={post} />
-          ))}
-        </div>
-      </section>
-    );
-  },
-  type: "hubFront",
-});
+          <div className="sb-hub-col sb-hub-col-c" data-sb-item={2}>
+            {cycle(colC.list, colC.start, 4).map(post => (
+              <HubCard ctx={ctx} key={post.id} post={post} />
+            ))}
+          </div>
+        </section>
+      );
+    },
+    type: "hubFront",
+  }
+);
 
 /** Faixa "Rolou no fim de semana": título com botão e 4 cards (bloco `hubRolou`, e o `hubSections` antigo). */
 const RolouStrip = ({

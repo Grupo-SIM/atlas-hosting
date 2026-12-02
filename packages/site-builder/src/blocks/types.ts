@@ -135,6 +135,8 @@ export interface BlockDefinition {
 
 export interface ItemPosts {
   category: string;
+  /** Nome de cada item pelo índice, quando o item não tem `title` (ex.: as áreas da Vitrine). */
+  labels?: readonly string[];
   list: string;
   skip?: string;
 }
