@@ -23,6 +23,7 @@ import {
   globalAds,
   isPostAdKey,
   sideAdCount,
+  withAdConfig,
 } from "../blocks/ads.js";
 import { isChannelVideoKind } from "../blocks/channel-videos.js";
 import { postPath } from "../blocks/helpers.js";
@@ -3939,13 +3940,10 @@ export function SiteEditor({
       });
       return;
     }
-    const all = globalAds(siteRef.current.theme);
+    // Só a posição mudada: as outras (inclusive as de dentro dos posts, no mesmo JSON) ficam como estão.
     edit(
       setTheme(siteRef.current, {
-        adsConfig: JSON.stringify({
-          ...all,
-          [target.kind]: { ...all[target.kind], ...patch },
-        }),
+        adsConfig: withAdConfig(siteRef.current.theme, target.kind, patch),
       }),
       {
         key: `ads-config:${target.kind}`,

@@ -6,18 +6,28 @@ import {
   type AdItem,
   type AdKey,
   type AdSpec,
-  adItemFields,
   adEmbed,
   adEmbedThumb,
+  adItemFields,
   isVideoUrl,
 } from "../blocks/ads.js";
 import type { FieldDef } from "../blocks/types.js";
 import type { Site } from "../model/index.js";
+import { AdWizard } from "./AdWizard.js";
 import { ratioLabel } from "./ad-crop.js";
+import {
+  type AdEntry,
+  listAds,
+  nextAdName,
+  positionInfo,
+  removeAd,
+  wizardPlaces,
+} from "./ad-wizard.js";
 import { FieldInput, Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
 import { PostAdsPanel } from "./PostAdsPanel.js";
+import { setTheme } from "./site-ops.js";
 
 export interface AdValues {
   items: AdItem[];
@@ -85,6 +95,11 @@ export function AdModal({
   // Abas: os espaços do site (topo, lateral) ou os anúncios dentro do texto dos posts.
   const [tab, setTab] = useState<"posts" | "spaces">(initialTab ?? "spaces");
   const withPosts = Boolean(site && onSite && scope === "global");
+  // Assistente "Criar anúncio" (formato → imagem e link → páginas → prévia): aberto, criando ou alterando um.
+  const [wizard, setWizard] = useState<{
+    editing?: AdEntry;
+    name: string;
+  } | null>(null);
   // Cada mídia: o arquivo, o link dela e (anúncio do site inteiro) as páginas onde aparece.
   const itemFields: FieldDef[] = [
     ...adItemFields,
@@ -117,9 +132,7 @@ export function AdModal({
         <>
           <header>
             <div>
-              <h3>
-                {tab === "posts" ? "Anúncios dentro dos posts" : title}
-              </h3>
+              <h3>{tab === "posts" ? "Anúncios dentro dos posts" : title}</h3>
               <p>
                 {tab === "posts"
                   ? "Quantos anúncios entram no texto dos posts e onde: para todos os posts, alguns ou um só."
@@ -158,7 +171,25 @@ export function AdModal({
               <Icon name="x" size={16} />
             </button>
           </header>
-          {tab === "posts" && site && onSite ? (
+          {wizard && site && onSite ? (
+            <div className="body sbe-adw-wrap">
+              <AdWizard
+                editing={wizard.editing}
+                name={wizard.name}
+                onCancel={() => setWizard(null)}
+                onSave={(adsConfig, name) => {
+                  onSite(
+                    setTheme(site, { ads: "on", adsConfig }),
+                    `${wizard.editing ? "Alterou" : "Criou"} · ${name}`,
+                    `ad-wizard:${name}`
+                  );
+                  setWizard(null);
+                }}
+                onUpload={onUpload}
+                site={site}
+              />
+            </div>
+          ) : tab === "posts" && site && onSite ? (
             <div className="body">
               <PostAdsPanel
                 adsOn={adsOn}
@@ -169,108 +200,236 @@ export function AdModal({
               />
             </div>
           ) : (
-          <div className="body">
-            <div className="sbe-post-form">
-              {onSideCount && sideCount ? (
-                <div className="sbe-adm-kinds">
-                  <span>Anúncios na lateral direita (todas as páginas)</span>
-                  <div>
-                    {([1, 2, 3] as const).map(n => (
-                      <button
-                        className={n === sideCount ? "on" : ""}
-                        key={n}
-                        onClick={() => onSideCount(n)}
-                        type="button"
-                      >
-                        {n === 1 ? "1 anúncio" : `${n} anúncios`}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {adsOn ? null : (
-                <div className="sbe-adm-off">
-                  <span>
-                    Anúncios desligados: este espaço não aparece no site.
-                  </span>
-                  <button className="sbe-btn" onClick={onTurnOn} type="button">
-                    Ligar anúncios
-                  </button>
-                </div>
-              )}
-              <div className="sbe-adm-fields" key={kind}>
-                <FieldInput
-                  adSpec={spec}
-                  field={{
-                    itemFields,
-                    key: "items",
-                    kind: "list",
-                    label: "Imagens e vídeos (passam um depois do outro)",
-                  }}
-                  onChange={v => onChange({ items: v as AdValues["items"] })}
-                  onUpload={onUpload}
-                  value={values.items}
-                />
-                <FieldInput
-                  field={{
-                    key: "link",
-                    kind: "url",
-                    label: "Link padrão ao clicar (para as mídias sem link próprio)",
-                  }}
-                  onChange={v => onChange({ link: String(v ?? "") })}
-                  value={values.link}
-                />
-                <FieldInput
-                  field={{
-                    key: "seconds",
-                    kind: "number",
-                    label: "Segundos por imagem",
-                  }}
-                  onChange={v => onChange({ seconds: Number(v) || 6 })}
-                  value={values.seconds}
-                />
-              </div>
-            </div>
-            <section
-              aria-label="Prévia do anúncio"
-              className="sbe-post-preview"
-            >
-              {kinds && onKind ? (
-                <>
-                  <b>Onde ficam os anúncios · clique para escolher</b>
-                  <AdMap
-                    current={kind}
-                    kinds={kinds}
-                    onKind={onKind}
-                    previews={
-                      kind ? { ...previews, [kind]: first } : (previews ?? {})
+            <div className="body">
+              <div className="sbe-post-form">
+                {withPosts && site && onSite ? (
+                  <AdList
+                    onCreate={() => setWizard({ name: nextAdName(site) })}
+                    onEdit={entry =>
+                      setWizard({
+                        editing: entry,
+                        // Anúncio antigo, sem nome: ao salvar pelo assistente, ganha o próximo número.
+                        name: /^Anúncio \d+$/.test(entry.name)
+                          ? entry.name
+                          : nextAdName(site),
+                      })
                     }
-                    sideCount={sideCount ?? 1}
+                    onRemove={entry =>
+                      onSite(
+                        setTheme(site, { adsConfig: removeAd(site, entry) }),
+                        `Removeu · ${entry.name}`,
+                        `ad-remove:${entry.name}`
+                      )
+                    }
+                    site={site}
                   />
-                </>
-              ) : null}
-              <Tip
-                items={[
-                  `Tamanho ideal: ${spec.w} × ${spec.h} px (${ratioLabel(spec.w, spec.h)})`,
-                  ...(spec.note ? [spec.note] : []),
-                  "O que passar das bordas é cortado, a partir do centro.",
-                  values.items.length > 1
-                    ? `${values.items.length} mídias: cada imagem fica ${values.seconds || 6} s; vídeo passa até o fim.`
-                    : "Com mais de uma mídia, elas passam uma depois da outra.",
-                ]}
-                label="Tamanho e formato"
-              />
-            </section>
-          </div>
+                ) : null}
+                {onSideCount && sideCount ? (
+                  <div className="sbe-adm-kinds">
+                    <span>Anúncios na lateral direita (todas as páginas)</span>
+                    <div>
+                      {([1, 2, 3] as const).map(n => (
+                        <button
+                          className={n === sideCount ? "on" : ""}
+                          key={n}
+                          onClick={() => onSideCount(n)}
+                          type="button"
+                        >
+                          {n === 1 ? "1 anúncio" : `${n} anúncios`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {adsOn ? null : (
+                  <div className="sbe-adm-off">
+                    <span>
+                      Anúncios desligados: este espaço não aparece no site.
+                    </span>
+                    <button
+                      className="sbe-btn"
+                      onClick={onTurnOn}
+                      type="button"
+                    >
+                      Ligar anúncios
+                    </button>
+                  </div>
+                )}
+                <div className="sbe-adm-fields" key={kind}>
+                  <FieldInput
+                    adSpec={spec}
+                    field={{
+                      itemFields,
+                      key: "items",
+                      kind: "list",
+                      label: "Imagens e vídeos (passam um depois do outro)",
+                    }}
+                    onChange={v => onChange({ items: v as AdValues["items"] })}
+                    onUpload={onUpload}
+                    value={values.items}
+                  />
+                  <FieldInput
+                    field={{
+                      key: "link",
+                      kind: "url",
+                      label:
+                        "Link padrão ao clicar (para as mídias sem link próprio)",
+                    }}
+                    onChange={v => onChange({ link: String(v ?? "") })}
+                    value={values.link}
+                  />
+                  <FieldInput
+                    field={{
+                      key: "seconds",
+                      kind: "number",
+                      label: "Segundos por imagem",
+                    }}
+                    onChange={v => onChange({ seconds: Number(v) || 6 })}
+                    value={values.seconds}
+                  />
+                </div>
+              </div>
+              <section
+                aria-label="Prévia do anúncio"
+                className="sbe-post-preview"
+              >
+                {kinds && onKind ? (
+                  <>
+                    <b>Onde ficam os anúncios · clique para escolher</b>
+                    <AdMap
+                      current={kind}
+                      kinds={kinds}
+                      onKind={onKind}
+                      previews={
+                        kind ? { ...previews, [kind]: first } : (previews ?? {})
+                      }
+                      sideCount={sideCount ?? 1}
+                    />
+                  </>
+                ) : null}
+                <Tip
+                  items={[
+                    `Tamanho ideal: ${spec.w} × ${spec.h} px (${ratioLabel(spec.w, spec.h)})`,
+                    ...(spec.note ? [spec.note] : []),
+                    "O que passar das bordas é cortado, a partir do centro.",
+                    values.items.length > 1
+                      ? `${values.items.length} mídias: cada imagem fica ${values.seconds || 6} s; vídeo passa até o fim.`
+                      : "Com mais de uma mídia, elas passam uma depois da outra.",
+                  ]}
+                  label="Tamanho e formato"
+                />
+              </section>
+            </div>
           )}
-          <footer>
-            <button className="sbe-btn dark" onClick={close} type="button">
-              Concluir
-            </button>
-          </footer>
+          {wizard ? null : (
+            <footer>
+              <button className="sbe-btn dark" onClick={close} type="button">
+                Concluir
+              </button>
+            </footer>
+          )}
         </>
       )}
     </Modal>
+  );
+}
+
+/**
+ * "Seus anúncios": cada anúncio criado (Anúncio 1, 2…) com a mídia, a posição e as páginas, e o botão do assistente.
+ * As mídias de uma mesma posição passam uma depois da outra sozinhas.
+ */
+function AdList({
+  onCreate,
+  onEdit,
+  onRemove,
+  site,
+}: {
+  onCreate: () => void;
+  onEdit: (entry: AdEntry) => void;
+  onRemove: (entry: AdEntry) => void;
+  site: Site;
+}) {
+  const ads = listAds(site);
+  const places = wizardPlaces(site);
+  const where = (entry: AdEntry) => {
+    const pages = entry.parts.flatMap(p => p.item.pages ?? []);
+    if (positionInfo(entry.parts[0]?.key ?? "banner").scope === "posts")
+      return "dentro dos posts";
+    if (entry.parts.some(p => !p.item.pages?.length)) return "todas as páginas";
+    return pages
+      .map(v => places.find(x => x.value === v)?.label ?? "")
+      .filter(Boolean)
+      .join(", ");
+  };
+  return (
+    <section className="sbe-adl">
+      <div className="sbe-adl-head">
+        <b>Seus anúncios</b>
+        <button className="sbe-btn dark" onClick={onCreate} type="button">
+          <Icon name="plus" size={14} />
+          Criar anúncio
+        </button>
+      </div>
+      {ads.length === 0 ? (
+        <p className="sbe-hint">
+          Nenhum anúncio ainda. "Criar anúncio" leva passo a passo: formato,
+          imagem e link, páginas e a prévia em cada página.
+        </p>
+      ) : (
+        <ul>
+          {ads.map(entry => {
+            const src = entry.parts[0]?.item.src ?? "";
+            return (
+              <li key={entry.name}>
+                <span className="sbe-adl-thumb">
+                  {isVideoUrl(src) ? (
+                    <video
+                      muted
+                      playsInline
+                      preload="metadata"
+                      src={`${src}#t=0.1`}
+                    />
+                  ) : adEmbed(src) ? (
+                    adEmbedThumb(src) ? (
+                      <img alt="" src={adEmbedThumb(src) ?? ""} />
+                    ) : null
+                  ) : (
+                    <img alt="" src={src} />
+                  )}
+                </span>
+                <span className="sbe-adl-text">
+                  <b>{entry.name}</b>
+                  <small>
+                    {[
+                      ...new Set(
+                        entry.parts.map(p => positionInfo(p.key).name)
+                      ),
+                    ].join(" + ")}{" "}
+                    · {where(entry)}
+                  </small>
+                </span>
+                <button
+                  className="sbe-btn"
+                  onClick={() => onEdit(entry)}
+                  type="button"
+                >
+                  Alterar
+                </button>
+                <button
+                  aria-label={`Remover ${entry.name}`}
+                  className="sbe-ibtn"
+                  onClick={() => onRemove(entry)}
+                  title={`Remover ${entry.name}`}
+                  type="button"
+                >
+                  <Icon name="x" size={14} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

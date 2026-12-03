@@ -101,6 +101,8 @@ export function adFrameStyle(
 export const adItemSchema = z.object({
   frame: adFrameSchema.optional().catch(undefined),
   link: str(),
+  /** "Anúncio N" do assistente (modal Anúncios → Criar anúncio): mídias com o mesmo nome são o mesmo anúncio. */
+  name: z.string().max(80).optional().catch(undefined),
   pages: z.array(z.string()).default([]).catch([]),
   src: str(),
 });
@@ -109,6 +111,7 @@ export const adItemsSchema = z.array(adItemSchema).default([]);
 export interface AdItem {
   frame?: AdFrame;
   link?: string;
+  name?: string;
   pages?: string[];
   src: string;
 }
