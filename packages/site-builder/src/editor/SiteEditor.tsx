@@ -2915,9 +2915,17 @@ export function SiteEditor({
       100,
       Math.max(2, Math.ceil((px / Math.max(1, r.width)) * 100))
     );
+    // Sem cor escolhida: a do texto ali onde foi solto (no rodapé escuro, branca), para não nascer apagado.
+    const hit = document.elementFromPoint(at.point.x, at.point.y);
+    const here =
+      hit && at.host.contains(hit) ? getComputedStyle(hit).color : "";
     const block = {
       ...el.block,
-      props: { ...el.block.props, align: "left" },
+      props: {
+        ...el.block.props,
+        align: "left",
+        ...(el.block.props.color ? {} : here ? { color: here } : {}),
+      },
     };
     const res = addFreeBlock(
       siteRef.current,
@@ -6293,10 +6301,33 @@ export function SiteEditor({
           prop("horoSelText", "Marcado: ícone", "Cor do ícone do signo marcado")
         );
     }
-    // Ícone do bloco "Redes sociais": trocar a rede, a cor só dele ou excluir, pela barra.
+    // "Redes sociais": a cor de todos os ícones fica sempre na barra (o elemento solto num bloco escuro pode nascer
+    // apagado, na cor do texto de fora).
+    if (selected.type === "kitSocialIcons")
+      blockColors.push({
+        label: "Ícones",
+        onPick: (c: string) =>
+          edit(updateBlockProps(siteRef.current, selected.id, { color: c }), {
+            id: selected.id,
+            key: `${selected.id}-pcolor`,
+            label: `Cor dos ícones · ${labelOf(selected.type)}`,
+          }),
+        title: "Cor de todos os ícones",
+        value: String(selected.props.color ?? "") || undefined,
+      });
+    // Ícone do bloco "Redes sociais": trocar a rede, a cor só dele ou excluir, pela barra. Com o elemento inteiro
+    // selecionado (solto num bloco, o clique seleciona ele todo), vale o ícone sob o último clique.
     let social: QuickSocial | undefined;
     const icon =
-      selected.type === "kitSocialIcons" ? el.closest(".sb-soc-i") : null;
+      selected.type === "kitSocialIcons"
+        ? (el.closest(".sb-soc-i") ??
+          (pt && node
+            ? (document
+                .elementsFromPoint(pt.x, pt.y)
+                .map(h => h.closest(".sb-soc-i"))
+                .find(h => h && node.contains(h)) ?? null)
+            : null))
+        : null;
     if (icon?.parentElement) {
       const index = Array.from(icon.parentElement.children).indexOf(icon);
       const items = (
