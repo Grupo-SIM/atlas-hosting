@@ -20,6 +20,7 @@ import {
   positionInfo,
   positionSpec,
   previewSite,
+  removeAd,
   saveWizardAd,
   wizardPlaces,
 } from "./ad-wizard.js";
@@ -127,7 +128,15 @@ export function AdWizard({
   const save = () => {
     const assigned: Record<string, AdPosition> = {};
     for (const v of shown) assigned[v] = placeOf(v);
-    const cfg = saveWizardAd(site, {
+    // Alterando: tira as mídias antigas do anúncio antes (o anúncio antigo, sem nome, ganha um número ao salvar e não
+    // pode ficar duplicado).
+    const base = editing
+      ? {
+          ...site,
+          theme: { ...site.theme, adsConfig: removeAd(site, editing) },
+        }
+      : site;
+    const cfg = saveWizardAd(base, {
       all: all && !inPosts,
       assign: assigned,
       frame,

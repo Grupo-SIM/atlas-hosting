@@ -3,6 +3,7 @@ import { globalAds, postAdMedia } from "../blocks/ads.js";
 import type { Site } from "../model/index.js";
 import {
   listAds,
+  nameAd,
   nextAdName,
   removeAd,
   saveWizardAd,
@@ -115,5 +116,29 @@ describe("banner por página", () => {
     const list = listAds(withConfig(site(), cfg));
     expect(list).toHaveLength(1);
     expect(list[0]?.parts).toHaveLength(2);
+  });
+});
+
+describe("anúncio antigo, sem nome", () => {
+  const legacy = () =>
+    withConfig(
+      site(),
+      JSON.stringify({
+        banner: {
+          items: [{ link: "", pages: [], src: "https://img/velho.png" }],
+          link: "",
+          seconds: 6,
+        },
+      })
+    );
+
+  test("Dar número: a mesma mídia ganha o nome, sem duplicar", () => {
+    const s = legacy();
+    const entry = listAds(s)[0];
+    expect(entry?.name).toBe("Sem nome · Topo");
+    const named = withConfig(s, nameAd(s, entry as never, "Anúncio 1"));
+    expect(globalAds(named.theme).banner.items).toEqual([
+      { link: "", name: "Anúncio 1", pages: [], src: "https://img/velho.png" },
+    ]);
   });
 });

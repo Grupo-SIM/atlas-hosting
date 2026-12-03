@@ -19,6 +19,7 @@ import {
   type AdEntry,
   fixedSlotCount,
   listAds,
+  nameAd,
   nextAdName,
   positionInfo,
   removeAd,
@@ -211,6 +212,7 @@ export function AdModal({
                 ) : null}
                 {withPosts && site && onSite ? (
                   <AdList
+                    hint={!fixed}
                     onCreate={() => setWizard({ name: nextAdName(site) })}
                     onEdit={entry =>
                       setWizard({
@@ -221,6 +223,16 @@ export function AdModal({
                           : nextAdName(site),
                       })
                     }
+                    onName={entry => {
+                      const name = nextAdName(site);
+                      onSite(
+                        setTheme(site, {
+                          adsConfig: nameAd(site, entry, name),
+                        }),
+                        `Numerou · ${name}`,
+                        `ad-name:${name}`
+                      );
+                    }}
                     onRemove={entry =>
                       onSite(
                         setTheme(site, { adsConfig: removeAd(site, entry) }),
@@ -392,13 +404,18 @@ function FixedPicker({
  * As mídias de uma mesma posição passam uma depois da outra sozinhas.
  */
 function AdList({
+  hint,
   onCreate,
   onEdit,
+  onName,
   onRemove,
   site,
 }: {
   onCreate: () => void;
+  /** Aberto pelo botão "Anúncios" (não por um espaço): diz onde escolher o anúncio de cada espaço. */
+  hint?: boolean;
   onEdit: (entry: AdEntry) => void;
+  onName: (entry: AdEntry) => void;
   onRemove: (entry: AdEntry) => void;
   site: Site;
 }) {
@@ -464,6 +481,16 @@ function AdList({
                       : ""}
                   </small>
                 </span>
+                {/^Anúncio \d+$/.test(entry.name) ? null : (
+                  <button
+                    className="sbe-btn"
+                    onClick={() => onName(entry)}
+                    title="Vira o próximo número (Anúncio 1, 2…), para poder fixar este anúncio num espaço da página"
+                    type="button"
+                  >
+                    Dar número
+                  </button>
+                )}
                 <button
                   className="sbe-btn"
                   onClick={() => onEdit(entry)}
@@ -485,6 +512,13 @@ function AdList({
           })}
         </ul>
       )}
+      {hint && ads.some(e => /^Anúncio \d+$/.test(e.name)) ? (
+        <p className="sbe-hint">
+          Para escolher qual anúncio cada espaço mostra (Anúncio 1, 2, 3…),
+          feche esta janela e clique no espaço de anúncio na página: aparece
+          "Este espaço mostra".
+        </p>
+      ) : null}
     </section>
   );
 }

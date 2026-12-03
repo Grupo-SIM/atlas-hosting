@@ -224,6 +224,25 @@ export function saveWizardAd(site: Site, ad: WizardAd): string {
   return theme.adsConfig ?? "{}";
 }
 
+/** Dá um nome ("Anúncio N") a todas as mídias de um anúncio, sem mudar mais nada (anúncio antigo, sem nome). */
+export function nameAd(site: Site, entry: AdEntry, name: string): string {
+  let theme = { ...site.theme };
+  for (const p of AD_POSITIONS) {
+    const at = new Set(
+      entry.parts.filter(x => x.key === p.key).map(x => x.index)
+    );
+    if (!at.size) continue;
+    const items = itemsOf({ ...site, theme } as Site, p.key);
+    theme = {
+      ...theme,
+      adsConfig: withAdConfig(theme, p.key, {
+        items: items.map((it, i) => (at.has(i) ? { ...it, name } : it)),
+      }),
+    };
+  }
+  return theme.adsConfig ?? "{}";
+}
+
 /** Tira o anúncio inteiro (todas as mídias com esse nome; sem nome, só a mídia da lista). */
 export function removeAd(site: Site, entry: AdEntry): string {
   let theme = { ...site.theme };
