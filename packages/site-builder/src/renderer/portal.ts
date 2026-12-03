@@ -32,7 +32,15 @@ ${scope} .sb-burger{width:26px;padding-right:0}
 ${scope} .sb-header-title{font-size:20px}
 ${scope} .sb-topbar .sb-container{overflow-x:auto;flex-wrap:nowrap;white-space:nowrap}
 ${scope} .sb-shorts{width:calc(100% - 32px)}
-${scope} .sb-header-search,${scope} .sb-header>.sb-btn{display:none}
+${scope} .sb-header>.sb-btn{display:none}
+${scope} .sb-header-search{flex:none;margin-left:0}
+${scope} .sb-header-search input{width:2.77em;padding:0;color:transparent;cursor:pointer}
+${scope} .sb-header-search input::placeholder{color:transparent}
+${scope} .sb-header-search input::-webkit-search-cancel-button{display:none}
+${scope} .sb-header:has(.sb-header-search:focus-within) .sb-logo{display:none}
+${scope} .sb-header-search:focus-within{flex:1}
+${scope} .sb-header-search:focus-within input,${scope} .sb-header-search:focus-within input:focus{width:100%;padding:0 .8em 0 2.6em;color:inherit;cursor:text}
+${scope} .sb-header-search:focus-within input::placeholder{color:inherit}
 ${scope} .sb-header .sb-logo{position:static;transform:none;margin:0 auto}
 ${scope} .sb-header .sb-logo-img{position:static;transform:none}
 ${scope} .sb-header{justify-content:space-between}

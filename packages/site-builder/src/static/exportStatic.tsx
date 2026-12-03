@@ -39,6 +39,20 @@ const filterScript = `(function(){var p=new URLSearchParams(location.search);var
  * do app router, e aqui só precisamos do HTML final.
  */
 /** Métricas na publicação: o ranking do momento (o HTML já sai ordenado) e a rota do Atlas para contar e atualizar. */
+/** O site tem "Economia, agenda e horóscopo" ou "Faixa de jogos" em algum lugar? (uma vez por site exportado) */
+const widgetsCache = new WeakMap<Site, boolean>();
+function hasWidgets(site: Site): boolean {
+  let has = widgetsCache.get(site);
+  if (has === undefined) {
+    const json = JSON.stringify(site);
+    has =
+      json.includes('"type":"hubWidgets"') ||
+      json.includes('"type":"scoreStrip"');
+    widgetsCache.set(site, has);
+  }
+  return has;
+}
+
 export interface ExportOptions {
   live?: MetricsLive;
   metrics?: SiteMetrics;
@@ -170,7 +184,8 @@ async function document(
     `<script>${FX_RUNTIME};window.sbFx()</script>`,
     `<script>${NAV_RUNTIME}</script>`,
     // "Economia, agenda e horóscopo" automático: atualiza os dados ao abrir (rota do Atlas, ao lado das métricas).
-    options.live && body.includes(" data-sb-widgets=")
+    // Em todas as páginas do site que tem o bloco: chegar por outra página e navegar sem recarregar até ele também liga.
+    options.live && (body.includes(" data-sb-widgets=") || hasWidgets(site))
       ? `<script>${widgetsScript(options.live.endpoint.replace(/metrics$/, "widgets"))}</script>`
       : "",
     // Links próprios de itens (texto, ícone, imagem): só nas páginas que têm algum.

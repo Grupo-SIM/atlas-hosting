@@ -159,6 +159,8 @@ export interface Post {
    * foto pequena (a Manchete pula ele, e ele entra na lista de cards de foto pequena, pela data).
    */
   layout?: "small";
+  /** Alinhamento do texto do post (barra do texto no modal do post); vazio = justificado. */
+  textAlign?: "center" | "left" | "right";
   /** Regra própria dos anúncios dentro deste post (modal Anúncios → Dentro dos posts); sem isto, a regra de todos. */
   ads?: PostAds;
   /** Post que veio da Produção de Conteúdo (PDC): id lá e quando chegou (ISO). */

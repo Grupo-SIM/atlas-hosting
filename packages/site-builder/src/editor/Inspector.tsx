@@ -1911,6 +1911,7 @@ export function Inspector({
                   m.kind === "field" ? (
                     <FieldInput
                       field={m.field}
+                      hideLabel={m.field.kind === "textarea"}
                       key={m.field.key}
                       onChange={v =>
                         onBlockProp(postBlockHit.block.id, m.field.key, v)

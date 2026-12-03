@@ -80,10 +80,63 @@ export function Tip({
   );
 }
 
+/** Altura máxima da caixa de texto (px): acima disso, rolagem dentro dela. */
+const TEXTAREA_MAX = 360;
+
+/** Caixa de texto que abre do tamanho do texto (até `TEXTAREA_MAX`, depois rola por dentro) e cresce ao digitar. */
+function AutoTextarea({
+  label,
+  onChange,
+  value,
+}: {
+  label?: string;
+  onChange: (value: string) => void;
+  value: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = () => {
+    const el = ref.current;
+    // Escondida (seção do painel fechada): mede quando aparecer (o observador abaixo chama de novo).
+    if (!el?.offsetParent) return;
+    el.style.height = "auto";
+    // +2 = a borda (o scrollHeight não conta).
+    const full = el.scrollHeight + 2;
+    el.style.height = `${Math.min(full, TEXTAREA_MAX)}px`;
+    el.style.overflowY = full > TEXTAREA_MAX ? "auto" : "hidden";
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mede de novo quando o texto muda
+  useEffect(fit, [value]);
+  // Painel aberto ou com outra largura: o texto quebra em outras linhas, então mede de novo.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: um observador só, na montagem
+  useEffect(() => {
+    const el = ref.current;
+    if (!(el && typeof ResizeObserver !== "undefined")) return;
+    let width = -1;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry?.contentRect.width ?? 0);
+      if (w === width) return;
+      width = w;
+      fit();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <textarea
+      aria-label={label}
+      onChange={e => onChange(e.target.value)}
+      ref={ref}
+      rows={2}
+      value={value}
+    />
+  );
+}
+
 export function FieldInput({
   adSpec,
   field,
   frame,
+  hideLabel,
   onChange,
   onFramed,
   onProp,
@@ -97,6 +150,8 @@ export function FieldInput({
   field: FieldDef;
   /** Mídia de anúncio: enquadramento (zoom e posição) guardado no item. */
   frame?: AdFrame;
+  /** Sem o título em cima (ex.: o texto do post em "Conteúdo do item", onde a caixa já diz o que é). */
+  hideLabel?: boolean;
   onChange: (value: unknown) => void;
   /** Mídia de anúncio: grava a mídia e o enquadramento juntos (sem isso, o modal da prévia não ajusta o zoom). */
   onFramed?: (src: string, frame: AdFrame | undefined) => void;
@@ -244,11 +299,11 @@ export function FieldInput({
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: o controle muda conforme o tipo do campo
     <label className="sbe-field">
-      <span>{field.label}</span>
+      {hideLabel ? null : <span>{field.label}</span>}
       {field.kind === "textarea" ? (
-        <textarea
-          onChange={e => onChange(e.target.value)}
-          rows={4}
+        <AutoTextarea
+          label={hideLabel ? field.label : undefined}
+          onChange={onChange}
           value={str}
         />
       ) : field.kind === "select" ? (

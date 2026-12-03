@@ -4,7 +4,12 @@ import { createBlock, newBlockId } from "../blocks/registry.js";
 import type { Block, Post, Site } from "../model/index.js";
 import { mediaLine } from "./rich-text.js";
 import { addPostToPage, uniqueSlug, updatePost } from "./site-ops.js";
-import { findBlock, insertBlock, removeBlock, updateBlockProps } from "./tree.js";
+import {
+  findBlock,
+  insertBlock,
+  removeBlock,
+  updateBlockProps,
+} from "./tree.js";
 
 /**
  * Modal "Novo post": o post é livre (título, imagem, vídeo e texto, cada um opcional) e vai para uma **categoria**
@@ -12,6 +17,8 @@ import { findBlock, insertBlock, removeBlock, updateBlockProps } from "./tree.js
  * fim dela). O mesmo modal edita um post que a pessoa clicou na prévia.
  */
 export interface PostDraft {
+  /** Alinhamento do texto do post; vazio = justificado. */
+  align?: TextAlign;
   image: string;
   /** Modelo nas páginas com Manchete: foto completa (destaque, o padrão) ou foto pequena (card da lista). */
   layout?: PostLayout;
@@ -24,6 +31,18 @@ export interface PostDraft {
 }
 
 export type PostLayout = "full" | "small";
+
+/** Alinhamento do texto de um post (barra do texto do modal). Justificado é o padrão e não é guardado. */
+export type TextAlign = "center" | "justify" | "left" | "right";
+
+export const postTextAlign = (post: Pick<Post, "textAlign">): TextAlign =>
+  post.textAlign ?? "justify";
+
+/** O que vai para `Post.textAlign` (justificado = campo vazio). */
+const storedAlign = (align: TextAlign | undefined): Post["textAlign"] =>
+  align === "center" || align === "left" || align === "right"
+    ? align
+    : undefined;
 
 /** O site tem Manchete (destaque + fotos) em alguma página? Só aí o modelo do post faz diferença. */
 export function hasFront(site: Site): boolean {
@@ -84,10 +103,15 @@ export function draftError(draft: PostDraft, site: Site): string | null {
   const has = [draft.title, draft.image, draft.video, draft.text].some(v =>
     v.trim()
   );
-  if (!has) return "Escreva ou envie alguma coisa: título, imagem, vídeo ou texto.";
+  if (!has)
+    return "Escreva ou envie alguma coisa: título, imagem, vídeo ou texto.";
   if (isCategoryTarget(draft.target) && !draft.title.trim())
     return "Dê um título ao post: é o nome dele nos cartões e no endereço.";
-  if (!isCategoryTarget(draft.target) && draft.image.trim() && draft.video.trim())
+  if (
+    !isCategoryTarget(draft.target) &&
+    draft.image.trim() &&
+    draft.video.trim()
+  )
     return "No post solto numa página cabe uma mídia só: escolha a imagem ou o vídeo.";
   return null;
 }
@@ -111,7 +135,8 @@ export function simpleBody(post: Post): boolean {
   return (
     post.blocks.length === 0 ||
     (post.blocks.length === 1 &&
-      (post.blocks[0]?.type === "postItem" || post.blocks[0]?.type === "text") &&
+      (post.blocks[0]?.type === "postItem" ||
+        post.blocks[0]?.type === "text") &&
       !post.blocks[0]?.children?.length)
   );
 }
@@ -143,9 +168,8 @@ export function draftFromBlock(site: Site, id: string): PostDraft | null {
   const page = site.pages.find(p => p.blocks.some(b => b.id === id));
   if (!(block && page) || block.type !== "postItem") return null;
   const media = String(block.props.media ?? "");
-  const video = /youtu|vimeo|instagram|tiktok|\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(
-    media
-  );
+  const video =
+    /youtu|vimeo|instagram|tiktok|\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(media);
   return {
     image: video ? "" : media,
     target: `page:${page.id}`,
@@ -210,6 +234,9 @@ export function applyDraft(
       excerpt,
       id: newId ?? `post-${newBlockId()}`,
       ...(draft.layout === "small" ? { layout: "small" as const } : {}),
+      ...(storedAlign(draft.align)
+        ? { textAlign: storedAlign(draft.align) }
+        : {}),
       publishedAt: today(),
       slug: uniqueSlug(next, title || "post"),
       status: "published",
@@ -235,9 +262,22 @@ export function applyDraft(
     if (!onPage) {
       const old = findBlock(site, editing.id);
       if (!old) return null;
-      const moved = insertBlock(removeBlock(site, editing.id), `page:${pageId}`, "postItem");
-      const withProps = updateBlockProps(moved.site, moved.id, { ...old.props, ...props });
-      return { id: moved.id, listPath: path, path, selectId: moved.id, site: withProps };
+      const moved = insertBlock(
+        removeBlock(site, editing.id),
+        `page:${pageId}`,
+        "postItem"
+      );
+      const withProps = updateBlockProps(moved.site, moved.id, {
+        ...old.props,
+        ...props,
+      });
+      return {
+        id: moved.id,
+        listPath: path,
+        path,
+        selectId: moved.id,
+        site: withProps,
+      };
     }
     return {
       id: editing.id,
@@ -282,6 +322,8 @@ export type MediaKind = "image" | "none" | "video";
 
 /** Um conteúdo do post: título, uma mídia (imagem ou vídeo, opcional) e texto. */
 export interface ContentDraft {
+  /** Alinhamento do texto (só no post novo de categoria); vazio = justificado. */
+  align?: TextAlign;
   media: string;
   mediaKind: MediaKind;
   text: string;
@@ -296,7 +338,9 @@ export const EMPTY_CONTENT: ContentDraft = {
 };
 
 /** Onde o conteúdo mora: no corpo de um post ou na lista de blocos de uma página. */
-export type ContentHost = { id: string; kind: "page" } | { id: string; kind: "post" };
+export type ContentHost =
+  | { id: string; kind: "page" }
+  | { id: string; kind: "post" };
 
 const VIDEO_LIKE =
   /youtu|vimeo|instagram|tiktok|\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;
@@ -447,7 +491,10 @@ export function bodyToText(
       if (t) parts.push(t);
     } else if (b.type === "heading") {
       const t = String(p.text ?? "").trim();
-      if (t) parts.push(`${p.level === "h1" || p.level === "h2" || !p.level ? "##" : "###"} ${t}`);
+      if (t)
+        parts.push(
+          `${p.level === "h1" || p.level === "h2" || !p.level ? "##" : "###"} ${t}`
+        );
       const sub = String(p.subtitle ?? "").trim();
       if (sub) parts.push(sub);
     } else if (b.type === "image") {
@@ -495,7 +542,12 @@ export function textToBody(text: string, video: string): Block[] {
     if (media && !media[3] && mediaKindOf(media[2] ?? "") === "image") {
       flush();
       const b = createBlock("image");
-      b.props = { ...b.props, alt: media[1] ?? "", src: media[2] ?? "", url: "" };
+      b.props = {
+        ...b.props,
+        alt: media[1] ?? "",
+        src: media[2] ?? "",
+        url: "",
+      };
       blocks.push(b);
       continue;
     }
@@ -521,6 +573,7 @@ export function textToBody(text: string, video: string): Block[] {
 
 /** Os campos do modal ao editar um post: dados, mídia (capa ou vídeo) e o texto inteiro do corpo. */
 export interface PostForm {
+  align: TextAlign;
   category: string;
   layout: PostLayout;
   media: string;
@@ -537,6 +590,7 @@ export function postToForm(post: Post): PostForm {
   // A capa é só a foto dos cartões; vídeo (e fotos) do conteúdo ficam no texto, como mídia no lugar deles.
   const video = body?.video ? mediaLine(body.video, "") : "";
   return {
+    align: postTextAlign(post),
     category: `cat:${post.categoryId ?? ""}`,
     layout: post.layout === "small" ? "small" : "full",
     media: cover,
@@ -561,7 +615,11 @@ export function postFormError(form: PostForm): string | null {
  * Grava o formulário no post: título, categoria, modelo e capa; com o texto editável, o corpo é refeito a partir do
  * texto (e do vídeo). Vídeo escolhido mantém a capa que o post já tinha (ela aparece nos cartões). O endereço não muda.
  */
-export function applyPostForm(site: Site, postId: string, form: PostForm): Site {
+export function applyPostForm(
+  site: Site,
+  postId: string,
+  form: PostForm
+): Site {
   const post = site.posts.find(p => p.id === postId);
   if (!post) return site;
   const media = form.media.trim();
@@ -574,10 +632,14 @@ export function applyPostForm(site: Site, postId: string, form: PostForm): Site 
           ? null
           : post.coverImage,
     layout: form.layout === "small" ? "small" : undefined,
+    textAlign: storedAlign(form.align),
     title: form.title.trim(),
   };
   if (form.textEditable) {
-    patch.blocks = textToBody(form.text, form.mediaKind === "video" ? media : "");
+    patch.blocks = textToBody(
+      form.text,
+      form.mediaKind === "video" ? media : ""
+    );
     if (!post.excerpt.trim()) patch.excerpt = excerptCut(plainText(form.text));
   }
   return updatePost(site, postId, patch);

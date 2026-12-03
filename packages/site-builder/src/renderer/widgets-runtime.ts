@@ -4,8 +4,10 @@
  * minuto enquanto ela está aberta (e visível), este script busca a rota do Atlas (`endpoint`, com cache das APIs
  * públicas) e atualiza o Ibovespa (com o gráfico do dia), as moedas, os jogos (de hoje e dos próximos dias, com
  * escudos) e o horóscopo do dia. Clicar num signo da grade busca o horóscopo dele (e o link da previsão completa vai
- * para a página dele, se o dono do site não pôs um link próprio). Sem resposta, fica o que saiu na publicação. Só
- * entra nas páginas que têm o bloco (`exportStatic`). Monta o mesmo HTML de `blocks/portal-hub.tsx`.
+ * para a página dele, se o dono do site não pôs um link próprio). Sem resposta, fica o que saiu na publicação. Entra
+ * em todas as páginas de um site que tem o bloco em algum lugar (`exportStatic`): a navegação sem recarregar troca
+ * só a raiz `.sb` e chama `window.__sbWidgets()` (nav-runtime), que liga os blocos novos (cada um uma vez só).
+ * Monta o mesmo HTML de `blocks/portal-hub.tsx`.
  */
 export const widgetsScript = (endpoint: string) =>
   `(function(){var E=${JSON.stringify(endpoint)},SHOWN=4,EVERY=60000;function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n}
@@ -15,7 +17,7 @@ function spark(pts,up){if(!pts||pts.length<2)return null;var mn=Math.min.apply(n
 pts.forEach(function(v,i){var x=(i/(pts.length-1))*100,y=30-((v-mn)/sp)*28;d+=(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1)+" "});
 var s=document.createElementNS(NS,"svg");s.setAttribute("class","sb-hub-spark "+(up?"is-up":"is-down"));s.setAttribute("viewBox","0 0 100 32");s.setAttribute("preserveAspectRatio","none");s.setAttribute("aria-hidden","true");
 var a=document.createElementNS(NS,"path");a.setAttribute("class","area");a.setAttribute("d",d+"L100 32 L0 32 Z");var l=document.createElementNS(NS,"path");l.setAttribute("class","line");l.setAttribute("d",d);s.appendChild(a);s.appendChild(l);return s}
-document.querySelectorAll("[data-sb-widgets]").forEach(function(sec){var c;try{c=JSON.parse(sec.getAttribute("data-sb-widgets")||"{}")}catch(e){return}
+function init(){document.querySelectorAll("[data-sb-widgets]").forEach(function(sec){if(sec.__sbw)return;sec.__sbw=1;var c;try{c=JSON.parse(sec.getAttribute("data-sb-widgets")||"{}")}catch(e){return}
 var want=c.sign,w=function(k){return sec.querySelector('[data-w="'+k+'"]')};
 function get(sign){return fetch(E+"?sign="+encodeURIComponent(sign||"")+"&leagues="+encodeURIComponent((c.leagues||[]).join(","))).then(function(r){return r.ok?r.json():null})}
 function team(t,away){var s=el("span","sb-hub-team"),i=null;if(t.logo){i=el("img");i.alt="";i.loading="lazy";i.src=t.logo}if(away&&i)s.appendChild(i);s.appendChild(document.createTextNode(t.name||""));if(!away&&i)s.appendChild(i);return s}
@@ -41,4 +43,5 @@ if(!gs.length){sec.classList.remove("is-roll");tr.appendChild(el("small","sb-sco
 gs.forEach(function(x){tr.appendChild(scard(x))});
 if(gs.length>1){var cp=el("div","sb-scores-copy");cp.setAttribute("aria-hidden","true");gs.forEach(function(x){cp.appendChild(scard(x))});tr.appendChild(cp);sec.classList.add("is-roll");tr.style.setProperty("--sb-scores-dur",Math.max(20,gs.length*5)+"s")}else sec.classList.remove("is-roll")}
 function load(){get(want).then(function(d){if(!d)return;if(c.scores){scores(d.agenda);return}eco(d.economia);agenda(d.agenda);horo(d.horoscopo)}).catch(function(){})}
-load();setInterval(function(){if(!document.hidden)load()},EVERY)})})();`;
+load();var iv=setInterval(function(){if(!sec.isConnected){clearInterval(iv);return}if(!document.hidden)load()},EVERY)})}
+window.__sbWidgets=init;init()})();`;

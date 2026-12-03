@@ -131,3 +131,24 @@ describe("inlineTarget — texto que vem do site, não do bloco", () => {
     expect(run({}, "Qualquer coisa")).toBe(null);
   });
 });
+
+describe("texto de vários parágrafos (o texto do post)", () => {
+  const body =
+    "Primeiro parágrafo do post.\n\nSegundo com **negrito**.\n\nTerceiro parágrafo.";
+
+  test("troca só o parágrafo clicado", () => {
+    expect(patch({ body }, "Terceiro parágrafo.", "Terceiro editado.")).toEqual(
+      {
+        body: "Primeiro parágrafo do post.\n\nSegundo com **negrito**.\n\nTerceiro editado.",
+      }
+    );
+  });
+
+  test("parágrafo com formatação continua só pelo painel", () => {
+    expect(patch({ body }, "Segundo com negrito.", "Outro")).toBeNull();
+  });
+
+  test("parágrafo repetido no campo: na dúvida, não mexe", () => {
+    expect(patch({ body: "Igual.\n\nIgual." }, "Igual.", "Novo")).toBeNull();
+  });
+});

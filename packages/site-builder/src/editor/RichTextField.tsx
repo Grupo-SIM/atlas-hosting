@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { LinkInput } from "./LinkInput.js";
 import {
   htmlToMarkdown,
@@ -11,6 +11,71 @@ import {
 } from "./rich-text.js";
 
 type Block = "h3" | "h4" | "p";
+
+type TextAlign = "center" | "justify" | "left" | "right";
+
+/** Botões de alinhamento: ícones de linhas como num editor de documentos. */
+const ALIGNS: { label: string; lines: [number, number][]; value: TextAlign }[] =
+  [
+    {
+      label: "Alinhar à esquerda",
+      lines: [
+        [2, 14],
+        [2, 10],
+        [2, 14],
+        [2, 8],
+      ],
+      value: "left",
+    },
+    {
+      label: "Centralizar",
+      lines: [
+        [2, 14],
+        [4, 12],
+        [2, 14],
+        [5, 11],
+      ],
+      value: "center",
+    },
+    {
+      label: "Alinhar à direita",
+      lines: [
+        [2, 14],
+        [6, 14],
+        [2, 14],
+        [8, 14],
+      ],
+      value: "right",
+    },
+    {
+      label: "Justificar",
+      lines: [
+        [2, 14],
+        [2, 14],
+        [2, 14],
+        [2, 9],
+      ],
+      value: "justify",
+    },
+  ];
+
+const AlignIcon = ({ lines }: { lines: [number, number][] }) => (
+  <svg aria-hidden="true" height="16" viewBox="0 0 16 16" width="16">
+    {lines.map(([x1, x2], i) => (
+      <line
+        // biome-ignore lint/suspicious/noArrayIndexKey: linhas fixas do ícone
+        key={i}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="1.6"
+        x1={x1}
+        x2={x2}
+        y1={3 + i * 3.4}
+        y2={3 + i * 3.4}
+      />
+    ))}
+  </svg>
+);
 
 interface Active {
   block: Block | null;
@@ -35,13 +100,18 @@ const NONE: Active = {
  * "Vídeo" põem uma mídia no meio do texto, onde está o cursor (arquivo enviado ou link do YouTube, Instagram…).
  */
 export function RichTextField({
+  align,
   label,
+  onAlign,
   onChange,
   onUpload,
   placeholder,
   value,
 }: {
+  /** Alinhamento do texto inteiro (com `onAlign`, a barra mostra os botões); sem isso, não aparece. */
+  align?: TextAlign;
   label: string;
+  onAlign?: (align: TextAlign) => void;
   onChange: (markdown: string) => void;
   /** Envia um arquivo e devolve o endereço (imagem ou vídeo no meio do texto). Sem isso, só por link. */
   onUpload?: (file: File) => Promise<string>;
@@ -82,7 +152,8 @@ export function RichTextField({
   const inEditor = () => {
     const sel = document.getSelection();
     return Boolean(
-      sel?.rangeCount && ref.current?.contains(sel.getRangeAt(0).commonAncestorContainer)
+      sel?.rangeCount &&
+        ref.current?.contains(sel.getRangeAt(0).commonAncestorContainer)
     );
   };
 
@@ -273,7 +344,11 @@ export function RichTextField({
 
   /** Muda a mídia selecionada no próprio editor (o texto guardado sai dela) e na prévia. */
   const updatePicked = (
-    patch: Partial<{ align: "center" | "left" | "right"; caption: string; width: number }>
+    patch: Partial<{
+      align: "center" | "left" | "right";
+      caption: string;
+      width: number;
+    }>
   ) => {
     if (!picked) return;
     const next = { ...picked, ...patch };
@@ -326,7 +401,12 @@ export function RichTextField({
       <span>{label}</span>
       <div className="sbe-rte">
         <div aria-label="Formatação" className="sbe-rte-bar" role="toolbar">
-          {tool(active.block === "h3", "Título", () => setBlock("h3"), "Título")}
+          {tool(
+            active.block === "h3",
+            "Título",
+            () => setBlock("h3"),
+            "Título"
+          )}
           {tool(
             active.block === "h4",
             "Subtítulo",
@@ -341,7 +421,12 @@ export function RichTextField({
           )}
           <i aria-hidden="true" />
           {tool(active.bold, "Negrito (Ctrl+B)", () => run("bold"), <b>B</b>)}
-          {tool(active.italic, "Itálico (Ctrl+I)", () => run("italic"), <em>I</em>)}
+          {tool(
+            active.italic,
+            "Itálico (Ctrl+I)",
+            () => run("italic"),
+            <em>I</em>
+          )}
           {tool(
             active.underline,
             "Sublinhado (Ctrl+U)",
@@ -368,6 +453,21 @@ export function RichTextField({
             () => run("insertUnorderedList"),
             "• Lista"
           )}
+          {align && onAlign ? (
+            <>
+              <i aria-hidden="true" />
+              {ALIGNS.map(a => (
+                <Fragment key={a.value}>
+                  {tool(
+                    align === a.value,
+                    `${a.label} (o texto todo do post)`,
+                    () => onAlign(a.value),
+                    <AlignIcon lines={a.lines} />
+                  )}
+                </Fragment>
+              ))}
+            </>
+          ) : null}
         </div>
         {picked ? (
           <div className="sbe-rte-panel">
@@ -428,7 +528,11 @@ export function RichTextField({
               />
             </label>
             <div className="sbe-rte-actions">
-              <button className="sbe-btn danger" onClick={removePicked} type="button">
+              <button
+                className="sbe-btn danger"
+                onClick={removePicked}
+                type="button"
+              >
                 Remover mídia
               </button>
             </div>
@@ -505,7 +609,11 @@ export function RichTextField({
                       : "Enviar imagem do computador"}
                 </button>
                 <input
-                  accept={inserting.kind === "video" ? "video/*" : "image/*,.heic,.heif"}
+                  accept={
+                    inserting.kind === "video"
+                      ? "video/*"
+                      : "image/*,.heic,.heif"
+                  }
                   hidden
                   onChange={e => {
                     const file = e.target.files?.[0];
@@ -538,7 +646,9 @@ export function RichTextField({
                 onClick={insertMedia}
                 type="button"
               >
-                {inserting.kind === "video" ? "Inserir vídeo" : "Inserir imagem"}
+                {inserting.kind === "video"
+                  ? "Inserir vídeo"
+                  : "Inserir imagem"}
               </button>
             </div>
           </div>
@@ -577,6 +687,7 @@ export function RichTextField({
           }}
           ref={ref}
           role="textbox"
+          style={align ? { textAlign: align } : undefined}
           suppressContentEditableWarning
           tabIndex={0}
         />

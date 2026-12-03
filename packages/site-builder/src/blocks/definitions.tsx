@@ -2911,7 +2911,11 @@ const postContent = defineBlock(
           : [];
       const cover = contentShowsCover(ctx.site, post, p.metaCover);
       return (
-        <div className="sb-post-content">
+        <div
+          className="sb-post-content"
+          // Alinhamento do texto do post (modal do post); sem escolha, justificado.
+          data-align={post?.textAlign ?? "justify"}
+        >
           {p.showMeta === "yes" ? (
             <div className="sb-post-meta">
               <PostMeta cover={cover} ctx={ctx} />

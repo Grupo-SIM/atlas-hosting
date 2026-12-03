@@ -5,11 +5,12 @@
  * Mesmo esquema do `FX_RUNTIME`: inline no HTML publicado e injetado pelo `FxRuntime` na prévia.
  */
 export const NAV_RUNTIME = `(function(){
-if(window.__sbNav===7)return;
+if(window.__sbNav===8)return;
 if(window.__sbNavOff)window.__sbNavOff();
-window.__sbNav=7;
+window.__sbNav=8;
 var off=null,shown=location.pathname+location.search;
 function rebind(){
+if(window.__sbWidgets)window.__sbWidgets();
 if(!window.sbFx)return;
 if(off)off();
 off=window.sbFx();

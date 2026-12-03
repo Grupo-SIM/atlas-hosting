@@ -341,6 +341,26 @@ export function addFreeMedia(
 }
 
 /**
+ * Põe uma cópia (ids novos) de um elemento pronto solto dentro do bloco `hostId`, na posição dada — ex.: os ícones de
+ * redes sociais, que entram dentro de um bloco (como os do rodapé) em vez de virar uma seção nova da página.
+ */
+export function addFreeBlock(
+  site: Site,
+  hostId: string,
+  saved: Block,
+  place: Place
+): { id?: string; site: Site } {
+  const next = clone(site);
+  const host = findBlock(next, hostId);
+  const clean = cleanPlace(place);
+  if (!(host && clean)) return { site };
+  const item = withNewIds(structuredClone(saved));
+  item.place = clean;
+  host.children = [...(host.children ?? []), item];
+  return { id: item.id, site: next };
+}
+
+/**
  * Imagem (bloco da página) arrastada no computador para cima de outro bloco: vira um item solto dele, na mesma
  * posição (`place` em % do bloco), como no Canva. Assim ela deixa de reservar um espaço vazio onde estava e, no
  * celular e no tablet, aparece junto do bloco em que foi posta (antes ou depois do conteúdo dele), em vez de voltar

@@ -68,6 +68,7 @@ export const siteSchema: z.ZodType<Site> = z.object({
       publishedAt: z.string().nullable(),
       slug: slug.min(1),
       status,
+      textAlign: z.enum(["center", "left", "right"]).optional(),
       title: z.string().min(1),
     })
   ),

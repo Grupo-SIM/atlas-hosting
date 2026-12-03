@@ -157,6 +157,7 @@ import { startSort } from "./sort-drag.js";
 import { splitStackedBlocks } from "./split-sections.js";
 import { editorCss } from "./styles.js";
 import {
+  addFreeBlock,
   addFreeMedia,
   allRoots,
   ancestorsOf,
@@ -721,6 +722,9 @@ const stripBase = (raw: string, basePath: string) =>
  * (linhas de um feed, cards de posts): os blocos marcam esse contêiner com `data-repeat-list`.
  */
 const isRepeated = (el: Element) => !!el.closest("[data-repeat-list] > *");
+
+/** Elemento do painel que entra solto dentro de um bloco (ícones de redes sociais), e não como seção da página. */
+const isLooseElement = (el: SavedElement) => el.block.type === "kitSocialIcons";
 
 export function SiteEditor({
   postsOnly = false,
@@ -2854,6 +2858,87 @@ export function SiteEditor({
     );
   };
 
+  /**
+   * Bloco que recebe um item solto sem ponto de soltura (clique no painel): o selecionado (ou o bloco do item solto
+   * selecionado), senão o do meio da tela. Devolve o bloco e o ponto (meio da parte visível dele).
+   */
+  const looseHost = (): {
+    host: HTMLElement;
+    point: { x: number; y: number };
+  } | null => {
+    const node = selected ? blockEl(selected.id) : null;
+    const wrap = freeWrapOf(node);
+    const c = canvasRef.current?.getBoundingClientRect();
+    let host = wrap
+      ? wrap.parentElement?.closest<HTMLElement>("[data-block-id]")
+      : node;
+    if (!host && c) host = hostAt(c.left + c.width / 2, c.top + c.height / 2);
+    if (!(host && c)) return null;
+    const r = host.getBoundingClientRect();
+    const top = Math.max(r.top, c.top);
+    const bottom = Math.min(r.bottom, c.bottom);
+    return {
+      host,
+      point: {
+        x: r.left + r.width / 2,
+        y: bottom > top ? (top + bottom) / 2 : r.top + r.height / 2,
+      },
+    };
+  };
+
+  /**
+   * Ícones de redes sociais: entram soltos dentro do bloco (como os do rodapé), no ponto onde foram soltos, e não como
+   * uma seção nova da página. A largura cabe os ícones; as alças mudam, e arrastar move.
+   */
+  const placeLoose = (el: SavedElement, point?: { x: number; y: number }) => {
+    const at = point
+      ? (() => {
+          const host = hostAt(point.x, point.y);
+          return host ? { host, point } : null;
+        })()
+      : looseHost();
+    const hostId = at?.host.dataset.blockId;
+    if (!(at && hostId)) {
+      flash(
+        "Selecione um bloco no site, ou arraste os ícones para dentro dele."
+      );
+      return;
+    }
+    const r = at.host.getBoundingClientRect();
+    const size = Number(el.block.props.size) || 40;
+    const count = Array.isArray(el.block.props.items)
+      ? el.block.props.items.length
+      : 4;
+    // Ícones + espaços entre eles (o CSS usa 26% do tamanho), com folga.
+    const px = count * size + (count - 1) * size * 0.26 + 8;
+    const w = Math.min(
+      100,
+      Math.max(2, Math.ceil((px / Math.max(1, r.width)) * 100))
+    );
+    const block = {
+      ...el.block,
+      props: { ...el.block.props, align: "left" },
+    };
+    const res = addFreeBlock(
+      siteRef.current,
+      hostId,
+      block,
+      dropPlace(at.point, r, w, (size + 4) / Math.max(1, px))
+    );
+    if (!res.id) return;
+    edit(res.site, {
+      id: res.id,
+      kind: "Novo",
+      label: `${el.name} em · ${labelOf(findBlock(siteRef.current, hostId)?.type ?? "")}`,
+    });
+    setSelectedId(res.id);
+    setElPath("");
+    setMulti(null);
+    flash(
+      "Ícones adicionados dentro do bloco. Arraste para mover; clique num ícone para trocar a rede, a cor ou excluir."
+    );
+  };
+
   /** Clique num arquivo da biblioteca: troca a mídia selecionada, ou põe no bloco selecionado (ou no do meio da tela). */
   const pickMedia = (item: MediaItem) => {
     if (quick?.media) {
@@ -3140,6 +3225,27 @@ export function SiteEditor({
   };
 
   const onCanvasDragOver = (e: DragEvent<HTMLDivElement>) => {
+    const dragged = draggingElement.current;
+    if (
+      isElementDrag(e) &&
+      dragged &&
+      "saved" in dragged &&
+      isLooseElement(dragged.saved)
+    ) {
+      // Elemento que entra solto (redes sociais): destaca o bloco que vai receber, como a mídia.
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      paintDropLine(null);
+      const host = hostAt(e.clientX, e.clientY);
+      if (hoverRef.current !== host) {
+        hoverRef.current = host;
+        paintHover();
+      }
+      const label = hoverBoxRef.current?.firstElementChild;
+      if (label && host)
+        label.textContent = `Soltar dentro de: ${labelOf(host.dataset.blockType ?? "")}`;
+      return;
+    }
     if (isElementDrag(e)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
@@ -3176,6 +3282,11 @@ export function SiteEditor({
       draggingElement.current = null;
       paintDropLine(null);
       if (!item) return;
+      if ("saved" in item && isLooseElement(item.saved)) {
+        clearHover();
+        placeLoose(item.saved, { x: e.clientX, y: e.clientY });
+        return;
+      }
       const target = insertTargetAt(e.clientX, e.clientY, "drop");
       if ("type" in item) addBlock(item.type, target);
       else insertSaved(item.saved, target);
@@ -3657,6 +3768,10 @@ export function SiteEditor({
 
   /** Insere uma cópia de um elemento salvo (por clique: `insertTarget`; arrastando: o ponto onde soltou). */
   const insertSaved = (el: SavedElement, target?: DropTarget) => {
+    if (isLooseElement(el)) {
+      placeLoose(el);
+      return;
+    }
     addCopy(el.block, `Adicionou · ${el.name}`, target);
   };
 

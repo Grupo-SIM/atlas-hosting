@@ -11,11 +11,35 @@ const norm = (v: unknown) =>
 const isText = (f: FieldDef) => f.kind === "text" || f.kind === "textarea";
 
 /**
+ * Texto de vários parágrafos (o texto de um post): troca só o parágrafo que está na tela, se ele for texto simples
+ * (sem **negrito**, link, título ou quebra de linha, que a tela esconde) e aparecer uma vez só no campo.
+ */
+function replaceParagraph(
+  value: unknown,
+  want: string,
+  newText: string
+): string | null {
+  if (typeof value !== "string" || !value.includes("\n")) return null;
+  const parts = value.split(/(\n{2,})/);
+  const at = parts.flatMap((part, i) =>
+    i % 2 === 0 && !part.trim().includes("\n") && norm(part) === want ? [i] : []
+  );
+  if (at.length !== 1) return null;
+  const i = at[0] as number;
+  const part = parts[i] ?? "";
+  const lead = part.slice(0, part.length - part.trimStart().length);
+  const trail = part.slice(part.trimEnd().length);
+  parts[i] = `${lead}${newText}${trail}`;
+  return parts.join("");
+}
+
+/**
  * Edição do texto direto no canvas: descobre qual campo do bloco guarda o texto que está na tela e devolve
  * o que gravar nele (`props` do bloco) com o texto novo.
  *
  * Só vale quando dá para ter certeza: o campo guarda exatamente aquele texto (sem **negrito**, link ou
- * quebra de linha, que o texto na tela esconde) e é um só. Texto repetido em vários campos, ou com
+ * quebra de linha, que o texto na tela esconde) — ou, num texto de vários parágrafos, aquele parágrafo, uma vez só — e
+ * é um só. Texto repetido em vários campos, ou com
  * formatação, devolve `null` — quem chama manda o usuário para o painel da direita.
  */
 export function inlineTextPatch(
@@ -35,8 +59,14 @@ export function inlineTextPatch(
   const hits: Record<string, unknown>[] = [];
   for (const m of matchItem(fields, props, defaults, hint)) {
     if (m.kind === "field") {
-      if (isText(m.field) && same(stored(m.field.key)))
+      if (!isText(m.field)) continue;
+      const value = stored(m.field.key);
+      if (same(value)) {
         hits.push({ [m.field.key]: newText });
+        continue;
+      }
+      const para = replaceParagraph(value, want, newText);
+      if (para !== null) hits.push({ [m.field.key]: para });
       continue;
     }
     const items = stored(m.field.key);
@@ -45,6 +75,21 @@ export function inlineTextPatch(
     const sub = (m.field.itemFields ?? []).find(
       f => isText(f) && same(item?.[f.key])
     );
+    const subPara = sub
+      ? undefined
+      : (m.field.itemFields ?? []).find(
+          f =>
+            isText(f) && replaceParagraph(item?.[f.key], want, newText) !== null
+        );
+    if (item && subPara) {
+      const para = replaceParagraph(item[subPara.key], want, newText);
+      hits.push({
+        [m.field.key]: items.map((it, i) =>
+          i === m.index ? { ...(it as object), [subPara.key]: para } : it
+        ),
+      });
+      continue;
+    }
     if (!(item && sub)) continue;
     hits.push({
       [m.field.key]: items.map((it, i) =>

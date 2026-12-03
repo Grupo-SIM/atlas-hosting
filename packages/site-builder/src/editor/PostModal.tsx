@@ -130,6 +130,7 @@ const toPostDraft = (
   c: ContentDraft,
   layout: PostLayout
 ): PostDraft => ({
+  align: c.align,
   image: c.mediaKind === "image" ? c.media : "",
   layout,
   target: tab,
@@ -690,8 +691,10 @@ export function PostModal({
                   />
                   {form.textEditable ? (
                     <RichTextField
+                      align={form.align}
                       key={`${path}:${formKey}`}
                       label="Texto do post"
+                      onAlign={align => setF({ align })}
                       onChange={text => setF({ text })}
                       onUpload={uploadInline}
                       placeholder="Escreva o texto. Use a barra acima para título, subtítulo, negrito, link…"
@@ -836,8 +839,15 @@ export function PostModal({
                     />
                   )}
                   <RichTextField
+                    // Post novo de categoria: o texto vira o corpo do post, que guarda o alinhamento.
+                    align={
+                      pagesMode || blockId
+                        ? undefined
+                        : (content.align ?? "justify")
+                    }
                     key={`${path}:${formKey}`}
                     label="Texto (opcional)"
+                    onAlign={align => setContent(c => ({ ...c, align }))}
                     onChange={text => setContent(c => ({ ...c, text }))}
                     onUpload={uploadInline}
                     placeholder="Escreva o texto. Use a barra acima para título, subtítulo, negrito, link…"
