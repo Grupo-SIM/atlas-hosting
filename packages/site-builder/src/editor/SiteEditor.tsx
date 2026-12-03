@@ -38,6 +38,8 @@ import {
   type ShortFeedItem,
   shortFeedStale,
 } from "../blocks/short-sources.js";
+import { SOCIAL_DEFAULT_ITEMS } from "../blocks/social-icons.js";
+import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
 import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
 import type { Block, PostSource, Site } from "../model/index.js";
 import { dropPlace, movePlace, type Place } from "../model/place.js";
@@ -123,6 +125,7 @@ import {
   type QuickKind,
   type QuickLink,
   type QuickMedia,
+  type QuickSocial,
 } from "./QuickBar.js";
 import {
   applyMedia,
@@ -6175,6 +6178,69 @@ export function SiteEditor({
           prop("horoSelText", "Marcado: ícone", "Cor do ícone do signo marcado")
         );
     }
+    // Ícone do bloco "Redes sociais": trocar a rede, a cor só dele ou excluir, pela barra.
+    let social: QuickSocial | undefined;
+    const icon =
+      selected.type === "kitSocialIcons" ? el.closest(".sb-soc-i") : null;
+    if (icon?.parentElement) {
+      const index = Array.from(icon.parentElement.children).indexOf(icon);
+      const items = (
+        Array.isArray(selected.props.items)
+          ? selected.props.items
+          : SOCIAL_DEFAULT_ITEMS
+      ) as { color?: string; network: string; url: string }[];
+      const item = items[index];
+      if (item) {
+        const save = (next: typeof items, what: string, key: string) =>
+          edit(
+            updateBlockProps(siteRef.current, selected.id, { items: next }),
+            {
+              id: selected.id,
+              key: `${selected.id}-soc${index}-${key}`,
+              label: `${what} · ${labelOf(selected.type)}`,
+            }
+          );
+        const setItem = (
+          patch: Partial<(typeof items)[number]>,
+          what: string
+        ) =>
+          save(
+            items.map((it, i) => (i === index ? { ...it, ...patch } : it)),
+            what,
+            Object.keys(patch).join()
+          );
+        social = {
+          color: item.color || undefined,
+          network: item.network,
+          onColor: c => setItem({ color: c }, "Cor do ícone"),
+          onNetwork: id => {
+            const next = SOCIAL_NETWORKS.find(n => n.id === id);
+            const old = SOCIAL_NETWORKS.find(n => n.id === item.network);
+            const url = item.url.trim().replace(/\/+$/, "");
+            // Link ainda é o de exemplo da rede antiga (ou vazio): vira o da nova. Link próprio fica.
+            const placeholder =
+              !url || Boolean(old?.hosts.some(h => url === `https://${h}`));
+            setItem(
+              {
+                network: id,
+                ...(placeholder && next?.hosts[0]
+                  ? { url: `https://${next.hosts[0]}/` }
+                  : {}),
+              },
+              `Rede · ${next?.label ?? id}`
+            );
+          },
+          onRemove: () => {
+            save(
+              items.filter((_, i) => i !== index),
+              "Ícone excluído",
+              "remove"
+            );
+            setElPath("");
+          },
+        };
+      }
+    }
     return {
       blockColors,
       effectPath,
@@ -6190,6 +6256,7 @@ export function SiteEditor({
       liveText: live,
       media,
       resolve,
+      social,
       style,
     };
   })();
@@ -7072,6 +7139,7 @@ export function SiteEditor({
               return src ? { ...src, site } : undefined;
             })()}
             resolve={quick.resolve}
+            social={quick.social}
             style={quick.style}
           />
         ) : null}

@@ -37,8 +37,9 @@ const GROUPS: { id: BlockGroup; label: string }[] = [
 ];
 
 /**
- * Prontos da categoria "Redes sociais": o bloco de ícones em cada estilo e um por rede (já com aquela rede). Entram
- * como um elemento salvo (`onInsertSaved`), com as props prontas.
+ * Pronto da categoria "Redes sociais": um elemento só, com Instagram, YouTube, Facebook e X no estilo do rodapé
+ * (círculo com borda). Na página, cada ícone se troca de rede, de cor ou se exclui pela barra flutuante. A busca acha
+ * pelo nome de qualquer rede. Entra como um elemento salvo (`onInsertSaved`), com as props prontas.
  */
 const SOCIAL_PRESETS: {
   name: string;
@@ -46,14 +47,13 @@ const SOCIAL_PRESETS: {
   search: string;
   thumb: ReactNode;
 }[] = [
-  ...SOCIAL_LOOKS.map(look => ({
-    name:
-      look.value === "outline" ? `${look.label} (como no rodapé)` : look.label,
-    saved: socialSaved(look.label, {
+  ...SOCIAL_LOOKS.filter(look => look.value === "outline").map(look => ({
+    name: "Redes sociais",
+    saved: socialSaved("Redes sociais", {
       items: SOCIAL_DEFAULT_ITEMS,
       look: look.value,
     }),
-    search: `redes sociais icones ${look.label}`,
+    search: `redes sociais icones ${SOCIAL_NETWORKS.map(n => `${n.label} ${n.aliases.join(" ")}`).join(" ")}`,
     thumb: (
       <span className={`sbl-soc sbl-soc-${look.value}`}>
         {SOCIAL_DEFAULT_ITEMS.map(i => {
@@ -72,26 +72,6 @@ const SOCIAL_PRESETS: {
             </i>
           ) : null;
         })}
-      </span>
-    ),
-  })),
-  ...SOCIAL_NETWORKS.map(net => ({
-    name: net.label,
-    saved: socialSaved(`Ícone · ${net.label}`, {
-      items: [{ network: net.id, url: "" }],
-      look: "outline",
-    }),
-    search: `${net.label} ${net.aliases.join(" ")} redes sociais icone`,
-    thumb: (
-      <span
-        className="sbl-soc sbl-soc-one"
-        style={
-          { "--soc-brand": net.color, "--soc-on": net.on } as CSSProperties
-        }
-      >
-        <i>
-          <NetworkGlyph net={net} size={20} />
-        </i>
       </span>
     ),
   })),

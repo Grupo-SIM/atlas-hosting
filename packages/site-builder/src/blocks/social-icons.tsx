@@ -20,10 +20,11 @@ const NETWORK_OPTIONS = SOCIAL_NETWORKS.map(n => ({
   value: n.id,
 }));
 
-/** Os do rodapé dos portais (Instagram, YouTube, X), já com o endereço de exemplo para trocar. */
+/** Os do rodapé dos portais (Instagram, YouTube, Facebook, X), já com o endereço de exemplo para trocar. */
 export const SOCIAL_DEFAULT_ITEMS = [
   { network: "instagram", url: "https://instagram.com/" },
   { network: "youtube", url: "https://youtube.com/" },
+  { network: "facebook", url: "https://facebook.com/" },
   { network: "x", url: "https://x.com/" },
 ];
 
@@ -38,7 +39,14 @@ export const kitSocialIcons = defineBlock(
     /** Cor dos ícones (e da borda); vazio = a cor do texto ali. Nos estilos "cor da marca", não vale. */
     color: str(),
     items: z
-      .array(z.object({ network: str("instagram"), url: str() }))
+      .array(
+        z.object({
+          /** Cor só deste ícone (barra flutuante → "Ícone"); vazio = a do bloco. */
+          color: str(),
+          network: str("instagram"),
+          url: str(),
+        })
+      )
       .default(SOCIAL_DEFAULT_ITEMS),
     look: z
       .enum(["outline", "filled", "square", "solid", "plain"])
@@ -62,6 +70,11 @@ export const kitSocialIcons = defineBlock(
             kind: "select",
             label: "Rede",
             options: NETWORK_OPTIONS,
+          },
+          {
+            key: "color",
+            kind: "color",
+            label: "Cor deste ícone (vazio = a do bloco)",
           },
           {
             help: "O perfil, canal ou página (ex.: https://instagram.com/seuperfil). WhatsApp: https://wa.me/55DDD número.",
@@ -129,7 +142,8 @@ export const kitSocialIcons = defineBlock(
                   style={
                     {
                       "--soc-brand": net.color,
-                      "--soc-on": net.on,
+                      "--soc-on": item.color || net.on,
+                      ...(item.color ? { "--soc-color": item.color } : {}),
                     } as CSSProperties
                   }
                   title={net.label}

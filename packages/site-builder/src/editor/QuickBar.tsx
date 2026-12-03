@@ -1,6 +1,14 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { NetworkGlyph } from "../blocks/helpers.js";
+import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
 import type { FieldDef } from "../blocks/types.js";
 import type { PostSource, Site } from "../model/index.js";
 import { fontStack, SITE_FONTS } from "../renderer/fonts.js";
@@ -71,6 +79,67 @@ export interface QuickPosts {
   onChange: (next: PostSource | undefined) => void;
   site: Site;
   value?: PostSource;
+}
+
+/** Ícone de rede social clicado no bloco "Redes sociais": trocar a rede, a cor dele ou excluir. */
+export interface QuickSocial {
+  color?: string;
+  network: string;
+  onColor: (color: string) => void;
+  onNetwork: (id: string) => void;
+  onRemove: () => void;
+}
+
+/** Botão "Rede": a grade das redes (a mesma lista do painel) para trocar a do ícone clicado. */
+function NetworkMenu({ social }: { social: QuickSocial }) {
+  const { open, ref, setOpen } = usePopover();
+  const current = SOCIAL_NETWORKS.find(n => n.id === social.network);
+  return (
+    <div className="sbq-menu" ref={ref}>
+      <button
+        aria-expanded={open}
+        className={open ? "sbq-btn on" : "sbq-btn"}
+        onClick={() => setOpen(o => !o)}
+        title="Trocar a rede deste ícone"
+        type="button"
+      >
+        {current ? <NetworkGlyph net={current} size={13} /> : null}
+        {current?.label ?? "Rede"}
+        <Icon name="chevron-down" size={12} />
+      </button>
+      {open ? (
+        <div className="sbq-pop sbq-nets">
+          <b>Rede deste ícone</b>
+          <div className="sbq-net-grid">
+            {SOCIAL_NETWORKS.map(n => (
+              <button
+                aria-pressed={n.id === social.network}
+                key={n.id}
+                onClick={() => {
+                  social.onNetwork(n.id);
+                  setOpen(false);
+                }}
+                title={n.label}
+                type="button"
+              >
+                <span
+                  style={
+                    {
+                      "--soc-brand": n.color,
+                      "--soc-on": n.on,
+                    } as CSSProperties
+                  }
+                >
+                  <NetworkGlyph net={n} size={15} />
+                </span>
+                <small>{n.label}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function PostsMenu({ posts }: { posts: QuickPosts }) {
@@ -833,6 +902,7 @@ export function QuickBar({
   onStyle,
   posts,
   resolve,
+  social,
   style,
 }: {
   arrange: Arrange;
@@ -866,6 +936,8 @@ export function QuickBar({
   ) => void;
   /** O bloco lista posts: aparece o menu "Posts" (de onde vêm os posts). */
   posts?: QuickPosts;
+  /** Ícone de rede social clicado: trocar a rede, a cor ou excluir. */
+  social?: QuickSocial;
   resolve: (color: string) => string;
   style: Record<string, string | number | undefined>;
 }) {
@@ -1119,6 +1191,28 @@ export function QuickBar({
           ))}
         </>
       )}
+      {social ? (
+        <>
+          <NetworkMenu social={social} />
+          <ColorMenu
+            allowNone
+            label="Ícone"
+            onPick={social.onColor}
+            resolve={resolve}
+            title="Cor só deste ícone"
+            value={social.color ? resolve(social.color) : undefined}
+          />
+          <button
+            aria-label="Excluir este ícone"
+            className="sbq-btn"
+            onClick={social.onRemove}
+            title="Excluir este ícone"
+            type="button"
+          >
+            <Icon name="trash-2" size={13} />
+          </button>
+        </>
+      ) : null}
       {link ? <LinkMenu link={link} /> : null}
       {posts ? <PostsMenu posts={posts} /> : null}
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />

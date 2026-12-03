@@ -356,6 +356,13 @@ export const editorCss = `
 .sbe-linkfield{display:flex;flex-direction:column;gap:6px}
 .sbe-linkfield-ext{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mute)}
 .sbe-postsrc .sbe-link{align-self:flex-start}
+.sbq-nets{width:300px}
+.sbq-net-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;max-height:280px;overflow:auto}
+.sbq-net-grid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;border:1px solid transparent;border-radius:10px;background:none;color:var(--ink);cursor:pointer}
+.sbq-net-grid button:hover{background:var(--chip)}
+.sbq-net-grid button[aria-pressed=true]{border-color:var(--violet);background:var(--violet-bg)}
+.sbq-net-grid span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--soc-brand);color:var(--soc-on)}
+.sbq-net-grid small{font-size:10px;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 .sbq-posts{width:270px;display:flex;flex-direction:column;gap:8px}
 .sbe-pinned-h{color:var(--violet);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .sbe-switch .sbe-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
