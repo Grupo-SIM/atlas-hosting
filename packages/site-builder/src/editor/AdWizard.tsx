@@ -48,6 +48,9 @@ const DEVICES = {
 } as const;
 type Device = keyof typeof DEVICES;
 
+const WIZARD_FONTS =
+  "https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap";
+
 /** Nome curto de cada posição nos cartões (o segmento "Nas páginas / Dentro dos posts" já diz onde). */
 const SHORT: Record<AdPosition, string> = {
   banner: "Topo",
@@ -156,7 +159,6 @@ export function AdWizard({
   const [uploading, setUploading] = useState("");
   const [uploadError, setUploadError] = useState("");
   const [over, setOver] = useState(false);
-  const [pasting, setPasting] = useState(false);
   /** Ajuste de zoom e corte aberto (a arte que aparece na prévia agora). */
   const [zooming, setZooming] = useState(false);
   /** Salvo: o resumo da tela de sucesso. */
@@ -217,10 +219,40 @@ export function AdWizard({
       ? "todas as páginas"
       : pagesShown.length
         ? `${pagesShown.length} ${pagesShown.length === 1 ? "página" : "páginas"}`
-        : "nenhuma página";
+        : "nenhuma";
   const adjusted = shown.filter(
     v => (assign[v] && assign[v] !== position) || ownArt(v)
   ).length;
+
+  /** Usa um endereço (URL) de imagem, vídeo ou post de outra plataforma como a arte. */
+  const useUrl = (text: string) => {
+    const v = text.trim();
+    if (!/^https?:\/\/\S+$/i.test(v)) return false;
+    setSrc(v);
+    setFrame(undefined);
+    setFileName("");
+    setUploadError("");
+    return true;
+  };
+
+  // Colar (Ctrl+V) fora dos campos: um arquivo é enviado; um endereço vira a arte.
+  const pasteRef = useRef({ send: (_f: File) => {}, useUrl });
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input,textarea,select,[contenteditable]")) return;
+      const file = e.clipboardData?.files[0];
+      if (file) {
+        e.preventDefault();
+        pasteRef.current.send(file);
+      } else if (
+        pasteRef.current.useUrl(e.clipboardData?.getData("text") ?? "")
+      )
+        e.preventDefault();
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
 
   const pick = (key: AdPosition) => {
     setPosition(key);
@@ -256,6 +288,13 @@ export function AdWizard({
     } finally {
       setUploading("");
     }
+  };
+
+  pasteRef.current = {
+    send: file => {
+      void send(file);
+    },
+    useUrl,
   };
 
   /** Grava o corte da arte que está na prévia (a da página, se ela tem banner próprio). */
@@ -304,6 +343,8 @@ export function AdWizard({
 
   return (
     <div className="sbe-adw">
+      {/* As fontes do desenho: Roboto com o peso 600 (o app só carrega 400/500/700) e a mono das medidas. */}
+      <link href={WIZARD_FONTS} rel="stylesheet" />
       <div className="sbe-adw-head">
         <div className="sbe-adw-title">
           <div className="sbe-adw-titlerow">
@@ -330,7 +371,7 @@ export function AdWizard({
         </div>
         <button
           aria-label="Fechar"
-          className="sbe-ibtn"
+          className="sbe-ibtn sbe-adw-x"
           onClick={onClose}
           title="Fechar"
           type="button"
@@ -408,9 +449,16 @@ export function AdWizard({
             />
             {done2 ? (
               <div className="sbe-adw-file">
-                <span className="sbe-adw-thumb">
+                <button
+                  aria-label="Zoom e posição da arte"
+                  className="sbe-adw-thumb"
+                  disabled={Boolean(adEmbed(src))}
+                  onClick={() => setZooming(true)}
+                  title="Zoom e posição"
+                  type="button"
+                >
                   <Thumb src={src} />
-                </span>
+                </button>
                 <span className="sbe-adw-filetext">
                   <b title={fileName || src}>{fileName || fileNameOf(src)}</b>
                   {adEmbed(src) ? (
@@ -418,16 +466,7 @@ export function AdWizard({
                   ) : uploading === "main" ? (
                     <small>Enviando…</small>
                   ) : (
-                    <small>
-                      Ajuste o corte arrastando na prévia ou no{" "}
-                      <button
-                        className="sbe-link"
-                        onClick={() => setZooming(true)}
-                        type="button"
-                      >
-                        zoom
-                      </button>
-                    </small>
+                    <small>Ajuste o corte arrastando na prévia</small>
                   )}
                 </span>
                 <button
@@ -472,7 +511,13 @@ export function AdWizard({
                   onDrop={e => {
                     e.preventDefault();
                     setOver(false);
-                    void send(e.dataTransfer.files[0]);
+                    const file = e.dataTransfer.files[0];
+                    if (file) void send(file);
+                    else
+                      useUrl(
+                        e.dataTransfer.getData("text/uri-list") ||
+                          e.dataTransfer.getData("text/plain")
+                      );
                   }}
                   type="button"
                 >
@@ -488,35 +533,6 @@ export function AdWizard({
                     Ideal {spec.w} × {spec.h} px · arraste ou clique
                   </small>
                 </button>
-                {pasting ? (
-                  <input
-                    // biome-ignore lint/a11y/noAutofocus: o campo abre por um clique da pessoa
-                    autoFocus
-                    onBlur={e => {
-                      const v = e.target.value.trim();
-                      if (v) {
-                        setSrc(v);
-                        setFrame(undefined);
-                        setFileName("");
-                      }
-                      setPasting(false);
-                    }}
-                    onKeyDown={e => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                      if (e.key === "Escape") setPasting(false);
-                    }}
-                    placeholder="Endereço da imagem ou do vídeo (ou link do YouTube, Instagram, TikTok…)"
-                    type="text"
-                  />
-                ) : (
-                  <button
-                    className="sbe-link sbe-adw-paste"
-                    onClick={() => setPasting(true)}
-                    type="button"
-                  >
-                    ou usar o endereço (URL) de uma imagem ou vídeo
-                  </button>
-                )}
                 {attempted && !done2 ? (
                   <small className="sbe-adw-err">
                     Envie a arte para continuar.
@@ -583,7 +599,11 @@ export function AdWizard({
                   <button
                     aria-pressed={!all}
                     className={all ? "sbe-adw-radio" : "sbe-adw-radio on"}
-                    onClick={() => setAll(false)}
+                    onClick={() => {
+                      setAll(false);
+                      // Começa com a página que está na prévia marcada.
+                      if (!picked.length && current) setPicked([current]);
+                    }}
                     type="button"
                   >
                     <i className="sbe-adw-dot" />
@@ -644,8 +664,8 @@ export function AdWizard({
                   {advOpen ? (
                     <>
                       <p className="sbe-adw-where">
-                        Troque a posição numa página (ex.: a página não tem
-                        lateral) ou use outro banner só nela.
+                        Troque a posição numa página específica (ex.: a página
+                        não tem lateral).
                       </p>
                       <input
                         accept="image/*,.heic,.heif,video/*"
@@ -666,25 +686,23 @@ export function AdWizard({
                               <span className="sbe-adw-advname">
                                 {labelOf(v)}
                               </span>
-                              {swaps.length > 1 ? (
-                                <select
-                                  aria-label={`Posição em ${labelOf(v)}`}
-                                  onChange={e => {
-                                    setAssign(a => ({
-                                      ...a,
-                                      [v]: e.target.value as AdPosition,
-                                    }));
-                                    setPreviewAt(v);
-                                  }}
-                                  value={placeOf(v)}
-                                >
-                                  {swaps.map(p => (
-                                    <option key={p.key} value={p.key}>
-                                      {SHORT[p.key]}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : null}
+                              <select
+                                aria-label={`Posição em ${labelOf(v)}`}
+                                onChange={e => {
+                                  setAssign(a => ({
+                                    ...a,
+                                    [v]: e.target.value as AdPosition,
+                                  }));
+                                  setPreviewAt(v);
+                                }}
+                                value={placeOf(v)}
+                              >
+                                {swaps.map(p => (
+                                  <option key={p.key} value={p.key}>
+                                    {SHORT[p.key]}
+                                  </option>
+                                ))}
+                              </select>
                               {own ? (
                                 <span className="sbe-adw-ownart">
                                   <span className="sbe-adw-minithumb">
@@ -708,18 +726,20 @@ export function AdWizard({
                                 </span>
                               ) : (
                                 <button
-                                  className="sbe-adw-small"
+                                  aria-label={`Outro banner só em ${labelOf(v)}`}
+                                  className="sbe-adw-pagebanner"
                                   disabled={Boolean(uploading)}
                                   onClick={() => {
                                     pageFileFor.current = v;
                                     pageFileRef.current?.click();
                                   }}
-                                  title="Um banner diferente só nesta página"
+                                  title="Outro banner só nesta página"
                                   type="button"
                                 >
-                                  {uploading === v
-                                    ? "Enviando…"
-                                    : "Outro banner"}
+                                  <Icon
+                                    name={uploading === v ? "upload" : "image"}
+                                    size={14}
+                                  />
                                 </button>
                               )}
                             </div>
@@ -761,7 +781,7 @@ export function AdWizard({
         <i className={ready ? "sbe-adw-status ok" : "sbe-adw-status"} />
         <span className="sbe-adw-statustext">
           {ready
-            ? `Pronto: ${SHORT[position]} · ${where}`
+            ? `Pronto: ${SHORT[inPosts ? position : placeOf(current)]} · ${where}`
             : missing.length
               ? missingText
               : nameError || linkError}
@@ -975,16 +995,40 @@ function AdPreview({
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const measure = () => setWidth(el.clientWidth);
+    // Largura útil: sem o padding da área da prévia.
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      setWidth(
+        el.clientWidth -
+          Number.parseFloat(cs.paddingLeft) -
+          Number.parseFloat(cs.paddingRight)
+      );
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
+  // A moldura do site tem no máximo 980px na tela (como na referência); o site é desenhado na largura do aparelho e
+  // reduzido até caber.
   const devW = DEVICES[device].width;
-  const zoom = width ? Math.min(1, width / devW) : 0;
+  const zoom = width ? Math.min(1, Math.min(width, 980) / devW) : 0;
   const slotSel = `.sb-ad[data-ad-key="${position}"]`;
+  // Medidas da tela convertidas para dentro do site reduzido (o `zoom` encolhe contorno, raio e texto).
+  const px = (n: number) => `${Number((n / (zoom || 1)).toFixed(2))}px`;
+  const mono = `${px(11)} "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace`;
+  const slotCss = [
+    `.sbe-adw-live .sb-ad-box{border-radius:${px(6)};background:#f1efea}`,
+    `.sbe-adw-live .sb-ad-ph{inset:0;padding:${px(6)};border:0;border-radius:${px(6)};opacity:1;font-size:0}`,
+    `.sbe-adw-live .sb-ad-ph::after{content:"Anúncio";font:${mono};color:#b5b1a8}`,
+    `.sbe-adw-live ${slotSel} .sb-ad-box{outline:${px(3)} solid #6a5ad8;outline-offset:${px(3)};background:#ebe8f8}`,
+    hasArt
+      ? onFrame
+        ? `.sbe-adw-live ${slotSel} .sb-ad-box{cursor:grab;touch-action:none}`
+        : ""
+      : `.sbe-adw-live ${slotSel} .sb-ad-ph{border:${px(1.5)} dashed #6a5ad8}.sbe-adw-live ${slotSel} .sb-ad-ph::after{content:"Sua arte aqui · ${spec.w} × ${spec.h}";color:#6a5ad8}`,
+  ].join("");
 
   /** O espaço desta posição na página (o primeiro visível; com arte, o que mostra a arte). */
   const findSlot = (): HTMLElement | null => {
@@ -1020,13 +1064,13 @@ function AdPreview({
           : "missing"
     );
     if (!(wrap && slot)) return;
-    const top =
-      slot.getBoundingClientRect().top -
-      wrap.getBoundingClientRect().top +
-      wrap.scrollTop;
+    const box = slot.getBoundingClientRect();
+    const top = box.top - wrap.getBoundingClientRect().top + wrap.scrollTop;
+    // Já aparece inteiro do topo: a prévia fica no começo da página (o cabeçalho do site à vista).
+    const fits = top + box.height + 20 <= wrap.clientHeight;
     wrap.scrollTo({
       behavior: smooth ? "smooth" : "auto",
-      top: Math.max(0, top - 60),
+      top: fits ? 0 : Math.max(0, top - 60),
     });
   };
 
@@ -1158,26 +1202,15 @@ function AdPreview({
           ))}
         </div>
       </div>
-      <span className="sbe-adw-note">
-        {state === "missing"
-          ? position === "postInline" || position === "postSide"
-            ? "O post mais recente não mostra esse espaço: post curto não recebe anúncio no meio do texto, e a regra de cada post fica na aba “Dentro dos posts”."
-            : "Esta página não tem esse espaço de anúncio: troque a posição em “Ajustes por página” ou tire a página."
-          : state === "hidden"
-            ? "O espaço existe nesta página, mas o seu navegador está escondendo: quase sempre é um bloqueador de anúncios (uBlock, AdBlock, Brave, Opera…). Desligue-o para atlashosting.com.br e veja de novo; no site, quem não usa bloqueador vê o anúncio."
-            : hasArt && onFrame
-              ? "O anúncio aparece contornado. Arraste a arte para ajustar o corte."
-              : "O anúncio aparece contornado."}
-        {state !== "ok" ? null : (
-          <button
-            className="sbe-adw-goto"
-            onClick={() => goToSlot(true)}
-            type="button"
-          >
-            Ir até o anúncio
-          </button>
-        )}
-      </span>
+      {state === "ok" ? null : (
+        <span className="sbe-adw-note">
+          {state === "missing"
+            ? position === "postInline" || position === "postSide"
+              ? "O post mais recente não mostra esse espaço: post curto não recebe anúncio no meio do texto, e a regra de cada post fica na aba “Dentro dos posts”."
+              : "Esta página não tem esse espaço de anúncio: troque a posição em “Ajustes por página” ou tire a página."
+            : "O espaço existe nesta página, mas o seu navegador está escondendo: quase sempre é um bloqueador de anúncios (uBlock, AdBlock, Brave, Opera…). Desligue-o para atlashosting.com.br e veja de novo; no site, quem não usa bloqueador vê o anúncio."}
+        </span>
+      )}
       <div
         className="sbe-post-live sbe-adw-live"
         onClickCapture={e => e.preventDefault()}
@@ -1187,26 +1220,21 @@ function AdPreview({
         onPointerUp={onPointerUp}
         ref={wrapRef}
       >
-        <style>
-          {`.sbe-adw-live ${slotSel}{outline:3px solid #6a5ad8;outline-offset:4px;border-radius:4px}`}
-          {hasArt
-            ? onFrame
-              ? `.sbe-adw-live ${slotSel} .sb-ad-box{cursor:grab;touch-action:none}`
-              : ""
-            : `.sbe-adw-live ${slotSel} .sb-ad-ph::after{content:"Sua arte aqui · ${spec.w} × ${spec.h}";color:#6a5ad8;font-size:${Math.round(Math.min(40, 18 / Math.max(zoom, 0.1)))}px}`}
-        </style>
+        <style>{slotCss}</style>
         {zoom ? (
-          <div
-            className="sbe-post-frame"
-            style={{ background: site.theme.bg, width: devW, zoom }}
-          >
-            <SiteRenderer
-              frameQueries
-              key={`${path}:${device}`}
-              mode="edit"
-              path={path}
-              site={shownSite}
-            />
+          <div className="sbe-adw-site" style={{ maxWidth: devW * zoom }}>
+            <div
+              className="sbe-post-frame"
+              style={{ background: site.theme.bg, width: devW, zoom }}
+            >
+              <SiteRenderer
+                frameQueries
+                key={`${path}:${device}`}
+                mode="edit"
+                path={path}
+                site={shownSite}
+              />
+            </div>
           </div>
         ) : null}
       </div>

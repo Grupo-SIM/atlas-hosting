@@ -44,14 +44,15 @@ export const AD_POSITIONS: AdPositionInfo[] = [
     name: "Topo",
     scope: "pages",
     size: "banner",
-    where: "Faixa larga no alto da página, abaixo do cabeçalho.",
+    where: "Faixa larga no alto da página, logo abaixo do cabeçalho.",
   },
   {
     key: "side",
     name: "Lateral direita · 1º",
     scope: "pages",
     size: "side",
-    where: "Coluna da direita, o primeiro de cima.",
+    where:
+      "Coluna da direita, o primeiro de cima. No celular vai para depois do conteúdo.",
   },
   {
     key: "side2",
