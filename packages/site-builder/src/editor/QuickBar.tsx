@@ -83,9 +83,13 @@ export interface QuickPosts {
 
 /** Ícone de rede social clicado no bloco "Redes sociais": trocar a rede, a cor dele ou excluir. */
 export interface QuickSocial {
+  border?: string;
   color?: string;
+  hover?: string;
   network: string;
+  onBorder: (color: string) => void;
   onColor: (color: string) => void;
+  onHover: (color: string) => void;
   onNetwork: (id: string) => void;
   onRemove: () => void;
 }
@@ -1201,6 +1205,22 @@ export function QuickBar({
             resolve={resolve}
             title="Cor só deste ícone"
             value={social.color ? resolve(social.color) : undefined}
+          />
+          <ColorMenu
+            allowNone
+            label="Borda"
+            onPick={social.onBorder}
+            resolve={resolve}
+            title="Cor da borda só deste ícone"
+            value={social.border ? resolve(social.border) : undefined}
+          />
+          <ColorMenu
+            allowNone
+            label="Ao passar o mouse"
+            onPick={social.onHover}
+            resolve={resolve}
+            title="Fundo deste ícone ao passar o mouse"
+            value={social.hover ? resolve(social.hover) : undefined}
           />
           <button
             aria-label="Excluir este ícone"

@@ -28,6 +28,12 @@ export const SOCIAL_DEFAULT_ITEMS = [
   { network: "x", url: "https://x.com/" },
 ];
 
+/** Classes do ícone: borda e fundo ao passar o mouse próprios ligam as regras de `.sb-soc-i.has-border`/`.has-hover`. */
+const socClass = (item: { border?: string; hover?: string }) =>
+  ["sb-soc-i", item.border && "has-border", item.hover && "has-hover"]
+    .filter(Boolean)
+    .join(" ");
+
 /**
  * "Ícones de redes sociais" (painel Elementos → Redes sociais): uma fileira de ícones com link, em cinco estilos
  * (círculo com borda como o rodapé dos portais, cor da marca, quadrado, cor do site ou só o ícone). As redes e os
@@ -41,8 +47,12 @@ export const kitSocialIcons = defineBlock(
     items: z
       .array(
         z.object({
+          /** Cor da borda só deste ícone (barra flutuante → "Borda"); vazio = a do estilo. */
+          border: str(),
           /** Cor só deste ícone (barra flutuante → "Ícone"); vazio = a do bloco. */
           color: str(),
+          /** Fundo deste ícone ao passar o mouse (barra flutuante → "Ao passar o mouse"); vazio = o do estilo. */
+          hover: str(),
           network: str("instagram"),
           url: str(),
         })
@@ -75,6 +85,16 @@ export const kitSocialIcons = defineBlock(
             key: "color",
             kind: "color",
             label: "Cor deste ícone (vazio = a do bloco)",
+          },
+          {
+            key: "border",
+            kind: "color",
+            label: "Cor da borda deste ícone (vazio = a do estilo)",
+          },
+          {
+            key: "hover",
+            kind: "color",
+            label: "Fundo ao passar o mouse (vazio = o do estilo)",
           },
           {
             help: "O perfil, canal ou página (ex.: https://instagram.com/seuperfil). WhatsApp: https://wa.me/55DDD número.",
@@ -134,7 +154,7 @@ export const kitSocialIcons = defineBlock(
               return (
                 <a
                   aria-label={net.label}
-                  className="sb-soc-i"
+                  className={socClass(item)}
                   data-net={net.id}
                   href={href(ctx, url)}
                   // biome-ignore lint/suspicious/noArrayIndexKey: a mesma rede pode aparecer duas vezes
@@ -144,6 +164,8 @@ export const kitSocialIcons = defineBlock(
                       "--soc-brand": net.color,
                       "--soc-on": item.color || net.on,
                       ...(item.color ? { "--soc-color": item.color } : {}),
+                      ...(item.border ? { "--soc-border": item.border } : {}),
+                      ...(item.hover ? { "--soc-hover": item.hover } : {}),
                     } as CSSProperties
                   }
                   title={net.label}

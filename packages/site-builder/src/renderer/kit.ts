@@ -234,6 +234,9 @@ export const KIT_CSS = `
 .sb .sb-soc-solid .sb-soc-i{background:var(--soc-color,var(--sb-accent));color:var(--sb-bg)}
 .sb .sb-soc-solid .sb-soc-i:hover{opacity:.88}
 .sb .sb-soc-plain .sb-soc-i{width:auto;height:auto;border-radius:0}
+.sb .sb-soc .sb-soc-i.has-border{border:1.5px solid var(--soc-border)}
+.sb .sb-soc .sb-soc-i.has-hover:hover{background:var(--soc-hover)}
+.sb .sb-soc-plain .sb-soc-i.has-border,.sb .sb-soc-plain .sb-soc-i.has-hover{width:var(--soc-size,40px);height:var(--soc-size,40px);border-radius:999px}
 .sb .sb-soc-plain .sb-soc-i svg{width:calc(var(--soc-size,40px)*.6);height:calc(var(--soc-size,40px)*.6)}
 .sb .sb-soc-plain .sb-soc-i:hover{color:var(--soc-brand)}
 `;

@@ -4290,6 +4290,19 @@ export function SiteEditor({
     }
     const block = target.closest<HTMLElement>("[data-block-id]");
     const blockId = block?.dataset.blockId ?? null;
+    // Signo da grade do Horóscopo: como no site, o clique mostra a previsão dele (grava o signo do bloco, e os dados
+    // automáticos buscam o novo). A seleção segue normal, para as cores dos signos continuarem na barra.
+    const signBtn = target.closest<HTMLElement>(".sb-hub-signs [data-sign]");
+    const signValue = signBtn?.dataset.sign;
+    if (blockId && signValue && block?.dataset.blockType === "hubWidgets") {
+      const hub = findBlock(siteRef.current, blockId);
+      if (hub && hub.props.sign !== signValue)
+        edit(updateBlockProps(siteRef.current, blockId, { sign: signValue }), {
+          id: blockId,
+          key: `${blockId}-sign`,
+          label: `Signo · ${signBtn.getAttribute("aria-label") ?? signValue}`,
+        });
+    }
     // Item solto: o clique pega o item inteiro (mover, redimensionar, trocar a mídia), não a imagem de dentro.
     if (block && freeWrapOf(block)) {
       select(blockId);
@@ -6334,7 +6347,13 @@ export function SiteEditor({
         Array.isArray(selected.props.items)
           ? selected.props.items
           : SOCIAL_DEFAULT_ITEMS
-      ) as { color?: string; network: string; url: string }[];
+      ) as {
+        border?: string;
+        color?: string;
+        hover?: string;
+        network: string;
+        url: string;
+      }[];
       const item = items[index];
       if (item) {
         const save = (next: typeof items, what: string, key: string) =>
@@ -6356,9 +6375,13 @@ export function SiteEditor({
             Object.keys(patch).join()
           );
         social = {
+          border: item.border || undefined,
           color: item.color || undefined,
+          hover: item.hover || undefined,
           network: item.network,
+          onBorder: c => setItem({ border: c }, "Borda do ícone"),
           onColor: c => setItem({ color: c }, "Cor do ícone"),
+          onHover: c => setItem({ hover: c }, "Cor ao passar o mouse"),
           onNetwork: id => {
             const next = SOCIAL_NETWORKS.find(n => n.id === id);
             const old = SOCIAL_NETWORKS.find(n => n.id === item.network);
