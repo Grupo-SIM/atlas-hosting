@@ -413,27 +413,67 @@ function AdPreview({
   const devW = DEVICES[device].width;
   const zoom = width ? Math.min(1, width / devW) : 0;
 
-  // Depois de desenhar: rola até o anúncio (o espaço com mídia) e avisa se a página não tem esse espaço.
+  /** O espaço desta posição na página (o primeiro visível, com mídia). */
+  const findSlot = (): HTMLElement | null => {
+    const wrap = wrapRef.current;
+    if (!wrap) return null;
+    for (const el of wrap.querySelectorAll<HTMLElement>(
+      `.sb-ad[data-ad-key="${position}"]`
+    ))
+      if (!el.querySelector(".sb-ad-ph") && el.getClientRects().length)
+        return el;
+    return null;
+  };
+  // Dentro da prévia (modal, rolagem própria e zoom) o navegador pode não carregar as imagens "lazy": a do anúncio
+  // ficava vazia e o espaço encolhia. Aqui todas carregam já.
+  const loadImages = () => {
+    for (const img of wrapRef.current?.querySelectorAll<HTMLImageElement>(
+      'img[loading="lazy"]'
+    ) ?? [])
+      img.loading = "eager";
+  };
+  const goToSlot = (smooth: boolean) => {
+    const wrap = wrapRef.current;
+    loadImages();
+    const slot = findSlot();
+    setMissing(!slot);
+    if (!(wrap && slot)) return;
+    const top =
+      slot.getBoundingClientRect().top -
+      wrap.getBoundingClientRect().top +
+      wrap.scrollTop;
+    wrap.scrollTo({
+      behavior: smooth ? "smooth" : "auto",
+      top: Math.max(0, top - 60),
+    });
+  };
+
+  // Depois de desenhar: rola até o anúncio e avisa se a página não tem esse espaço. As imagens de cima carregam
+  // depois e empurram o anúncio para baixo: rola de novo algumas vezes, até a pessoa rolar por conta própria.
   // biome-ignore lint/correctness/useExhaustiveDependencies: mede de novo ao trocar a página, a posição ou o aparelho
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!(wrap && zoom)) return;
-    const id = requestAnimationFrame(() => {
-      const slot = wrap.querySelector(
-        `.sb-ad[data-ad-key="${position}"]:not(:has(.sb-ad-ph))`
-      );
-      setMissing(!slot);
-      if (!slot) {
-        wrap.scrollTo({ top: 0 });
-        return;
-      }
-      const top =
-        slot.getBoundingClientRect().top -
-        wrap.getBoundingClientRect().top +
-        wrap.scrollTop;
-      wrap.scrollTo({ behavior: "smooth", top: Math.max(0, top - 60) });
-    });
-    return () => cancelAnimationFrame(id);
+    wrap.scrollTo({ top: 0 });
+    let user = false;
+    const stop = () => {
+      user = true;
+    };
+    wrap.addEventListener("wheel", stop, { passive: true });
+    wrap.addEventListener("touchstart", stop, { passive: true });
+    wrap.addEventListener("pointerdown", stop);
+    const timers = [60, 400, 1000, 2000, 3500].map(ms =>
+      setTimeout(() => {
+        if (user) loadImages();
+        else goToSlot(false);
+      }, ms)
+    );
+    return () => {
+      for (const t of timers) clearTimeout(t);
+      wrap.removeEventListener("wheel", stop);
+      wrap.removeEventListener("touchstart", stop);
+      wrap.removeEventListener("pointerdown", stop);
+    };
   }, [path, position, device, zoom > 0]);
 
   return (
@@ -443,6 +483,15 @@ function AdPreview({
           {missing
             ? "Esta página não tem esse espaço de anúncio: troque a posição acima ou tire a página."
             : "O anúncio novo aparece contornado."}
+          {missing ? null : (
+            <button
+              className="sbe-adw-goto"
+              onClick={() => goToSlot(true)}
+              type="button"
+            >
+              Ir até o anúncio
+            </button>
+          )}
         </span>
         <div className="sbe-tabs2">
           {(Object.keys(DEVICES) as Device[]).map(k => (

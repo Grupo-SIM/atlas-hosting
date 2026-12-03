@@ -604,7 +604,8 @@ export const editorCss = `
 .sbe .sbe-adw-swap button{padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:12px;cursor:pointer}
 .sbe .sbe-adw-swap button.on{border-color:var(--violet);background:var(--violet);color:#fff}
 .sbe-adw-preview{display:flex;flex:1;min-height:0;flex-direction:column;gap:8px}
-.sbe-adw-note{font-size:12px;color:var(--mute)}
+.sbe-adw-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+.sbe .sbe-adw-goto{padding:3px 10px;border:1px solid var(--violet);border-radius:999px;background:var(--violet-bg);color:var(--violet);font-size:12px;font-weight:600;cursor:pointer}
 .sbe-adw-live{flex:none;height:min(58vh,560px)}
 .sbe-adw-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--line2)}
 .sbe-adw-foot>span{flex:1}
