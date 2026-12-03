@@ -16,7 +16,7 @@ import {
 } from "../blocks/ads.js";
 import { categoryPath } from "../blocks/helpers.js";
 import type { Block, Site } from "../model/index.js";
-import { allRoots } from "./tree.js";
+import { allRoots, updateBlockProps } from "./tree.js";
 
 /**
  * Assistente "Criar anúncio" (modal Anúncios): formato → imagem e link → páginas → prévia em cada página → vira o
@@ -277,6 +277,28 @@ export function fixedSlotCount(site: Site, name: string): number {
   return allRoots(site).reduce((n, [, blocks]) => n + walk(blocks), 0);
 }
 
+/**
+ * Renomeou um anúncio no assistente (pílula com o nome): os espaços fixados no nome antigo ("Este espaço mostra")
+ * passam para o novo, em vez de ficarem apontando para um anúncio que não existe mais.
+ */
+export function renameFixedSlots(site: Site, from: string, to: string): Site {
+  const old = from.trim();
+  if (!old || old === to.trim()) return site;
+  const ids: string[] = [];
+  const walk = (blocks: Block[] | undefined) => {
+    for (const b of blocks ?? []) {
+      if (b.type === "adSlot" && String(b.props.adName ?? "").trim() === old)
+        ids.push(b.id);
+      walk(b.children ?? []);
+    }
+  };
+  for (const [, blocks] of allRoots(site)) walk(blocks);
+  return ids.reduce(
+    (next, id) => updateBlockProps(next, id, { adName: to.trim() }),
+    site
+  );
+}
+
 /** Endereço que a prévia abre para um lugar: a página, o post mais recente ou a primeira categoria. */
 export function placePath(site: Site, place: string): string | null {
   if (place === AD_PLACE_POSTS) {
@@ -299,7 +321,7 @@ export function wizardPlaces(site: Site): { label: string; value: string }[] {
 
 /**
  * Site da prévia: anúncios ligados e, na posição de cada lugar, só a mídia nova — para ver exatamente como ela fica
- * ali, sem as outras do rodízio.
+ * ali, sem as outras do rodízio nem a mídia própria de algum espaço.
  */
 export function previewSite(
   site: Site,
@@ -307,13 +329,12 @@ export function previewSite(
   item: Pick<AdItem, "frame" | "link" | "src">
 ): Site {
   const theme = { ...site.theme, ads: "on" };
+  // Sem a mídia própria dos espaços ("Cada espaço"): ela vale por cima do rodízio e esconderia o anúncio novo.
+  const { spots: _spots, ...config } = JSON.parse(
+    withAdConfig(theme, key, { items: [{ ...item, pages: [] }] })
+  ) as Record<string, unknown>;
   return {
     ...site,
-    theme: {
-      ...theme,
-      adsConfig: withAdConfig(theme, key, {
-        items: [{ ...item, pages: [] }],
-      }),
-    },
+    theme: { ...theme, adsConfig: JSON.stringify(config) },
   };
 }

@@ -6,6 +6,7 @@ import {
   nameAd,
   nextAdName,
   removeAd,
+  renameFixedSlots,
   saveWizardAd,
   type WizardAd,
 } from "./ad-wizard.js";
@@ -140,5 +141,30 @@ describe("anúncio antigo, sem nome", () => {
     expect(globalAds(named.theme).banner.items).toEqual([
       { link: "", name: "Anúncio 1", pages: [], src: "https://img/velho.png" },
     ]);
+  });
+
+  test("renomear: os espaços fixados no nome antigo passam para o novo", () => {
+    const s = {
+      ...site(),
+      categoryLayout: [],
+      footer: [],
+      header: [],
+      postLayout: [],
+    } as Site;
+    const slot = (id: string, adName: string) => ({
+      children: [],
+      id,
+      props: { adName },
+      type: "adSlot",
+    });
+    s.pages[0]?.blocks.push(slot("a", "Anúncio 2") as never);
+    s.pages[1]?.blocks.push(
+      slot("b", "Anúncio 2") as never,
+      slot("c", "Anúncio 1") as never
+    );
+    const out = renameFixedSlots(s, "Anúncio 2", "Black Friday");
+    const names = out.pages.flatMap(p => p.blocks.map(b => b.props.adName));
+    expect(names).toEqual(["Black Friday", "Black Friday", "Anúncio 1"]);
+    expect(renameFixedSlots(s, "Anúncio 2", "Anúncio 2")).toBe(s);
   });
 });

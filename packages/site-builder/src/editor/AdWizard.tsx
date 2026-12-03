@@ -1,21 +1,36 @@
 "use client";
 
 import {
-  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type { AdFrame } from "../blocks/ads.js";
+import {
+  AD_FRAME_DEFAULT,
+  AD_PLACE_POSTS,
+  type AdFrame,
+  adEmbed,
+  adEmbedThumb,
+  cleanAdFrame,
+  isVideoUrl,
+} from "../blocks/ads.js";
 import type { Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import {
+  imageFormatError,
+  mediaKindOf,
+  uploadSizeError,
+} from "../upload-limits.js";
+import { AdPreviewDialog } from "./AdPreviewDialog.js";
+import { adFrameCrop } from "./ad-crop.js";
+import {
   type AdEntry,
   type AdPosition,
-  type AdPositionInfo,
   availablePositions,
+  listAds,
   placePath,
   positionInfo,
   positionSpec,
@@ -24,27 +39,66 @@ import {
   saveWizardAd,
   wizardPlaces,
 } from "./ad-wizard.js";
-import { FieldInput } from "./fields.js";
 import { Icon } from "./icons.js";
-import { LinkInput } from "./LinkInput.js";
+import { linkProblem, normalizeLink } from "./link-rules.js";
 
 const DEVICES = {
-  desktop: { label: "Computador", width: 1280 },
-  mobile: { label: "Celular", width: 390 },
+  desktop: { icon: "monitor", label: "Computador", width: 1280 },
+  mobile: { icon: "smartphone", label: "Celular", width: 390 },
 } as const;
 type Device = keyof typeof DEVICES;
 
-const STEPS = ["Formato", "Imagem e link", "Páginas", "Prévia"] as const;
+/** Nome curto de cada posição nos cartões (o segmento "Nas páginas / Dentro dos posts" já diz onde). */
+const SHORT: Record<AdPosition, string> = {
+  banner: "Topo",
+  postInline: "Meio do texto",
+  postSide: "Ao lado do 1º parágrafo",
+  side: "Lateral · 1º",
+  side2: "Lateral · 2º",
+  side3: "Lateral · 3º",
+};
+
+/** Arte de uma página com banner próprio ("Ajustes por página"). */
+interface PageArt {
+  frame?: AdFrame;
+  src: string;
+}
+
+/** Nome do arquivo de uma URL (o último pedaço do caminho), para a linha da arte enviada. */
+function fileNameOf(src: string): string {
+  if (!src) return "";
+  try {
+    const last = new URL(src, "https://x").pathname.split("/").pop() ?? "";
+    return decodeURIComponent(last) || src;
+  } catch {
+    return src;
+  }
+}
+
+/** Arquivo que dá para enviar como anúncio? Devolve o problema (formato, tamanho) ou `null`. */
+function fileProblem(file: File): string | null {
+  const kind = mediaKindOf(file);
+  if (!kind) return "Envie uma imagem ou um vídeo.";
+  if (kind === "image") {
+    const bad = imageFormatError(file);
+    if (bad) return bad;
+  }
+  return uploadSizeError(file, kind);
+}
 
 /**
- * Assistente "Criar anúncio": 1) escolhe o formato/posição (desenhado), 2) envia a imagem e o link, 3) escolhe as
- * páginas, 4) vê a prévia em cada página, uma por vez (aprova, troca a posição naquela página ou tira a página).
- * Salvar vira o "Anúncio N" — uma mídia em cada posição usada, que passa no rodízio com as outras.
+ * Assistente "Criar anúncio", numa tela só: à esquerda, três cartões — 1) posição (desenhada), 2) arte e link,
+ * 3) onde aparece (todas as páginas ou algumas, com ajustes por página) —; à direita, a prévia ao vivo na página
+ * escolhida, onde arrastar a arte ajusta o corte. Salvar vira o "Anúncio N" (`saveWizardAd`): uma mídia em cada
+ * posição usada, que passa no rodízio com as outras.
  */
 export function AdWizard({
   editing,
-  name,
+  name: initialName,
+  onAnother,
   onCancel,
+  onClose,
+  onDone,
   onSave,
   onUpload,
   site,
@@ -52,7 +106,13 @@ export function AdWizard({
   /** Anúncio da lista que está sendo alterado (abre já preenchido). */
   editing?: AdEntry;
   name: string;
+  /** "Criar outro", depois de salvar. */
+  onAnother: () => void;
   onCancel: () => void;
+  /** Fecha o modal inteiro (o × do cabeçalho). */
+  onClose: () => void;
+  /** "Concluir", depois de salvar: volta à lista de anúncios. */
+  onDone: () => void;
   /** `adsConfig` novo do tema (o chamador liga os anúncios, se estavam desligados). */
   onSave: (adsConfig: string, name: string) => void;
   onUpload?: (file: File) => Promise<string>;
@@ -61,12 +121,13 @@ export function AdWizard({
   const first = editing?.parts[0];
   const positions = availablePositions(site);
   const places = useMemo(() => wizardPlaces(site), [site]);
-  const [step, setStep] = useState(editing ? 1 : 0);
+  const [name, setName] = useState(initialName);
   const [position, setPosition] = useState<AdPosition>(first?.key ?? "banner");
   const [src, setSrc] = useState(first?.item.src ?? "");
+  const [fileName, setFileName] = useState(fileNameOf(first?.item.src ?? ""));
   const [frame, setFrame] = useState<AdFrame | undefined>(first?.item.frame);
   const [link, setLink] = useState(first?.item.link ?? "");
-  // Páginas: todas (padrão) ou as marcadas; e a posição de cada página (trocada na prévia).
+  // Páginas: todas (padrão) ou as marcadas; a posição de cada página ("Ajustes por página").
   const [all, setAll] = useState(
     editing ? editing.parts.some(p => !p.item.pages?.length) : true
   );
@@ -79,55 +140,138 @@ export function AdWizard({
       for (const page of p.item.pages ?? []) out[page] = p.key;
     return out;
   });
-  // Banner: o mesmo em todas as páginas (padrão) ou um para cada página (escolhido na prévia). `media` guarda o
-  // banner próprio de cada página; as outras usam o do passo 2.
-  const [same, setSame] = useState(
-    editing ? editing.parts.every(p => p.item.src === first?.item.src) : true
-  );
-  const [media, setMedia] = useState<
-    Record<string, { frame?: AdFrame; src: string }>
-  >(() => {
-    const out: Record<string, { frame?: AdFrame; src: string }> = {};
+  // Banner próprio de algumas páginas ("Ajustes por página"); as outras usam a arte do cartão 2.
+  const [media, setMedia] = useState<Record<string, PageArt>>(() => {
+    const out: Record<string, PageArt> = {};
     for (const p of editing?.parts ?? [])
       if (p.item.src !== first?.item.src)
         for (const page of p.item.pages ?? [])
           out[page] = { frame: p.item.frame, src: p.item.src };
     return out;
   });
-  /** Página da prévia com o campo "Trocar o banner" aberto (no modo "mesmo banner"). */
-  const [swapping, setSwapping] = useState("");
-  const [at, setAt] = useState(0);
-  const [error, setError] = useState("");
+  const [advOpen, setAdvOpen] = useState(false);
+  const [previewAt, setPreviewAt] = useState("");
+  const [attempted, setAttempted] = useState(false);
+  /** Enviando: "main" (a arte) ou o lugar (banner próprio de uma página). */
+  const [uploading, setUploading] = useState("");
+  const [uploadError, setUploadError] = useState("");
+  const [over, setOver] = useState(false);
+  const [pasting, setPasting] = useState(false);
+  /** Ajuste de zoom e corte aberto (a arte que aparece na prévia agora). */
+  const [zooming, setZooming] = useState(false);
+  /** Salvo: o resumo da tela de sucesso. */
+  const [saved, setSaved] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pageFileRef = useRef<HTMLInputElement>(null);
+  const pageFileFor = useRef("");
 
   const info = positionInfo(position);
   const inPosts = info.scope === "posts";
+  const scopeOptions = positions.filter(p => p.scope === info.scope);
   // Lugares da prévia: os marcados (ou todos); dentro do post, um post.
-  const shown = inPosts
-    ? ["posts"]
-    : all
-      ? places.map(p => p.value)
-      : places.map(p => p.value).filter(v => picked.includes(v));
+  const pagesShown = all
+    ? places.map(p => p.value)
+    : places.map(p => p.value).filter(v => picked.includes(v));
+  const shown = inPosts ? [AD_PLACE_POSTS] : pagesShown;
   const placeOf = (v: string) => assign[v] ?? position;
+  const labelOf = (v: string) =>
+    inPosts
+      ? "Post mais recente"
+      : (places.find(p => p.value === v)?.label ?? v);
+  const current = shown.includes(previewAt) ? previewAt : (shown[0] ?? "");
+  const ownArt = (v: string) =>
+    !inPosts && media[v]?.src.trim() ? media[v] : undefined;
+  const pageArt: PageArt = ownArt(current) ?? { frame, src };
+  // Posições que uma página pode usar no lugar da escolhida: só as do mesmo formato (a arte foi feita para ele).
+  const swaps = positions.filter(
+    p => p.size === info.size && p.scope === info.scope
+  );
+  const spec = positionSpec(site, position);
 
-  const go = (to: number) => {
-    setError("");
-    if (to >= 2 && step < 2 && !src.trim()) {
-      setError("Envie a imagem (ou o vídeo) do anúncio.");
+  // Depois de salvar, o próprio anúncio já está na lista: não conta como nome repetido.
+  const taken = saved
+    ? []
+    : listAds(site)
+        .map(e => e.name)
+        .filter(n => n !== editing?.name);
+  const cleanName = name.trim();
+  const nameError = !cleanName
+    ? "Dê um nome ao anúncio."
+    : taken.includes(cleanName)
+      ? `Já existe um anúncio chamado "${cleanName}".`
+      : "";
+  const linkError = linkProblem(link);
+  const done1 = true;
+  const done2 = Boolean(src.trim());
+  const done3 = inPosts || pagesShown.length > 0;
+  const missing = [
+    ...(done2 ? [] : ["a arte"]),
+    ...(done3 ? [] : ["as páginas"]),
+  ];
+  // "Falta a arte", "Faltam as páginas", "Falta a arte e as páginas".
+  const missingText = `${missing[0] === "as páginas" ? "Faltam" : "Falta"} ${missing.join(" e ")}`;
+  const ready = missing.length === 0 && !nameError && !linkError;
+  const where = inPosts
+    ? "todos os posts"
+    : all
+      ? "todas as páginas"
+      : pagesShown.length
+        ? `${pagesShown.length} ${pagesShown.length === 1 ? "página" : "páginas"}`
+        : "nenhuma página";
+  const adjusted = shown.filter(
+    v => (assign[v] && assign[v] !== position) || ownArt(v)
+  ).length;
+
+  const pick = (key: AdPosition) => {
+    setPosition(key);
+    setAssign({});
+  };
+
+  /** Envia o arquivo: a arte do anúncio ou (com `place`) o banner próprio daquela página. */
+  const send = async (file: File | undefined, place?: string) => {
+    if (!file) return;
+    if (!onUpload) {
+      setUploadError("O envio de arquivos não está disponível aqui.");
       return;
     }
-    // Dentro do post não escolhe página: do 2 pula para a prévia.
-    if (to === 2 && inPosts) to = step > 2 ? 1 : 3;
-    if (to === 3 && !inPosts && shown.length === 0) {
-      setError("Marque pelo menos uma página.");
+    const problem = fileProblem(file);
+    if (problem) {
+      setUploadError(problem);
       return;
     }
-    if (to === 3) setAt(0);
-    setStep(to);
+    setUploadError("");
+    setUploading(place ?? "main");
+    try {
+      const url = await onUpload(file);
+      if (place) {
+        setMedia(m => ({ ...m, [place]: { src: url } }));
+        setPreviewAt(place);
+      } else {
+        setSrc(url);
+        setFrame(undefined);
+        setFileName(file.name);
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Falha no envio");
+    } finally {
+      setUploading("");
+    }
+  };
+
+  /** Grava o corte da arte que está na prévia (a da página, se ela tem banner próprio). */
+  const setArtFrame = (next: AdFrame | undefined) => {
+    const own = ownArt(current);
+    if (own) setMedia(m => ({ ...m, [current]: { ...own, frame: next } }));
+    else setFrame(next);
   };
 
   const save = () => {
+    if (!ready) {
+      setAttempted(true);
+      return;
+    }
     const assigned: Record<string, AdPosition> = {};
-    for (const v of shown) assigned[v] = placeOf(v);
+    for (const v of shown) assigned[v] = inPosts ? position : placeOf(v);
     // Alterando: tira as mídias antigas do anúncio antes (o anúncio antigo, sem nome, ganha um número ao salvar e não
     // pode ficar duplicado).
     const base = editing
@@ -140,386 +284,682 @@ export function AdWizard({
       all: all && !inPosts,
       assign: assigned,
       frame,
-      link,
-      media: Object.fromEntries(
-        Object.entries(media).filter(([place]) => shown.includes(place))
-      ),
-      name,
+      link: normalizeLink(link),
+      media: inPosts
+        ? {}
+        : Object.fromEntries(
+            Object.entries(media).filter(
+              ([place, m]) => shown.includes(place) && m.src.trim()
+            )
+          ),
+      name: cleanName,
       position,
       src,
     });
-    onSave(cfg, name);
+    onSave(cfg, cleanName);
+    setSaved(
+      `${SHORT[position]} · ${where}. Ele entra no rodízio com os outros anúncios dessa posição.`
+    );
   };
-
-  /** Tira a página da prévia (e das escolhidas). */
-  const dropPlace = (v: string) => {
-    const rest = shown.filter(x => x !== v);
-    setAll(false);
-    setPicked(rest);
-    if (rest.length === 0) {
-      setStep(2);
-      setError("Todas as páginas saíram: marque onde o anúncio deve aparecer.");
-      return;
-    }
-    setAt(i => Math.min(i, rest.length - 1));
-  };
-
-  const current = shown[at] ?? "";
-  const ownMedia = media[current]?.src.trim() ? media[current] : undefined;
-  const pageBanner = ownMedia ?? { frame, src };
-  const setPageBanner = (next: { frame?: AdFrame; src: string } | null) =>
-    setMedia(m => {
-      const out = { ...m };
-      if (next?.src.trim()) out[current] = next;
-      else delete out[current];
-      return out;
-    });
-  const showSwap = !inPosts && (!same || swapping === current);
-  // Na prévia, a posição pode trocar só por outra do mesmo formato (a imagem foi feita para ele).
-  const swaps = positions.filter(
-    p => p.size === info.size && p.scope === info.scope
-  );
 
   return (
     <div className="sbe-adw">
-      <ol className="sbe-adw-steps">
-        {STEPS.map((label, i) =>
-          i === 2 && inPosts ? null : (
-            <li
-              className={i === step ? "on" : i < step ? "done" : ""}
-              key={label}
+      <div className="sbe-adw-head">
+        <div className="sbe-adw-title">
+          <div className="sbe-adw-titlerow">
+            <h3>{editing ? `Alterar ${initialName}` : "Novo anúncio"}</h3>
+            <label
+              className={
+                attempted && nameError ? "sbe-adw-name err" : "sbe-adw-name"
+              }
+              title="Nome do anúncio"
             >
-              <span>{i + 1}</span>
-              {label}
-            </li>
-          )
-        )}
-      </ol>
-
-      {step === 0 ? (
-        <div className="sbe-adw-body">
-          <h4>Qual o formato do anúncio?</h4>
-          <div className="sbe-adw-formats">
-            {positions.map(p => (
-              <FormatCard
-                info={p}
-                key={p.key}
-                on={p.key === position}
-                onPick={() => {
-                  setPosition(p.key);
-                  setAssign({});
-                }}
-                site={site}
+              <Icon name="pencil" size={12} />
+              <input
+                aria-label="Nome do anúncio"
+                maxLength={80}
+                onChange={e => setName(e.target.value)}
+                type="text"
+                value={name}
               />
-            ))}
+            </label>
           </div>
+          <p>
+            Escolha a posição, envie a arte e confira ao lado como fica no site.
+          </p>
         </div>
-      ) : null}
+        <button
+          aria-label="Fechar"
+          className="sbe-ibtn"
+          onClick={onClose}
+          title="Fechar"
+          type="button"
+        >
+          <Icon name="x" size={16} />
+        </button>
+      </div>
 
-      {step === 1 ? (
-        <div className="sbe-adw-body sbe-adw-narrow">
-          <h4>
-            {info.name} · {positionSpec(site, position).w} ×{" "}
-            {positionSpec(site, position).h} px
-          </h4>
-          <FieldInput
-            adSpec={positionSpec(site, position)}
-            field={{
-              key: "src",
-              kind: "media",
-              label:
-                same || inPosts
-                  ? "Imagem ou vídeo"
-                  : "Banner padrão (as páginas sem banner próprio usam este)",
-            }}
-            frame={frame}
-            onChange={v => {
-              setSrc(String(v ?? ""));
-              setError("");
-            }}
-            onFramed={(s, f) => {
-              setSrc(s);
-              setFrame(f);
-            }}
-            onUpload={onUpload}
-            value={src}
-          />
-          {inPosts ? null : (
-            <div className="sbe-adw-same">
-              <FieldInput
-                field={{
-                  key: "same",
-                  kind: "switch",
-                  label: "Mesmo banner em todas as páginas",
-                }}
-                onChange={v => setSame(v === "yes")}
-                value={same ? "yes" : "no"}
-              />
-              <small>
-                {same
-                  ? "Um banner só, repetido em todas as páginas escolhidas. Na prévia ainda dá para trocar o de uma página."
-                  : "Um banner para cada página: na prévia, cada página mostra o campo para enviar o banner dela (sem enviar, fica o padrão acima)."}
-              </small>
+      <div className="sbe-adw-main">
+        <div className="sbe-adw-form">
+          <section className="sbe-adw-card">
+            <CardHead done={done1} n={1} summary={SHORT[position]}>
+              Posição
+            </CardHead>
+            <div className="sbe-seg">
+              <button
+                className={inPosts ? "" : "on"}
+                onClick={() => inPosts && pick("banner")}
+                type="button"
+              >
+                Nas páginas
+              </button>
+              <button
+                className={inPosts ? "on" : ""}
+                onClick={() => inPosts || pick("postInline")}
+                type="button"
+              >
+                Dentro dos posts
+              </button>
             </div>
-          )}
-          <div className="sbe-field">
-            <span>Link ao clicar</span>
-            <LinkInput
-              onChange={setLink}
-              placeholder="https://site-do-anunciante.com.br"
-              value={link}
-            />
-          </div>
-        </div>
-      ) : null}
-
-      {step === 2 ? (
-        <div className="sbe-adw-body sbe-adw-narrow">
-          <h4>Em quais páginas ele aparece?</h4>
-          <label className="sbe-adw-check strong">
-            <input
-              checked={all}
-              onChange={e => setAll(e.target.checked)}
-              type="checkbox"
-            />
-            Todas as páginas (também as que forem criadas depois)
-          </label>
-          {all ? null : (
-            <div className="sbe-adw-places">
-              {places.map(p => (
-                <label className="sbe-adw-check" key={p.value}>
-                  <input
-                    checked={picked.includes(p.value)}
-                    onChange={e =>
-                      setPicked(list =>
-                        e.target.checked
-                          ? [...list, p.value]
-                          : list.filter(x => x !== p.value)
-                      )
-                    }
-                    type="checkbox"
-                  />
-                  {p.label}
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : null}
-
-      {step === 3 && current ? (
-        <div className="sbe-adw-body">
-          <div className="sbe-adw-previewhead">
-            <b>
-              {inPosts
-                ? "Num post"
-                : `Página ${at + 1} de ${shown.length} · ${
-                    places.find(p => p.value === current)?.label ?? current
-                  }`}
-            </b>
-            {!inPosts && swaps.length > 1 ? (
-              <div className="sbe-adw-swap">
-                <span>Posição nesta página:</span>
-                {swaps.map(p => (
+            <div className="sbe-adw-pos">
+              {scopeOptions.map(p => {
+                const s = positionSpec(site, p.key);
+                const on = p.key === position;
+                return (
                   <button
-                    className={placeOf(current) === p.key ? "on" : ""}
+                    aria-pressed={on}
+                    className={on ? "sbe-adw-opt on" : "sbe-adw-opt"}
                     key={p.key}
-                    onClick={() => setAssign(a => ({ ...a, [current]: p.key }))}
+                    onClick={() => pick(p.key)}
                     type="button"
                   >
-                    {p.name}
+                    <MiniMap position={p.key} />
+                    <span className="sbe-adw-opttext">
+                      <b>{SHORT[p.key]}</b>
+                      <small className="sbe-adw-mono">
+                        {s.w} × {s.h}
+                      </small>
+                    </span>
                   </button>
-                ))}
+                );
+              })}
+            </div>
+            <p className="sbe-adw-where">{info.where}</p>
+          </section>
+
+          <section
+            className={
+              attempted && !done2 ? "sbe-adw-card err" : "sbe-adw-card"
+            }
+          >
+            <CardHead done={done2} n={2} summary={done2 ? "Enviada" : ""}>
+              Arte e link
+            </CardHead>
+            <input
+              accept="image/*,.heic,.heif,video/*"
+              hidden
+              onChange={e => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                void send(file);
+              }}
+              ref={fileRef}
+              type="file"
+            />
+            {done2 ? (
+              <div className="sbe-adw-file">
+                <span className="sbe-adw-thumb">
+                  <Thumb src={src} />
+                </span>
+                <span className="sbe-adw-filetext">
+                  <b title={fileName || src}>{fileName || fileNameOf(src)}</b>
+                  {adEmbed(src) ? (
+                    <small>Vídeo de outra plataforma</small>
+                  ) : uploading === "main" ? (
+                    <small>Enviando…</small>
+                  ) : (
+                    <small>
+                      Ajuste o corte arrastando na prévia ou no{" "}
+                      <button
+                        className="sbe-link"
+                        onClick={() => setZooming(true)}
+                        type="button"
+                      >
+                        zoom
+                      </button>
+                    </small>
+                  )}
+                </span>
+                <button
+                  className="sbe-adw-small"
+                  disabled={Boolean(uploading)}
+                  onClick={() => fileRef.current?.click()}
+                  type="button"
+                >
+                  Trocar
+                </button>
+                <button
+                  aria-label="Remover arte"
+                  className="sbe-adw-trash"
+                  onClick={() => {
+                    setSrc("");
+                    setFrame(undefined);
+                    setFileName("");
+                  }}
+                  title="Remover arte"
+                  type="button"
+                >
+                  <Icon name="trash-2" size={14} />
+                </button>
               </div>
-            ) : null}
-          </div>
-          {inPosts ? null : (
-            <div className="sbe-adw-banner">
-              {showSwap ? (
-                <>
-                  <FieldInput
-                    adSpec={positionSpec(site, placeOf(current))}
-                    field={{
-                      key: `src-${current}`,
-                      kind: "media",
-                      label: "Banner desta página",
+            ) : (
+              <>
+                <button
+                  className={[
+                    "sbe-adw-drop",
+                    over ? "over" : "",
+                    attempted ? "err" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  disabled={Boolean(uploading)}
+                  onClick={() => fileRef.current?.click()}
+                  onDragLeave={() => setOver(false)}
+                  onDragOver={e => {
+                    e.preventDefault();
+                    setOver(true);
+                  }}
+                  onDrop={e => {
+                    e.preventDefault();
+                    setOver(false);
+                    void send(e.dataTransfer.files[0]);
+                  }}
+                  type="button"
+                >
+                  <Icon name="upload" size={20} />
+                  <b>
+                    {uploading === "main"
+                      ? "Enviando…"
+                      : over
+                        ? "Solte para enviar"
+                        : "Enviar imagem ou vídeo"}
+                  </b>
+                  <small>
+                    Ideal {spec.w} × {spec.h} px · arraste ou clique
+                  </small>
+                </button>
+                {pasting ? (
+                  <input
+                    // biome-ignore lint/a11y/noAutofocus: o campo abre por um clique da pessoa
+                    autoFocus
+                    onBlur={e => {
+                      const v = e.target.value.trim();
+                      if (v) {
+                        setSrc(v);
+                        setFrame(undefined);
+                        setFileName("");
+                      }
+                      setPasting(false);
                     }}
-                    frame={pageBanner.frame}
-                    key={current}
-                    onChange={v => setPageBanner({ src: String(v ?? "") })}
-                    onFramed={(s, f) => setPageBanner({ frame: f, src: s })}
-                    onUpload={onUpload}
-                    value={pageBanner.src}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Escape") setPasting(false);
+                    }}
+                    placeholder="Endereço da imagem ou do vídeo (ou link do YouTube, Instagram, TikTok…)"
+                    type="text"
                   />
-                  <div className="sbe-adw-banner-actions">
-                    {ownMedia ? (
-                      <button
-                        className="sbe-btn"
-                        onClick={() => setPageBanner(null)}
-                        type="button"
-                      >
-                        Usar o banner padrão nesta página
-                      </button>
-                    ) : null}
-                    {same ? (
-                      <button
-                        className="sbe-btn"
-                        onClick={() => setSwapping("")}
-                        type="button"
-                      >
-                        Fechar
-                      </button>
-                    ) : null}
-                  </div>
-                </>
-              ) : (
-                <div className="sbe-adw-banner-actions">
-                  <span>
-                    {ownMedia
-                      ? "Esta página tem um banner próprio."
-                      : "Esta página usa o banner de todas."}
-                  </span>
+                ) : (
                   <button
-                    className="sbe-btn"
-                    onClick={() => setSwapping(current)}
+                    className="sbe-link sbe-adw-paste"
+                    onClick={() => setPasting(true)}
                     type="button"
                   >
-                    Trocar o banner desta página
+                    ou usar o endereço (URL) de uma imagem ou vídeo
                   </button>
-                  {ownMedia ? (
-                    <button
-                      className="sbe-btn"
-                      onClick={() => setPageBanner(null)}
-                      type="button"
-                    >
-                      Voltar ao banner de todas
-                    </button>
+                )}
+                {attempted && !done2 ? (
+                  <small className="sbe-adw-err">
+                    Envie a arte para continuar.
+                  </small>
+                ) : null}
+              </>
+            )}
+            {uploadError ? (
+              <small className="sbe-adw-err">{uploadError}</small>
+            ) : null}
+            <div className="sbe-adw-linkfield">
+              <span className="sbe-adw-label">
+                Link ao clicar <i>· opcional</i>
+              </span>
+              <span className="sbe-adw-link">
+                <Icon name="link" size={14} />
+                <input
+                  aria-label="Link ao clicar"
+                  onBlur={() => setLink(l => normalizeLink(l))}
+                  onChange={e => setLink(e.target.value)}
+                  placeholder="https://site-do-anunciante.com.br"
+                  type="text"
+                  value={link}
+                />
+              </span>
+              {linkError ? (
+                <small className="sbe-adw-err">{linkError}</small>
+              ) : null}
+            </div>
+          </section>
+
+          <section
+            className={
+              attempted && !done3 ? "sbe-adw-card err" : "sbe-adw-card"
+            }
+          >
+            <CardHead
+              done={done3}
+              n={3}
+              summary={where.charAt(0).toUpperCase() + where.slice(1)}
+            >
+              Onde aparece
+            </CardHead>
+            {inPosts ? (
+              <p className="sbe-adw-info">
+                Aparece em todos os posts publicados. Não precisa escolher
+                páginas.
+              </p>
+            ) : (
+              <>
+                <div className="sbe-adw-radios">
+                  <button
+                    aria-pressed={all}
+                    className={all ? "sbe-adw-radio on" : "sbe-adw-radio"}
+                    onClick={() => setAll(true)}
+                    type="button"
+                  >
+                    <i className="sbe-adw-dot" />
+                    <span className="sbe-adw-rtext">
+                      <b>Todas as páginas</b>
+                      <small>Inclui as que forem criadas depois</small>
+                    </span>
+                  </button>
+                  <button
+                    aria-pressed={!all}
+                    className={all ? "sbe-adw-radio" : "sbe-adw-radio on"}
+                    onClick={() => setAll(false)}
+                    type="button"
+                  >
+                    <i className="sbe-adw-dot" />
+                    <span className="sbe-adw-rtext">
+                      <b>Só algumas páginas</b>
+                      <small>Escolha abaixo</small>
+                    </span>
+                  </button>
+                </div>
+                {all ? null : (
+                  <div className="sbe-adw-chips">
+                    {places.map(p => {
+                      const on = picked.includes(p.value);
+                      return (
+                        <button
+                          aria-pressed={on}
+                          className={on ? "sbe-adw-chip on" : "sbe-adw-chip"}
+                          key={p.value}
+                          onClick={() => {
+                            setPicked(list =>
+                              on
+                                ? list.filter(x => x !== p.value)
+                                : [...list, p.value]
+                            );
+                            if (!on) setPreviewAt(p.value);
+                          }}
+                          type="button"
+                        >
+                          {on ? <Icon name="check" size={12} /> : null}
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {attempted && !done3 ? (
+                  <small className="sbe-adw-err">
+                    Marque pelo menos uma página.
+                  </small>
+                ) : null}
+                <div className="sbe-adw-adv">
+                  <button
+                    aria-expanded={advOpen}
+                    className={
+                      advOpen ? "sbe-adw-advbtn open" : "sbe-adw-advbtn"
+                    }
+                    onClick={() => setAdvOpen(o => !o)}
+                    type="button"
+                  >
+                    <Icon name="chevron-right" size={13} />
+                    <span>Ajustes por página</span>
+                    <em>
+                      {adjusted
+                        ? `${adjusted} ${adjusted === 1 ? "ajuste" : "ajustes"}`
+                        : "Opcional"}
+                    </em>
+                  </button>
+                  {advOpen ? (
+                    <>
+                      <p className="sbe-adw-where">
+                        Troque a posição numa página (ex.: a página não tem
+                        lateral) ou use outro banner só nela.
+                      </p>
+                      <input
+                        accept="image/*,.heic,.heif,video/*"
+                        hidden
+                        onChange={e => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          void send(file, pageFileFor.current);
+                        }}
+                        ref={pageFileRef}
+                        type="file"
+                      />
+                      <div className="sbe-adw-advrows">
+                        {pagesShown.map(v => {
+                          const own = ownArt(v);
+                          return (
+                            <div className="sbe-adw-advrow" key={v}>
+                              <span className="sbe-adw-advname">
+                                {labelOf(v)}
+                              </span>
+                              {swaps.length > 1 ? (
+                                <select
+                                  aria-label={`Posição em ${labelOf(v)}`}
+                                  onChange={e => {
+                                    setAssign(a => ({
+                                      ...a,
+                                      [v]: e.target.value as AdPosition,
+                                    }));
+                                    setPreviewAt(v);
+                                  }}
+                                  value={placeOf(v)}
+                                >
+                                  {swaps.map(p => (
+                                    <option key={p.key} value={p.key}>
+                                      {SHORT[p.key]}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : null}
+                              {own ? (
+                                <span className="sbe-adw-ownart">
+                                  <span className="sbe-adw-minithumb">
+                                    <Thumb src={own.src} />
+                                  </span>
+                                  <button
+                                    aria-label={`Voltar ao banner de todas em ${labelOf(v)}`}
+                                    className="sbe-adw-trash"
+                                    onClick={() =>
+                                      setMedia(m => {
+                                        const out = { ...m };
+                                        delete out[v];
+                                        return out;
+                                      })
+                                    }
+                                    title="Voltar ao banner de todas"
+                                    type="button"
+                                  >
+                                    <Icon name="x" size={13} />
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  className="sbe-adw-small"
+                                  disabled={Boolean(uploading)}
+                                  onClick={() => {
+                                    pageFileFor.current = v;
+                                    pageFileRef.current?.click();
+                                  }}
+                                  title="Um banner diferente só nesta página"
+                                  type="button"
+                                >
+                                  {uploading === v
+                                    ? "Enviando…"
+                                    : "Outro banner"}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
                   ) : null}
                 </div>
-              )}
-            </div>
-          )}
-          <AdPreview
-            ad={{ frame: pageBanner.frame, link, src: pageBanner.src }}
-            path={placePath(site, current) ?? "/"}
-            position={inPosts ? position : placeOf(current)}
-            site={site}
-          />
+              </>
+            )}
+          </section>
         </div>
-      ) : null}
 
-      {error ? <p className="sbe-error">{error}</p> : null}
+        <AdPreview
+          art={{
+            frame: pageArt.frame,
+            link: normalizeLink(link),
+            src: pageArt.src,
+          }}
+          current={current}
+          onFrame={adEmbed(pageArt.src) ? undefined : setArtFrame}
+          onTab={setPreviewAt}
+          path={placePath(site, current) ?? "/"}
+          position={inPosts ? position : placeOf(current)}
+          site={site}
+          spec={positionSpec(site, inPosts ? position : placeOf(current))}
+          tabs={shown.map(v => ({
+            id: v,
+            label:
+              !inPosts && assign[v] && assign[v] !== position
+                ? `${labelOf(v)} · ${SHORT[assign[v] as AdPosition]}`
+                : labelOf(v),
+          }))}
+        />
+      </div>
 
-      <footer className="sbe-adw-foot">
-        <button className="sbe-btn" onClick={onCancel} type="button">
+      <div className="sbe-adw-foot">
+        <i className={ready ? "sbe-adw-status ok" : "sbe-adw-status"} />
+        <span className="sbe-adw-statustext">
+          {ready
+            ? `Pronto: ${SHORT[position]} · ${where}`
+            : missing.length
+              ? missingText
+              : nameError || linkError}
+        </span>
+        <button className="sbe-adw-pill" onClick={onCancel} type="button">
           Cancelar
         </button>
-        <span />
-        {step > 0 && !(step === 3 && at > 0) ? (
-          <button
-            className="sbe-btn"
-            onClick={() => go(step - 1)}
-            type="button"
-          >
-            ← Voltar
-          </button>
-        ) : null}
-        {step === 3 && at > 0 ? (
-          <button
-            className="sbe-btn"
-            onClick={() => setAt(i => i - 1)}
-            type="button"
-          >
-            ← Página anterior
-          </button>
-        ) : null}
-        {step === 3 && !inPosts && shown.length > 1 ? (
-          <button
-            className="sbe-btn"
-            onClick={() => dropPlace(current)}
-            type="button"
-          >
-            Não mostrar nesta página
-          </button>
-        ) : null}
-        {step < 3 ? (
-          <button
-            className="sbe-btn dark"
-            onClick={() => go(step + 1)}
-            type="button"
-          >
-            Próximo →
-          </button>
-        ) : at < shown.length - 1 ? (
-          <button
-            className="sbe-btn dark"
-            onClick={() => setAt(i => i + 1)}
-            type="button"
-          >
-            Aprovar e ver a próxima →
-          </button>
-        ) : (
-          <button className="sbe-btn dark" onClick={save} type="button">
-            <Icon name="check" size={14} />
-            {editing ? `Salvar ${name}` : `Criar ${name}`}
-          </button>
-        )}
-      </footer>
+        <button
+          className={ready ? "sbe-adw-pill dark" : "sbe-adw-pill dark wait"}
+          onClick={save}
+          type="button"
+        >
+          <Icon name="check" size={14} />
+          {editing
+            ? `Salvar ${cleanName || initialName}`
+            : `Criar ${cleanName || initialName}`}
+        </button>
+      </div>
+
+      {zooming && pageArt.src ? (
+        <AdPreviewDialog
+          frame={pageArt.frame}
+          isVideo={isVideoUrl(pageArt.src)}
+          mode="view"
+          onClose={() => setZooming(false)}
+          onSave={next => {
+            setArtFrame(cleanAdFrame(next));
+            setZooming(false);
+          }}
+          spec={positionSpec(site, inPosts ? position : placeOf(current))}
+          src={pageArt.src}
+        />
+      ) : null}
+
+      {saved ? (
+        <div className="sbe-adw-done">
+          <div className="sbe-adw-donebox">
+            <span className="sbe-adw-doneok">
+              <Icon name="check" size={22} />
+            </span>
+            <b>
+              {cleanName} {editing ? "salvo" : "criado"}
+            </b>
+            <p>{saved}</p>
+            <div className="sbe-adw-donebtns">
+              <button
+                className="sbe-adw-pill"
+                onClick={onAnother}
+                type="button"
+              >
+                Criar outro
+              </button>
+              <button
+                className="sbe-adw-pill dark"
+                onClick={onDone}
+                type="button"
+              >
+                Concluir
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/** Cartão de um formato: a página desenhada com o lugar do anúncio, o formato na proporção e o tamanho. */
-function FormatCard({
-  info,
-  on,
-  onPick,
-  site,
+/** Título de um cartão: o número (vira ✓ quando completo), o nome e o resumo à direita. */
+function CardHead({
+  children,
+  done,
+  n,
+  summary,
 }: {
-  info: AdPositionInfo;
-  on: boolean;
-  onPick: () => void;
-  site: Site;
+  children: string;
+  done: boolean;
+  n: number;
+  summary: string;
 }) {
-  const spec = positionSpec(site, info.key);
   return (
-    <button
-      aria-pressed={on}
-      className={on ? "sbe-adw-format on" : "sbe-adw-format"}
-      onClick={onPick}
-      type="button"
-    >
-      <span aria-hidden="true" className={`sbe-adw-map at-${info.key}`}>
-        <i className="head" />
-        <i className="slot" />
-        <i className="l1" />
-        <i className="l2" />
-        <i className="l3" />
+    <div className="sbe-adw-cardhead">
+      <span className={done ? "sbe-adw-num done" : "sbe-adw-num"}>
+        {done ? <Icon name="check" size={13} strokeWidth={3} /> : n}
       </span>
-      <span
-        aria-hidden="true"
-        className="sbe-adw-shape"
-        style={{ aspectRatio: `${spec.w} / ${spec.h}` } as CSSProperties}
-      />
-      <b>{info.name}</b>
-      <small>
-        {spec.w} × {spec.h} px · {info.where}
-      </small>
-    </button>
+      <b>{children}</b>
+      {summary ? <small>{summary}</small> : null}
+    </div>
   );
 }
 
-/** A página com o anúncio novo no lugar dele, rolada até ele e contornado (avisa se a página não tem esse espaço). */
+/** Miniatura da arte (imagem, vídeo ou a capa do vídeo de outra plataforma). */
+function Thumb({ src }: { src: string }) {
+  if (!src) return null;
+  if (isVideoUrl(src))
+    return <video muted playsInline preload="metadata" src={`${src}#t=0.1`} />;
+  if (adEmbed(src)) {
+    const thumb = adEmbedThumb(src);
+    return thumb ? <img alt="" src={thumb} /> : null;
+  }
+  return <img alt="" src={src} />;
+}
+
+/**
+ * Mini mapa de uma posição (página desenhada): o cabeçalho, as linhas do texto e o espaço do anúncio em roxo. Nas
+ * laterais, os três quadrados empilhados à direita, com o da posição em roxo.
+ */
+function MiniMap({ position }: { position: AdPosition }) {
+  const line = (top: number, width: string) => ({ left: 5, top, width });
+  const bars: { slot?: boolean; style: Record<string, number | string> }[] = [
+    { style: { height: 5, left: 5, right: 5, top: 5 } },
+  ];
+  const lines = (list: [number, string][]) =>
+    list.map(([t, w]) => ({ style: { ...line(t, w), height: 4 } }));
+  if (position === "banner")
+    bars.push(
+      { slot: true, style: { height: 14, left: 5, right: 5, top: 15 } },
+      ...lines([
+        [38, "60%"],
+        [52, "48%"],
+        [66, "55%"],
+      ])
+    );
+  else if (position === "postInline")
+    bars.push(
+      ...lines([
+        [18, "84%"],
+        [30, "70%"],
+      ]),
+      { slot: true, style: { height: 14, left: 5, right: 5, top: 42 } },
+      ...lines([
+        [64, "78%"],
+        [74, "60%"],
+      ])
+    );
+  else if (position === "postSide")
+    bars.push(
+      {
+        slot: true,
+        style: { aspectRatio: "6 / 5", height: 40, right: 8, top: 14 },
+      },
+      ...lines([
+        [18, "50%"],
+        [28, "46%"],
+        [38, "50%"],
+        [62, "86%"],
+        [72, "70%"],
+      ])
+    );
+  else
+    bars.push(
+      ...(["side", "side2", "side3"] as const).map((k, i) => ({
+        slot: k === position,
+        style: { aspectRatio: "6 / 5", height: 21, right: 8, top: 14 + i * 25 },
+      })),
+      ...lines([
+        [18, "58%"],
+        [30, "50%"],
+        [42, "56%"],
+        [54, "46%"],
+        [66, "54%"],
+        [76, "40%"],
+      ])
+    );
+  return (
+    <span aria-hidden="true" className="sbe-adw-mm">
+      {bars.map((b, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: desenho fixo
+        <i className={b.slot ? "slot" : undefined} key={i} style={b.style} />
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Prévia ao vivo: as páginas escolhidas em abas, Computador/Celular e o site de verdade com o anúncio novo no lugar
+ * dele, contornado e rolado até ele (avisa se a página não tem esse espaço). Arrastar a arte no espaço ajusta o corte.
+ */
 function AdPreview({
-  ad,
+  art,
+  current,
+  onFrame,
+  onTab,
   path,
   position,
   site,
+  spec,
+  tabs,
 }: {
-  ad: { frame?: AdFrame; link: string; src: string };
+  art: { frame?: AdFrame; link: string; src: string };
+  current: string;
+  /** Grava o corte ajustado arrastando (sem isso, a arte não arrasta: vídeo de outra plataforma). */
+  onFrame?: (frame: AdFrame | undefined) => void;
+  onTab: (id: string) => void;
   path: string;
   position: AdPosition;
   site: Site;
+  spec: { h: number; w: number };
+  tabs: { id: string; label: string }[];
 }) {
   const [device, setDevice] = useState<Device>("desktop");
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -527,9 +967,10 @@ function AdPreview({
   /** `missing`: a página não tem o espaço; `hidden`: tem, mas o navegador esconde (bloqueador de anúncios). */
   const [state, setState] = useState<"hidden" | "missing" | "ok">("ok");
   const shownSite = useMemo(
-    () => previewSite(site, position, ad),
-    [site, position, ad.src, ad.link, ad.frame]
+    () => previewSite(site, position, art),
+    [site, position, art.src, art.link, art.frame]
   );
+  const hasArt = Boolean(art.src.trim());
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -543,15 +984,17 @@ function AdPreview({
 
   const devW = DEVICES[device].width;
   const zoom = width ? Math.min(1, width / devW) : 0;
+  const slotSel = `.sb-ad[data-ad-key="${position}"]`;
 
-  /** O espaço desta posição na página (o primeiro visível, com mídia). */
+  /** O espaço desta posição na página (o primeiro visível; com arte, o que mostra a arte). */
   const findSlot = (): HTMLElement | null => {
     const wrap = wrapRef.current;
     if (!wrap) return null;
-    for (const el of wrap.querySelectorAll<HTMLElement>(
-      `.sb-ad[data-ad-key="${position}"]`
-    ))
-      if (!el.querySelector(".sb-ad-ph") && el.getClientRects().length)
+    for (const el of wrap.querySelectorAll<HTMLElement>(slotSel))
+      if (
+        (!hasArt || !el.querySelector(".sb-ad-ph")) &&
+        el.getClientRects().length
+      )
         return el;
     return null;
   };
@@ -571,7 +1014,7 @@ function AdPreview({
       slot
         ? "ok"
         : wrap?.querySelector(
-              `.sb-ad[data-ad-key="${position}"]:not(:has(.sb-ad-ph))`
+              hasArt ? `${slotSel}:not(:has(.sb-ad-ph))` : slotSel
             )
           ? "hidden"
           : "missing"
@@ -589,7 +1032,6 @@ function AdPreview({
 
   // Depois de desenhar: rola até o anúncio e avisa se a página não tem esse espaço. As imagens de cima carregam
   // depois e empurram o anúncio para baixo: rola de novo algumas vezes, até a pessoa rolar por conta própria.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mede de novo ao trocar a página, a posição ou o aparelho
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!(wrap && zoom)) return;
@@ -613,47 +1055,146 @@ function AdPreview({
       wrap.removeEventListener("touchstart", stop);
       wrap.removeEventListener("pointerdown", stop);
     };
-  }, [path, position, device, zoom > 0]);
+  }, [path, position, device, zoom > 0, hasArt]);
+
+  // Arrastar a arte no espaço contornado move o ponto fixo do corte (como no ajuste de zoom e posição): durante o
+  // arrasto só o estilo da mídia muda; ao soltar, o corte é gravado.
+  const drag = useRef<{
+    box: DOMRect;
+    from: AdFrame;
+    media: HTMLElement;
+    next: AdFrame;
+    over: { h: number; w: number };
+    px: number;
+    py: number;
+  } | null>(null);
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!(onFrame && hasArt) || e.button !== 0) return;
+    const slot = (e.target as HTMLElement).closest<HTMLElement>(slotSel);
+    const item = slot?.querySelector<HTMLElement>(".sb-ad-item.on");
+    const mediaEl =
+      item && /^(IMG|VIDEO)$/.test(item.tagName)
+        ? item
+        : item?.querySelector<HTMLElement>("img,video");
+    const box = slot?.querySelector<HTMLElement>(".sb-ad-box");
+    if (!(mediaEl && box)) return;
+    const nat =
+      mediaEl instanceof HTMLVideoElement
+        ? { h: mediaEl.videoHeight, w: mediaEl.videoWidth }
+        : mediaEl instanceof HTMLImageElement
+          ? { h: mediaEl.naturalHeight, w: mediaEl.naturalWidth }
+          : { h: 0, w: 0 };
+    const rect = box.getBoundingClientRect();
+    if (!(nat.w && nat.h && rect.width && rect.height)) return;
+    const from = art.frame ?? AD_FRAME_DEFAULT;
+    const crop = adFrameCrop(nat, { h: rect.height, w: rect.width }, from);
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = {
+      box: rect,
+      from,
+      media: mediaEl,
+      next: from,
+      over: crop.over,
+      px: e.clientX,
+      py: e.clientY,
+    };
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    // O ponto da mídia sob o cursor anda `1 − tamanho` por unidade do ponto fixo (ver `visibleRange` em ad-crop.ts).
+    const axis = (delta: number, px: number, over: number, from: number) => {
+      const k = 1 - over;
+      return Math.abs(k) < 0.01
+        ? from
+        : Math.min(100, Math.max(0, from + ((delta / px) * 100) / k));
+    };
+    const x = axis(e.clientX - d.px, d.box.width, d.over.w, d.from.x);
+    const y = axis(e.clientY - d.py, d.box.height, d.over.h, d.from.y);
+    d.next = { ...d.from, x, y };
+    const origin = `${x}% ${y}%`;
+    d.media.style.objectPosition = origin;
+    d.media.style.transformOrigin = origin;
+    d.media.style.transform = d.from.zoom !== 1 ? `scale(${d.from.zoom})` : "";
+  };
+  const onPointerUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d && (d.next.x !== d.from.x || d.next.y !== d.from.y))
+      onFrame?.(cleanAdFrame(d.next));
+  };
 
   return (
-    <div className="sbe-adw-preview">
-      <div className="sbe-post-live-head">
-        <span className="sbe-adw-note">
-          {state === "missing"
-            ? "Esta página não tem esse espaço de anúncio: troque a posição acima ou tire a página."
-            : state === "hidden"
-              ? "O espaço existe nesta página, mas o seu navegador está escondendo: quase sempre é um bloqueador de anúncios (uBlock, AdBlock, Brave, Opera…). Desligue-o para atlashosting.com.br e veja de novo; no site, quem não usa bloqueador vê o anúncio."
-              : "O anúncio novo aparece contornado."}
-          {state !== "ok" ? null : (
+    <div className="sbe-adw-pcol">
+      <div className="sbe-adw-phead">
+        <b>Prévia</b>
+        <div className="sbe-adw-ptabs">
+          {tabs.map(t => (
             <button
-              className="sbe-adw-goto"
-              onClick={() => goToSlot(true)}
+              aria-pressed={t.id === current}
+              className={t.id === current ? "sbe-adw-ptab on" : "sbe-adw-ptab"}
+              key={t.id}
+              onClick={() => onTab(t.id)}
               type="button"
             >
-              Ir até o anúncio
+              {t.label}
             </button>
-          )}
-        </span>
-        <div className="sbe-tabs2">
+          ))}
+        </div>
+        <div className="sbe-adw-dev">
           {(Object.keys(DEVICES) as Device[]).map(k => (
             <button
+              aria-label={DEVICES[k].label}
               aria-pressed={device === k}
               className={device === k ? "on" : ""}
               key={k}
               onClick={() => setDevice(k)}
+              title={DEVICES[k].label}
               type="button"
             >
-              {DEVICES[k].label}
+              <Icon name={DEVICES[k].icon} size={15} />
             </button>
           ))}
         </div>
       </div>
+      <span className="sbe-adw-note">
+        {state === "missing"
+          ? position === "postInline" || position === "postSide"
+            ? "O post mais recente não mostra esse espaço: post curto não recebe anúncio no meio do texto, e a regra de cada post fica na aba “Dentro dos posts”."
+            : "Esta página não tem esse espaço de anúncio: troque a posição em “Ajustes por página” ou tire a página."
+          : state === "hidden"
+            ? "O espaço existe nesta página, mas o seu navegador está escondendo: quase sempre é um bloqueador de anúncios (uBlock, AdBlock, Brave, Opera…). Desligue-o para atlashosting.com.br e veja de novo; no site, quem não usa bloqueador vê o anúncio."
+            : hasArt && onFrame
+              ? "O anúncio aparece contornado. Arraste a arte para ajustar o corte."
+              : "O anúncio aparece contornado."}
+        {state !== "ok" ? null : (
+          <button
+            className="sbe-adw-goto"
+            onClick={() => goToSlot(true)}
+            type="button"
+          >
+            Ir até o anúncio
+          </button>
+        )}
+      </span>
       <div
         className="sbe-post-live sbe-adw-live"
         onClickCapture={e => e.preventDefault()}
+        onPointerCancel={onPointerUp}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
         ref={wrapRef}
       >
-        <style>{`.sbe-adw-live .sb-ad[data-ad-key="${position}"]{outline:3px solid #6a5ad8;outline-offset:4px;border-radius:4px}`}</style>
+        <style>
+          {`.sbe-adw-live ${slotSel}{outline:3px solid #6a5ad8;outline-offset:4px;border-radius:4px}`}
+          {hasArt
+            ? onFrame
+              ? `.sbe-adw-live ${slotSel} .sb-ad-box{cursor:grab;touch-action:none}`
+              : ""
+            : `.sbe-adw-live ${slotSel} .sb-ad-ph::after{content:"Sua arte aqui · ${spec.w} × ${spec.h}";color:#6a5ad8;font-size:${Math.round(Math.min(40, 18 / Math.max(zoom, 0.1)))}px}`}
+        </style>
         {zoom ? (
           <div
             className="sbe-post-frame"
