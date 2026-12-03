@@ -89,6 +89,8 @@ export interface QuickSocial {
   network: string;
   onBorder: (color: string) => void;
   onColor: (color: string) => void;
+  /** Cópia do ícone logo ao lado dele, na mesma fileira. */
+  onDuplicate: () => void;
   onHover: (color: string) => void;
   onNetwork: (id: string) => void;
   onRemove: () => void;
@@ -1222,6 +1224,16 @@ export function QuickBar({
             title="Fundo deste ícone ao passar o mouse"
             value={social.hover ? resolve(social.hover) : undefined}
           />
+          <button
+            aria-label="Duplicar este ícone"
+            className="sbq-btn"
+            onClick={social.onDuplicate}
+            title="Duplicar este ícone (a cópia entra ao lado)"
+            type="button"
+          >
+            <Icon name="copy" size={13} />
+            Duplicar
+          </button>
           <button
             aria-label="Excluir este ícone"
             className="sbq-btn"

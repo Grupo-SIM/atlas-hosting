@@ -6381,6 +6381,28 @@ export function SiteEditor({
           network: item.network,
           onBorder: c => setItem({ border: c }, "Borda do ícone"),
           onColor: c => setItem({ color: c }, "Cor do ícone"),
+          onDuplicate: () => {
+            const next = [
+              ...items.slice(0, index + 1),
+              { ...item },
+              ...items.slice(index + 1),
+            ];
+            let out = updateBlockProps(siteRef.current, selected.id, {
+              items: next,
+            });
+            // Solto num bloco: a caixa alarga na mesma proporção, para a cópia ficar na mesma fileira.
+            const place = selected.place;
+            if (place && items.length > 0)
+              out = setBlockPlace(out, selected.id, {
+                ...place,
+                w: Math.min(100, (place.w * (items.length + 1)) / items.length),
+              });
+            edit(out, {
+              id: selected.id,
+              kind: "Novo",
+              label: `Ícone duplicado · ${labelOf(selected.type)}`,
+            });
+          },
           onHover: c => setItem({ hover: c }, "Cor ao passar o mouse"),
           onNetwork: id => {
             const next = SOCIAL_NETWORKS.find(n => n.id === id);
