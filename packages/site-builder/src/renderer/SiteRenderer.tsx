@@ -485,7 +485,8 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
       ) : null;
     }
     // De onde vêm os posts (`block.posts`): o bloco (e o que estiver dentro dele) só enxerga esses posts.
-    const bctx = withPostSource(ctx, block.posts);
+    // O id do bloco vai junto: os espaços de anúncio dele são identificados por ele (`adSpotId`).
+    const bctx = { ...withPostSource(ctx, block.posts), blockId: block.id };
     // Itens soltos (com `place`) ficam por cima do bloco, onde foram soltos; os outros filhos vão para o bloco.
     const kids = block.children ?? [];
     const free = kids.filter(c => c.place && !c.hidden);

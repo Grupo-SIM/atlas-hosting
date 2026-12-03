@@ -11,6 +11,7 @@ import {
 } from "./youtube.js";
 
 const str = (d = "") => z.string().default(d);
+const SAFE_SRC = /^(https?:\/\/|\/)/i;
 
 /** Anúncios só aparecem quando o botão "Anúncios" do editor (`theme.ads`) está ligado. */
 export const adsEnabled = (ctx: RenderContext) => ctx.site.theme.ads === "on";
@@ -257,6 +258,13 @@ export const AD_NAMES: Record<AdKey, string> = {
   side3: "Lateral direita · 3º anúncio",
 };
 
+/** Nome de um espaço pelo formato (o editor numera: "Faixa larga 2"). */
+export const SPOT_SIZE_NAMES: Record<AdSize, string> = {
+  banner: "Faixa larga",
+  side: "Lateral",
+  square: "Quadrado",
+};
+
 /** Título do bloco de campos de cada anúncio no painel do tema. */
 export const AD_TITLES: Record<AdKey, string> = {
   banner: "Anúncio do topo (faixa larga)",
@@ -372,6 +380,138 @@ export function globalAds(
   };
 }
 
+/**
+ * **Espaço de anúncio** — cada faixa, lateral ou quadrado de cada página tem a sua mídia, independente dos outros:
+ * `theme.adsConfig.spots["<lugar>|<bloco>:<posição>"]`. O lugar é a página (`page:<id>`), a categoria
+ * (`category:<id>`, cada uma com os seus) ou a página dos posts (`posts`, a mesma em todos). A posição separa os
+ * espaços de um mesmo bloco (a chave do anúncio — `banner`, `side`, `side2`… — ou um nome próprio).
+ * Espaço sem mídia própria mostra os anúncios do site (`globalAds`: o rodízio da posição, com as páginas marcadas em
+ * cada mídia, ou o anúncio fixo do bloco "Anúncio").
+ */
+export function adSpotPlace(ctx: RenderContext): string | null {
+  if (ctx.current.post) return AD_PLACE_POSTS;
+  if (ctx.current.category) return `category:${ctx.current.category.id}`;
+  return adPlaceOf(ctx);
+}
+
+export const adSpotId = (place: string, blockId: string, spot: string) =>
+  `${place}|${blockId}:${spot}`;
+
+/** Lugar antigo (o do "Onde aparece" das mídias do anúncio geral) de um lugar de espaço: categoria → todas. */
+export const legacyPlaceOf = (place: string) =>
+  place.startsWith("category:") ? AD_PLACE_CATEGORIES : place;
+
+/** Os espaços já configurados (cada um com a sua mídia, link e tempo). */
+export function adSpots(
+  theme: Record<string, string>
+): Record<string, AdConfig> {
+  const raw = adsConfigObject(theme).spots;
+  if (!(raw && typeof raw === "object")) return {};
+  const out: Record<string, AdConfig> = {};
+  for (const [id, cfg] of Object.entries(raw as Record<string, unknown>))
+    out[id] = adConfigSchema.parse(cfg);
+  return out;
+}
+
+/** `theme.adsConfig` novo com a mudança num espaço (`null` = o espaço volta a mostrar o anúncio geral). */
+export function withAdSpot(
+  theme: Record<string, string>,
+  id: string,
+  next: AdConfig | null
+): string {
+  const obj = adsConfigObject(theme);
+  const spots = {
+    ...((obj.spots && typeof obj.spots === "object" ? obj.spots : {}) as Record<
+      string,
+      unknown
+    >),
+  };
+  if (next) spots[id] = next;
+  else delete spots[id];
+  return JSON.stringify({ ...obj, spots });
+}
+
+/**
+ * O que um espaço mostra e de onde vem: `spot` = mídia só dele; `general` = os anúncios do site na posição (rodízio
+ * ou o anúncio fixo, mídias marcadas para este lugar ou para todos); `block` = a mídia antiga do bloco "Anúncio"
+ * (fora do portal).
+ */
+export function adSpotConfig(
+  site: Site,
+  id: string,
+  key: AdKey,
+  block?: { adName?: string; items: AdItem[]; link: string; seconds: number }
+): AdConfig & { from: "block" | "general" | "spot" } {
+  const own = adSpots(site.theme)[id];
+  if (own) return { ...own, from: "spot" };
+  const place = legacyPlaceOf(id.slice(0, id.indexOf("|")));
+  const shared = sharedAdMedia(
+    site,
+    key,
+    block ?? { items: [], link: "", seconds: 6 },
+    block?.adName,
+    i => {
+      const pages = adPagesOf(site, i.pages);
+      return pages.length === 0 || pages.includes(place);
+    }
+  );
+  return {
+    from: shared.from,
+    items: shared.here.map(({ pages: _pages, ...rest }) => rest),
+    link: shared.link,
+    seconds: shared.seconds,
+  };
+}
+
+/**
+ * O que um espaço sem mídia própria mostra: a mídia antiga do bloco "Anúncio" (fora do portal) ou a da posição no
+ * site inteiro (faixa larga = banner; lateral e quadrado = coluna) — o rodízio, ou só o anúncio fixo (`adName`, as
+ * mídias com esse nome; sem nenhuma na posição, as de outra posição do mesmo formato). `here` = as que valem neste lugar.
+ */
+function sharedAdMedia(
+  site: Site,
+  key: AdKey | PostAdKey,
+  block: { items: AdItem[]; link: string; seconds: number },
+  adName: string | undefined,
+  showsHere: (item: AdItem) => boolean
+): {
+  all: AdItem[];
+  from: "block" | "general";
+  here: AdItem[];
+  link: string;
+  seconds: number;
+} {
+  // No portal de notícias só vale o espaço numerado: a mesma mídia em todas as páginas.
+  const numbered = site.theme.variant === "portal";
+  const own = numbered ? [] : block.items.filter(i => SAFE_SRC.test(i.src));
+  const shared = isPostAdKey(key)
+    ? postAdMedia(site.theme)[key]
+    : globalAds(site.theme)[key];
+  const useOwn = own.length > 0;
+  const fixed = adName?.trim();
+  const pool = (useOwn ? own : shared.items).filter(i => SAFE_SRC.test(i.src));
+  const sameSize = (): AdItem[] =>
+    isPostAdKey(key)
+      ? []
+      : AD_KEYS.filter(k => adSizeOfKey(k) === adSizeOfKey(key)).flatMap(
+          k => globalAds(site.theme)[k].items
+        );
+  const named = (list: AdItem[]) =>
+    list.filter(i => i.name?.trim() === fixed && SAFE_SRC.test(i.src));
+  const all = fixed
+    ? named(pool).length
+      ? named(pool)
+      : named(sameSize())
+    : pool;
+  return {
+    all,
+    from: useOwn ? "block" : "general",
+    here: all.filter(showsHere),
+    link: useOwn ? block.link : shared.link,
+    seconds: useOwn ? block.seconds : shared.seconds,
+  };
+}
+
 /** A página já tem um bloco de anúncio (em qualquer nível)? */
 export function hasAdSlot(
   blocks: { children?: unknown[]; type: string }[]
@@ -382,8 +522,6 @@ export function hasAdSlot(
       hasAdSlot((b.children ?? []) as { children?: unknown[]; type: string }[])
   );
 }
-
-const SAFE_SRC = /^(https?:\/\/|\/)/i;
 
 /**
  * Caixa de anúncio: imagens e vídeos que passam sozinhos, sem nenhum botão. A rotação é feita pelo
@@ -400,6 +538,7 @@ export function AdBox({
   seconds,
   size,
   slot,
+  spot,
 }: {
   ctx: RenderContext;
   items: AdItem[];
@@ -422,14 +561,33 @@ export function AdBox({
    * de dentro dos posts, com mídias próprias.
    */
   slot?: AdKey | PostAdKey;
+  /**
+   * Nome do espaço dentro do bloco, quando o bloco tem dois com a mesma chave (ex.: coluna esquerda e direita);
+   * vazio = a chave. Com o bloco e o lugar, identifica o espaço (`adSpotId`), que tem a sua própria mídia.
+   */
+  spot?: string;
 }) {
   const key: AdKey | PostAdKey =
     slot ?? (size === "banner" ? "banner" : "side");
-  const name = isPostAdKey(key) ? POST_AD_NAMES[key] : AD_NAMES[key];
+  // Espaço independente (topo e laterais): o lugar (página, categoria ou posts) + o bloco + a posição nele.
+  const place = isPostAdKey(key) ? null : adSpotPlace(ctx);
+  const spotId =
+    !isPostAdKey(key) && place && ctx.blockId
+      ? adSpotId(place, ctx.blockId, spot ?? key)
+      : undefined;
+  const name = isPostAdKey(key)
+    ? POST_AD_NAMES[key]
+    : spotId
+      ? SPOT_SIZE_NAMES[size]
+      : AD_NAMES[key];
   if (!adsEnabled(ctx)) {
     // No editor, explica por que o espaço está vazio; no site publicado, não ocupa lugar.
     return ctx.mode === "edit" ? (
-      <div className={`sb-ad sb-ad-${size}`} data-ad-key={key}>
+      <div
+        className={`sb-ad sb-ad-${size}`}
+        data-ad-key={key}
+        data-ad-spot={spotId}
+      >
         <div className="sb-ad-box">
           <div className="sb-ad-ph">
             Anúncios desligados — ligue o botão "Anúncios" no topo do editor
@@ -439,36 +597,34 @@ export function AdBox({
       </div>
     ) : null;
   }
-  // Sem mídia própria, usa a do site inteiro (faixa larga = banner; lateral e quadrado = coluna).
-  // No portal de notícias só vale o espaço numerado: a mesma mídia em todas as páginas.
-  const numbered = ctx.site.theme.variant === "portal";
-  const own = numbered ? [] : items.filter(i => SAFE_SRC.test(i.src));
-  const shared = isPostAdKey(key)
-    ? postAdMedia(ctx.site.theme)[key]
-    : globalAds(ctx.site.theme)[key];
-  const useOwn = own.length > 0;
-  const fixed = adName?.trim();
-  const pool = (useOwn ? own : shared.items).filter(i => SAFE_SRC.test(i.src));
-  // Anúncio fixo: as mídias com o nome dele nesta posição; sem nenhuma aqui, as de outra posição do mesmo formato.
-  const sameSize = (): AdItem[] =>
-    isPostAdKey(key)
-      ? []
-      : AD_KEYS.filter(k => adSizeOfKey(k) === adSizeOfKey(key)).flatMap(
-          k => globalAds(ctx.site.theme)[k].items
-        );
-  const named = (list: AdItem[]) =>
-    list.filter(i => i.name?.trim() === fixed && SAFE_SRC.test(i.src));
-  const all = fixed
-    ? named(pool).length
-      ? named(pool)
-      : named(sameSize())
-    : pool;
-  // Cada mídia escolhe as páginas onde aparece; nesta página só passam as dela.
-  const here = all.filter(i => adShowsHere(ctx, i));
+  let all: AdItem[];
+  let here: AdItem[];
+  let baseLink: string;
+  let secs: number;
+  const ownSpot = spotId ? adSpots(ctx.site.theme)[spotId] : undefined;
+  if (ownSpot) {
+    // Mídia só deste espaço (modal Anúncios → "Cada espaço").
+    all = ownSpot.items.filter(i => SAFE_SRC.test(i.src));
+    here = all;
+    baseLink = ownSpot.link;
+    secs = ownSpot.seconds;
+  } else {
+    // Sem mídia própria: o rodízio da posição ou o anúncio fixo, só as mídias marcadas para esta página.
+    const shared = sharedAdMedia(
+      ctx.site,
+      key,
+      { items, link, seconds },
+      adName,
+      i => adShowsHere(ctx, i)
+    );
+    all = shared.all;
+    here = shared.here;
+    baseLink = shared.link;
+    secs = shared.seconds;
+  }
+  const fixed = ownSpot ? "" : adName?.trim();
   const shift = here.length ? offset % here.length : 0;
   const media = [...here.slice(shift), ...here.slice(0, shift)];
-  const baseLink = useOwn ? link : shared.link;
-  const secs = useOwn ? seconds : shared.seconds;
   if (media.length === 0 && ctx.mode !== "edit") return null;
 
   // Link de cada mídia (o próprio ou o do anúncio). Todos iguais: um link só em volta da caixa, como sempre foi.
@@ -543,7 +699,9 @@ export function AdBox({
           ? `${fixed || name} — nenhuma mídia marcada para esta página; clique para escolher`
           : fixed
             ? `${fixed} — não existe mais (ou não tem mídia neste formato); clique para escolher outro`
-            : `${name} — clique para escolher a imagem ou o vídeo`}
+            : spotId
+              ? `${name} — clique para escolher a imagem ou o vídeo deste espaço`
+              : `${name} — clique para escolher a imagem ou o vídeo`}
       </div>
     ) : (
       media.map((item, i) => {
@@ -579,6 +737,7 @@ export function AdBox({
     <div
       className={`sb-ad sb-ad-${size}`}
       data-ad-key={key}
+      data-ad-spot={spotId}
       data-ads=""
       data-sec={Math.max(2, secs)}
     >

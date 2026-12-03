@@ -3,11 +3,9 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   AD_KEYS,
-  AD_TITLES,
   type AdKey,
   adItemFields,
   adSpec,
-  globalAds,
   SIDE_COUNT_OPTIONS,
   sideAdCount,
 } from "../blocks/ads.js";
@@ -840,8 +838,8 @@ interface Props {
   onTheme: (patch: Record<string, string>, what: string) => void;
   onResolveChannel?: ResolveChannel;
   onUploadImage?: (file: File) => Promise<string>;
-  /** Abre o modal do anúncio da posição (`kind`). */
-  onOpenAd?: (kind: AdKey) => void;
+  /** Abre o modal dos anúncios no espaço da posição `kind` do bloco (sem bloco: o 1º espaço da página). */
+  onOpenAd?: (kind: AdKey, blockId?: string) => void;
   onUploadFont?: (file: File) => Promise<{ name: string; url: string }>;
   /** Alteração neste bloco de post que pode ir para os outros posts: mostra o botão de replicar. */
   onReplicate?: { run: () => void; targets: number };
@@ -1089,35 +1087,39 @@ function SideCountField({
   );
 }
 
-/** Anúncio global do site (topo ou lateral direita 1º/2º/3º): imagens/vídeos, link e tempo; vale para todos os anúncios da mesma posição. */
-/** Uma linha por anúncio: o nome da posição, quantas mídias tem e o botão que abre o modal do anúncio. */
+/** Nome de cada anúncio de um bloco no painel (a faixa e os da coluna lateral, na ordem). */
+const BLOCK_AD_LABELS: Record<AdKey, string> = {
+  banner: "Faixa larga",
+  side: "Lateral · 1º anúncio",
+  side2: "Lateral · 2º anúncio",
+  side3: "Lateral · 3º anúncio",
+};
+
+/**
+ * Uma linha por anúncio do bloco selecionado (ou o atalho do tema): o nome e o botão que abre o modal no espaço dele.
+ * Cada espaço de cada página tem a sua mídia (`adSpotId`).
+ */
 function AdButton({
+  blockId,
   kind,
+  label,
   onOpenAd,
-  site,
 }: {
+  blockId?: string;
   kind: AdKey;
-  onOpenAd?: (kind: AdKey) => void;
-  site: Site;
+  label: string;
+  onOpenAd?: (kind: AdKey, blockId?: string) => void;
 }) {
-  const cfg = globalAds(site.theme)[kind];
-  const count = cfg.items.filter(i => i.src.trim()).length;
   return (
     <div className="sbe-adrow">
       <span>
-        <b>{AD_TITLES[kind]}</b>
-        <small>
-          {count === 0
-            ? "Sem mídia"
-            : count === 1
-              ? "1 mídia"
-              : `${count} mídias`}
-        </small>
+        <b>{label}</b>
+        <small>Só neste espaço desta página</small>
       </span>
       <button
         className="sbe-btn"
         disabled={!onOpenAd}
-        onClick={() => onOpenAd?.(kind)}
+        onClick={() => onOpenAd?.(kind, blockId)}
         type="button"
       >
         Editar
@@ -1634,24 +1636,29 @@ export function Inspector({
             </div>
             <Tip
               items={[
-                "Liga os espaços de anúncio do template: o do topo (faixa larga) e os da lateral direita (1º, 2º e 3º).",
-                "Clique num espaço no site para editar só ele.",
-                "Configurar aqui muda todos os anúncios da mesma posição.",
+                "Liga os espaços de anúncio do template: as faixas largas e os da lateral direita.",
+                "Cada espaço de cada página tem o seu anúncio: clique num espaço no site, ou abra a lista abaixo e escolha a página.",
               ]}
             />
             {site.theme.ads === "on" && site.theme.variant === "portal" ? (
               <SideCountField onTheme={onTheme} site={site} />
             ) : null}
-            {site.theme.ads === "on"
-              ? AD_KEYS.map(kind => (
-                  <AdButton
-                    key={kind}
-                    kind={kind}
-                    onOpenAd={onOpenAd}
-                    site={site}
-                  />
-                ))
-              : null}
+            {site.theme.ads === "on" ? (
+              <div className="sbe-adrow">
+                <span>
+                  <b>Anúncios de cada página</b>
+                  <small>Escolha a página e o espaço</small>
+                </span>
+                <button
+                  className="sbe-btn"
+                  disabled={!onOpenAd}
+                  onClick={() => onOpenAd?.("banner")}
+                  type="button"
+                >
+                  Abrir
+                </button>
+              </div>
+            ) : null}
           </Section>
         </div>
       </>
@@ -2000,9 +2007,10 @@ export function Inspector({
             ) : null}
             {focusHint?.ad && focusHint.adKind && itemMatches.length === 0 ? (
               <AdButton
+                blockId={selected.id}
                 kind={focusHint.adKind}
+                label="Este anúncio"
                 onOpenAd={onOpenAd}
-                site={site}
               />
             ) : null}
           </Section>
@@ -2037,10 +2045,11 @@ export function Inspector({
                   sideAdCount(site.theme, 1)
                 ).map(kind => (
                   <AdButton
+                    blockId={selected.id}
                     key={kind}
                     kind={kind}
+                    label={BLOCK_AD_LABELS[kind]}
                     onOpenAd={onOpenAd}
-                    site={site}
                   />
                 ))
               : null}

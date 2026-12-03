@@ -158,11 +158,14 @@ export function HfAd({
   ctx,
   label = "",
   size,
+  spot,
   sticky,
 }: {
   ctx: RenderContext;
   label?: string;
   size: "banner" | "side" | "square";
+  /** Nome do espaço no bloco, quando o bloco tem mais de um do mesmo formato (cada um tem a sua mídia). */
+  spot?: string;
   sticky?: boolean;
 }) {
   return (
@@ -174,6 +177,7 @@ export function HfAd({
         link=""
         seconds={6}
         size={size}
+        spot={spot}
       />
     </div>
   );

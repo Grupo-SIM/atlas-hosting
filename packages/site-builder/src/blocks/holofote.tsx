@@ -332,7 +332,7 @@ const hfLatest = defineBlock(
               hidden={i >= visible || undefined}
               key={`ad-${post.id}`}
             >
-              <HfAd ctx={ctx} size="square" />
+              <HfAd ctx={ctx} size="square" spot={`cell${i + 1}`} />
             </div>
           );
         return out;

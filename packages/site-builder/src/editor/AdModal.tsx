@@ -15,6 +15,7 @@ import type { FieldDef } from "../blocks/types.js";
 import type { Site } from "../model/index.js";
 import { AdWizard } from "./AdWizard.js";
 import { ratioLabel } from "./ad-crop.js";
+import type { AdSpotInfo } from "./ad-spots.js";
 import {
   type AdEntry,
   fixedSlotCount,
@@ -37,9 +38,34 @@ export interface AdValues {
   seconds: number;
 }
 
+/** Aba "Cada espaço": os espaços de anúncio da página aberta, cada um com a sua mídia (ver `editor/ad-spots.ts`). */
+export interface AdSpotTab {
+  /** O espaço editado (um dos da `list`). */
+  current?: AdSpotInfo;
+  /** Espaço que é um bloco "Anúncio": rodízio ou anúncio fixo ("Anúncio 1"…), quando ele não tem mídia própria. */
+  fixed?: { onChange: (name: string) => void; value: string };
+  /** Os espaços do lugar escolhido, na ordem da página. */
+  list: AdSpotInfo[];
+  onChange: (patch: Partial<AdValues>) => void;
+  onPick: (id: string) => void;
+  /** Troca o lugar (o canvas vai para a página, categoria ou post). */
+  onPlace: (value: string) => void;
+  /** Tira a mídia própria: o espaço volta ao anúncio do site (rodízio ou fixo). */
+  onReset: () => void;
+  /** O espaço já tem mídia própria (mesmo vazia: aí ele não aparece no site). */
+  own: boolean;
+  place: string;
+  places: { label: string; value: string }[];
+  spec: AdSpec;
+  /** A mídia própria do espaço (vazia quando ele não tem). */
+  values: AdValues;
+}
+
 /**
  * Modal do anúncio (igual ao de novo post): a mídia (imagens e vídeos), o link e o tempo de cada imagem de um
  * espaço de anúncio, com a prévia no formato do espaço. As mudanças valem na hora, como no painel.
+ * Abas: "Seus anúncios" (os anúncios do site, o assistente e a mídia de cada posição), "Cada espaço" (cada faixa,
+ * lateral ou quadrado de cada página com a sua mídia) e "Dentro dos posts".
  */
 export function AdModal({
   adsOn,
@@ -61,6 +87,7 @@ export function AdModal({
   sideCount,
   site,
   spec,
+  spot,
   title,
   values,
 }: {
@@ -69,8 +96,8 @@ export function AdModal({
   container?: HTMLElement | null;
   /** Espaço clicado na página: mostra o rodízio (vazio) ou um anúncio fixo ("Anúncio 1"…). */
   fixed?: { onChange: (name: string) => void; value: string };
-  /** Abre direto numa aba (clique num anúncio de dentro do post: "Dentro dos posts"). */
-  initialTab?: "posts" | "spaces";
+  /** Abre direto numa aba (clique num anúncio de dentro do post: "Dentro dos posts"; num espaço: "Cada espaço"). */
+  initialTab?: "posts" | "spaces" | "spot";
   kind?: AdKey;
   /** Posições para escolher no próprio modal (aberto pelo botão "Anúncios"); sem isso, só a clicada. */
   kinds?: readonly AdKey[];
@@ -93,13 +120,22 @@ export function AdModal({
   /** "global" = o anúncio da posição (todas as páginas); "block" = mídia só deste espaço. */
   scope: "block" | "global";
   spec: AdSpec;
+  /** Aba "Cada espaço". Sem isso a aba não aparece. */
+  spot?: AdSpotTab;
   title: string;
   values: AdValues;
 }) {
   const first = values.items.find(i => i.src.trim())?.src.trim() ?? "";
   // Abas: os espaços do site (topo, lateral) ou os anúncios dentro do texto dos posts.
-  const [tab, setTab] = useState<"posts" | "spaces">(initialTab ?? "spaces");
+  const [tab, setTab] = useState<"posts" | "spaces" | "spot">(
+    initialTab === "spot" && !spot ? "spaces" : (initialTab ?? "spaces")
+  );
   const withPosts = Boolean(site && onSite && scope === "global");
+  const tabs = [
+    { id: "spaces", label: "Seus anúncios", on: true },
+    { id: "spot", label: "Cada espaço", on: Boolean(spot) },
+    { id: "posts", label: "Dentro dos posts", on: withPosts },
+  ] as const;
   // Assistente "Criar anúncio" (formato → imagem e link → páginas → prévia): aberto, criando ou alterando um.
   const [wizard, setWizard] = useState<{
     editing?: AdEntry;
@@ -137,32 +173,39 @@ export function AdModal({
         <>
           <header>
             <div>
-              <h3>{tab === "posts" ? "Anúncios dentro dos posts" : title}</h3>
+              <h3>
+                {tab === "posts"
+                  ? "Anúncios dentro dos posts"
+                  : tab === "spot"
+                    ? spot?.current
+                      ? `Anúncio · ${spot.current.label}`
+                      : "Cada espaço"
+                    : title}
+              </h3>
               <p>
                 {tab === "posts"
                   ? "Quantos anúncios entram no texto dos posts e onde: para todos os posts, alguns ou um só."
-                  : scope === "global"
-                    ? "Cada mídia escolhe onde aparece: em todas as páginas ou só nas que você marcar."
-                    : "Mídia só deste espaço."}
+                  : tab === "spot"
+                    ? "Cada faixa, lateral e quadrado de cada página tem o seu: escolha a página e o espaço. A mídia que você puser aqui aparece só nele."
+                    : scope === "global"
+                      ? "Cada mídia escolhe onde aparece: em todas as páginas ou só nas que você marcar."
+                      : "Mídia só deste espaço."}
               </p>
-              {withPosts ? (
+              {tabs.filter(t => t.on).length > 1 && !wizard ? (
                 <div className="sbe-tabs2 sbe-adm-tabs">
-                  <button
-                    aria-pressed={tab === "spaces"}
-                    className={tab === "spaces" ? "on" : ""}
-                    onClick={() => setTab("spaces")}
-                    type="button"
-                  >
-                    Espaços do site
-                  </button>
-                  <button
-                    aria-pressed={tab === "posts"}
-                    className={tab === "posts" ? "on" : ""}
-                    onClick={() => setTab("posts")}
-                    type="button"
-                  >
-                    Dentro dos posts
-                  </button>
+                  {tabs
+                    .filter(t => t.on)
+                    .map(t => (
+                      <button
+                        aria-pressed={tab === t.id}
+                        className={tab === t.id ? "on" : ""}
+                        key={t.id}
+                        onClick={() => setTab(t.id)}
+                        type="button"
+                      >
+                        {t.label}
+                      </button>
+                    ))}
                 </div>
               ) : null}
             </div>
@@ -194,6 +237,14 @@ export function AdModal({
                 site={site}
               />
             </div>
+          ) : tab === "spot" && spot ? (
+            <SpotPanel
+              adsOn={adsOn}
+              onTurnOn={onTurnOn}
+              onUpload={onUpload}
+              site={site}
+              spot={spot}
+            />
           ) : tab === "posts" && site && onSite ? (
             <div className="body">
               <PostAdsPanel
@@ -514,9 +565,9 @@ function AdList({
       )}
       {hint && ads.some(e => /^Anúncio \d+$/.test(e.name)) ? (
         <p className="sbe-hint">
-          Para escolher qual anúncio cada espaço mostra (Anúncio 1, 2, 3…),
-          feche esta janela e clique no espaço de anúncio na página: aparece
-          "Este espaço mostra".
+          Para escolher qual anúncio cada espaço mostra (Anúncio 1, 2, 3…) ou
+          pôr uma mídia só num espaço, abra a aba "Cada espaço" (ou feche esta
+          janela e clique no espaço de anúncio na página).
         </p>
       ) : null}
     </section>
@@ -598,4 +649,212 @@ function AdMap({
       </div>
     </div>
   );
+}
+
+/**
+ * Aba "Cada espaço": o lugar (página, categoria ou posts), a lista dos espaços de anúncio que a página mostra e, no
+ * escolhido, o que ele mostra — o anúncio do site (rodízio ou, num bloco "Anúncio", um anúncio fixo) ou a mídia só
+ * dele.
+ */
+function SpotPanel({
+  adsOn,
+  onTurnOn,
+  onUpload,
+  site,
+  spot,
+}: {
+  adsOn: boolean;
+  onTurnOn: () => void;
+  onUpload?: (file: File) => Promise<string>;
+  site?: Site;
+  spot: AdSpotTab;
+}) {
+  const { current, spec, values } = spot;
+  const placeLabel = spot.places.find(p => p.value === spot.place)?.label ?? "";
+  const itemFields: FieldDef[] = [
+    ...adItemFields,
+    {
+      key: "link",
+      kind: "url",
+      label: "Link desta mídia (vazio = o link padrão, abaixo)",
+    },
+  ];
+  /** O que o espaço mostra quando não tem mídia própria. */
+  const siteAd = (s: AdSpotInfo) =>
+    s.fixed
+      ? `${s.fixed} (anúncio fixo)`
+      : s.from === "block"
+        ? "a mídia do bloco"
+        : "o rodízio dos anúncios do site";
+  return (
+    <div className="body">
+      <div className="sbe-post-form">
+        <label className="sbe-field">
+          <span>Página ou categoria</span>
+          <select
+            onChange={e => spot.onPlace(e.target.value)}
+            value={spot.place}
+          >
+            {spot.places.map(p => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <small>
+            O site vai para ela atrás desta janela. Cada categoria tem os seus
+            espaços; os de posts valem para todos os posts.
+          </small>
+        </label>
+        {adsOn ? null : (
+          <div className="sbe-adm-off">
+            <span>Anúncios desligados: os espaços não aparecem no site.</span>
+            <button className="sbe-btn" onClick={onTurnOn} type="button">
+              Ligar anúncios
+            </button>
+          </div>
+        )}
+        {current ? (
+          <div className="sbe-adm-fields" key={current.id}>
+            <div className="sbe-adm-spothead">
+              <b>{current.label}</b>
+              <small>
+                {[placeLabel, current.where].filter(Boolean).join(" · ")}
+              </small>
+            </div>
+            {spot.own ? (
+              <div className="sbe-adm-general">
+                Este espaço tem <b>mídia própria</b>: mostra só o que está
+                abaixo
+                {values.items.length ? "" : " (vazio: não aparece no site)"}.{" "}
+                <button
+                  className="sbe-link"
+                  onClick={spot.onReset}
+                  type="button"
+                >
+                  Voltar a mostrar {siteAd(current)}
+                </button>
+              </div>
+            ) : (
+              <>
+                {spot.fixed && site ? (
+                  <FixedPicker fixed={spot.fixed} site={site} />
+                ) : null}
+                <div className="sbe-adm-general">
+                  Agora este espaço mostra <b>{siteAd(current)}</b>
+                  {current.src ? "" : " — nada para esta página"}. Para ele ter
+                  um anúncio só dele, ponha a imagem ou o vídeo abaixo.
+                </div>
+              </>
+            )}
+            <FieldInput
+              adSpec={spec}
+              field={{
+                itemFields,
+                key: "items",
+                kind: "list",
+                label: "Mídia só deste espaço (passam uma depois da outra)",
+              }}
+              onChange={v => spot.onChange({ items: v as AdValues["items"] })}
+              onUpload={onUpload}
+              value={values.items}
+            />
+            {spot.own ? (
+              <>
+                <FieldInput
+                  field={{
+                    key: "link",
+                    kind: "url",
+                    label:
+                      "Link padrão ao clicar (para as mídias sem link próprio)",
+                  }}
+                  onChange={v => spot.onChange({ link: String(v ?? "") })}
+                  value={values.link}
+                />
+                <FieldInput
+                  field={{
+                    key: "seconds",
+                    kind: "number",
+                    label: "Segundos por imagem",
+                  }}
+                  onChange={v => spot.onChange({ seconds: Number(v) || 6 })}
+                  value={values.seconds}
+                />
+              </>
+            ) : null}
+          </div>
+        ) : (
+          <div className="sbe-adm-general">
+            Esta página não tem espaço de anúncio. Escolha outra acima ou
+            adicione o bloco “Anúncio (imagem/vídeo)” em Elementos.
+          </div>
+        )}
+      </div>
+      <section
+        aria-label="Espaços de anúncio da página"
+        className="sbe-post-preview"
+      >
+        <b>
+          {spot.list.length
+            ? `Espaços de anúncio desta página (${spot.list.length}) · clique para escolher`
+            : "Espaços de anúncio desta página"}
+        </b>
+        <div className="sbe-adspots">
+          {spot.list.map(s => (
+            <button
+              aria-pressed={s.id === current?.id}
+              className={s.id === current?.id ? "sbe-adspot on" : "sbe-adspot"}
+              key={s.id}
+              onClick={() => spot.onPick(s.id)}
+              type="button"
+            >
+              <span className={`sbe-adspot-thumb ${s.size}`}>
+                <SpotThumb src={s.src} />
+              </span>
+              <span className="sbe-adspot-text">
+                <b>{s.label}</b>
+                <small>{s.where}</small>
+                <em>
+                  {s.from === "spot"
+                    ? s.src
+                      ? "Mídia própria"
+                      : "Vazio (não aparece no site)"
+                    : s.fixed
+                      ? `Fixo: ${s.fixed}`
+                      : s.src
+                        ? "Rodízio dos anúncios do site"
+                        : "Sem anúncio"}
+                </em>
+              </span>
+            </button>
+          ))}
+        </div>
+        {current ? (
+          <Tip
+            items={[
+              `Tamanho ideal: ${spec.w} × ${spec.h} px (${ratioLabel(spec.w, spec.h)})`,
+              ...(spec.note ? [spec.note] : []),
+              "O que passar das bordas é cortado, a partir do centro.",
+              values.items.length > 1
+                ? `${values.items.length} mídias: cada imagem fica ${values.seconds || 6} s; vídeo passa até o fim.`
+                : "Com mais de uma mídia, elas passam uma depois da outra.",
+            ]}
+            label="Tamanho e formato"
+          />
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
+/** Miniatura da primeira mídia de um espaço (imagem, vídeo ou a capa do vídeo do YouTube). */
+function SpotThumb({ src }: { src: string }) {
+  if (!src) return null;
+  if (isVideoUrl(src))
+    return <video muted playsInline preload="metadata" src={`${src}#t=0.1`} />;
+  if (adEmbed(src)) {
+    const thumb = adEmbedThumb(src);
+    return thumb ? <img alt="" src={thumb} /> : null;
+  }
+  return <img alt="" src={src} />;
 }

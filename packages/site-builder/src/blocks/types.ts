@@ -4,6 +4,8 @@ import type { Block, Category, Post, Site } from "../model/index.js";
 import type { SiteMetrics } from "../renderer/metrics.js";
 
 export interface RenderContext {
+  /** Bloco sendo desenhado (o renderer põe em cada um): identifica os espaços de anúncio dele (`adSpotId`). */
+  blockId?: string;
   /** Post/categoria da rota atual — usados pelos blocos de layout. */
   current: { category?: Category; post?: Post };
   /** Prefixo das URLs internas (ex.: `/criador-de-sites/preview/spyhacker`). */

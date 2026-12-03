@@ -635,6 +635,23 @@ export const editorCss = `
 .sbe .sbe-admap-slot.on{border:2px solid var(--violet);box-shadow:0 0 0 3px #6a5ad833}
 .sbe-admap-slot img,.sbe-admap-slot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .sbe-admap-slot span{position:relative;padding:2px 6px;border-radius:999px;background:#ffffffd9}
+.sbe-adspots{display:flex;flex-direction:column;gap:8px;max-height:min(56vh,520px);overflow:auto;padding:2px}
+.sbe .sbe-adspot{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:1.5px solid var(--line);border-radius:10px;background:#fff;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.sbe .sbe-adspot:hover{border-color:var(--violet)}
+.sbe .sbe-adspot.on{border-color:var(--violet);box-shadow:0 0 0 3px #6a5ad833}
+.sbe-adspot-thumb{position:relative;flex:none;display:block;overflow:hidden;border:1.5px dashed #c9c4b9;border-radius:6px;background:#f4f2ed}
+.sbe-adspot-thumb.banner{width:112px;aspect-ratio:970/150}
+.sbe-adspot-thumb.side{width:40px;aspect-ratio:300/600}
+.sbe-adspot-thumb.square{width:56px;aspect-ratio:300/250}
+.sbe-adspot-thumb img,.sbe-adspot-thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sbe-adspot-text{display:flex;flex-direction:column;gap:1px;min-width:0}
+.sbe-adspot-text b{font-size:12.5px}
+.sbe-adspot-text small{font-size:11.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe-adspot-text em{font-style:normal;font-size:11px;color:var(--violet)}
+.sbe-adm-spothead{display:flex;flex-direction:column;gap:2px;padding-bottom:4px;border-bottom:1px solid var(--line2)}
+.sbe-adm-spothead b{font-size:14px}
+.sbe-adm-spothead small{font-size:12px;color:var(--mute)}
+.sbe-adm-general{padding:10px 12px;border-radius:10px;background:#f1effc;color:#3d3480;font-size:12.5px;line-height:1.45}
 .sbe-adm-kinds>span{font-size:12px;color:var(--mute)}
 .sbe-adm-kinds>div{display:flex;flex-wrap:wrap;gap:6px}
 .sbe .sbe-adm-kinds button{padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:12px}

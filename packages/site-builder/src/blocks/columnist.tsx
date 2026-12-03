@@ -100,7 +100,7 @@ const columnist = defineBlock(
       const posts = list.slice(0, p.count);
       // No site publicado com os anúncios desligados, as laterais nem entram (no editor o espaço explica o porquê).
       const ads = adsEnabled(ctx) || ctx.mode === "edit";
-      const side = (choice: z.infer<typeof SIDE_AD>) =>
+      const side = (choice: z.infer<typeof SIDE_AD>, spot: string) =>
         ads && choice !== "none" ? (
           <aside className="sb-colpage-ad">
             <AdBox
@@ -111,6 +111,7 @@ const columnist = defineBlock(
               seconds={6}
               size="side"
               slot={AD_KEYS[Number(choice) - 1]}
+              spot={spot}
             />
           </aside>
         ) : null;
@@ -125,7 +126,7 @@ const columnist = defineBlock(
             </div>
           </header>
           <div className="sb-colpage-body">
-            {side(p.leftAd)}
+            {side(p.leftAd, "left")}
             <div className="sb-colpage-main">
               {posts.length ? (
                 <ol className="sb-colpage-list">
@@ -156,7 +157,7 @@ const columnist = defineBlock(
                 </a>
               ) : null}
             </div>
-            {side(p.rightAd)}
+            {side(p.rightAd, "right")}
           </div>
         </section>
       );

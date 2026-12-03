@@ -235,7 +235,7 @@ const hfPostBody = defineBlock(
           items.push(
             <div className="hf-midad" key={`ad-${b.id}`}>
               <span>{p.inlineLabel}</span>
-              <HfAd ctx={ctx} size="square" />
+              <HfAd ctx={ctx} size="square" spot={`mid${paragraphs}`} />
             </div>
           );
         return items;
@@ -244,7 +244,7 @@ const hfPostBody = defineBlock(
         <div className="hf-body" data-hf="postBody">
           {p.firstAd === "yes" ? (
             <div className="hf-body-ad">
-              <HfAd ctx={ctx} size="square" />
+              <HfAd ctx={ctx} size="square" spot="first" />
             </div>
           ) : null}
           {out}
@@ -401,7 +401,7 @@ const hfSidebar = defineBlock(
       return (
         <aside className="hf-side" data-hf="sidebar">
           {["a", "b", "c", "d"].slice(0, p.topAds).map(k => (
-            <HfAd ctx={ctx} key={k} size="square" />
+            <HfAd ctx={ctx} key={k} size="square" spot={`top-${k}`} />
           ))}
           <h2 className="hf-side-title">{p.title}</h2>
           <div className="hf-list">
@@ -409,7 +409,9 @@ const hfSidebar = defineBlock(
               <HfItem ctx={ctx} key={post.id} post={post} share={false} />
             ))}
           </div>
-          {p.sticky === "yes" ? <HfAd ctx={ctx} size="side" sticky /> : null}
+          {p.sticky === "yes" ? (
+            <HfAd ctx={ctx} size="side" spot="sticky" sticky />
+          ) : null}
         </aside>
       );
     },

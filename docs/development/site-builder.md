@@ -31,6 +31,20 @@ HTML é o de sempre (um `<a>` em volta da caixa); com links diferentes cada míd
 `fx-runtime` acha o vídeo dentro do item. O modal do anúncio (`editor/AdModal.tsx`) monta os campos com o tipo `checklist` do
 `FieldInput` ("Onde aparece"), só nos anúncios do site inteiro.
 
+**Espaços de anúncio independentes** (desde 12/2026, por cima dos anúncios do site — assistente "Criar anúncio",
+Anúncio N, anúncio fixo): cada `AdBox` de topo/lateral/quadrado é um espaço que pode ter mídia só dele em
+`theme.adsConfig.spots["<lugar>|<bloco>:<posição>"]` (`adSpotId`). Lugar (`adSpotPlace`): `page:<id>`, `category:<id>`
+(cada categoria, embora o bloco seja o mesmo do `categoryLayout`) ou `posts`. O bloco vem do `ctx.blockId`, que o
+`renderBlocks` põe em cada bloco; a posição é a chave (`banner`, `side`…) ou a prop `spot` do `AdBox` quando um bloco tem
+dois iguais (Colunista `left`/`right`, quadrados do Holofote). O `AdBox` mostra a mídia do espaço quando ela existe (mesmo
+com a lista vazia = não aparece); senão `sharedAdMedia`: a mídia antiga do bloco Anúncio fora do portal, ou o rodízio da
+posição / o anúncio fixo (`adName`), filtrados pelas páginas de cada mídia. `adSpotConfig` diz o mesmo para o editor
+(`from`: `spot`, `block`, `general`). O HTML leva `data-ad-spot`. No editor, `editor/ad-spots.ts` (`scanAdSpots`) lê os
+espaços que o canvas desenhou (numerados por formato, com o bloco de baixo como referência) e a aba "Cada espaço" do
+`AdModal` (`SpotPanel`) escolhe o lugar (`goTo`) e o espaço, mostra o `FixedPicker` do bloco Anúncio enquanto não há
+mídia própria e grava com `saveAdSpot` (`null` = volta aos anúncios do site). Clique num espaço no canvas abre essa aba.
+Os anúncios de dentro do texto dos posts (`postSide`/`postInline`) não têm espaço (aba "Dentro dos posts").
+
 **De onde vêm os posts** (`Block.posts`: `category` = slug, `skip`): campo do bloco, não das props, para valer em
 **qualquer** bloco que lista posts sem mexer em cada um — o `renderBlocks` entrega ao bloco (e aos filhos) um `ctx` com só
 esses posts (`renderer/post-source.ts`, `withPostSource`; categoria que não existe é ignorada). Esquema, `repairSite` e
