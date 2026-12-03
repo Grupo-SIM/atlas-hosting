@@ -881,6 +881,8 @@ export function SiteEditor({
   /** Anúncio aberto no modal: a posição e, se o espaço tem mídia própria, o bloco dele. */
   const [adModal, setAdModal] = useState<{
     blockId?: string;
+    /** Espaço clicado (bloco "Anúncio"): escolhe se mostra o rodízio ou um anúncio fixo ("Anúncio 1"…). */
+    slotId?: string;
     kind: AdKey;
     /** Abre direto numa aba (os anúncios de dentro dos posts têm a deles). */
     tab?: "posts";
@@ -3924,7 +3926,11 @@ export function SiteEditor({
       block?.type === "adSlot" &&
       Array.isArray(block.props.items) &&
       block.props.items.length > 0;
-    setAdModal({ blockId: own ? block.id : undefined, kind });
+    setAdModal({
+      blockId: own ? block.id : undefined,
+      kind,
+      slotId: block?.type === "adSlot" ? block.id : undefined,
+    });
   };
 
   /** Grava o que mudou no modal do anúncio (no espaço, se ele tem mídia própria; senão, no anúncio da posição). */
@@ -5835,6 +5841,14 @@ export function SiteEditor({
   const currentPage = route.kind === "page" ? route.page : undefined;
   const currentPost = route.kind === "post" ? route.post : undefined;
 
+  // Subconta "só posts": ao abrir um post, o 1º bloco dele já fica selecionado — o painel "Editar" mostra o texto
+  // do post na hora. No celular a lista cobre o canvas, então sem isto não havia como chegar ao editor do post.
+  const firstPostBlock =
+    currentPost?.blocks.find(b => !b.hidden) ?? currentPost?.blocks[0];
+  useEffect(() => {
+    if (postsOnly && firstPostBlock && !selectedId) select(firstPostBlock.id);
+  }, [postsOnly, currentPost?.id]);
+
   /** Estilo do elemento (ou do bloco inteiro) selecionado; vale para o painel e para a barra do canvas. */
   /**
    * Caminho onde o estilo do item é gravado. Dentro de um item de lista repetida (cards de posts, linhas do feed —
@@ -7400,6 +7414,31 @@ export function SiteEditor({
                 <AdModal
                   adsOn={site.theme.ads === "on"}
                   container={centerRef.current}
+                  fixed={
+                    adModal.slotId
+                      ? {
+                          onChange: name =>
+                            adModal.slotId &&
+                            edit(
+                              updateBlockProps(
+                                siteRef.current,
+                                adModal.slotId,
+                                { adName: name }
+                              ),
+                              {
+                                id: adModal.slotId,
+                                key: `ad-fixed:${adModal.slotId}`,
+                                label: name
+                                  ? `Espaço de anúncio · ${name}`
+                                  : "Espaço de anúncio · rodízio",
+                              }
+                            ),
+                          value: String(
+                            findBlock(site, adModal.slotId)?.props.adName ?? ""
+                          ),
+                        }
+                      : undefined
+                  }
                   initialTab={adModal.tab}
                   kind={adModal.kind}
                   kinds={AD_KEYS}
@@ -7594,11 +7633,21 @@ export function SiteEditor({
           <div className="sbe-postsonly-note">
             <b>Editando posts</b>
             <p>
-              Abra um post na lista à esquerda (ou crie um em "Novo post") e
-              clique no texto, imagem ou vídeo do post para editar. O layout, o
-              cabeçalho, o menu e as páginas do site são editados pela conta
-              principal.
+              {layout === "phone"
+                ? 'Abra um post na aba Páginas (ou crie um em "Novo post") e toque no texto, imagem ou vídeo do post para editar.'
+                : 'Abra um post na lista à esquerda (ou crie um em "Novo post") e clique no texto, imagem ou vídeo do post para editar.'}{" "}
+              O layout, o cabeçalho, o menu e as páginas do site são editados
+              pela conta principal.
             </p>
+            {currentPost && firstPostBlock ? (
+              <button
+                className="sbe-btn"
+                onClick={() => select(firstPostBlock.id)}
+                type="button"
+              >
+                Editar este post
+              </button>
+            ) : null}
           </div>
         ) : (
           <Inspector

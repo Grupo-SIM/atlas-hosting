@@ -391,6 +391,7 @@ const SAFE_SRC = /^(https?:\/\/|\/)/i;
  * Sem itens: some no site; no editor mostra um espaço reservado.
  */
 export function AdBox({
+  adName,
   ctx,
   items,
   label,
@@ -404,6 +405,11 @@ export function AdBox({
   items: AdItem[];
   label: string;
   link: string;
+  /**
+   * Anúncio fixo deste espaço ("Anúncio 1"…, criado no assistente): mostra só as mídias com esse nome. Vazio = o
+   * rodízio de todas as mídias da posição.
+   */
+  adName?: string;
   /**
    * Começa a rotação na mídia de número `offset` (os anúncios seguidos no meio de um post mostram propagandas
    * diferentes, em vez da mesma repetida).
@@ -441,7 +447,22 @@ export function AdBox({
     ? postAdMedia(ctx.site.theme)[key]
     : globalAds(ctx.site.theme)[key];
   const useOwn = own.length > 0;
-  const all = (useOwn ? own : shared.items).filter(i => SAFE_SRC.test(i.src));
+  const fixed = adName?.trim();
+  const pool = (useOwn ? own : shared.items).filter(i => SAFE_SRC.test(i.src));
+  // Anúncio fixo: as mídias com o nome dele nesta posição; sem nenhuma aqui, as de outra posição do mesmo formato.
+  const sameSize = (): AdItem[] =>
+    isPostAdKey(key)
+      ? []
+      : AD_KEYS.filter(k => adSizeOfKey(k) === adSizeOfKey(key)).flatMap(
+          k => globalAds(ctx.site.theme)[k].items
+        );
+  const named = (list: AdItem[]) =>
+    list.filter(i => i.name?.trim() === fixed && SAFE_SRC.test(i.src));
+  const all = fixed
+    ? named(pool).length
+      ? named(pool)
+      : named(sameSize())
+    : pool;
   // Cada mídia escolhe as páginas onde aparece; nesta página só passam as dela.
   const here = all.filter(i => adShowsHere(ctx, i));
   const shift = here.length ? offset % here.length : 0;
@@ -519,8 +540,10 @@ export function AdBox({
     media.length === 0 ? (
       <div className="sb-ad-ph">
         {all.length
-          ? `${name} — nenhuma mídia marcada para esta página; clique para escolher`
-          : `${name} — clique para escolher a imagem ou o vídeo`}
+          ? `${fixed || name} — nenhuma mídia marcada para esta página; clique para escolher`
+          : fixed
+            ? `${fixed} — não existe mais (ou não tem mídia neste formato); clique para escolher outro`
+            : `${name} — clique para escolher a imagem ou o vídeo`}
       </div>
     ) : (
       media.map((item, i) => {
@@ -583,6 +606,8 @@ const SIZE_OPTIONS = [
 
 const adSlot = defineBlock(
   z.object({
+    /** Anúncio fixo ("Anúncio 1"…): todo espaço marcado com ele mostra o mesmo; vazio = rodízio da posição. */
+    adName: z.string().max(80).default("").catch(""),
     items: adItemsSchema,
     label: str("Publicidade"),
     link: str(),
@@ -596,6 +621,12 @@ const adSlot = defineBlock(
   {
     fields: [
       { key: "size", kind: "select", label: "Formato", options: SIZE_OPTIONS },
+      {
+        help: 'Vazio = rodízio de todos os anúncios da posição. Com "Anúncio 1", este espaço mostra só ele — e mudar o Anúncio 1 muda todos os espaços marcados com ele.',
+        key: "adName",
+        kind: "text",
+        label: "Anúncio fixo deste espaço (ex.: Anúncio 1)",
+      },
       {
         key: "slot",
         kind: "select",
@@ -632,6 +663,7 @@ const adSlot = defineBlock(
     render: (p, ctx) => (
       <div className="sb-container sb-ad-wrap">
         <AdBox
+          adName={p.adName}
           ctx={ctx}
           items={p.items}
           label={p.label}

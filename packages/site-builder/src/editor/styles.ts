@@ -553,6 +553,10 @@ export const editorCss = `
 .sbe .sbe-tabgrid button.on .sbe-soon{background:var(--lime);color:var(--ink)}
 .sbe-tabgrid button>span{display:inline-flex;align-items:center;gap:4px}
 .sbe-adm-kinds{display:flex;flex-direction:column;gap:6px}
+.sbe-adfix small{color:var(--mute);font-size:12px;line-height:1.4}
+.sbe-adfix-opts{display:flex;flex-wrap:wrap;gap:6px}
+.sbe .sbe-adfix-opts button{padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:12.5px;cursor:pointer}
+.sbe .sbe-adfix-opts button.on{border-color:var(--violet);background:var(--violet);color:#fff}
 .sbe-adl{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .sbe-adl-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sbe-adl ul{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}

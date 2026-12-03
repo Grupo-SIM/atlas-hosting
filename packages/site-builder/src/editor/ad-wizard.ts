@@ -15,7 +15,8 @@ import {
   withAdConfig,
 } from "../blocks/ads.js";
 import { categoryPath } from "../blocks/helpers.js";
-import type { Site } from "../model/index.js";
+import type { Block, Site } from "../model/index.js";
+import { allRoots } from "./tree.js";
 
 /**
  * Assistente "Criar anúncio" (modal Anúncios): formato → imagem e link → páginas → prévia em cada página → vira o
@@ -240,6 +241,21 @@ export function removeAd(site: Site, entry: AdEntry): string {
     };
   }
   return theme.adsConfig ?? "{}";
+}
+
+/** Quantos espaços de anúncio (blocos "Anúncio", em qualquer página) estão fixados neste anúncio. */
+export function fixedSlotCount(site: Site, name: string): number {
+  const walk = (blocks: Block[]): number =>
+    blocks.reduce(
+      (n, b) =>
+        n +
+        (b.type === "adSlot" && String(b.props.adName ?? "").trim() === name
+          ? 1
+          : 0) +
+        walk(b.children ?? []),
+      0
+    );
+  return allRoots(site).reduce((n, [, blocks]) => n + walk(blocks), 0);
 }
 
 /** Endereço que a prévia abre para um lugar: a página, o post mais recente ou a primeira categoria. */

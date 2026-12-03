@@ -17,6 +17,7 @@ import { AdWizard } from "./AdWizard.js";
 import { ratioLabel } from "./ad-crop.js";
 import {
   type AdEntry,
+  fixedSlotCount,
   listAds,
   nextAdName,
   positionInfo,
@@ -42,6 +43,7 @@ export interface AdValues {
 export function AdModal({
   adsOn,
   container,
+  fixed,
   initialTab,
   kind,
   kinds,
@@ -64,6 +66,8 @@ export function AdModal({
   /** Anúncios ligados no site (`theme.ads`). Desligados, o espaço não aparece no site publicado. */
   adsOn: boolean;
   container?: HTMLElement | null;
+  /** Espaço clicado na página: mostra o rodízio (vazio) ou um anúncio fixo ("Anúncio 1"…). */
+  fixed?: { onChange: (name: string) => void; value: string };
   /** Abre direto numa aba (clique num anúncio de dentro do post: "Dentro dos posts"). */
   initialTab?: "posts" | "spaces";
   kind?: AdKey;
@@ -202,6 +206,9 @@ export function AdModal({
           ) : (
             <div className="body">
               <div className="sbe-post-form">
+                {fixed && site ? (
+                  <FixedPicker fixed={fixed} site={site} />
+                ) : null}
                 {withPosts && site && onSite ? (
                   <AdList
                     onCreate={() => setWizard({ name: nextAdName(site) })}
@@ -335,6 +342,52 @@ export function AdModal({
 }
 
 /**
+ * "Este espaço mostra": o rodízio de todos os anúncios da posição ou um anúncio fixo. Todo espaço marcado com o
+ * "Anúncio 1" mostra o mesmo: alterar o Anúncio 1 (lista abaixo, "Alterar") muda todos eles.
+ */
+function FixedPicker({
+  fixed,
+  site,
+}: {
+  fixed: { onChange: (name: string) => void; value: string };
+  site: Site;
+}) {
+  const names = listAds(site)
+    .map(e => e.name)
+    .filter(n => /^Anúncio \d+$/.test(n));
+  const options = [
+    "",
+    ...names,
+    ...(fixed.value && !names.includes(fixed.value) ? [fixed.value] : []),
+  ];
+  return (
+    <section className="sbe-adl sbe-adfix">
+      <b>Este espaço mostra</b>
+      <div className="sbe-adfix-opts">
+        {options.map(n => (
+          <button
+            aria-pressed={fixed.value === n}
+            className={fixed.value === n ? "on" : ""}
+            key={n || "rodizio"}
+            onClick={() => fixed.onChange(n)}
+            type="button"
+          >
+            {n || "Rodízio (todos os anúncios da posição)"}
+          </button>
+        ))}
+      </div>
+      <small>
+        {fixed.value
+          ? `Todo espaço marcado com "${fixed.value}" mostra o mesmo anúncio, em qualquer página: mudar o ${fixed.value} (em "Alterar", na lista abaixo) muda todos eles.`
+          : names.length
+            ? "Os anúncios da posição passam um depois do outro. Escolha um anúncio para fixar só ele neste espaço."
+            : 'Crie anúncios em "Criar anúncio" para fixar um deles neste espaço.'}
+      </small>
+    </section>
+  );
+}
+
+/**
  * "Seus anúncios": cada anúncio criado (Anúncio 1, 2…) com a mídia, a posição e as páginas, e o botão do assistente.
  * As mídias de uma mesma posição passam uma depois da outra sozinhas.
  */
@@ -406,6 +459,9 @@ function AdList({
                       ),
                     ].join(" + ")}{" "}
                     · {where(entry)}
+                    {fixedSlotCount(site, entry.name)
+                      ? ` · fixo em ${fixedSlotCount(site, entry.name)} ${fixedSlotCount(site, entry.name) === 1 ? "espaço" : "espaços"}`
+                      : ""}
                   </small>
                 </span>
                 <button
