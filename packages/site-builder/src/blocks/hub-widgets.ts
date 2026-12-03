@@ -197,6 +197,16 @@ export const isSign = (v: string): v is SignValue =>
   SIGNS.some(s => s.value === v);
 export const isLeague = (v: string) => LEAGUES.some(l => l.value === v);
 
+/** Ligas da agenda: as marcadas (válidas); nenhuma marcada ("Todas") = todos os campeonatos da lista. */
+export const agendaLeagues = (picked: readonly string[]): string[] => {
+  const valid = picked.filter(isLeague);
+  return valid.length ? valid : LEAGUES.map(l => l.value);
+};
+
+/** Chave do feed guardado no bloco (signo + ligas): mudou, o editor busca de novo (`widgetsStale`). */
+export const widgetsKey = (sign: string, picked: readonly string[]) =>
+  `${sign}|${agendaLeagues(picked).join(",")}`;
+
 /** "▲ 1,08%" / "▼ 0,75%" (a seta já diz se subiu ou caiu). */
 export function pctLabel(change: number): string {
   const v = Math.abs(change).toLocaleString("pt-BR", {

@@ -27,7 +27,11 @@ import {
 import { isChannelVideoKind } from "../blocks/channel-videos.js";
 import { postPath } from "../blocks/helpers.js";
 import { hubFeedStale } from "../blocks/hub-videos.js";
-import { type WidgetsData, widgetsStale } from "../blocks/hub-widgets.js";
+import {
+  type WidgetsData,
+  widgetsKey,
+  widgetsStale,
+} from "../blocks/hub-widgets.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import {
   SHORT_FEED_TTL_MS,
@@ -1346,12 +1350,15 @@ export function SiteEditor({
       blocks.flatMap(b => [b, ...walk(b.children ?? [])]);
     for (const [, blocks] of allRoots(site)) {
       for (const b of walk(blocks)) {
-        if (b.type !== "hubWidgets" || b.props.auto !== "yes") continue;
+        // "Faixa de jogos" no automático usa a mesma rota (só os jogos).
+        const strip = b.type === "scoreStrip";
+        if (!(b.type === "hubWidgets" || strip) || b.props.auto !== "yes")
+          continue;
         const sign = String(b.props.sign ?? "aries");
         const leagues = Array.isArray(b.props.leagues)
           ? (b.props.leagues as string[])
           : [];
-        const key = `${sign}|${(leagues.length ? leagues : ["bra.1"]).join(",")}`;
+        const key = widgetsKey(sign, leagues);
         if (!widgetsStale(b.props.feed as never, key)) continue;
         const loading = `${b.id}:${key}`;
         if (widgetsLoading.current.has(loading)) continue;
@@ -1362,12 +1369,16 @@ export function SiteEditor({
             if (now?.props.auto !== "yes") return;
             edit(
               updateBlockProps(siteRef.current, b.id, {
-                feed: { ...data, key },
+                feed: strip
+                  ? { agenda: data.agenda, at: data.at, key }
+                  : { ...data, key },
               }),
               {
                 id: b.id,
                 key: `widgets-feed:${b.id}`,
-                label: "Economia, agenda e horóscopo · dados do dia",
+                label: strip
+                  ? "Faixa de jogos · jogos do dia"
+                  : "Economia, agenda e horóscopo · dados do dia",
               }
             );
           })

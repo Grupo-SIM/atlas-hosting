@@ -29,6 +29,7 @@ export {
   videoThumb,
 } from "./blocks/hub-videos.js";
 export {
+  agendaLeagues,
   chunkText,
   horoscopeDate,
   horoscopeLink,
@@ -43,6 +44,7 @@ export {
   SIGNS,
   spDay,
   type WidgetsData,
+  widgetsKey,
   widgetsStale,
   yahooCurrencies,
 } from "./blocks/hub-widgets.js";

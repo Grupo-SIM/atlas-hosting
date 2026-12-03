@@ -12,6 +12,7 @@ import {
 } from "./helpers.js";
 import { hubVideoList } from "./hub-videos.js";
 import {
+  agendaLeagues,
   findSign,
   horoscopeLink,
   LEAGUES,
@@ -606,7 +607,7 @@ const hubWidgets = defineBlock(
       "O céu aponta que o momento pode pedir foco nas prioridades e atenção na área dos prazeres."
     ),
     horoTitle: str("Horóscopo"),
-    /** Ligas da agenda (códigos do placar da ESPN); vazio = Brasileirão Série A. */
+    /** Ligas da agenda (códigos do placar da ESPN); vazio ("Todas") = todos os campeonatos da lista. */
     leagues: z.array(z.string()).default(["bra.1"]),
     liveLabel: str("Tempo real"),
     sign: z.string().default("aries"),
@@ -629,6 +630,7 @@ const hubWidgets = defineBlock(
         showWhen: { equals: "yes", key: "auto" },
       },
       {
+        help: "“Todas” mostra os jogos de todos os campeonatos da lista (útil quando um campeonato terminou).",
         key: "leagues",
         kind: "checklist",
         label: "Jogos de quais campeonatos (agenda)",
@@ -836,7 +838,7 @@ const hubWidgets = defineBlock(
           data-sb-widgets={
             auto && !ctx.thumbnail
               ? JSON.stringify({
-                  leagues: p.leagues.length ? p.leagues : ["bra.1"],
+                  leagues: agendaLeagues(p.leagues),
                   live: p.liveLabel,
                   more: p.agendaMore,
                   sign: p.sign,
@@ -1539,8 +1541,65 @@ const DEFAULT_SCORES = [
   time: time as string,
 }));
 
+/** Um jogo da faixa: horário (ou placar / "Ao vivo 67'"), os dois times (com escudo, se houver) e o campeonato. */
+interface ScoreCard {
+  away: string;
+  awayLogo?: string;
+  home: string;
+  homeLogo?: string;
+  league: string;
+  time: string;
+}
+
+/** Os jogos da Agenda (API) no formato da faixa. */
+function scoreCards(games: WidgetsGame[], liveLabel: string): ScoreCard[] {
+  return games.map(g => {
+    const typed = g.home && g.away ? undefined : splitMatch(g.match);
+    const center = g.center ?? typed?.center ?? "";
+    const time = g.live
+      ? `${liveLabel}${g.clock ? ` ${g.clock}` : ""}`
+      : [g.when, center].filter(Boolean).join(" · ");
+    return {
+      away: g.away?.name ?? typed?.away ?? "",
+      awayLogo: g.away?.logo,
+      home: g.home?.name ?? typed?.home ?? "",
+      homeLogo: g.home?.logo,
+      league: g.league,
+      time,
+    };
+  });
+}
+
+function ScoreCardView({ card }: { card: ScoreCard }) {
+  return (
+    <div className="sb-score">
+      <small>{card.time}</small>
+      <b>
+        {card.homeLogo ? (
+          <img alt="" loading="lazy" src={card.homeLogo} />
+        ) : null}
+        {card.home}
+      </b>
+      <b>
+        {card.awayLogo ? (
+          <img alt="" loading="lazy" src={card.awayLogo} />
+        ) : null}
+        {card.away}
+      </b>
+      <small>{card.league}</small>
+    </div>
+  );
+}
+
 const scoreStrip = defineBlock(
   z.object({
+    /**
+     * "yes" = os mesmos jogos da Agenda do "Economia, agenda e horóscopo" (placar da ESPN pela rota do Atlas, guardados
+     * em `feed`); "no" = os jogos digitados em `items`.
+     */
+    auto: z.enum(["yes", "no"]).default("yes").catch("yes"),
+    /** Últimos jogos buscados (o site publicado sai com eles e o script atualiza). */
+    feed: z.record(z.unknown()).default({}),
     items: z
       .array(
         z.object({
@@ -1551,9 +1610,28 @@ const scoreStrip = defineBlock(
         })
       )
       .default(DEFAULT_SCORES),
+    /** Campeonatos (códigos do placar da ESPN); vazio ("Todas") = todos os da lista. */
+    leagues: z.array(z.string()).default([]),
+    liveLabel: str("Ao vivo"),
   }),
   {
     fields: [
+      {
+        help: "Ligado: os mesmos jogos da Agenda (hoje e próximos dias, com escudos), que se atualizam sozinhos no site. Desligado: você digita os jogos.",
+        key: "auto",
+        kind: "switch",
+        label: "Jogos automáticos (placar da ESPN)",
+        pin: true,
+      },
+      {
+        help: "“Todas” mostra os jogos de todos os campeonatos da lista.",
+        key: "leagues",
+        kind: "checklist",
+        label: "Jogos de quais campeonatos",
+        options: LEAGUES.map(l => ({ label: l.label, value: l.value })),
+        pin: true,
+        showWhen: { equals: "yes", key: "auto" },
+      },
       {
         itemFields: [
           { key: "time", kind: "text", label: "Horário" },
@@ -1564,24 +1642,75 @@ const scoreStrip = defineBlock(
         key: "items",
         kind: "list",
         label: "Jogos",
+        showWhen: MANUAL,
+      },
+      {
+        key: "liveLabel",
+        kind: "text",
+        label: "Selo de jogo em andamento",
+        showWhen: { equals: "yes", key: "auto" },
       },
     ],
     group: "blog",
     label: "Faixa de jogos",
-    render: p =>
-      p.items.length === 0 ? null : (
-        <section className="sb-container sb-scores">
-          {p.items.map((g, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: os itens são editáveis e podem repetir
-            <div className="sb-score" key={i}>
-              <small>{g.time}</small>
-              <b>{g.home}</b>
-              <b>{g.away}</b>
-              <small>{g.league}</small>
-            </div>
-          ))}
+    render: (p, ctx) => {
+      const auto = p.auto === "yes";
+      const games = auto
+        ? ((p.feed as Partial<WidgetsData>).agenda?.games ?? [])
+        : [];
+      const cards: ScoreCard[] = auto
+        ? scoreCards(games, p.liveLabel)
+        : p.items.map(i => ({ ...i }));
+      if (!auto && cards.length === 0) return null;
+      // Carrossel infinito: a lista vai duas vezes numa trilha que anda metade da largura e volta sem emenda.
+      const roll = cards.length > 1;
+      return (
+        <section
+          className={
+            roll ? "sb-container sb-scores is-roll" : "sb-container sb-scores"
+          }
+          data-sb-widgets={
+            auto && !ctx.thumbnail
+              ? JSON.stringify({
+                  leagues: agendaLeagues(p.leagues),
+                  live: p.liveLabel,
+                  scores: true,
+                })
+              : undefined
+          }
+        >
+          <div
+            className="sb-scores-track"
+            data-w="scores"
+            style={
+              roll
+                ? ({
+                    "--sb-scores-dur": `${Math.max(20, cards.length * 5)}s`,
+                  } as CSSProperties)
+                : undefined
+            }
+          >
+            {cards.length === 0 ? (
+              <small className="sb-scores-empty">
+                Sem jogos nos próximos dias nesses campeonatos.
+              </small>
+            ) : null}
+            {cards.map((c, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: os jogos podem repetir
+              <ScoreCardView card={c} key={`a${i}`} />
+            ))}
+            {roll ? (
+              <div aria-hidden="true" className="sb-scores-copy">
+                {cards.map((c, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: os jogos podem repetir
+                  <ScoreCardView card={c} key={`b${i}`} />
+                ))}
+              </div>
+            ) : null}
+          </div>
         </section>
-      ),
+      );
+    },
     type: "scoreStrip",
   }
 );

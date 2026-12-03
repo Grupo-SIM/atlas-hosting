@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
+  agendaLeagues,
   chunkText,
   dayLabel,
   espnLogo,
   findSign,
   horoscopeDate,
   horoscopeLink,
+  LEAGUES,
   parseEconomy,
   parseHoroscope,
   parseIbovespa,
@@ -13,6 +15,7 @@ import {
   pctLabel,
   pickGames,
   splitMatch,
+  widgetsKey,
   widgetsStale,
   yahooCurrencies,
 } from "./hub-widgets.js";
@@ -298,5 +301,15 @@ describe("moedas pelo Yahoo Finance (reserva da AwesomeAPI)", () => {
       usd: chart(5.5, 5.6),
     });
     expect(Object.keys(out ?? {})).toEqual(["USDBRL"]);
+  });
+});
+
+describe("ligas da agenda", () => {
+  test("“Todas” (nenhuma marcada) = todos os campeonatos; inválidas são ignoradas", () => {
+    expect(agendaLeagues([])).toEqual(LEAGUES.map(l => l.value));
+    expect(agendaLeagues(["eng.1", "xxx"])).toEqual(["eng.1"]);
+    expect(widgetsKey("aries", [])).toBe(
+      `aries|${LEAGUES.map(l => l.value).join(",")}`
+    );
   });
 });

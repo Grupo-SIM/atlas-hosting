@@ -34,5 +34,11 @@ function horo(h){if(!h||(h.value&&h.value!==want))return;var hs=w("horo-sign"),h
 if(hl&&h.link&&!hl.getAttribute("data-custom"))hl.setAttribute("href",h.link);
 sec.querySelectorAll("[data-sign]").forEach(function(b){var on=b.getAttribute("data-sign")===h.value;b.className=on?"is-on":"";if(on&&hi)hi.textContent=b.textContent})}
 sec.querySelectorAll("[data-sign]").forEach(function(b){b.addEventListener("click",function(){var v=b.getAttribute("data-sign");want=v;sec.querySelectorAll("[data-sign]").forEach(function(x){x.className=x===b?"is-on":""});get(v).then(function(d){if(d)horo(d.horoscopo)}).catch(function(){})})});
-function load(){get(want).then(function(d){if(!d)return;eco(d.economia);agenda(d.agenda);horo(d.horoscopo)}).catch(function(){})}
+var lastScores="";
+function scard(x){var d=el("div","sb-score"),t=x.live?((c.live||"Ao vivo")+(x.clock?" "+x.clock:"")):[x.when,x.center].filter(Boolean).join(" \\u00b7 ");d.appendChild(el("small","",t));[x.home,x.away].forEach(function(tm){var b=el("b");if(tm&&tm.logo){var i=el("img");i.alt="";i.loading="lazy";i.src=tm.logo;b.appendChild(i)}b.appendChild(document.createTextNode((tm&&tm.name)||""));d.appendChild(b)});d.appendChild(el("small","",x.league));return d}
+function scores(a){var tr=w("scores");if(!(a&&tr))return;var gs=a.games||[],sig=JSON.stringify(gs);if(sig===lastScores)return;lastScores=sig;tr.innerHTML="";
+if(!gs.length){sec.classList.remove("is-roll");tr.appendChild(el("small","sb-scores-empty","Sem jogos nos pr\\u00f3ximos dias nesses campeonatos."));return}
+gs.forEach(function(x){tr.appendChild(scard(x))});
+if(gs.length>1){var cp=el("div","sb-scores-copy");cp.setAttribute("aria-hidden","true");gs.forEach(function(x){cp.appendChild(scard(x))});tr.appendChild(cp);sec.classList.add("is-roll");tr.style.setProperty("--sb-scores-dur",Math.max(20,gs.length*5)+"s")}else sec.classList.remove("is-roll")}
+function load(){get(want).then(function(d){if(!d)return;if(c.scores){scores(d.agenda);return}eco(d.economia);agenda(d.agenda);horo(d.horoscopo)}).catch(function(){})}
 load();setInterval(function(){if(!document.hidden)load()},EVERY)})})();`;

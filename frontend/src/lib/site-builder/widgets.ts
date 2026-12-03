@@ -1,4 +1,5 @@
 import {
+  agendaLeagues,
   type Block,
   chunkText,
   horoscopeDate,
@@ -14,6 +15,7 @@ import {
   type Site,
   spDay,
   type WidgetsData,
+  widgetsKey,
   yahooCurrencies,
 } from "@repo/site-builder";
 
@@ -165,11 +167,8 @@ export async function loadWidgets(query: {
   sign: string;
 }): Promise<WidgetsData> {
   const sign = SIGNS.find(s => s.value === query.sign) ?? SIGNS[0];
-  const leagues = (
-    query.leagues.filter(isLeague).length
-      ? query.leagues.filter(isLeague)
-      : ["bra.1"]
-  ).slice(0, 3);
+  // Nenhuma marcada ("Todas") = todos os campeonatos da lista.
+  const leagues = agendaLeagues(query.leagues).slice(0, LEAGUES.length);
   const day = todaySp();
   const todayIso = spDay(Date.now());
   /** Jogos de uma liga num dia (AAAAMMDD), com cache: hoje 1 min, outros dias 10 min. */
@@ -269,7 +268,7 @@ export async function loadWidgets(query: {
   };
 }
 
-/** Parâmetros válidos da rota (signo e até 3 ligas). */
+/** Parâmetros válidos da rota (signo e as ligas da lista; nenhuma = todas). */
 export function widgetsQuery(params: URLSearchParams) {
   const sign = params.get("sign") ?? "";
   return {
@@ -277,7 +276,7 @@ export function widgetsQuery(params: URLSearchParams) {
       .split(",")
       .map(l => l.trim())
       .filter(isLeague)
-      .slice(0, 3),
+      .slice(0, LEAGUES.length),
     sign: isSign(sign) ? sign : "aries",
   };
 }
@@ -304,7 +303,10 @@ function* everyBlock(site: Site): Generator<Block> {
 export async function withFreshWidgets(site: Site): Promise<Site> {
   const next = structuredClone(site);
   for (const block of everyBlock(next)) {
-    if (block.type !== "hubWidgets" || block.props.auto !== "yes") continue;
+    // "Faixa de jogos" no automático: os mesmos jogos (só a parte da agenda).
+    const strip = block.type === "scoreStrip";
+    if (!(block.type === "hubWidgets" || strip) || block.props.auto !== "yes")
+      continue;
     const query = {
       leagues: Array.isArray(block.props.leagues)
         ? (block.props.leagues as string[])
@@ -313,10 +315,12 @@ export async function withFreshWidgets(site: Site): Promise<Site> {
     };
     try {
       const data = await loadWidgets(query);
-      const key = `${query.sign}|${(query.leagues.length ? query.leagues : ["bra.1"]).join(",")}`;
+      const key = widgetsKey(query.sign, query.leagues);
       block.props = {
         ...block.props,
-        feed: { ...(block.props.feed as object), ...data, key },
+        feed: strip
+          ? { agenda: data.agenda, at: data.at, key }
+          : { ...(block.props.feed as object), ...data, key },
       };
     } catch (error) {
       console.warn("[widgets] não atualizou antes de publicar:", error);

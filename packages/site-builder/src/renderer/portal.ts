@@ -320,6 +320,18 @@ ${S} .sb-scores::-webkit-scrollbar{display:none}
 ${S} .sb-score{flex:0 0 150px;display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:#fff;border:1px solid #e4e4e4;border-radius:8px;font-size:12px;color:#444}
 ${S} .sb-score b{font-size:13px;color:var(--sb-fg)}
 ${S} .sb-score small{color:#777}
+${S} .sb-score b{display:flex;align-items:center;gap:6px}
+${S} .sb-score b img{width:18px;height:18px;object-fit:contain;flex:none}
+${S} .sb-scores-track{display:flex;gap:8px}
+${S} .sb-scores-copy{display:none}
+${S} .sb-scores-empty{color:#777;font-size:12px}
+${S} .sb-scores.is-roll{display:block;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent);mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent)}
+${S} .sb-scores.is-roll .sb-scores-track{gap:0;width:max-content;animation:sb-scores-roll var(--sb-scores-dur,40s) linear infinite}
+${S} .sb-scores.is-roll .sb-scores-copy{display:flex}
+${S} .sb-scores.is-roll .sb-score{margin-right:8px}
+${S} .sb-scores.is-roll:hover .sb-scores-track{animation-play-state:paused}
+@keyframes sb-scores-roll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){${S} .sb-scores.is-roll{overflow-x:auto}${S} .sb-scores.is-roll .sb-scores-track{animation:none}}
 /* banner da TV */
 ${S} .sb-tvhero{position:relative;height:min(40vw,450px);margin-top:12px;background:#1b1f5c center/cover no-repeat;color:#fff}
 ${S} .sb-tvhero::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(10,12,60,.85),rgba(10,12,60,.25))}
