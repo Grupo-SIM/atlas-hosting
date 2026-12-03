@@ -604,6 +604,10 @@ export const editorCss = `
 .sbe .sbe-adw-swap button{padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:12px;cursor:pointer}
 .sbe .sbe-adw-swap button.on{border-color:var(--violet);background:var(--violet);color:#fff}
 .sbe-adw-preview{display:flex;flex:1;min-height:0;flex-direction:column;gap:8px}
+.sbe-adw-same{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.sbe-adw-same small{color:var(--mute);font-size:12px;line-height:1.4}
+.sbe-adw-banner{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;max-width:640px}
+.sbe-adw-banner-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12.5px;color:var(--mute)}
 .sbe-adw-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
 .sbe .sbe-adw-goto{padding:3px 10px;border:1px solid var(--violet);border-radius:999px;background:var(--violet-bg);color:var(--violet);font-size:12px;font-weight:600;cursor:pointer}
 .sbe-adw-live{flex:none;height:min(58vh,560px)}

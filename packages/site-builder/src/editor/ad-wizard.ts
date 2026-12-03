@@ -152,6 +152,8 @@ export interface WizardAd {
   assign: Record<string, AdPosition>;
   frame?: AdFrame;
   link: string;
+  /** Banner próprio de algumas páginas (lugar → imagem); as outras usam `src`. */
+  media?: Record<string, { frame?: AdFrame; src: string }>;
   name: string;
   position: AdPosition;
   src: string;
@@ -172,18 +174,23 @@ export function saveWizardAd(site: Site, ad: WizardAd): string {
         adsConfig: withAdConfig(theme, p.key, { items: kept }),
       };
   }
-  const base = {
-    ...(ad.frame ? { frame: ad.frame } : {}),
+  const mediaOf = (frame: AdFrame | undefined, src: string) => ({
+    ...(frame ? { frame } : {}),
     link: ad.link.trim(),
     name: ad.name,
-    src: ad.src.trim(),
-  };
-  const add = (key: AdPosition, pages: string[]) => {
+    src: src.trim(),
+  });
+  const base = mediaOf(ad.frame, ad.src);
+  const add = (
+    key: AdPosition,
+    pages: string[],
+    media: ReturnType<typeof mediaOf> = base
+  ) => {
     const items = itemsOf({ ...site, theme } as Site, key);
     theme = {
       ...theme,
       adsConfig: withAdConfig(theme, key, {
-        items: [...items, { ...base, pages }],
+        items: [...items, { ...media, pages }],
       }),
     };
   };
@@ -191,14 +198,28 @@ export function saveWizardAd(site: Site, ad: WizardAd): string {
     add(ad.position, []);
     return theme.adsConfig ?? "{}";
   }
-  const groups = new Map<AdPosition, string[]>();
-  for (const [place, key] of Object.entries(ad.assign))
-    groups.set(key, [...(groups.get(key) ?? []), place]);
-  const moved = [...groups.keys()].some(k => k !== ad.position);
-  for (const [key, places] of groups) {
-    // Todas as páginas sem troca: lista vazia (vale também para as páginas criadas depois).
-    add(key, ad.all && !moved ? [] : places);
+  // Uma mídia para cada posição + banner: as páginas com a mesma posição e o mesmo banner ficam juntas.
+  const own = (place: string) => {
+    const m = ad.media?.[place];
+    return m?.src.trim() ? m : null;
+  };
+  const groups = new Map<
+    string,
+    { key: AdPosition; media: ReturnType<typeof mediaOf>; places: string[] }
+  >();
+  for (const [place, key] of Object.entries(ad.assign)) {
+    const m = own(place);
+    const media = m ? mediaOf(m.frame, m.src) : base;
+    const id = `${key}\n${media.src}\n${JSON.stringify(media.frame ?? null)}`;
+    const g = groups.get(id) ?? { key, media, places: [] };
+    g.places.push(place);
+    groups.set(id, g);
   }
+  // Todas as páginas, sem troca de posição nem de banner: lista vazia (vale também para as páginas criadas depois).
+  const single =
+    groups.size === 1 && [...groups.values()][0]?.key === ad.position;
+  for (const g of groups.values())
+    add(g.key, ad.all && single ? [] : g.places, g.media);
   return theme.adsConfig ?? "{}";
 }
 

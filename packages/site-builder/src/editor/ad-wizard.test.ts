@@ -95,3 +95,25 @@ describe("assistente de anúncios", () => {
     expect(listAds(s)).toHaveLength(0);
   });
 });
+
+describe("banner por página", () => {
+  test("uma página com banner próprio: duas mídias, cada uma com as suas páginas", () => {
+    const cfg = saveWizardAd(
+      site(),
+      ad({
+        all: true,
+        assign: { "page:home": "banner", "page:pol": "banner" },
+        media: { "page:pol": { src: "https://img/pol.png" } },
+      })
+    );
+    const items = globalAds({ adsConfig: cfg }).banner.items;
+    expect(items.map(i => [i.src, i.pages])).toEqual([
+      ["https://img/a.png", ["page:home"]],
+      ["https://img/pol.png", ["page:pol"]],
+    ]);
+    // O mesmo anúncio na lista, com as duas mídias.
+    const list = listAds(withConfig(site(), cfg));
+    expect(list).toHaveLength(1);
+    expect(list[0]?.parts).toHaveLength(2);
+  });
+});

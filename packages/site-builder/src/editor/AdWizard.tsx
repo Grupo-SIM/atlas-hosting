@@ -78,6 +78,23 @@ export function AdWizard({
       for (const page of p.item.pages ?? []) out[page] = p.key;
     return out;
   });
+  // Banner: o mesmo em todas as páginas (padrão) ou um para cada página (escolhido na prévia). `media` guarda o
+  // banner próprio de cada página; as outras usam o do passo 2.
+  const [same, setSame] = useState(
+    editing ? editing.parts.every(p => p.item.src === first?.item.src) : true
+  );
+  const [media, setMedia] = useState<
+    Record<string, { frame?: AdFrame; src: string }>
+  >(() => {
+    const out: Record<string, { frame?: AdFrame; src: string }> = {};
+    for (const p of editing?.parts ?? [])
+      if (p.item.src !== first?.item.src)
+        for (const page of p.item.pages ?? [])
+          out[page] = { frame: p.item.frame, src: p.item.src };
+    return out;
+  });
+  /** Página da prévia com o campo "Trocar o banner" aberto (no modo "mesmo banner"). */
+  const [swapping, setSwapping] = useState("");
   const [at, setAt] = useState(0);
   const [error, setError] = useState("");
 
@@ -115,6 +132,9 @@ export function AdWizard({
       assign: assigned,
       frame,
       link,
+      media: Object.fromEntries(
+        Object.entries(media).filter(([place]) => shown.includes(place))
+      ),
       name,
       position,
       src,
@@ -136,6 +156,16 @@ export function AdWizard({
   };
 
   const current = shown[at] ?? "";
+  const ownMedia = media[current]?.src.trim() ? media[current] : undefined;
+  const pageBanner = ownMedia ?? { frame, src };
+  const setPageBanner = (next: { frame?: AdFrame; src: string } | null) =>
+    setMedia(m => {
+      const out = { ...m };
+      if (next?.src.trim()) out[current] = next;
+      else delete out[current];
+      return out;
+    });
+  const showSwap = !inPosts && (!same || swapping === current);
   // Na prévia, a posição pode trocar só por outra do mesmo formato (a imagem foi feita para ele).
   const swaps = positions.filter(
     p => p.size === info.size && p.scope === info.scope
@@ -185,7 +215,14 @@ export function AdWizard({
           </h4>
           <FieldInput
             adSpec={positionSpec(site, position)}
-            field={{ key: "src", kind: "media", label: "Imagem ou vídeo" }}
+            field={{
+              key: "src",
+              kind: "media",
+              label:
+                same || inPosts
+                  ? "Imagem ou vídeo"
+                  : "Banner padrão (as páginas sem banner próprio usam este)",
+            }}
             frame={frame}
             onChange={v => {
               setSrc(String(v ?? ""));
@@ -198,6 +235,24 @@ export function AdWizard({
             onUpload={onUpload}
             value={src}
           />
+          {inPosts ? null : (
+            <div className="sbe-adw-same">
+              <FieldInput
+                field={{
+                  key: "same",
+                  kind: "switch",
+                  label: "Mesmo banner em todas as páginas",
+                }}
+                onChange={v => setSame(v === "yes")}
+                value={same ? "yes" : "no"}
+              />
+              <small>
+                {same
+                  ? "Um banner só, repetido em todas as páginas escolhidas. Na prévia ainda dá para trocar o de uma página."
+                  : "Um banner para cada página: na prévia, cada página mostra o campo para enviar o banner dela (sem enviar, fica o padrão acima)."}
+              </small>
+            </div>
+          )}
           <div className="sbe-field">
             <span>Link ao clicar</span>
             <LinkInput
@@ -269,8 +324,74 @@ export function AdWizard({
               </div>
             ) : null}
           </div>
+          {inPosts ? null : (
+            <div className="sbe-adw-banner">
+              {showSwap ? (
+                <>
+                  <FieldInput
+                    adSpec={positionSpec(site, placeOf(current))}
+                    field={{
+                      key: `src-${current}`,
+                      kind: "media",
+                      label: "Banner desta página",
+                    }}
+                    frame={pageBanner.frame}
+                    key={current}
+                    onChange={v => setPageBanner({ src: String(v ?? "") })}
+                    onFramed={(s, f) => setPageBanner({ frame: f, src: s })}
+                    onUpload={onUpload}
+                    value={pageBanner.src}
+                  />
+                  <div className="sbe-adw-banner-actions">
+                    {ownMedia ? (
+                      <button
+                        className="sbe-btn"
+                        onClick={() => setPageBanner(null)}
+                        type="button"
+                      >
+                        Usar o banner padrão nesta página
+                      </button>
+                    ) : null}
+                    {same ? (
+                      <button
+                        className="sbe-btn"
+                        onClick={() => setSwapping("")}
+                        type="button"
+                      >
+                        Fechar
+                      </button>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <div className="sbe-adw-banner-actions">
+                  <span>
+                    {ownMedia
+                      ? "Esta página tem um banner próprio."
+                      : "Esta página usa o banner de todas."}
+                  </span>
+                  <button
+                    className="sbe-btn"
+                    onClick={() => setSwapping(current)}
+                    type="button"
+                  >
+                    Trocar o banner desta página
+                  </button>
+                  {ownMedia ? (
+                    <button
+                      className="sbe-btn"
+                      onClick={() => setPageBanner(null)}
+                      type="button"
+                    >
+                      Voltar ao banner de todas
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          )}
           <AdPreview
-            ad={{ frame, link, src }}
+            ad={{ frame: pageBanner.frame, link, src: pageBanner.src }}
             path={placePath(site, current) ?? "/"}
             position={inPosts ? position : placeOf(current)}
             site={site}
@@ -394,7 +515,8 @@ function AdPreview({
   const [device, setDevice] = useState<Device>("desktop");
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [missing, setMissing] = useState(false);
+  /** `missing`: a página não tem o espaço; `hidden`: tem, mas o navegador esconde (bloqueador de anúncios). */
+  const [state, setState] = useState<"hidden" | "missing" | "ok">("ok");
   const shownSite = useMemo(
     () => previewSite(site, position, ad),
     [site, position, ad.src, ad.link, ad.frame]
@@ -436,7 +558,15 @@ function AdPreview({
     const wrap = wrapRef.current;
     loadImages();
     const slot = findSlot();
-    setMissing(!slot);
+    setState(
+      slot
+        ? "ok"
+        : wrap?.querySelector(
+              `.sb-ad[data-ad-key="${position}"]:not(:has(.sb-ad-ph))`
+            )
+          ? "hidden"
+          : "missing"
+    );
     if (!(wrap && slot)) return;
     const top =
       slot.getBoundingClientRect().top -
@@ -480,10 +610,12 @@ function AdPreview({
     <div className="sbe-adw-preview">
       <div className="sbe-post-live-head">
         <span className="sbe-adw-note">
-          {missing
+          {state === "missing"
             ? "Esta página não tem esse espaço de anúncio: troque a posição acima ou tire a página."
-            : "O anúncio novo aparece contornado."}
-          {missing ? null : (
+            : state === "hidden"
+              ? "O espaço existe nesta página, mas o seu navegador está escondendo: quase sempre é um bloqueador de anúncios (uBlock, AdBlock, Brave, Opera…). Desligue-o para atlashosting.com.br e veja de novo; no site, quem não usa bloqueador vê o anúncio."
+              : "O anúncio novo aparece contornado."}
+          {state !== "ok" ? null : (
             <button
               className="sbe-adw-goto"
               onClick={() => goToSlot(true)}
