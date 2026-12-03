@@ -1597,6 +1597,22 @@ export function Inspector({
               }
               value={site.theme.seoDescription ?? ""}
             />
+            <FieldInput
+              field={{
+                help: "Aparece quando alguém manda o link do site ou de uma página no WhatsApp, Facebook ou Telegram (os posts usam a própria capa). Ideal: 1200 × 630 px. Vale depois de publicar.",
+                key: "shareImage",
+                kind: "image",
+                label: "Imagem ao compartilhar o link",
+              }}
+              onChange={v =>
+                onTheme(
+                  { shareImage: String(v ?? "") },
+                  "Imagem ao compartilhar o link"
+                )
+              }
+              onUpload={onUploadImage}
+              value={site.theme.shareImage ?? ""}
+            />
           </Section>
           <Section scope="page" title="Anúncios">
             <div className="sbe-line">

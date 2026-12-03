@@ -79,6 +79,7 @@ As seções do painel (Conteúdo, Tamanho, Posição, Tipografia, Efeitos, Caixa
 - Cores do tema: **Cor principal**, **Fundo da página**, **Superfície (cartões)**, **Texto**, **Texto secundário**.
 - **Cores do modelo**: cores extras do template aberto (ex.: no Zyrion, fundo escuro, bordas, títulos, datas; no Holofote, barras, rodapé, hover), cada uma com seletor e código hex (vazio = padrão do template). Alguns templates também listam aí **imagens e textos do tema** (ex.: Zyrion: nome e foto do autor dos posts). A IA muda tudo isso pela ferramenta \`editar_tema\`, parâmetro \`modelo\` (chave → valor).
 - **Descrição do site (aparece no Google)**: texto das páginas nos buscadores.
+- **Imagem ao compartilhar o link** (Tema → Google (SEO)): a imagem da prévia quando alguém manda o link do site ou de uma página no WhatsApp, Facebook ou Telegram (ideal 1200 × 630 px). **Link de post** já mostra sozinho a **capa do post** (ou a miniatura do vídeo), o título e o primeiro parágrafo/resumo, em vez do logo do site — vale para o que foi publicado depois desta mudança: posts antigos ganham a prévia ao publicar o site de novo ("Revisar e publicar"). O WhatsApp guarda a prévia de um link por um tempo: um link que já tinha sido mandado antes pode continuar com a imagem antiga.
 - **Fonte** do site inteiro (lista de Google Fonts; fontes enviadas aparecem em "Minhas fontes" ao selecionar um bloco → Tipografia).
 
 ## Receitas frequentes (como responder)

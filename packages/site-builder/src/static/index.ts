@@ -1,3 +1,4 @@
+export type { CoverFocus } from "../blocks/post-cover.js";
 export {
   type ExportOptions,
   exportSiteToStatic,

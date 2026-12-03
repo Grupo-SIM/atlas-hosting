@@ -10,6 +10,7 @@ import {
 import { cloudflareApi } from "@/lib/server/apis/cloudflare";
 import { normalizeDomainName } from "@/lib/server/domains/authorization";
 import { configureWebHostingDns } from "@/lib/server/domains/cloudflare-dns";
+import { storjBucket } from "@/lib/storj";
 import { assertValidDomain } from "./caddy";
 import { getAtlasHostingConfig } from "./config";
 import { deploySite, IPV4_RE, putSiteInMaintenance } from "./deploySite";
@@ -17,6 +18,7 @@ import { withFreshHubVideos } from "./hub-videos";
 import { maintenanceHtml } from "./maintenance";
 import { metricsLive, siteMetrics } from "./metrics";
 import { describeError, publishLogger } from "./publishLog";
+import { shareImageFor } from "./share-image";
 import { withFreshShorts } from "./shorts";
 import { takeDown } from "./takedown";
 import { resolveTarget, sanitize } from "./target";
@@ -260,6 +262,9 @@ export async function runPublish(
       {
         live: metricsLive(site.id),
         metrics: await siteMetrics(site.id),
+        // Prévia do link (WhatsApp, Facebook…): capa do post em JPEG 1200×630 pela rota do Atlas e o endereço do site.
+        shareImage: shareImageFor(process.env.PUBLIC_URL, storjBucket()),
+        siteUrl: `https://${domain}`,
       }
     );
     log.info("HTML estático gerado", { arquivos: files.length, domain });

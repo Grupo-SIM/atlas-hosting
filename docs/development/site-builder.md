@@ -60,6 +60,15 @@ num canvas para o `ClipboardItem`; se o navegador recusar ou o CORS barrar, most
 publicar" abre o `ReviewDialog`). O primeiro parágrafo (`postLead`) vem dos blocos "Post" e "Texto", pulando
 subtítulos e mídias; sem texto, o resumo.
 
+**Prévia do link** (Open Graph): `shareTags` em `static/exportStatic.tsx` põe `og:*`/`twitter:card` em toda página.
+Post: título, `postSummary` (resumo ou primeiro parágrafo), `postShareImage` (capa sem o `#sbf`, ou miniatura do
+YouTube) e `article:published_time`; páginas e categorias: o título, a descrição do site e `theme.shareImage` ("Imagem
+ao compartilhar o link" em Google (SEO)). O `runPublish` passa `siteUrl` (`og:url`) e `shareImage`
+(`lib/site-builder/share-image.ts`): imagem do nosso bucket vira `PUBLIC_URL/api/site-builder/share-image?k=<chave>&f=<x,y>`,
+rota pública que lê a chave direto do Storj (só `site-builder/…` de imagem — nunca uma URL de fora), recorta 1200×630
+como `object-fit: cover` no ponto do recorte e devolve JPEG com cache de um ano (a chave é única por envio). As capas
+ficam em WebP, que o WhatsApp nem sempre mostra. Posts publicados antes só ganham as tags ao republicar.
+
 **Economia, agenda e horóscopo automáticos** (`hubWidgets`, `auto: "yes"`, o padrão desde 12/2026 — bloco antigo com campos manuais gravados ganha `auto: "no"` ao abrir o editor, `editor/widgets-mode.ts`; todas as chamadas levam User-Agent de navegador, sem ele ESPN e Yahoo respondem 403 em alguns ambientes; gráfico do dia do Ibovespa por `interval=5m`; agenda dia a dia na ESPN, que não aceita período no futebol, até 4 jogos; "Leia a previsão completa" → Personare ou `horoLinkUrl`; o runtime recarrega a cada 60 s): APIs públicas sem chave — Ibovespa do Yahoo Finance
 (`/v8/finance/chart/%5EBVSP`, exige User-Agent de navegador) + dólar/euro comerciais da AwesomeAPI (card no modelo dos portais:
 pontos, %, "Moedas | Compra", "atualizado …" e "fonte: …"; sem o Yahoo, o dólar vira o destaque), placar da ESPN (`?dates=` de Brasília, até 3 ligas;

@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { prerender } from "react-dom/static";
-import type { Site } from "../model/index.js";
+import { type CoverFocus, coverFocusOf } from "../blocks/post-cover.js";
+import { postShareImage, postSummary } from "../blocks/post-share.js";
+import type { Post, Site } from "../model/index.js";
 import { FX_RUNTIME } from "../renderer/fx-runtime.js";
 import { KIT_RUNTIME } from "../renderer/kit-runtime.js";
 import { LINKS_RUNTIME } from "../renderer/links-runtime.js";
@@ -40,6 +42,69 @@ const filterScript = `(function(){var p=new URLSearchParams(location.search);var
 export interface ExportOptions {
   live?: MetricsLive;
   metrics?: SiteMetrics;
+  /**
+   * Imagem da prévia do link (WhatsApp, Facebook, Telegram…) na versão para redes — no Atlas, uma rota que entrega
+   * JPEG 1200×630 com o ponto do recorte (as capas ficam em WebP, que nem todo app mostra na prévia). `null` = a
+   * imagem como está.
+   */
+  shareImage?: (
+    src: string,
+    focus: CoverFocus | null
+  ) => { height: number; url: string; width: number } | null;
+  /** `https://dominio` do site publicado: o endereço de cada página na prévia do link (`og:url`). */
+  siteUrl?: string;
+}
+
+/**
+ * Prévia do link (Open Graph + Twitter): sem isto, o WhatsApp e as redes pegam a primeira imagem da página (o logo).
+ * Post: título, resumo e capa do post (ou a miniatura do vídeo). Páginas e categorias: o nome, a descrição do site e
+ * a "Imagem ao compartilhar o link" do tema.
+ */
+function shareTags(
+  site: Site,
+  path: string,
+  title: string,
+  description: string,
+  options: ExportOptions,
+  post?: Post
+): string {
+  const base = options.siteUrl?.trim().replace(/\/+$/, "") ?? "";
+  const absolute = (src: string) =>
+    /^https?:\/\//i.test(src)
+      ? src
+      : src.startsWith("/") && base
+        ? base + src
+        : "";
+  const raw =
+    (post && postShareImage(post)) || site.theme.shareImage?.trim() || "";
+  const src = absolute(raw.replace(/#.*$/, ""));
+  const focus = post?.coverImage?.trim() ? coverFocusOf(post.coverImage) : null;
+  const image = src ? (options.shareImage?.(src, focus) ?? { url: src }) : null;
+  const meta = (
+    key: string,
+    content: string | number | undefined,
+    attr = "property"
+  ) =>
+    content === undefined || content === ""
+      ? ""
+      : `<meta ${attr}="${key}" content="${escapeHtml(String(content))}">`;
+  return [
+    meta("og:locale", "pt_BR"),
+    meta("og:site_name", site.name),
+    meta("og:type", post ? "article" : "website"),
+    meta("og:title", title || site.name),
+    meta("og:description", description),
+    // A página de "não encontrado" não tem endereço próprio.
+    base && !path.startsWith("/__")
+      ? meta("og:url", `${base}${path.replace(/\/{2,}/g, "/")}`)
+      : "",
+    image ? meta("og:image", image.url) : "",
+    image && "width" in image ? meta("og:image:width", image.width) : "",
+    image && "height" in image ? meta("og:image:height", image.height) : "",
+    image ? meta("og:image:alt", title || site.name) : "",
+    post?.publishedAt ? meta("article:published_time", post.publishedAt) : "",
+    meta("twitter:card", image ? "summary_large_image" : "summary", "name"),
+  ].join("");
 }
 
 async function render(
@@ -59,9 +124,10 @@ async function document(
   title: string,
   description: string,
   options: ExportOptions = {},
-  /** Página de um post: o script conta a visita dele. */
-  postId?: string
+  /** Página de um post: o script conta a visita dele e a prévia do link mostra a capa. */
+  post?: Post
 ): Promise<string> {
+  const postId = post?.id;
   const body = await render(path, site, options.metrics);
   // Métricas ao vivo: nas páginas de post (conta a visita) e nas que têm uma lista automática ("Mais lidos").
   const live =
@@ -87,6 +153,15 @@ async function document(
     `<title>${escapeHtml(pageTitle)}</title>`,
     faviconTag,
     desc ? `<meta name="description" content="${escapeHtml(desc)}">` : "",
+    // Na prévia do link: o título do post; nas páginas, "Página — Site" (o Início, só o nome do site).
+    shareTags(
+      site,
+      path,
+      post ? post.title : path === "/" || path === "//" ? site.name : pageTitle,
+      desc,
+      options,
+      post
+    ),
     `<style>body{margin:0;background:${bg}}</style>`,
     "</head>",
     "<body>",
@@ -140,9 +215,9 @@ export async function exportSiteToStatic(
         site,
         `/${post.slug}/`,
         post.title,
-        post.excerpt,
+        postSummary(post),
         options,
-        post.id
+        post
       ),
       path: `${post.slug}/index.html`,
     });

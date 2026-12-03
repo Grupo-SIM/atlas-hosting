@@ -270,3 +270,23 @@ export async function getText(key: string): Promise<string> {
   );
   return (await out.Body?.transformToString("utf-8")) ?? "";
 }
+
+/** Lê um arquivo do bucket como bytes; `null` se não existir ou passar de `maxBytes`. */
+export async function getObjectBytes(
+  key: string,
+  maxBytes: number
+): Promise<Buffer | null> {
+  try {
+    const out = await s3Client.send(
+      new GetObjectCommand({ Bucket: BUCKET, Key: key })
+    );
+    if ((out.ContentLength ?? 0) > maxBytes || !out.Body) return null;
+    const bytes = await out.Body.transformToByteArray();
+    return bytes.byteLength > maxBytes ? null : Buffer.from(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/** Nome do bucket (para reconhecer as URLs públicas dele). */
+export const storjBucket = (): string | undefined => BUCKET;
