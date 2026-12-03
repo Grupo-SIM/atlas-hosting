@@ -968,6 +968,20 @@ export const editorCss = `
 .sbe .sbe-postdone-body input{width:100%;font-size:13px}
 .sbe-postdone-actions{display:flex;flex-wrap:wrap;gap:8px}
 .sbe .sbe-postdone-actions .sbe-btn{flex:1 1 180px;justify-content:center;gap:6px;height:40px}
+.sbe-share{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line2);background:#f4f2fd}
+.sbe-share-title{font-size:12px;font-weight:600;color:var(--violet);margin-right:2px}
+.sbe .sbe-share .sbe-btn{padding:5px 10px;height:30px;text-decoration:none;color:var(--ink)}
+.sbe .sbe-share .sbe-btn:disabled{opacity:.45;cursor:not-allowed}
+.sbe .sbe-share .sbe-share-wa{background:#25d366;border-color:#25d366;color:#fff;font-weight:500}
+.sbe .sbe-share .sbe-share-wa:hover{background:#1ebe5a;border-color:#1ebe5a}
+.sbe-share-msg{flex:1 1 240px;min-width:0;font-size:12px;color:var(--mute)}
+.sbe-share-msg>span{display:block;line-height:1.45}
+.sbe-share-msg>span>svg{display:inline-block;vertical-align:-3px;margin-right:4px}
+.sbe-share-msg .ok{color:#2f7a3c}
+.sbe-share-msg .warn{color:#8a5a00}
+.sbe-share-msg .sbe-link{margin-left:4px;color:var(--violet);font-weight:500}
+.sbe-share-msg a{color:var(--violet)}
+.sbe .sbe-share-manual textarea{width:min(320px,100%);height:28px;padding:4px 8px;font-size:12px;resize:none}
 .sbe-dialog.sbe-cropdlg{width:min(720px,100%);max-height:calc(100vh - 32px)}
 .sbe-crop-body{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 20px 4px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .sbe-crop-aspects{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}

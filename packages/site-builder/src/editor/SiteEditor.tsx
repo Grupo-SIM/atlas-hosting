@@ -110,6 +110,7 @@ import { PHONE_MAX_W } from "./Modal.js";
 import { linkTargets } from "./menu-places.js";
 import { stepOrder } from "./move-step.js";
 import { PostModal } from "./PostModal.js";
+import { PostShareBar } from "./PostShareBar.js";
 import {
   type Arrange,
   type LiveText,
@@ -6769,6 +6770,23 @@ export function SiteEditor({
             </button>
           ) : null}
         </div>
+
+        {currentPost ? (
+          <PostShareBar
+            compact={availW < 560}
+            onReview={
+              publish
+                ? () =>
+                    pendingReplica
+                      ? askReplica(pendingReplica)
+                      : setReview(true)
+                : undefined
+            }
+            pending={changes}
+            post={currentPost}
+            siteUrl={publish?.domain ? `https://${publish.domain}` : undefined}
+          />
+        ) : null}
 
         {/* biome-ignore lint/a11y/noStaticElementInteractions: o canvas recebe clique, hover e arrasto dos itens */}
         <div

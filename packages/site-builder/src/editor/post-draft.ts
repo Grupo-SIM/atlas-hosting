@@ -1,4 +1,5 @@
 import { excerptCut, MEDIA_LINE } from "../blocks/helpers.js";
+import { plainText } from "../blocks/post-share.js";
 import { createBlock, newBlockId } from "../blocks/registry.js";
 import type { Block, Post, Site } from "../model/index.js";
 import { mediaLine } from "./rich-text.js";
@@ -73,17 +74,7 @@ export function postTargets(site: Site): {
   };
 }
 
-/** Texto corrido do mini-markdown (para o resumo do post nos cartões). */
-export function plainText(markdown: string): string {
-  return markdown
-    .replace(/!\[[^\]]*\]\([^)\s]+\)/g, " ")
-    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1")
-    .replace(/^#{2,3}\s+/gm, "")
-    .replace(/^•\s+/gm, "")
-    .replace(/\*\*\*|\*\*|\*|__/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+export { plainText };
 
 /** O que falta para salvar, ou `null`. Post de categoria precisa de título (é o nome dele nos cartões e no endereço). */
 export function draftError(draft: PostDraft, site: Site): string | null {

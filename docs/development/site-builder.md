@@ -50,8 +50,15 @@ apelidos ou endereço; `SocialIcon` (todos os templates) e `NetworkGlyph` usam e
 pelo `onInsertSaved`. Rede nova: acrescente em `SOCIAL_NETWORKS` (o path do `icons/<slug>.svg` do Simple Icons).
 
 **Post criado**: "Criar post" no `PostModal` abre o `PostCreatedDialog` (Copiar link — `siteUrl` = `https://` + domínio
-publicado + `postPath`, com seleção do campo se a área de transferência falhar — e Ir para a página do post, que é o
+publicado + `postPath`, com seleção do campo se a área de transferência falhar — e Pré-visualizar o post, que é o
 `onOpen` do modal).
+
+**Divulgar** (`editor/PostShareBar.tsx`): com o canvas num post, a barra abaixo do zoom copia a matéria no formato do
+WhatsApp (`*título*`, primeiro parágrafo, link — `postShareText` em `blocks/post-share.ts`), o link, a capa (vira PNG
+num canvas para o `ClipboardItem`; se o navegador recusar ou o CORS barrar, mostra "Abrir a capa") e abre
+`wa.me/?text=`. Avisa post em rascunho, site sem domínio e alterações não publicadas (`log` do editor; "Revisar e
+publicar" abre o `ReviewDialog`). O primeiro parágrafo (`postLead`) vem dos blocos "Post" e "Texto", pulando
+subtítulos e mídias; sem texto, o resumo.
 
 **Economia, agenda e horóscopo automáticos** (`hubWidgets`, `auto: "yes"`, o padrão desde 12/2026 — bloco antigo com campos manuais gravados ganha `auto: "no"` ao abrir o editor, `editor/widgets-mode.ts`; todas as chamadas levam User-Agent de navegador, sem ele ESPN e Yahoo respondem 403 em alguns ambientes; gráfico do dia do Ibovespa por `interval=5m`; agenda dia a dia na ESPN, que não aceita período no futebol, até 4 jogos; "Leia a previsão completa" → Personare ou `horoLinkUrl`; o runtime recarrega a cada 60 s): APIs públicas sem chave — Ibovespa do Yahoo Finance
 (`/v8/finance/chart/%5EBVSP`, exige User-Agent de navegador) + dólar/euro comerciais da AwesomeAPI (card no modelo dos portais:

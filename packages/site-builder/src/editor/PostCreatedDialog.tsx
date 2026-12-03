@@ -5,8 +5,9 @@ import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
 
 /**
- * Aviso de post criado (Novo post → "Criar post"): **Copiar link** (o endereço do post no domínio do site) e **Ir para
- * a página do post** (abre o post no canvas do editor). Sem domínio publicado ainda, só o segundo.
+ * Aviso de post criado (Novo post → "Criar post"): **Pré-visualizar o post** (abre o post no canvas do editor, com a
+ * barra "Divulgar": copiar matéria, link e capa, enviar no WhatsApp) e **Copiar link** (o endereço do post no domínio
+ * do site; sem domínio publicado ainda, não aparece).
  */
 export function PostCreatedDialog({
   onClose,
@@ -16,7 +17,7 @@ export function PostCreatedDialog({
   title,
 }: {
   onClose: () => void;
-  /** Vai para a página do post (fecha o Novo post e abre o post no editor). */
+  /** Pré-visualiza o post (fecha o Novo post e abre o post no editor, com a barra "Divulgar"). */
   onOpen: () => void;
   /** Endereço do post no site (`/slug/`). */
   path: string;
@@ -47,8 +48,8 @@ export function PostCreatedDialog({
             <div>
               <h3>Post criado</h3>
               <p>
-                “{title}” já aparece no editor. Copie o link ou vá para a página
-                dele.
+                “{title}” já aparece no editor. Pré-visualize para copiar a
+                matéria, o link e a capa, ou mandar no WhatsApp.
               </p>
             </div>
           </header>
@@ -91,8 +92,8 @@ export function PostCreatedDialog({
                 </button>
               ) : null}
               <button className="sbe-btn dark" onClick={onOpen} type="button">
-                <Icon name="external-link" size={15} />
-                Ir para a página do post
+                <Icon name="eye" size={15} />
+                Pré-visualizar o post
               </button>
             </div>
           </div>
