@@ -4240,11 +4240,18 @@ export function SiteEditor({
     return node && elPath ? elementAt(node, elPath) : null;
   };
 
-  /** Subconta "só posts": o item clicado é de fora de um post (layout, cabeçalho, página)? Então nada acontece. */
+  /**
+   * Subconta "só posts": o item clicado é de fora de um post (cabeçalho, página)? Então nada acontece. O layout do
+   * post fica clicável com um post aberto: é ele que mostra o título e a capa, e a edição ali grava no post (`edit`
+   * recusa o que mexer no layout em si).
+   */
   const lockedForPosts = (target: EventTarget | null): boolean => {
     if (!postsOnly || !(target instanceof Element)) return false;
     const id = target.closest("[data-block-id]")?.getAttribute("data-block-id");
-    return Boolean(id && !rootOf(site, id)?.startsWith("post:"));
+    if (!id) return false;
+    const root = rootOf(site, id);
+    if (root === "postLayout" && currentPost) return false;
+    return !root?.startsWith("post:");
   };
   const onCanvasClick = (e: MouseEvent<HTMLDivElement>) => {
     if (lockedForPosts(e.target)) {
@@ -7057,7 +7064,7 @@ export function SiteEditor({
               {handActive
                 ? "Arraste para mover a tela · V volta para a seta"
                 : postsOnly
-                  ? "Abra um post na lista · Clique no texto do post para editar · Ctrl+Z desfaz"
+                  ? "Abra um post na lista · Duplo clique no título ou no texto edita · Clique na capa troca a imagem · Ctrl+Z desfaz"
                   : "Clique seleciona · Duplo clique edita o texto · Ctrl+C / Ctrl+V copia e cola · H mão · Ctrl+Z desfaz · Pinça ou Ctrl + roda = zoom"}
             </span>
           ) : null}
@@ -7572,8 +7579,8 @@ export function SiteEditor({
             <b>Editando posts</b>
             <p>
               {layout === "phone"
-                ? 'Abra um post na aba Páginas (ou crie um em "Novo post") e toque no texto, imagem ou vídeo do post para editar.'
-                : 'Abra um post na lista à esquerda (ou crie um em "Novo post") e clique no texto, imagem ou vídeo do post para editar.'}{" "}
+                ? 'Abra um post na aba Páginas (ou crie um em "Novo post") e toque no título, na capa, no texto, imagem ou vídeo do post para editar.'
+                : 'Abra um post na lista à esquerda (ou crie um em "Novo post") e clique no título, na capa, no texto, imagem ou vídeo do post para editar.'}{" "}
               O layout, o cabeçalho, o menu e as páginas do site são editados
               pela conta principal.
             </p>

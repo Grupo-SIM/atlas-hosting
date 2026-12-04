@@ -55,10 +55,12 @@ contas que só **criam, editam, excluem e publicam posts** nos sites que ele mar
 - **Sites**: `builder_site_members` (site, subconta, papel `posts`), migration `frontend/drizzle/0019_builder_site_members.sql`.
   Sem a tabela, ninguém é subconta de site nenhum (as leituras devolvem vazio).
 - **Servidor** (`lib/site-builder/members.ts`, `resolveSiteActor` → `postsOnly`): `saveSite` grava **só os posts** por
-  cima do conteúdo salvo (`mergePostsOnly` do `@repo/site-builder`); publica só de novo no mesmo endereço e servidor;
+  cima do conteúdo salvo (`mergePostsOnly` do `@repo/site-builder`), mesclados por post com o banco (`mergePosts`: um
+  editor aberto há horas não apaga os posts que os outros criaram); publica só de novo no mesmo endereço e servidor;
   tirar do ar, manutenção, aprovações, a tela de publicar (domínio), criar e excluir site são recusados.
 - **Editor** (`postsOnly` no `SiteEditor`): só a lista de posts e "Novo post"; o canvas só seleciona blocos de dentro de
-  um post; `edit()` recusa qualquer mudança fora dos posts (`onlyPostsChanged`). Sem IA, Elementos, Camadas, Mídia,
+  um post e, com um post aberto, os do layout dos posts (o `postHeader` mostra título e capa: duplo clique no título e
+  troca da imagem gravam no post); `edit()` recusa qualquer mudança fora dos posts (`onlyPostsChanged`). Sem IA, Elementos, Camadas, Mídia,
   Anúncios, Manutenção e "Restaurar original".
 
 ## Falta (fase B)
