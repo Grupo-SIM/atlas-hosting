@@ -1183,8 +1183,10 @@ export function SiteEditor({
           };
           // O banco já tem `current` mesclado com os posts dos outros; edição feita no meio continua pendente.
           savedRef.current = junta(current);
+          // Desfazer e refazer também: um estado antigo sem os posts dos outros, salvo de novo, viraria exclusão.
           setHistory(h => ({
-            ...h,
+            future: h.future.map(junta),
+            past: h.past.map(junta),
             present:
               h.present === current ? savedRef.current : junta(h.present),
           }));
