@@ -16,6 +16,7 @@ import {
   applyMaintenance,
   type MaintenanceResult,
 } from "@/lib/site-builder/maintenance";
+import { recordPostEvents } from "@/lib/site-builder/post-events";
 import { publishLogger } from "@/lib/site-builder/publishLog";
 import {
   currentPublication,
@@ -206,7 +207,7 @@ export async function republishSite(input: {
       ? publication.domain.replace(`.${baseDomain}`, "")
       : undefined;
 
-  return publishSite({
+  const result = await publishSite({
     domain: publication.domain,
     kind: publication.kind,
     label,
@@ -215,4 +216,25 @@ export async function republishSite(input: {
     target: publication.target,
     vpsNodeId: publication.vpsNodeId ?? undefined,
   });
+  if (result.ok) {
+    // Quantos posts foram ao ar e os mais novos: post que some aparece como ausente entre duas publicações.
+    const [now] = await db
+      .select({ content: pgBuilderSite.content })
+      .from(pgBuilderSite)
+      .where(eq(pgBuilderSite.id, site.id));
+    const posts = (now?.content.posts ?? []).filter(
+      p => p.status === "published"
+    );
+    await recordPostEvents(site.id, user.id, [
+      {
+        action: "publicado",
+        detail: {
+          posts: posts.length,
+          recentes: posts.slice(0, 15).map(p => p.slug),
+          subconta: actor.postsOnly || undefined,
+        },
+      },
+    ]);
+  }
+  return result;
 }

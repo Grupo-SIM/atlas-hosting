@@ -98,6 +98,33 @@ export const pgBuilderPostView = pgTable(
   ]
 );
 
+/**
+ * Histórico dos posts de cada site, gravado a cada salvamento do editor e a cada publicação: quem criou, excluiu,
+ * trocou título ou endereço, e os posts que o servidor manteve porque o editor que salvou não os conhecia. Serve para
+ * entender um post que "sumiu" do ar. Gravar aqui nunca impede o salvamento (sem a tabela, só vai para o log).
+ */
+export const pgBuilderPostEvent = pgTable(
+  "builder_post_events",
+  {
+    action: text("action").notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    detail: jsonb("detail").$type<Record<string, unknown>>(),
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: text("post_id"),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => pgBuilderSite.id, { onDelete: "cascade" }),
+    slug: text("slug"),
+    title: text("title"),
+    userId: uuid("user_id").references(() => pgUser.id, {
+      onDelete: "set null",
+    }),
+  },
+  table => [
+    index("builder_post_events_site_idx").on(table.siteId, table.createdAt),
+  ]
+);
+
 export type BuilderSite = typeof pgBuilderSite.$inferSelect;
 export type BuilderSiteInsert = typeof pgBuilderSite.$inferInsert;
 

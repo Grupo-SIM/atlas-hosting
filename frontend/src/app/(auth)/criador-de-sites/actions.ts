@@ -36,6 +36,10 @@ import {
   libraryOwner,
 } from "@/lib/site-builder/media-owner";
 import { isSubaccount } from "@/lib/site-builder/members";
+import {
+  diffPostEvents,
+  recordPostEvents,
+} from "@/lib/site-builder/post-events";
 import { checkSiteContent } from "@/lib/site-builder/site-content";
 import { takeDown } from "@/lib/site-builder/takedown";
 import { getEffectiveTemplate } from "@/lib/site-builder/templates";
@@ -216,11 +220,21 @@ export async function saveSite(
         updatedAt: new Date(),
       })
       .where(eq(pgBuilderSite.id, siteId));
-    return { categories, merge };
+    return {
+      categories,
+      events: diffPostEvents(stored.posts, merge.posts, merge, site.posts),
+      merge,
+    };
   });
 
   if (!result) return { error: "Site não encontrado.", ok: false };
-  const { categories, merge } = result;
+  const { categories, events, merge } = result;
+  await recordPostEvents(siteId, user.id, events, {
+    admin: actor.delegated || undefined,
+    // Editor sem `sync` é de antes da mesclagem por post (aberto antes do deploy, sem recarregar).
+    editor: sync ? "novo" : "antigo",
+    subconta: actor.postsOnly || undefined,
+  });
   const mudou = merge.deles.length > 0 || merge.removidos.length > 0;
   return {
     aviso: parsed.aviso,
