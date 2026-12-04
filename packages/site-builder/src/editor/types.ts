@@ -3,10 +3,11 @@ import type { Block, Category, Post, Site } from "../model/index.js";
 export type SaveResult =
   | {
       /**
-       * Posts (e as categorias deles) que chegaram por fora do editor (Produção de Conteúdo)
-       * enquanto ele estava aberto: o servidor os manteve e o editor junta ao estado local.
+       * Posts (e as categorias deles) que outra pessoa criou ou editou — outra conta no editor, a Produção de
+       * Conteúdo — enquanto este editor estava aberto, e os que ela excluiu (`removidos`): o servidor manteve a
+       * versão do banco e o editor junta ao estado local.
        */
-      mesclar?: { categories: Category[]; posts: Post[] };
+      mesclar?: { categories: Category[]; posts: Post[]; removidos?: string[] };
       ok: true;
       /** O servidor consertou algo inválido antes de gravar (ex.: um estilo com `;`): o editor avisa o quê. */
       aviso?: string;

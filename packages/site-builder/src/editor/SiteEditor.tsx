@@ -32,6 +32,7 @@ import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
 import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
 import type { Block, PostSource, Site } from "../model/index.js";
 import { dropPlace, movePlace, type Place } from "../model/place.js";
+import { type PostsSync, postsSync } from "../model/posts-merge.js";
 import { onlyPostsChanged } from "../model/posts-only.js";
 import {
   FRAME_ZOOM_MAX,
@@ -225,7 +226,8 @@ export interface SiteEditorProps {
   onPublish?: (site: Site, password?: string) => Promise<SaveResult>;
   /** Confere um canal do YouTube (link, @usuario ou ID). Sem isso, o campo aceita só o ID `UC…`. */
   onResolveChannel?: ResolveChannel;
-  onSave: (site: Site) => Promise<SaveResult>;
+  /** `sync`: posts que o editor conhecia e alterou desde o último salvamento; o servidor grava só esses. */
+  onSave: (site: Site, sync: PostsSync) => Promise<SaveResult>;
   /** Envia o arquivo e devolve a URL pública. Sem isso, imagens aceitam só URL. */
   onUploadImage?: (file: File) => Promise<string>;
   /**
@@ -1140,33 +1142,59 @@ export function SiteEditor({
     if (current === savedRef.current) return true;
     setSaveState("saving");
     try {
-      const result = await onSaveRef.current(current);
+      const result = await onSaveRef.current(
+        current,
+        postsSync(savedRef.current, current)
+      );
       if (result.ok) {
         const extra = result.mesclar;
-        if (extra && (extra.posts.length > 0 || extra.categories.length > 0)) {
+        const removidos = new Set(extra?.removidos ?? []);
+        if (
+          extra &&
+          (extra.posts.length > 0 ||
+            extra.categories.length > 0 ||
+            removidos.size > 0)
+        ) {
+          const deles = new Map(extra.posts.map(p => [p.id, p]));
+          const enviados = new Map(current.posts.map(p => [p.id, p]));
+          // `s` é `current` ou o que o usuário editou durante o salvamento: post que ele mexeu nesse meio fica como está.
           const junta = (s: Site): Site => {
-            const ids = new Set(extra.posts.map(p => p.id));
             const cats = new Set(s.categories.map(c => c.id));
+            const tem = new Set(s.posts.map(p => p.id));
+            const intocado = (id: string, p: unknown) =>
+              !enviados.has(id) || enviados.get(id) === p;
             return {
               ...s,
               categories: [
                 ...s.categories,
                 ...extra.categories.filter(c => !cats.has(c.id)),
               ],
-              posts: [...extra.posts, ...s.posts.filter(p => !ids.has(p.id))],
+              posts: [
+                ...extra.posts.filter(
+                  p => !tem.has(p.id) && !enviados.has(p.id)
+                ),
+                ...s.posts.flatMap(p => {
+                  if (!intocado(p.id, p)) return [p];
+                  if (removidos.has(p.id)) return [];
+                  return [deles.get(p.id) ?? p];
+                }),
+              ],
             };
           };
-          // O banco já tem `current` + os posts novos; se o usuário editou no meio, a edição continua pendente.
+          // O banco já tem `current` mesclado com os posts dos outros; edição feita no meio continua pendente.
           savedRef.current = junta(current);
           setHistory(h => ({
             ...h,
             present:
               h.present === current ? savedRef.current : junta(h.present),
           }));
+          const novos = extra.posts.filter(p => !enviados.has(p.id)).length;
           flash(
-            extra.posts.length === 1
-              ? "Chegou 1 post da Produção de Conteúdo."
-              : `Chegaram ${extra.posts.length} posts da Produção de Conteúdo.`
+            novos === 1
+              ? "Chegou 1 post novo de outra pessoa."
+              : novos > 1
+                ? `Chegaram ${novos} posts novos de outras pessoas.`
+                : "Posts atualizados com o que outras pessoas salvaram."
           );
           setSaveState("saved");
           setSaveError("");
@@ -6773,10 +6801,18 @@ export function SiteEditor({
             <button
               className="sbe-lime"
               onClick={() => {
-                edit(recoverable, {
-                  kind: "Editado",
-                  label: "Alterações recuperadas",
-                });
+                // O rascunho é de antes: post que não está nele foi criado depois (talvez por outra pessoa) e fica.
+                const doRascunho = new Set(recoverable.posts.map(p => p.id));
+                edit(
+                  {
+                    ...recoverable,
+                    posts: [
+                      ...site.posts.filter(p => !doRascunho.has(p.id)),
+                      ...recoverable.posts,
+                    ],
+                  },
+                  { kind: "Editado", label: "Alterações recuperadas" }
+                );
                 setRecoverable(null);
               }}
               type="button"

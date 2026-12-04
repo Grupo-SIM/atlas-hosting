@@ -7,8 +7,10 @@ import {
   isAdminTemplate,
   isWordpressTemplate,
   mediaKindOf,
+  mergePosts,
   mergePostsOnly,
   type Post,
+  type PostsSync,
   UPLOAD_LIMIT_MB,
   uploadLimitBytes,
 } from "@repo/site-builder";
@@ -60,35 +62,11 @@ const SUBACCOUNT_MESSAGE =
 export type SaveSiteResult =
   | {
       aviso?: string;
-      mesclar?: { categories: Category[]; posts: Post[] };
+      /** Posts de outras pessoas (novos ou editados) que o servidor manteve: o editor junta ao estado local. */
+      mesclar?: { categories: Category[]; posts: Post[]; removidos?: string[] };
       ok: true;
-      /** Novo "aberto em" do editor: o que chegou até aqui ele já conhece. */
-      sincronizadoEm?: string;
     }
   | { error: string; ok: false };
-
-/**
- * Posts da Produção de Conteúdo (`origem`) que entraram no banco depois de `abertoEm`
- * e o editor ainda não conhece: o autosave dele não pode apagá-los nem voltar a versão antiga.
- */
-function postsQueChegaram(
-  noBanco: { categories: Category[]; posts: Post[] },
-  enviado: { categories: Category[]; posts: Post[] },
-  abertoEm: string
-): { categories: Category[]; posts: Post[] } {
-  const enviados = new Map(enviado.posts.map(p => [p.id, p]));
-  const posts = noBanco.posts.filter(p => {
-    if (!p.origem || p.origem.em <= abertoEm) return false;
-    const doEditor = enviados.get(p.id);
-    return !doEditor || (doEditor.origem?.em ?? "") < p.origem.em;
-  });
-  const catsEnviadas = new Set(enviado.categories.map(c => c.id));
-  const usadas = new Set(posts.map(p => p.categoryId));
-  const categories = noBanco.categories.filter(
-    c => usadas.has(c.id) && !catsEnviadas.has(c.id)
-  );
-  return { categories, posts };
-}
 
 /** Cria o site do usuário a partir de um template. A tela de configuração publica e abre o editor depois. */
 export async function createSite(input: {
@@ -174,12 +152,11 @@ export async function deleteSite(formData: FormData): Promise<ActionResult> {
 export async function saveSite(
   siteId: string,
   content: unknown,
-  /** Quando o editor carregou (ou sincronizou) o site, em ISO; protege posts que chegaram depois. */
-  abertoEm?: string
+  /** Posts que o editor conhecia e alterou desde a última sincronização (ver `mergePosts`). */
+  sync?: PostsSync
 ): Promise<SaveSiteResult> {
   const user = await getBuilderUser();
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
-  const agora = new Date();
 
   // O dono, ou um admin liberado pelo master (que edita como o dono, menos excluir).
   const actor = await resolveSiteActor(user, siteId);
@@ -191,11 +168,6 @@ export async function saveSite(
   // Conserta o que seria recusado (um estilo inválido, uma página sem título) em vez de perder o site inteiro.
   const parsed = checkSiteContent(content);
   if (!parsed.ok) return { error: parsed.error, ok: false };
-  // Subconta "só posts": o que vale é o site gravado, com os posts dela por cima. Layout, páginas, tema, menu e
-  // categorias que vierem do navegador são ignorados.
-  const site = actor.postsOnly
-    ? mergePostsOnly(actor.site.content, parsed.site)
-    : parsed.site;
 
   // Admin editando site de cliente: validação automática (padrão) salva direto; as outras guardam uma proposta que o
   // dono ou o Lucas valida, e o site real só muda se for aprovada.
@@ -207,42 +179,55 @@ export async function saveSite(
     }
   }
 
-  const mesclar =
-    abertoEm && !Number.isNaN(Date.parse(abertoEm))
-      ? postsQueChegaram(actor.site.content, site, abertoEm)
-      : { categories: [], posts: [] };
-  const novos = new Set(mesclar.posts.map(p => p.id));
-  const merged = {
-    ...site,
-    categories: actor.postsOnly
-      ? site.categories
-      : [...site.categories, ...mesclar.categories],
-    posts: [...mesclar.posts, ...site.posts.filter(p => !novos.has(p.id))],
-  };
-
-  const updated = await db
-    .update(pgBuilderSite)
-    .set({
-      content: merged,
-      name: site.name,
-      updatedAt: agora,
-    })
-    .where(
-      and(
-        eq(pgBuilderSite.id, siteId),
-        eq(pgBuilderSite.userId, actor.owner.id)
+  // Lê o site de novo travando a linha: dois editores salvando juntos não se atropelam.
+  const result = await db.transaction(async tx => {
+    const [row] = await tx
+      .select({ content: pgBuilderSite.content })
+      .from(pgBuilderSite)
+      .where(
+        and(
+          eq(pgBuilderSite.id, siteId),
+          eq(pgBuilderSite.userId, actor.owner.id)
+        )
       )
-    )
-    .returning({ id: pgBuilderSite.id });
+      .for("update");
+    if (!row) return null;
+    const stored = row.content;
+    // Subconta "só posts": o que vale é o site gravado, com os posts dela por cima. Layout, páginas, tema, menu e
+    // categorias que vierem do navegador são ignorados.
+    const site = actor.postsOnly
+      ? mergePostsOnly(stored, parsed.site)
+      : parsed.site;
+    const merge = mergePosts(stored.posts, site.posts, sync);
+    const cats = new Set(site.categories.map(c => c.id));
+    const usadas = new Set(merge.deles.map(p => p.categoryId));
+    const categories = actor.postsOnly
+      ? []
+      : stored.categories.filter(c => usadas.has(c.id) && !cats.has(c.id));
+    await tx
+      .update(pgBuilderSite)
+      .set({
+        content: {
+          ...site,
+          categories: [...site.categories, ...categories],
+          posts: merge.posts,
+        },
+        name: site.name,
+        updatedAt: new Date(),
+      })
+      .where(eq(pgBuilderSite.id, siteId));
+    return { categories, merge };
+  });
 
-  if (updated.length === 0) {
-    return { error: "Site não encontrado.", ok: false };
-  }
+  if (!result) return { error: "Site não encontrado.", ok: false };
+  const { categories, merge } = result;
+  const mudou = merge.deles.length > 0 || merge.removidos.length > 0;
   return {
     aviso: parsed.aviso,
-    mesclar: mesclar.posts.length > 0 ? mesclar : undefined,
+    mesclar: mudou
+      ? { categories, posts: merge.deles, removidos: merge.removidos }
+      : undefined,
     ok: true,
-    sincronizadoEm: agora.toISOString(),
   };
 }
 

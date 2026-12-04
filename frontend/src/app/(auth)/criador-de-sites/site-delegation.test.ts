@@ -66,19 +66,30 @@ mock.module("@/lib/site-builder/runPublish", () => ({
   },
   savePublication: async () => undefined,
 }));
+const update = () => ({
+  set: (v: Record<string, unknown>) => {
+    updates.push(v);
+    return {
+      where: (w: unknown) => {
+        wheres.push(w);
+        return { returning: async () => [{ id: "s1" }] };
+      },
+    };
+  },
+});
 mock.module("@/lib/db", () => ({
   db: {
-    update: () => ({
-      set: (v: Record<string, unknown>) => {
-        updates.push(v);
-        return {
-          where: (w: unknown) => {
-            wheres.push(w);
-            return { returning: async () => [{ id: "s1" }] };
-          },
-        };
-      },
-    }),
+    // saveSite relê o site travando a linha antes de mesclar os posts.
+    transaction: async <T>(fn: (tx: unknown) => Promise<T>) =>
+      fn({
+        select: () => ({
+          from: () => ({
+            where: () => ({ for: async () => [{ content: content() }] }),
+          }),
+        }),
+        update,
+      }),
+    update,
   },
 }));
 
