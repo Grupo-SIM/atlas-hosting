@@ -39,11 +39,34 @@ Anúncio N, anúncio fixo): cada `AdBox` de topo/lateral/quadrado é um espaço 
 dois iguais (Colunista `left`/`right`, quadrados do Holofote). O `AdBox` mostra a mídia do espaço quando ela existe (mesmo
 com a lista vazia = não aparece); senão `sharedAdMedia`: a mídia antiga do bloco Anúncio fora do portal, ou o rodízio da
 posição / o anúncio fixo (`adName`), filtrados pelas páginas de cada mídia. `adSpotConfig` diz o mesmo para o editor
-(`from`: `spot`, `block`, `general`). O HTML leva `data-ad-spot`. No editor, `editor/ad-spots.ts` (`scanAdSpots`) lê os
-espaços que o canvas desenhou (numerados por formato, com o bloco de baixo como referência) e a aba "Cada espaço" do
-`AdModal` (`SpotPanel`) escolhe o lugar (`goTo`) e o espaço, mostra o `FixedPicker` do bloco Anúncio enquanto não há
-mídia própria e grava com `saveAdSpot` (`null` = volta aos anúncios do site). Clique num espaço no canvas abre essa aba.
+(`from`: `spot`, `block`, `general`). O HTML leva `data-ad-spot`. A tela que editava isso (aba "Cada espaço") saiu com o gerenciador de anúncios (abaixo): os `spots` só valem em
+site sem `theme.adManager`, e a conversão os transforma em anúncios avulsos.
 Os anúncios de dentro do texto dos posts (`postSide`/`postInline`) não têm espaço (aba "Dentro dos posts").
+
+**Gerenciador de anúncios** (`blocks/ad-manager.ts`, modal `editor/AdsModal.tsx`, desde 12/2026): o botão "Anúncios"
+abre o menu do protótipo "Anúncios" (criar em 5 passos, meus anúncios, tipos de espaço). Grava em `theme.adManager`
+(JSON `{ v, types, ads }`); **com ele presente, é a única fonte** do que cada `AdBox` mostra — `adsConfig` (rodízio por
+posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de valer. Sem ele, tudo como antes.
+- **Espaço** (`AdBox` → `data-ad-slot`): `"<lugar>|<bloco>:<posição>"`, lugar = `page:<id>`, `categories` (todas as
+  categorias são um lugar só) ou `posts`; os de dentro do texto do post são `posts|@postSide` / `posts|@postInline`.
+- **Tipo**: `{ id, name, format, slots, seconds? }`, formato `faixa | lateral | quadrado | texto`; um espaço fica em no
+  máximo um tipo. **Anúncio**: `grupo` (num tipo, `pagesMode` all/some com `pages` = lugares) ou `avulso` (num `slotId`,
+  substitui o que o espaço mostra; publicar um avulso pausa o avulso que já estava no espaço); `active: false` = pausado.
+- `slotAds`/`slotMedia`: o avulso ativo do espaço, senão os anúncios ativos do tipo que valem no lugar, em rodízio.
+  `postAdHasMedia` decide se o `postContent` desenha os anúncios do texto.
+- **Lista de espaços** (`editor/ad-slots.ts`, `collectAdSlots`): cada página, a 1ª categoria e o post mais recente são
+  desenhados fora da tela (`createRoot` + `flushSync`, modo edit, anúncios ligados) e os `[data-ad-slot]` viram espaços,
+  numerados por formato em cada lugar ("Faixa larga 2", "Lateral 1º") com "onde fica"; os dois do texto do post entram
+  sempre que o post tem o bloco "Conteúdo do post".
+- **Conversão** (`migrateAds`): enquanto o site não tem `adManager`, o modal mostra os anúncios antigos convertidos e a
+  primeira gravação salva a conversão — um tipo por (formato, chave antiga), cada mídia do rodízio vira anúncio `grupo`
+  (com as páginas dela), e anúncio fixo / mídia própria do espaço / mídia do bloco (fora do portal) viram `avulso`.
+- Prévia dos passos 3 e 4: o `SiteRenderer` com um `adManager` só com o anúncio em edição nos espaços dele; o
+  `LivePreview` marca cada `[data-ad-slot]` com `data-axpv` (`mine`/`possible`/`other`) e o CSS desenha contorno,
+  tracejado, listras e etiqueta na escala do zoom. No avulso, clicar num espaço tracejado escolhe ele.
+- "Colocar vídeo" em anúncio (`video-places.ts`) com o gerenciador vira anúncio `grupo` do tipo da posição.
+- A regra dos anúncios no texto dos posts continua no `PostAdsPanel` (Organizar tipos → "Regra dos posts", ou clique num
+  anúncio de dentro do post), sem as mídias quando há `adManager`.
 
 **De onde vêm os posts** (`Block.posts`: `category` = slug, `skip`): campo do bloco, não das props, para valer em
 **qualquer** bloco que lista posts sem mexer em cada um — o `renderBlocks` entrega ao bloco (e aos filhos) um `ctx` com só

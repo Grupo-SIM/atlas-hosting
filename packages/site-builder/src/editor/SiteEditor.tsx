@@ -12,22 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  AD_KEYS,
-  AD_TITLES,
-  type AdConfig,
-  type AdItem,
-  type AdKey,
-  adPlaces,
-  adSizeOfKey,
-  adSpec,
-  adSpots,
-  globalAds,
-  isPostAdKey,
-  sideAdCount,
-  withAdConfig,
-  withAdSpot,
-} from "../blocks/ads.js";
+import { type AdKey, isPostAdKey } from "../blocks/ads.js";
 import { isChannelVideoKind } from "../blocks/channel-videos.js";
 import { postPath } from "../blocks/helpers.js";
 import { hubFeedStale } from "../blocks/hub-videos.js";
@@ -62,14 +47,8 @@ import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
-import { AdModal } from "./AdModal.js";
+import { AdsModal } from "./AdsModal.js";
 import { AiPanel } from "./AiPanel.js";
-import {
-  type AdSpotInfo,
-  adPlaceOfPath,
-  adPlaceOptions,
-  scanAdSpots,
-} from "./ad-spots.js";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog.js";
 import { ContentPanel } from "./ContentPanel.js";
 import {
@@ -903,8 +882,6 @@ export function SiteEditor({
     /** Aberto pelo botão "Anúncios": o modal deixa escolher a posição. */
     pick?: boolean;
   } | null>(null);
-  /** Espaços de anúncio que o canvas desenhou na página aberta (lidos com o modal aberto). */
-  const [adSpotsHere, setAdSpotsHere] = useState<AdSpotInfo[]>([]);
   /** Coluna do meio: o modal de novo post abre do tamanho dela. */
   const centerRef = useRef<HTMLDivElement | null>(null);
   /** Muda quando um arquivo entra na biblioteca por fora do painel (soltando no canvas): o painel recarrega. */
@@ -2500,25 +2477,6 @@ export function SiteEditor({
   const selected = selectedId ? findBlock(site, selectedId) : undefined;
   const labelOf = (type: string) => getBlockDefinition(type)?.label ?? type;
 
-  // Modal dos anúncios aberto: lê os espaços que o canvas desenhou (de novo ao trocar de página ou mudar o site).
-  const adOpen = adModal !== null;
-  useEffect(() => {
-    if (!adOpen) return;
-    const frame = requestAnimationFrame(() => {
-      const root = centerRef.current?.querySelector(".sbe-canvas");
-      setAdSpotsHere(
-        root
-          ? scanAdSpots(
-              root,
-              siteRef.current,
-              t => getBlockDefinition(t)?.label ?? t
-            )
-          : []
-      );
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [adOpen, path, site]);
-
   // Bloco de um post: guarda como estava ao ser selecionado. Se mudou algo de aparência/opção, o
   // painel mostra "Replicar nos outros posts" e, ao sair do bloco (outro bloco, outra página ou
   // "Revisar e publicar"), pergunta se aplica o mesmo no bloco equivalente dos outros posts.
@@ -3983,62 +3941,6 @@ export function SiteEditor({
       return;
     }
     setAdModal({ kind, pick: true });
-  };
-
-  /** Grava o que mudou no modal do anúncio (no espaço, se ele tem mídia própria; senão, no anúncio da posição). */
-  const saveAd = (
-    target: { blockId?: string; kind: AdKey },
-    patch: Partial<{ items: AdItem[]; link: string; seconds: number }>
-  ) => {
-    if (target.blockId) {
-      edit(updateBlockProps(siteRef.current, target.blockId, patch), {
-        id: target.blockId,
-        key: `ad:${target.blockId}`,
-        label: "Anúncio · mídia do espaço",
-      });
-      return;
-    }
-    // Só a posição mudada: as outras (inclusive as de dentro dos posts, no mesmo JSON) ficam como estão.
-    edit(
-      setTheme(siteRef.current, {
-        adsConfig: withAdConfig(siteRef.current.theme, target.kind, patch),
-      }),
-      {
-        key: `ads-config:${target.kind}`,
-        kind: "Tema",
-        label: `Anúncio · ${AD_TITLES[target.kind]}`,
-      }
-    );
-  };
-
-  /**
-   * Mídia só de um espaço (aba "Cada espaço"): a primeira mudança cria a dele, e daí em diante ele não segue mais o
-   * rodízio nem o anúncio fixo. `null` = tira a mídia própria (volta ao anúncio do site).
-   */
-  const saveAdSpot = (spot: AdSpotInfo, patch: Partial<AdConfig> | null) => {
-    const now = siteRef.current;
-    const cur = adSpots(now.theme)[spot.id] ?? {
-      items: [],
-      link: "",
-      seconds: 6,
-    };
-    const name = `${spot.label}${spot.where ? ` (${spot.where})` : ""}`;
-    edit(
-      setTheme(now, {
-        adsConfig: withAdSpot(
-          now.theme,
-          spot.id,
-          patch ? { ...cur, ...patch } : null
-        ),
-      }),
-      {
-        key: `ads-spot:${spot.id}`,
-        kind: "Tema",
-        label: patch
-          ? `Anúncio · ${name}`
-          : `Anúncio · ${name} volta ao anúncio do site`,
-      }
-    );
   };
 
   const toggleHidden = (id: string) => {
@@ -7475,156 +7377,18 @@ export function SiteEditor({
           />
         ) : null}
 
-        {adModal
-          ? (() => {
-              const block = adModal.blockId
-                ? findBlock(site, adModal.blockId)
-                : undefined;
-              const cfg = globalAds(site.theme)[adModal.kind];
-              const values = block
-                ? {
-                    items: (block.props.items as AdItem[]) ?? [],
-                    link: String(block.props.link ?? ""),
-                    seconds: Number(block.props.seconds) || 6,
-                  }
-                : cfg;
-              const size =
-                block && typeof block.props.size === "string"
-                  ? (block.props.size as "banner" | "side" | "square")
-                  : adSizeOfKey(adModal.kind);
-              const spotNow =
-                adSpotsHere.find(sp => sp.id === adModal.spot) ??
-                adSpotsHere[0];
-              const spotOwn = spotNow
-                ? adSpots(site.theme)[spotNow.id]
-                : undefined;
-              const spotBlock = spotNow
-                ? findBlock(site, spotNow.blockId)
-                : undefined;
-              const sides = sideAdCount(site.theme, 1);
-              return (
-                <AdModal
-                  adsOn={site.theme.ads === "on"}
-                  container={centerRef.current}
-                  fixed={
-                    adModal.slotId && adModal.tab !== "spot"
-                      ? {
-                          onChange: name =>
-                            adModal.slotId &&
-                            edit(
-                              updateBlockProps(
-                                siteRef.current,
-                                adModal.slotId,
-                                { adName: name }
-                              ),
-                              {
-                                id: adModal.slotId,
-                                key: `ad-fixed:${adModal.slotId}`,
-                                label: name
-                                  ? `Espaço de anúncio · ${name}`
-                                  : "Espaço de anúncio · rodízio",
-                              }
-                            ),
-                          value: String(
-                            findBlock(site, adModal.slotId)?.props.adName ?? ""
-                          ),
-                        }
-                      : undefined
-                  }
-                  initialTab={adModal.tab}
-                  kind={adModal.kind}
-                  kinds={AD_KEYS}
-                  onChange={patch => saveAd(adModal, patch)}
-                  onClose={() => setAdModal(null)}
-                  onKind={kind => setAdModal({ kind, pick: true })}
-                  onSideCount={
-                    site.theme.variant === "portal"
-                      ? n => {
-                          edit(
-                            setTheme(siteRef.current, { adsSide: String(n) }),
-                            {
-                              key: "ads-side",
-                              kind: "Tema",
-                              label: "Anúncios da lateral",
-                            }
-                          );
-                          // Editando um anúncio que deixou de existir (ex.: 3º com 1 na coluna): passa para o 1º.
-                          const at = ["side", "side2", "side3"].indexOf(
-                            adModal.kind
-                          );
-                          if (at >= n) setAdModal({ kind: "side", pick: true });
-                        }
-                      : undefined
-                  }
-                  onSite={(next, label, key) =>
-                    edit(next, { key, kind: "Editado", label })
-                  }
-                  onTurnOn={() => setAds(true)}
-                  onUpload={onUploadImage}
-                  places={adPlaces(site)}
-                  previews={Object.fromEntries(
-                    AD_KEYS.map(k => [
-                      k,
-                      globalAds(site.theme)[k].items.find(i => i.src.trim())
-                        ?.src,
-                    ])
-                  )}
-                  scope={block ? "block" : "global"}
-                  sideCount={sideAdCount(site.theme, 1)}
-                  site={site}
-                  spec={adSpec(size, site.theme, sideAdCount(site.theme, 1))}
-                  spot={{
-                    current: spotNow,
-                    fixed:
-                      spotBlock?.type === "adSlot"
-                        ? {
-                            onChange: name =>
-                              edit(
-                                updateBlockProps(
-                                  siteRef.current,
-                                  spotBlock.id,
-                                  { adName: name }
-                                ),
-                                {
-                                  id: spotBlock.id,
-                                  key: `ad-fixed:${spotBlock.id}`,
-                                  label: name
-                                    ? `Espaço de anúncio · ${name}`
-                                    : "Espaço de anúncio · rodízio",
-                                }
-                              ),
-                            value: String(spotBlock.props.adName ?? ""),
-                          }
-                        : undefined,
-                    list: adSpotsHere,
-                    onChange: patch => spotNow && saveAdSpot(spotNow, patch),
-                    onPick: id => {
-                      setAdModal(m => (m ? { ...m, spot: id } : m));
-                      const el = centerRef.current?.querySelector<HTMLElement>(
-                        `[data-ad-spot="${CSS.escape(id)}"]`
-                      );
-                      el?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center",
-                      });
-                    },
-                    onPlace: value => {
-                      goTo(value);
-                      setAdModal(m => (m ? { ...m, spot: undefined } : m));
-                    },
-                    onReset: () => spotNow && saveAdSpot(spotNow, null),
-                    own: Boolean(spotOwn),
-                    place: adPlaceOfPath(site, path),
-                    places: adPlaceOptions(site),
-                    spec: adSpec(spotNow?.size ?? "banner", site.theme, sides),
-                    values: spotOwn ?? { items: [], link: "", seconds: 6 },
-                  }}
-                  title={AD_TITLES[adModal.kind]}
-                  values={values}
-                />
-              );
-            })()
-          : null}
+        {adModal ? (
+          <AdsModal
+            initialView={adModal.tab === "posts" ? "posts" : "home"}
+            labelOf={labelOf}
+            onClose={() => setAdModal(null)}
+            onSite={(next, label, key) =>
+              edit(next, { key, kind: "Editado", label })
+            }
+            onUpload={onUploadImage}
+            site={site}
+          />
+        ) : null}
 
         {newPost ? (
           <PostModal

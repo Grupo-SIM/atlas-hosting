@@ -8,7 +8,7 @@ import {
   adItemFields,
   adItemsSchema,
   adsEnabled,
-  postAdMedia,
+  postAdHasMedia,
   postAdsRule,
   sideAdCount,
 } from "./ads.js";
@@ -2297,7 +2297,9 @@ const newsFeed = defineBlock(
                   <template data-sb-metric-item="">
                     <li>
                       <b className="sb-news-rank" data-m-n="" />
-                      <a data-m-link="" data-m-title="" href="#" />
+                      <a data-m-link="" data-m-title="" href="/">
+                        Post
+                      </a>
                     </li>
                   </template>
                 </ol>
@@ -2902,9 +2904,8 @@ const postContent = defineBlock(
         side: p.adSide === "yes",
       });
       // Anúncios de dentro do post têm mídias próprias; sem nenhuma, o espaço (e o rótulo) não aparece no site.
-      const media = postAdMedia(ctx.site.theme);
       const has = (k: "postInline" | "postSide") =>
-        ctx.mode === "edit" || media[k].items.some(i => i.src.trim());
+        ctx.mode === "edit" || postAdHasMedia(ctx.site, k);
       const slots =
         adsEnabled(ctx) && has("postInline")
           ? inTextAdSlots(blocks, rule.count, rule.every)

@@ -1,4 +1,9 @@
 import {
+  adManagerOf,
+  postSlotId,
+  serializeAdManager,
+} from "../blocks/ad-manager.js";
+import {
   AD_KEYS,
   AD_NAMES,
   type AdItem,
@@ -260,6 +265,53 @@ export function placeVideo(
       continue;
     }
 
+    // Site no gerenciador de anúncios: o vídeo vira um anúncio do tipo daquela posição (o que tem o espaço de
+    // dentro do post, ou o primeiro tipo do formato).
+    const manager = adManagerOf(next.theme);
+    if (manager) {
+      const slot = place.slot;
+      const format =
+        slot === "postInline"
+          ? "texto"
+          : slot === "postSide"
+            ? "quadrado"
+            : slot === "banner"
+              ? "faixa"
+              : "lateral";
+      const t =
+        (slot === "postInline" || slot === "postSide"
+          ? manager.types.find(x => x.slots.includes(postSlotId(slot)))
+          : undefined) ?? manager.types.find(x => x.format === format);
+      if (!t) {
+        skipped.push(
+          `Anúncio: ${adLabel(slot)} (não há tipo de espaço desse formato; crie um em Anúncios → Organizar tipos de espaço)`
+        );
+        continue;
+      }
+      next = setTheme(next, {
+        adManager: serializeAdManager({
+          ...manager,
+          ads: [
+            ...manager.ads,
+            {
+              active: true,
+              format: t.format,
+              id: `a${Date.now().toString(36)}${manager.ads.length}`,
+              link: "",
+              mode: "grupo",
+              name: title.slice(0, 80),
+              pages: [],
+              pagesMode: "all",
+              slotId: null,
+              src: video.url,
+              typeId: t.id,
+            },
+          ],
+        }),
+      });
+      done.push(`Anúncio: ${t.name}`);
+      continue;
+    }
     const items = adItemsOf(next, place.slot);
     next = setTheme(next, {
       adsConfig: withAdConfig(next.theme, place.slot, {

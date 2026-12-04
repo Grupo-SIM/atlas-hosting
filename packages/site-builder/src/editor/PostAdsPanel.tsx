@@ -44,7 +44,8 @@ function patchPosts(
 ): Site {
   const next = structuredClone(site);
   for (const post of next.posts)
-    if (ids.has(post.id)) post.ads = cleanPostAds({ ...(post.ads ?? base), ...patch });
+    if (ids.has(post.id))
+      post.ads = cleanPostAds({ ...(post.ads ?? base), ...patch });
   return next;
 }
 
@@ -76,12 +77,18 @@ const DEVICES = { desktop: 1280, mobile: 390 } as const;
  */
 export function PostAdsPanel({
   adsOn,
+  hideMedia = false,
   onSite,
   onTurnOn,
   onUpload,
   site,
 }: {
   adsOn: boolean;
+  /**
+   * Sem a parte "Propagandas dentro dos posts": com o gerenciador de anúncios (`theme.adManager`) o que entra nesses
+   * espaços são os anúncios dos tipos deles (modal Anúncios → Organizar tipos de espaço).
+   */
+  hideMedia?: boolean;
   onSite: (next: Site, label: string, key: string) => void;
   onTurnOn: () => void;
   onUpload?: (file: File) => Promise<string>;
@@ -110,9 +117,7 @@ export function PostAdsPanel({
   const [query, setQuery] = useState("");
   const allRule = themePostAds(site.theme) ?? layoutPostAds(site);
   const selected = new Set(own.map(p => p.id));
-  const [previewId, setPreviewId] = useState(
-    own[0]?.id ?? posts[0]?.id ?? ""
-  );
+  const [previewId, setPreviewId] = useState(own[0]?.id ?? posts[0]?.id ?? "");
   const previewPost = posts.find(p => p.id === previewId);
   // Posts escolhidos: os campos mostram a regra do post da prévia (se ele tem uma), senão a de todos.
   const rule =
@@ -259,62 +264,72 @@ export function PostAdsPanel({
           abaixo, uma diferente em cada.
         </p>
 
-        <div className="sbe-field sbe-postads-media">
-          <span>
-            Propagandas dentro dos posts (separadas das propagandas das páginas)
-          </span>
-          <div className="sbe-tabs2">
-            {(["postInline", "postSide"] as const).map(k => (
-              <button
-                aria-pressed={mediaKey === k}
-                className={mediaKey === k ? "on" : ""}
-                key={k}
-                onClick={() => setMediaKey(k)}
-                type="button"
-              >
-                {k === "postInline" ? "No meio do texto" : "Ao lado do 1º parágrafo"}
-              </button>
-            ))}
+        {hideMedia ? null : (
+          <div className="sbe-field sbe-postads-media">
+            <span>
+              Propagandas dentro dos posts (separadas das propagandas das
+              páginas)
+            </span>
+            <div className="sbe-tabs2">
+              {(["postInline", "postSide"] as const).map(k => (
+                <button
+                  aria-pressed={mediaKey === k}
+                  className={mediaKey === k ? "on" : ""}
+                  key={k}
+                  onClick={() => setMediaKey(k)}
+                  type="button"
+                >
+                  {k === "postInline"
+                    ? "No meio do texto"
+                    : "Ao lado do 1º parágrafo"}
+                </button>
+              ))}
+            </div>
+            <div key={mediaKey}>
+              <FieldInput
+                adSpec={adSpec(
+                  mediaKey === "postSide" ? "square" : "banner",
+                  site.theme
+                )}
+                field={{
+                  itemFields: [
+                    ...adItemFields,
+                    {
+                      key: "link",
+                      kind: "url",
+                      label: "Link desta mídia (vazio = o link padrão, abaixo)",
+                    },
+                  ],
+                  key: "items",
+                  kind: "list",
+                  label: "Imagens e vídeos (passam um depois do outro)",
+                }}
+                onChange={v => setMedia({ items: v as AdConfig["items"] })}
+                onUpload={onUpload}
+                value={media.items}
+              />
+              <FieldInput
+                field={{
+                  key: "link",
+                  kind: "url",
+                  label:
+                    "Link padrão ao clicar (para as mídias sem link próprio)",
+                }}
+                onChange={v => setMedia({ link: String(v ?? "") })}
+                value={media.link}
+              />
+              <FieldInput
+                field={{
+                  key: "seconds",
+                  kind: "number",
+                  label: "Segundos por imagem",
+                }}
+                onChange={v => setMedia({ seconds: Number(v) || 6 })}
+                value={media.seconds}
+              />
+            </div>
           </div>
-          <div key={mediaKey}>
-            <FieldInput
-              adSpec={adSpec(
-                mediaKey === "postSide" ? "square" : "banner",
-                site.theme
-              )}
-              field={{
-                itemFields: [
-                  ...adItemFields,
-                  {
-                    key: "link",
-                    kind: "url",
-                    label: "Link desta mídia (vazio = o link padrão, abaixo)",
-                  },
-                ],
-                key: "items",
-                kind: "list",
-                label: "Imagens e vídeos (passam um depois do outro)",
-              }}
-              onChange={v => setMedia({ items: v as AdConfig["items"] })}
-              onUpload={onUpload}
-              value={media.items}
-            />
-            <FieldInput
-              field={{
-                key: "link",
-                kind: "url",
-                label: "Link padrão ao clicar (para as mídias sem link próprio)",
-              }}
-              onChange={v => setMedia({ link: String(v ?? "") })}
-              value={media.link}
-            />
-            <FieldInput
-              field={{ key: "seconds", kind: "number", label: "Segundos por imagem" }}
-              onChange={v => setMedia({ seconds: Number(v) || 6 })}
-              value={media.seconds}
-            />
-          </div>
-        </div>
+        )}
 
         {scope === "some" && selected.size > 1 ? (
           <button className="sbe-btn" onClick={copyToSelected} type="button">
@@ -424,7 +439,11 @@ function PostAdsPreview({
       </div>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: a prévia é só para ver; o clique não navega */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a prévia é só para ver; o clique não navega */}
-      <div className="sbe-post-live" onClickCapture={e => e.preventDefault()} ref={wrapRef}>
+      <div
+        className="sbe-post-live"
+        onClickCapture={e => e.preventDefault()}
+        ref={wrapRef}
+      >
         {post && zoom ? (
           <div
             className="sbe-post-frame"

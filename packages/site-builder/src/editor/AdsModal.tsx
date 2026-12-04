@@ -1,0 +1,2902 @@
+"use client";
+
+import {
+  type CSSProperties,
+  type DragEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  type AdFormat,
+  type AdManager,
+  adManagerOf,
+  type ManagedAd,
+  serializeAdManager,
+  slotAds,
+  slotPlace,
+} from "../blocks/ad-manager.js";
+import { adEmbed, adEmbedThumb, isVideoUrl } from "../blocks/ads.js";
+import type { Site } from "../model/index.js";
+import { SiteRenderer } from "../renderer/SiteRenderer.js";
+import {
+  imageFormatError,
+  mediaKindOf,
+  uploadSizeError,
+} from "../upload-limits.js";
+import {
+  type AdSlot,
+  collectAdSlots,
+  FORMAT_INFO,
+  formatInfo,
+  formatSizeText,
+  formatSpec,
+  migrateAds,
+  newId,
+  nextAdNumber,
+  nextTypeNumber,
+  type SlotPlace,
+  slotPlaces,
+} from "./ad-slots.js";
+import { Modal } from "./Modal.js";
+import { PostAdsPanel } from "./PostAdsPanel.js";
+import { setTheme } from "./site-ops.js";
+
+/**
+ * Modal **Anúncios** (botão "Anúncios" do editor): menu ("Criar um anúncio novo", "Ver meus anúncios", "Organizar tipos
+ * de espaço"), o passo a passo de 5 passos (formato, imagem e link, como aparece, tipo/espaço, revisar) com a prévia
+ * do site de verdade nos passos 3 e 4, a lista dos anúncios (pausar, editar, remover) e os tipos de espaço. Grava no
+ * gerenciador (`theme.adManager`, ver `blocks/ad-manager.ts`); na primeira gravação os anúncios antigos são convertidos.
+ */
+
+const INK = "#1c1b19";
+const LINE = "#e4e1db";
+const MUT = "#6b6862";
+const VIOLET = "#5b47cf";
+
+const FONTS =
+  "https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap";
+
+const card = (sel: boolean): CSSProperties => ({
+  alignItems: "flex-start",
+  background: "#fff",
+  border: `1px solid ${sel ? INK : LINE}`,
+  borderRadius: 12,
+  boxShadow: sel ? `0 0 0 1px ${INK}` : "none",
+  cursor: "pointer",
+  display: "flex",
+  gap: 14,
+  padding: "16px 18px",
+  textAlign: "left",
+  width: "100%",
+});
+const radio = (sel: boolean): CSSProperties => ({
+  background: "#fff",
+  border: sel ? `6px solid ${INK}` : "2px solid #c9c5be",
+  borderRadius: "50%",
+  flexShrink: 0,
+  height: 20,
+  marginTop: 1,
+  width: 20,
+});
+const box = (sel: boolean): CSSProperties => ({
+  alignItems: "center",
+  background: sel ? INK : "#fff",
+  border: `2px solid ${sel ? INK : "#c9c5be"}`,
+  borderRadius: 5,
+  color: "#fff",
+  display: "flex",
+  flexShrink: 0,
+  fontSize: 12,
+  height: 20,
+  justifyContent: "center",
+  width: 20,
+});
+const pill = (sel: boolean): CSSProperties => ({
+  background: sel ? INK : "#fff",
+  border: `1px solid ${sel ? INK : "#dcd8d1"}`,
+  borderRadius: 999,
+  color: sel ? "#fff" : INK,
+  cursor: "pointer",
+  fontSize: 14,
+  height: 38,
+  padding: "0 16px",
+});
+const primary = (dis: boolean): CSSProperties => ({
+  background: dis ? "#d6d2cb" : INK,
+  border: "none",
+  borderRadius: 999,
+  color: "#fff",
+  cursor: dis ? "not-allowed" : "pointer",
+  fontSize: 14,
+  fontWeight: 500,
+  height: 42,
+  padding: "0 20px",
+});
+const ghostBtn: CSSProperties = {
+  background: "#fff",
+  border: "1px solid #dcd8d1",
+  borderRadius: 999,
+  cursor: "pointer",
+  fontSize: 14,
+  height: 42,
+  padding: "0 18px",
+};
+const darkBtn: CSSProperties = {
+  ...ghostBtn,
+  background: INK,
+  border: `1px solid ${INK}`,
+  color: "#fff",
+};
+const inputStyle: CSSProperties = {
+  background: "#fff",
+  border: "1px solid #dcd8d1",
+  borderRadius: 10,
+  fontSize: 14,
+  height: 42,
+  padding: "0 12px",
+};
+const chip: CSSProperties = {
+  background: "#f1efea",
+  borderRadius: 999,
+  color: "#4a4843",
+  fontSize: 12,
+  padding: "3px 9px",
+};
+const mono = "ui-monospace,monospace";
+
+type View =
+  | "done"
+  | "home"
+  | "manage"
+  | "posts"
+  | "typeEdit"
+  | "types"
+  | "wizard";
+
+interface Draft {
+  avPage: string | null;
+  format: AdFormat | null;
+  frame?: ManagedAd["frame"];
+  link: string;
+  mode: "avulso" | "grupo" | null;
+  name: string;
+  pages: string[];
+  pagesMode: "all" | "some";
+  slotId: string | null;
+  src: string;
+  typeId: string | null;
+}
+
+const emptyDraft = (): Draft => ({
+  avPage: null,
+  format: null,
+  link: "",
+  mode: null,
+  name: "",
+  pages: [],
+  pagesMode: "all",
+  slotId: null,
+  src: "",
+  typeId: null,
+});
+
+interface TypeDraft {
+  format: AdFormat | null;
+  id: string | null;
+  name: string;
+  slotIds: string[];
+}
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/** Arquivo que dá para enviar como anúncio? Devolve o problema (formato, tamanho) ou `null`. */
+function fileProblem(file: File): string | null {
+  const kind = mediaKindOf(file);
+  if (!kind) return "Envie uma imagem (JPG, PNG ou GIF) ou um vídeo.";
+  if (kind === "image") {
+    const bad = imageFormatError(file);
+    if (bad) return bad;
+  }
+  return uploadSizeError(file, kind);
+}
+
+/** A mídia do anúncio numa caixa (imagem, vídeo ou a capa do vídeo do YouTube), cobrindo o espaço. */
+function Media({ src, style }: { src: string; style?: CSSProperties }) {
+  const fill: CSSProperties = {
+    display: "block",
+    height: "100%",
+    objectFit: "cover",
+    width: "100%",
+    ...style,
+  };
+  if (isVideoUrl(src))
+    return <video autoPlay loop muted playsInline src={src} style={fill} />;
+  if (adEmbed(src)) {
+    const thumb = adEmbedThumb(src);
+    return thumb ? <img alt="" src={thumb} style={fill} /> : null;
+  }
+  return <img alt="" src={src} style={fill} />;
+}
+
+export function AdsModal({
+  initialView = "home",
+  labelOf,
+  onClose,
+  onSite,
+  onUpload,
+  site,
+}: {
+  /** "posts": abre na regra dos anúncios de dentro do texto dos posts (clique num anúncio de dentro do post). */
+  initialView?: "home" | "posts";
+  labelOf: (type: string) => string;
+  onClose: () => void;
+  onSite: (next: Site, label: string, key: string) => void;
+  onUpload?: (file: File) => Promise<string>;
+  site: Site;
+}) {
+  const siteRef = useRef(site);
+  siteRef.current = site;
+  // Os espaços do site inteiro (lidos desenhando cada página fora da tela, logo depois de abrir).
+  const [slots, setSlots] = useState<AdSlot[] | null>(null);
+  const [scan, setScan] = useState(0);
+  useEffect(() => {
+    const t = setTimeout(
+      () => setSlots(collectAdSlots(siteRef.current, labelOf)),
+      30
+    );
+    return () => clearTimeout(t);
+  }, [scan]);
+
+  const stored = adManagerOf(site.theme);
+  // Site ainda no modelo antigo: o modal mostra a conversão, que só é gravada na primeira mudança.
+  const migrated = useMemo(
+    () => (slots && !stored ? migrateAds(siteRef.current, slots) : null),
+    [slots, Boolean(stored)]
+  );
+  const m: AdManager = stored ?? migrated ?? { ads: [], types: [] };
+  const save = (
+    next: AdManager,
+    label: string,
+    key: string,
+    patch: Record<string, string> = {}
+  ) =>
+    onSite(
+      setTheme(siteRef.current, {
+        adManager: serializeAdManager(next),
+        ...patch,
+      }),
+      label,
+      key
+    );
+
+  const [view, setView] = useState<View>(initialView);
+  const [postsReturn, setPostsReturn] = useState<View>("home");
+  const [step, setStep] = useState(1);
+  const [draft, setDraftState] = useState<Draft>(emptyDraft);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [te, setTe] = useState<TypeDraft | null>(null);
+  const [teReturn, setTeReturn] = useState<"types" | "wizard">("types");
+  const [lastDone, setLastDone] = useState<
+    (ManagedAd & { edited: boolean }) | null
+  >(null);
+  const [pvPage, setPvPage] = useState<string | null>(null);
+  const [drag, setDrag] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const setDraft = (p: Partial<Draft>) => setDraftState(d => ({ ...d, ...p }));
+  const d = draft;
+
+  const all = slots ?? [];
+  const slotById = useMemo(
+    () => new Map(all.map(s => [s.id, s] as const)),
+    [slots]
+  );
+  const slot = (id: string | null | undefined) =>
+    id ? slotById.get(id) : undefined;
+  const places = slotPlaces(site).filter(p =>
+    all.some(s => s.place === p.place)
+  );
+  const placeLabel = (place: string) =>
+    places.find(p => p.place === place)?.label ?? place;
+  const uniqPages = (ids: string[]) =>
+    places
+      .filter(p => ids.some(id => slot(id)?.place === p.place))
+      .map(p => p.place);
+  const type = (id: string | null) =>
+    id ? m.types.find(t => t.id === id) : undefined;
+  const typeSlots = (id: string | null) =>
+    (type(id)?.slots ?? []).filter(s => slotById.has(s));
+  const typeOfSlot = (sid: string) => m.types.find(t => t.slots.includes(sid));
+  const nextAdN = nextAdNumber(m);
+  const f = d.format ? formatInfo(d.format) : null;
+  const spec = d.format ? formatSpec(site, d.format) : null;
+  const ratio = spec ? `${spec.w} / ${spec.h}` : "6 / 1";
+
+  const valid = (n: number, x: Draft) => {
+    if (n === 1) return Boolean(x.format);
+    if (n === 2) return Boolean(x.src.trim());
+    if (n === 3) return Boolean(x.mode);
+    if (n === 4)
+      return x.mode === "grupo"
+        ? Boolean(x.typeId && (x.pagesMode === "all" || x.pages.length))
+        : Boolean(x.slotId);
+    return true;
+  };
+  const reach = (x: Draft) => {
+    for (let n = 1; n <= 4; n++) if (!valid(n, x)) return n;
+    return 5;
+  };
+  const grupoSlots = (x: Pick<Draft, "pages" | "pagesMode" | "typeId">) =>
+    typeSlots(x.typeId).filter(
+      id =>
+        x.pagesMode === "all" ||
+        x.pages.includes(slot(id)?.place ?? slotPlace(id))
+    );
+  const current = (sid: string, except: string | null) => {
+    const c = slotAds(m, sid, except);
+    if (c.fixed) return { on: true, txt: `Fixo: ${c.fixed.name}` };
+    const rot = c.rotation;
+    if (rot.length === 1 && rot[0] && c.type)
+      return { on: true, txt: `${rot[0].name} (${c.type.name})` };
+    if (rot.length && c.type)
+      return {
+        on: true,
+        txt: `${rot.length} anúncios do ${c.type.name}, se alternando`,
+      };
+    return { on: false, txt: "Vazio" };
+  };
+  const whereText = (a: ManagedAd) => {
+    if (a.mode === "grupo") {
+      const t = type(a.typeId);
+      const n = grupoSlots(a).length;
+      return `${t ? t.name : "Tipo removido"} · em ${plural(n, "espaço")}`;
+    }
+    const s = slot(a.slotId);
+    return s
+      ? `Avulso · ${placeLabel(s.place)} › ${s.name}`
+      : "Avulso · espaço que não existe mais";
+  };
+  const pagesText = (a: ManagedAd) => {
+    if (a.mode === "grupo") {
+      const t = type(a.typeId);
+      if (!t) return "";
+      return `Páginas: ${(a.pagesMode === "all" ? uniqPages(t.slots) : a.pages)
+        .map(placeLabel)
+        .join(", ")}`;
+    }
+    return slot(a.slotId)?.where ?? "";
+  };
+
+  // ------------------------------------------------------------------ ações
+  const goCreate = () => {
+    setView("wizard");
+    setStep(1);
+    setDraftState(emptyDraft());
+    setEditingId(null);
+    setPvPage(null);
+    setUploadError("");
+  };
+  const publish = () => {
+    if (!d.format || !d.mode) return;
+    const old = m.ads.find(a => a.id === editingId);
+    const ad: ManagedAd = {
+      active: old ? old.active : true,
+      format: d.format,
+      ...(d.frame ? { frame: d.frame } : {}),
+      id: editingId ?? newId("a"),
+      link: d.link.trim(),
+      mode: d.mode,
+      name: d.name.trim() || `Anúncio ${nextAdN}`,
+      pages: d.mode === "grupo" && d.pagesMode === "some" ? d.pages : [],
+      pagesMode: d.mode === "grupo" ? d.pagesMode : "all",
+      slotId: d.mode === "avulso" ? d.slotId : null,
+      src: d.src.trim(),
+      typeId: d.mode === "grupo" ? d.typeId : null,
+    };
+    let ads = old ? m.ads.map(a => (a.id === ad.id ? ad : a)) : [...m.ads, ad];
+    // Avulso substitui o que está no espaço: o avulso que estava lá é pausado.
+    if (ad.mode === "avulso")
+      ads = ads.map(a =>
+        a.id !== ad.id && a.mode === "avulso" && a.slotId === ad.slotId
+          ? { ...a, active: false }
+          : a
+      );
+    save(
+      { ...m, ads },
+      `${old ? "Alterou" : "Criou"} · ${ad.name}`,
+      `ads-manager:${ad.id}`,
+      { ads: "on" }
+    );
+    setLastDone({ ...ad, edited: Boolean(old) });
+    setView("done");
+  };
+  const openTypeEdit = (
+    t: { format: AdFormat; id: string; name: string; slots: string[] } | null,
+    format: AdFormat | null,
+    ret: "types" | "wizard"
+  ) => {
+    setTeReturn(ret);
+    setTe(
+      t
+        ? { format: t.format, id: t.id, name: t.name, slotIds: [...t.slots] }
+        : {
+            format,
+            id: null,
+            name: `Tipo ${nextTypeNumber(m)}`,
+            slotIds: [],
+          }
+    );
+    setView("typeEdit");
+  };
+  const saveType = () => {
+    if (!(te?.name.trim() && te.format && te.slotIds.length)) return;
+    const id = te.id ?? newId("t");
+    const prev = m.types.find(t => t.id === id);
+    let types = m.types.map(t =>
+      t.id === id
+        ? t
+        : { ...t, slots: t.slots.filter(x => !te.slotIds.includes(x)) }
+    );
+    const nt = {
+      format: te.format,
+      id,
+      name: te.name.trim(),
+      ...(prev?.seconds ? { seconds: prev.seconds } : {}),
+      slots: te.slotIds,
+    };
+    types = te.id ? types.map(t => (t.id === id ? nt : t)) : [...types, nt];
+    save(
+      { ...m, types },
+      `${te.id ? "Alterou" : "Criou"} · ${nt.name}`,
+      `ads-type:${id}`
+    );
+    setTe(null);
+    if (teReturn === "wizard") {
+      setView("wizard");
+      setDraft({ pages: [], pagesMode: "all", typeId: id });
+    } else setView("types");
+  };
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    const problem = fileProblem(file);
+    if (problem) {
+      setUploadError(problem);
+      return;
+    }
+    if (!onUpload) {
+      setUploadError("Envio de arquivos indisponível aqui.");
+      return;
+    }
+    setUploadError("");
+    setUploading(true);
+    try {
+      const url = await onUpload(file);
+      setDraft({ frame: undefined, src: url });
+    } catch (e) {
+      setUploadError(
+        e instanceof Error && e.message
+          ? e.message
+          : "Não deu para enviar o arquivo. Tente de novo."
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // ------------------------------------------------------------------ cabeçalho
+  const titles: Record<View, [string, string]> = {
+    done: [lastDone?.edited ? "Anúncio atualizado" : "Anúncio publicado", ""],
+    home: ["Anúncios", "Escolha o que você quer fazer."],
+    manage: ["Meus anúncios", "Tudo o que você criou, separado por formato."],
+    posts: [
+      "Anúncios dentro dos posts",
+      "Quantos anúncios entram no texto dos posts e onde: para todos os posts, alguns ou um só.",
+    ],
+    typeEdit: [
+      te?.id ? "Editar tipo" : "Novo tipo",
+      "Escolha o formato e marque os espaços que fazem parte dele.",
+    ],
+    types: [
+      "Tipos de espaço",
+      "Cada tipo junta espaços do mesmo formato. Um anúncio colocado num tipo aparece em todos os espaços dele.",
+    ],
+    wizard: [
+      editingId ? "Editar anúncio" : "Criar anúncio",
+      `Passo ${step} de 5`,
+    ],
+  };
+  const [title, subtitle] = titles[view];
+  const showBack = view !== "home";
+  const backLabel =
+    view === "typeEdit"
+      ? teReturn === "wizard"
+        ? "Voltar ao anúncio"
+        : "Tipos"
+      : view === "posts" && postsReturn === "types"
+        ? "Tipos"
+        : "Menu";
+  const onHeaderBack = () =>
+    setView(
+      view === "typeEdit"
+        ? teReturn === "wizard"
+          ? "wizard"
+          : "types"
+        : view === "posts"
+          ? postsReturn
+          : "home"
+    );
+
+  // ------------------------------------------------------------------ assistente
+  const reached = reach(d);
+  const stepLabels = [
+    "Formato",
+    "Imagem e link",
+    "Como aparece",
+    d.mode === "avulso"
+      ? "Página e espaço"
+      : d.mode === "grupo"
+        ? "Tipo e páginas"
+        : "Onde",
+    "Revisar",
+  ];
+  const selType = type(d.typeId);
+  const fSlots = all.filter(z => z.format === d.format);
+  const tall = d.format === "lateral";
+  const dragging = drag > 0;
+  const uploadBoxStyle: CSSProperties = {
+    aspectRatio: ratio,
+    background: "#f1efea",
+    border: `1px solid ${LINE}`,
+    borderRadius: 10,
+    overflow: "hidden",
+    position: "relative",
+    width: tall ? "min(220px,100%)" : "100%",
+  };
+  const uploadEmptyStyle: CSSProperties = {
+    ...uploadBoxStyle,
+    alignItems: "center",
+    background: dragging ? "#efecfb" : "#fff",
+    border: dragging ? `2px dashed ${VIOLET}` : "1.5px dashed #c9c5be",
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+    justifyContent: "center",
+    minHeight: 120,
+    padding: 16,
+    textAlign: "center",
+    transform: dragging ? "scale(1.015)" : undefined,
+    transition: "all .15s",
+  };
+  const uploadIconStyle: CSSProperties = {
+    alignItems: "center",
+    background: dragging ? VIOLET : "#f1efea",
+    borderRadius: "50%",
+    color: dragging ? "#fff" : INK,
+    display: "flex",
+    fontSize: 18,
+    height: 40,
+    justifyContent: "center",
+    pointerEvents: "none",
+    transform: dragging ? "translateY(-3px)" : "none",
+    transition: "all .15s",
+    width: 40,
+  };
+  const dragProps = {
+    onDragEnter: (e: DragEvent) => {
+      e.preventDefault();
+      setDrag(x => x + 1);
+    },
+    onDragLeave: () => setDrag(x => Math.max(0, x - 1)),
+    onDragOver: (e: DragEvent) => e.preventDefault(),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      setDrag(0);
+      const file = e.dataTransfer.files?.[0];
+      if (file) void upload(file);
+    },
+  };
+
+  // Resumo e revisão
+  const gs = grupoSlots(d);
+  const sl = slot(d.slotId);
+  const where =
+    d.mode === "grupo" && selType
+      ? `Todos os espaços do ${selType.name} (${plural(gs.length, "espaço")})`
+      : d.mode === "avulso" && sl
+        ? `Só em ${placeLabel(sl.place)} › ${sl.name}`
+        : d.mode === "avulso"
+          ? "Um espaço só (escolher)"
+          : d.mode === "grupo"
+            ? "Todos de um tipo (escolher)"
+            : "";
+  const pagesValue =
+    d.mode === "grupo" && selType
+      ? (d.pagesMode === "all" ? uniqPages(selType.slots) : d.pages)
+          .map(placeLabel)
+          .join(", ")
+      : sl
+        ? placeLabel(sl.place)
+        : "";
+  const sumVal = (x: string) => ({
+    style: {
+      color: x ? INK : "#b5b1aa",
+      fontSize: 14,
+      marginTop: 2,
+      overflowWrap: "anywhere",
+    } as CSSProperties,
+    value: x || "A definir",
+  });
+  const sumRows = [
+    {
+      label: "Formato",
+      ...sumVal(f && spec ? `${f.name} · ${formatSizeText(spec)}` : ""),
+    },
+    { label: "Link", ...sumVal(d.link) },
+    { label: "Onde aparece", ...sumVal(where) },
+    { label: "Páginas", ...sumVal(pagesValue) },
+  ];
+  const sumPreviewStyle: CSSProperties = {
+    aspectRatio: ratio,
+    border: `1px solid ${LINE}`,
+    borderRadius: 8,
+    margin: "0 auto",
+    overflow: "hidden",
+    width: tall ? "45%" : "100%",
+  };
+  const reviewRows = [
+    {
+      label: "Formato",
+      onEdit: () => setStep(1),
+      value: f && spec ? `${f.name} · ${formatSizeText(spec)}` : "",
+    },
+    {
+      label: "Nome",
+      onEdit: () => setStep(2),
+      value: d.name.trim() || `Anúncio ${nextAdN}`,
+    },
+    { label: "Link", onEdit: () => setStep(2), value: d.link || "Sem link" },
+    { label: "Onde aparece", onEdit: () => setStep(3), value: where },
+    { label: "Páginas", onEdit: () => setStep(4), value: pagesValue },
+  ];
+  const cur = sl ? current(sl.id, editingId) : null;
+  const reviewNote =
+    d.mode === "avulso" && cur?.on
+      ? `Este espaço hoje mostra “${cur.txt}”. Ao publicar, ele passa a mostrar só este anúncio.`
+      : d.mode === "grupo" && selType
+        ? `Se o ${selType.name} tiver outros anúncios, eles se alternam com este no mesmo espaço, um de cada vez.`
+        : "";
+  const ok = valid(step, d);
+  const inPv = step === 3 || step === 4;
+
+  // Prévia (passos 3 e 4)
+  const fmtPages = places
+    .filter(p => fSlots.some(z => z.place === p.place))
+    .map(p => p.place);
+  const defPage =
+    (d.mode === "avulso" && d.avPage) ||
+    (selType &&
+      ((d.pagesMode === "some" && d.pages[0]) ||
+        uniqPages(selType.slots)[0])) ||
+    fmtPages[0] ||
+    places[0]?.place ||
+    "";
+  const pv = pvPage && places.some(p => p.place === pvPage) ? pvPage : defPage;
+  const pvPlace = places.find(p => p.place === pv);
+  const canPick = step === 4 && d.mode === "avulso";
+  const slotStates = new Map<
+    string,
+    { click: boolean; kind: "mine" | "other" | "possible"; tag: string }
+  >();
+  for (const z of all) {
+    if (z.place !== pv) continue;
+    const same = z.format === d.format;
+    let mine = false;
+    if (step === 4 && d.mode === "grupo" && selType)
+      mine =
+        selType.slots.includes(z.id) &&
+        (d.pagesMode === "all" || d.pages.includes(z.place));
+    if (step === 4 && d.mode === "avulso") mine = d.slotId === z.id;
+    const possible =
+      !mine && same && (step === 3 || d.mode === "avulso" || !selType);
+    slotStates.set(z.id, {
+      click: canPick && same,
+      kind: mine ? "mine" : possible ? "possible" : "other",
+      tag: mine ? "Seu anúncio" : z.name,
+    });
+  }
+  const previewHint =
+    step === 3
+      ? "Os espaços tracejados aceitam este formato."
+      : d.mode === "avulso"
+        ? "Clique num espaço tracejado para escolher."
+        : selType
+          ? "Em roxo: onde seu anúncio vai aparecer."
+          : "Escolha um tipo para ver onde ele aparece.";
+
+  // ------------------------------------------------------------------ desenho
+  const loading = slots === null;
+  const activeN = m.ads.filter(a => a.active).length;
+  const pausedN = m.ads.length - activeN;
+
+  return (
+    <Modal
+      backdropClassName="sbe-axm-bg"
+      className="sbe-axm"
+      label={title}
+      onClose={onClose}
+    >
+      {({ close }) => (
+        <>
+          <link href={FONTS} rel="stylesheet" />
+          <div
+            style={{
+              alignItems: "flex-start",
+              borderBottom: "1px solid #ebe8e2",
+              display: "flex",
+              gap: 14,
+              padding: "22px 28px 18px",
+            }}
+          >
+            {showBack ? (
+              <button
+                onClick={onHeaderBack}
+                style={{
+                  background: "#fff",
+                  border: "1px solid #dcd8d1",
+                  borderRadius: 999,
+                  cursor: "pointer",
+                  flexShrink: 0,
+                  fontSize: 14,
+                  height: 36,
+                  marginTop: 2,
+                  padding: "0 14px",
+                }}
+                type="button"
+              >
+                ‹ {backLabel}
+              </button>
+            ) : null}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 22, fontWeight: 500 }}>{title}</div>
+              <div
+                style={{
+                  color: MUT,
+                  fontSize: 14,
+                  marginTop: 4,
+                  textWrap: "pretty",
+                }}
+              >
+                {subtitle}
+              </div>
+            </div>
+            <button
+              aria-label="Fechar"
+              className="sbe-axm-x"
+              onClick={close}
+              style={{
+                background: "transparent",
+                border: "none",
+                borderRadius: "50%",
+                cursor: "pointer",
+                flexShrink: 0,
+                fontSize: 18,
+                height: 36,
+                width: 36,
+              }}
+              type="button"
+            >
+              ✕
+            </button>
+          </div>
+
+          {view === "wizard" ? (
+            <div
+              style={{
+                borderBottom: "1px solid #ebe8e2",
+                display: "flex",
+                gap: 6,
+                overflowX: "auto",
+                padding: "12px 28px",
+              }}
+            >
+              {stepLabels.map((label, i) => {
+                const n = i + 1;
+                const isCur = n === step;
+                const reachable = n <= reached;
+                const done = n !== step && valid(n, d) && n < 5;
+                return (
+                  <button
+                    key={label}
+                    onClick={() => reachable && setStep(n)}
+                    style={{
+                      alignItems: "center",
+                      background: isCur
+                        ? INK
+                        : reachable
+                          ? "#fff"
+                          : "transparent",
+                      border: `1px solid ${isCur ? INK : reachable ? "#dcd8d1" : "transparent"}`,
+                      borderRadius: 999,
+                      color: isCur ? "#fff" : reachable ? INK : "#b5b1aa",
+                      cursor: reachable ? "pointer" : "default",
+                      display: "flex",
+                      flexShrink: 0,
+                      fontSize: 14,
+                      gap: 8,
+                      height: 36,
+                      padding: "0 14px 0 6px",
+                      whiteSpace: "nowrap",
+                    }}
+                    type="button"
+                  >
+                    <span
+                      style={{
+                        alignItems: "center",
+                        background: isCur ? "#fff" : done ? INK : "#f1efea",
+                        borderRadius: "50%",
+                        color: isCur ? INK : done ? "#fff" : "inherit",
+                        display: "flex",
+                        fontSize: 12,
+                        height: 24,
+                        justifyContent: "center",
+                        width: 24,
+                      }}
+                    >
+                      {done ? "✓" : n}
+                    </span>
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+            {view === "home" ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 12,
+                  margin: "0 auto",
+                  maxWidth: 820,
+                  padding: "36px 28px",
+                }}
+              >
+                <div style={{ color: MUT, fontSize: 15, marginBottom: 4 }}>
+                  O que você quer fazer?
+                </div>
+                <button
+                  onClick={goCreate}
+                  style={{
+                    alignItems: "center",
+                    background: INK,
+                    border: `1px solid ${INK}`,
+                    borderRadius: 14,
+                    color: "#fff",
+                    cursor: "pointer",
+                    display: "flex",
+                    gap: 18,
+                    padding: "22px 22px",
+                    textAlign: "left",
+                  }}
+                  type="button"
+                >
+                  <div
+                    style={{
+                      alignItems: "center",
+                      background: "#fff",
+                      borderRadius: "50%",
+                      color: INK,
+                      display: "flex",
+                      flexShrink: 0,
+                      fontSize: 24,
+                      height: 44,
+                      justifyContent: "center",
+                      width: 44,
+                    }}
+                  >
+                    +
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 18, fontWeight: 500 }}>
+                      Criar um anúncio novo
+                    </div>
+                    <div style={{ fontSize: 14, marginTop: 4, opacity: 0.75 }}>
+                      Passo a passo: formato, imagem e link, e onde ele vai
+                      aparecer.
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 22 }}>›</div>
+                </button>
+                <HomeCard
+                  icon="▤"
+                  onClick={() => setView("manage")}
+                  text={`${loading ? "…" : `${activeN} no ar, ${pausedN} pausado(s).`} Editar, pausar ou remover.`}
+                  title="Ver meus anúncios"
+                />
+                <HomeCard
+                  icon="▦"
+                  onClick={() => setView("types")}
+                  text="Junte espaços do mesmo formato num tipo (ex.: Tipo 1 = faixas largas da home) para pôr um anúncio em todos de uma vez."
+                  title="Organizar tipos de espaço"
+                />
+                <div
+                  style={{
+                    borderTop: `1px solid ${LINE}`,
+                    display: "grid",
+                    gap: 18,
+                    gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))",
+                    marginTop: 22,
+                    paddingTop: 20,
+                  }}
+                >
+                  {[
+                    [
+                      "Formato",
+                      "O tamanho do anúncio: faixa larga, lateral, quadrado ou no meio do texto.",
+                    ],
+                    [
+                      "Espaço",
+                      "Um lugar numa página onde o anúncio aparece. Ex.: Início › Faixa larga 2.",
+                    ],
+                    [
+                      "Tipo",
+                      "Um grupo de espaços do mesmo formato. Os anúncios do tipo se alternam em todos eles, um de cada vez.",
+                    ],
+                  ].map(([h, t]) => (
+                    <div key={h}>
+                      <div style={{ fontSize: 13, fontWeight: 500 }}>{h}</div>
+                      <div
+                        style={{
+                          color: MUT,
+                          fontSize: 13,
+                          marginTop: 4,
+                          textWrap: "pretty",
+                        }}
+                      >
+                        {t}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : loading && view !== "posts" ? (
+              <div
+                style={{
+                  color: MUT,
+                  fontSize: 14,
+                  padding: 40,
+                  textAlign: "center",
+                }}
+              >
+                Lendo os espaços de anúncio do site…
+              </div>
+            ) : null}
+
+            {view === "wizard" && !loading ? (
+              <div
+                className="sbe-axm-grid"
+                style={{
+                  alignItems: "start",
+                  display: "grid",
+                  gap: 28,
+                  gridTemplateColumns: inPv
+                    ? "minmax(0,1fr) minmax(0,1.15fr)"
+                    : "minmax(0,1fr) minmax(240px,300px)",
+                  padding: 28,
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  {step === 1 ? (
+                    <>
+                      <H>Qual o formato do anúncio?</H>
+                      <Sub>
+                        O formato define o tamanho da imagem e em quais espaços
+                        ela pode entrar.
+                      </Sub>
+                      <div
+                        style={{
+                          display: "grid",
+                          gap: 12,
+                          gridTemplateColumns:
+                            "repeat(auto-fill,minmax(200px,1fr))",
+                          marginTop: 20,
+                        }}
+                      >
+                        {FORMAT_INFO.map(x => {
+                          const n = all.filter(z => z.format === x.id).length;
+                          return (
+                            <button
+                              key={x.id}
+                              onClick={() =>
+                                setDraft(
+                                  d.format === x.id
+                                    ? {}
+                                    : {
+                                        avPage: null,
+                                        format: x.id,
+                                        pages: [],
+                                        pagesMode: "all",
+                                        slotId: null,
+                                        typeId: null,
+                                      }
+                                )
+                              }
+                              style={{
+                                ...card(d.format === x.id),
+                                flexDirection: "column",
+                                gap: 0,
+                                padding: 12,
+                              }}
+                              type="button"
+                            >
+                              <div
+                                style={{
+                                  aspectRatio: "16/10",
+                                  background: "#f3f1ec",
+                                  borderRadius: 8,
+                                  overflow: "hidden",
+                                  position: "relative",
+                                  width: "100%",
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    background: "#e2ded6",
+                                    height: "7%",
+                                    left: 0,
+                                    position: "absolute",
+                                    right: 0,
+                                    top: 0,
+                                  }}
+                                />
+                                {[
+                                  ["34%", "54%"],
+                                  ["66%", "50%"],
+                                  ["76%", "56%"],
+                                ].map(([top, width]) => (
+                                  <div
+                                    key={top}
+                                    style={{
+                                      background: "#e2ded6",
+                                      borderRadius: 2,
+                                      height: "4%",
+                                      left: "8%",
+                                      position: "absolute",
+                                      top,
+                                      width,
+                                    }}
+                                  />
+                                ))}
+                                <div
+                                  style={{
+                                    background: VIOLET,
+                                    borderRadius: 3,
+                                    position: "absolute",
+                                    ...x.icon,
+                                  }}
+                                />
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: 16,
+                                  fontWeight: 500,
+                                  marginTop: 12,
+                                }}
+                              >
+                                {x.name}
+                              </div>
+                              <div
+                                style={{
+                                  color: MUT,
+                                  fontSize: 13,
+                                  marginTop: 4,
+                                  textWrap: "pretty",
+                                }}
+                              >
+                                {x.desc}
+                              </div>
+                              <div
+                                style={{
+                                  color: "#8a867f",
+                                  fontFamily: mono,
+                                  fontSize: 12,
+                                  marginTop: 8,
+                                }}
+                              >
+                                {formatSizeText(formatSpec(site, x.id))} ·{" "}
+                                {plural(n, "espaço")}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : null}
+
+                  {step === 2 ? (
+                    <>
+                      <H>Imagem e link</H>
+                      <Sub>
+                        Tamanho ideal para {f?.name}:{" "}
+                        {spec ? formatSizeText(spec) : ""}.
+                      </Sub>
+                      <label
+                        {...dragProps}
+                        style={{
+                          cursor: "pointer",
+                          display: "block",
+                          marginTop: 20,
+                        }}
+                      >
+                        <input
+                          accept="image/*,video/mp4,video/webm"
+                          disabled={uploading}
+                          onChange={e => {
+                            void upload(e.target.files?.[0]);
+                            e.target.value = "";
+                          }}
+                          style={{ display: "none" }}
+                          type="file"
+                        />
+                        {d.src && !uploading ? (
+                          <>
+                            <div style={uploadBoxStyle}>
+                              <Media
+                                src={d.src}
+                                style={{ pointerEvents: "none" }}
+                              />
+                              {dragging ? (
+                                <div
+                                  style={{
+                                    alignItems: "center",
+                                    background: "rgba(91,71,207,.85)",
+                                    color: "#fff",
+                                    display: "flex",
+                                    fontSize: 15,
+                                    fontWeight: 500,
+                                    inset: 0,
+                                    justifyContent: "center",
+                                    pointerEvents: "none",
+                                    position: "absolute",
+                                  }}
+                                >
+                                  Solte para trocar a imagem
+                                </div>
+                              ) : null}
+                            </div>
+                            <div
+                              style={{
+                                color: VIOLET,
+                                fontSize: 13,
+                                marginTop: 8,
+                              }}
+                            >
+                              Clique ou arraste outra imagem para trocar
+                            </div>
+                          </>
+                        ) : (
+                          <div style={uploadEmptyStyle}>
+                            <div style={uploadIconStyle}>↑</div>
+                            <div
+                              style={{
+                                fontSize: 15,
+                                fontWeight: 500,
+                                pointerEvents: "none",
+                              }}
+                            >
+                              {uploading
+                                ? "Enviando…"
+                                : dragging
+                                  ? "Solte a imagem aqui"
+                                  : "Arraste a imagem para cá ou clique para escolher"}
+                            </div>
+                            <div
+                              style={{
+                                color: MUT,
+                                fontSize: 13,
+                                pointerEvents: "none",
+                              }}
+                            >
+                              JPG, PNG ou GIF ·{" "}
+                              {spec ? formatSizeText(spec) : ""}
+                            </div>
+                          </div>
+                        )}
+                      </label>
+                      {uploadError ? (
+                        <div
+                          style={{
+                            color: "#a3292f",
+                            fontSize: 13,
+                            marginTop: 8,
+                          }}
+                        >
+                          {uploadError}
+                        </div>
+                      ) : null}
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                          marginTop: 24,
+                        }}
+                      >
+                        <div style={{ fontSize: 14, fontWeight: 500 }}>
+                          Nome do anúncio{" "}
+                          <span style={{ color: "#8a867f", fontWeight: 400 }}>
+                            (só você vê)
+                          </span>
+                        </div>
+                        <input
+                          onChange={e => setDraft({ name: e.target.value })}
+                          placeholder={`Anúncio ${nextAdN}`}
+                          style={inputStyle}
+                          value={d.name}
+                        />
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                          marginTop: 16,
+                        }}
+                      >
+                        <div style={{ fontSize: 14, fontWeight: 500 }}>
+                          Link ao clicar{" "}
+                          <span style={{ color: "#8a867f", fontWeight: 400 }}>
+                            (opcional)
+                          </span>
+                        </div>
+                        <input
+                          onChange={e => setDraft({ link: e.target.value })}
+                          placeholder="https://site-do-anunciante.com.br"
+                          style={inputStyle}
+                          value={d.link}
+                        />
+                      </div>
+                    </>
+                  ) : null}
+
+                  {step === 3 ? (
+                    <>
+                      <H>Como este anúncio vai aparecer?</H>
+                      <Sub>
+                        Escolha uma opção. Ao lado, a prévia mostra no seu site
+                        onde ele pode entrar.
+                      </Sub>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 12,
+                          marginTop: 20,
+                        }}
+                      >
+                        <button
+                          onClick={() =>
+                            setDraft({
+                              avPage: null,
+                              mode: "grupo",
+                              slotId: null,
+                            })
+                          }
+                          style={card(d.mode === "grupo")}
+                          type="button"
+                        >
+                          <span style={radio(d.mode === "grupo")} />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 16, fontWeight: 500 }}>
+                              Em todos os espaços de um tipo
+                            </div>
+                            <Desc>
+                              Aparece em todos os espaços do tipo. Se o tipo
+                              tiver outros anúncios, eles se alternam no mesmo
+                              lugar, um de cada vez. Ex.: todas as faixas largas
+                              do Tipo 1.
+                            </Desc>
+                          </div>
+                        </button>
+                        <button
+                          onClick={() =>
+                            setDraft({
+                              mode: "avulso",
+                              pages: [],
+                              pagesMode: "all",
+                              typeId: null,
+                            })
+                          }
+                          style={card(d.mode === "avulso")}
+                          type="button"
+                        >
+                          <span style={radio(d.mode === "avulso")} />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 16, fontWeight: 500 }}>
+                              Em um espaço só (avulso)
+                            </div>
+                            <Desc>
+                              Você escolhe uma página e um espaço, e este
+                              anúncio substitui o que está lá.
+                            </Desc>
+                          </div>
+                        </button>
+                      </div>
+                    </>
+                  ) : null}
+
+                  {step === 4 && d.mode === "grupo" ? (
+                    <>
+                      <H>Em qual tipo de {f?.name.toLowerCase()}?</H>
+                      <Sub>
+                        O anúncio aparece em todos os espaços do tipo escolhido.
+                        Veja na prévia ao lado onde eles ficam.
+                      </Sub>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 10,
+                          marginTop: 18,
+                        }}
+                      >
+                        {m.types
+                          .filter(t => t.format === d.format)
+                          .map(t => {
+                            const ids = typeSlots(t.id);
+                            return (
+                              <button
+                                key={t.id}
+                                onClick={() => {
+                                  setDraft({
+                                    pages: [],
+                                    pagesMode: "all",
+                                    typeId: t.id,
+                                  });
+                                  setPvPage(null);
+                                }}
+                                style={card(d.typeId === t.id)}
+                                type="button"
+                              >
+                                <span style={radio(d.typeId === t.id)} />
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <div
+                                    style={{
+                                      alignItems: "baseline",
+                                      display: "flex",
+                                      flexWrap: "wrap",
+                                      gap: 8,
+                                    }}
+                                  >
+                                    <span
+                                      style={{ fontSize: 16, fontWeight: 500 }}
+                                    >
+                                      {t.name}
+                                    </span>
+                                    <span style={{ color: MUT, fontSize: 13 }}>
+                                      {plural(ids.length, "espaço")}
+                                    </span>
+                                  </div>
+                                  <Chips
+                                    items={ids.map(id => {
+                                      const z = slot(id);
+                                      return z
+                                        ? `${placeLabel(z.place)} · ${z.name}`
+                                        : id;
+                                    })}
+                                  />
+                                </div>
+                              </button>
+                            );
+                          })}
+                        <button
+                          onClick={() => openTypeEdit(null, d.format, "wizard")}
+                          style={{
+                            background: "transparent",
+                            border: "1px dashed #c9c5be",
+                            borderRadius: 12,
+                            cursor: "pointer",
+                            fontSize: 14,
+                            height: 44,
+                          }}
+                          type="button"
+                        >
+                          + Criar novo tipo de {f?.name.toLowerCase()}
+                        </button>
+                      </div>
+                      {selType ? (
+                        <>
+                          <div
+                            style={{
+                              fontSize: 16,
+                              fontWeight: 500,
+                              marginTop: 28,
+                            }}
+                          >
+                            Em quais páginas?
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: 8,
+                              marginTop: 10,
+                            }}
+                          >
+                            <button
+                              onClick={() =>
+                                setDraft({ pages: [], pagesMode: "all" })
+                              }
+                              style={pill(d.pagesMode === "all")}
+                              type="button"
+                            >
+                              Todas as páginas do tipo
+                            </button>
+                            <button
+                              onClick={() => setDraft({ pagesMode: "some" })}
+                              style={pill(d.pagesMode === "some")}
+                              type="button"
+                            >
+                              Só algumas
+                            </button>
+                          </div>
+                          {d.pagesMode === "some" ? (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 6,
+                                marginTop: 12,
+                              }}
+                            >
+                              {uniqPages(selType.slots).map(p => {
+                                const on = d.pages.includes(p);
+                                const n = typeSlots(selType.id).filter(
+                                  id => slot(id)?.place === p
+                                ).length;
+                                return (
+                                  <button
+                                    key={p}
+                                    onClick={() =>
+                                      setDraft({
+                                        pages: on
+                                          ? d.pages.filter(x => x !== p)
+                                          : [...d.pages, p],
+                                      })
+                                    }
+                                    style={rowBtn}
+                                    type="button"
+                                  >
+                                    <span style={box(on)}>{on ? "✓" : ""}</span>
+                                    <span style={{ flex: 1, fontSize: 14 }}>
+                                      {placeLabel(p)}
+                                    </span>
+                                    <span
+                                      style={{ color: "#8a867f", fontSize: 13 }}
+                                    >
+                                      {plural(n, "espaço")}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </>
+                  ) : null}
+
+                  {step === 4 && d.mode === "avulso" ? (
+                    <>
+                      <H>Em qual página?</H>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: 8,
+                          marginTop: 12,
+                        }}
+                      >
+                        {places
+                          .filter(p => fSlots.some(z => z.place === p.place))
+                          .map(p => (
+                            <button
+                              key={p.place}
+                              onClick={() => {
+                                setDraft({ avPage: p.place, slotId: null });
+                                setPvPage(p.place);
+                              }}
+                              style={pill(d.avPage === p.place)}
+                              type="button"
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                      </div>
+                      {d.avPage ? (
+                        <>
+                          <div
+                            style={{
+                              fontSize: 20,
+                              fontWeight: 500,
+                              marginTop: 28,
+                            }}
+                          >
+                            Qual espaço este anúncio vai substituir?
+                          </div>
+                          <Sub>
+                            O espaço escolhido passa a mostrar só este anúncio.
+                            Você também pode clicar direto no espaço, na prévia
+                            ao lado.
+                          </Sub>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 10,
+                              marginTop: 16,
+                            }}
+                          >
+                            {fSlots
+                              .filter(z => z.place === d.avPage)
+                              .map(z => {
+                                const c = current(z.id, editingId);
+                                const sel = d.slotId === z.id;
+                                return (
+                                  <button
+                                    key={z.id}
+                                    onClick={() => setDraft({ slotId: z.id })}
+                                    style={{
+                                      ...card(sel),
+                                      alignItems: "center",
+                                    }}
+                                    type="button"
+                                  >
+                                    <span
+                                      style={{ ...radio(sel), marginTop: 0 }}
+                                    />
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                      <div
+                                        style={{
+                                          fontSize: 15,
+                                          fontWeight: 500,
+                                        }}
+                                      >
+                                        {z.name}
+                                      </div>
+                                      <div
+                                        style={{
+                                          color: MUT,
+                                          fontSize: 13,
+                                          marginTop: 2,
+                                        }}
+                                      >
+                                        {z.where}
+                                      </div>
+                                    </div>
+                                    <div
+                                      style={{
+                                        flexShrink: 0,
+                                        fontSize: 13,
+                                        maxWidth: "45%",
+                                        textAlign: "right",
+                                      }}
+                                    >
+                                      <div style={{ color: "#8a867f" }}>
+                                        Hoje mostra
+                                      </div>
+                                      <div
+                                        style={{
+                                          color: c.on ? INK : "#8a867f",
+                                          marginTop: 2,
+                                        }}
+                                      >
+                                        {c.txt}
+                                      </div>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        </>
+                      ) : null}
+                    </>
+                  ) : null}
+
+                  {step === 5 ? (
+                    <>
+                      <H>Confira antes de publicar</H>
+                      <div
+                        style={{
+                          background: "#fff",
+                          border: `1px solid ${LINE}`,
+                          borderRadius: 14,
+                          marginTop: 18,
+                        }}
+                      >
+                        {reviewRows.map(r => (
+                          <div
+                            key={r.label}
+                            style={{
+                              alignItems: "flex-start",
+                              borderBottom: "1px solid #f0ede7",
+                              display: "flex",
+                              gap: 16,
+                              padding: "16px 18px",
+                            }}
+                          >
+                            <div
+                              style={{
+                                color: MUT,
+                                flexShrink: 0,
+                                fontSize: 13,
+                                paddingTop: 1,
+                                width: 130,
+                              }}
+                            >
+                              {r.label}
+                            </div>
+                            <div
+                              style={{
+                                flex: 1,
+                                fontSize: 14,
+                                minWidth: 0,
+                                overflowWrap: "anywhere",
+                              }}
+                            >
+                              {r.value}
+                            </div>
+                            <button
+                              onClick={r.onEdit}
+                              style={{
+                                background: "none",
+                                border: "none",
+                                color: VIOLET,
+                                cursor: "pointer",
+                                fontSize: 13,
+                                padding: 0,
+                              }}
+                              type="button"
+                            >
+                              Alterar
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      {reviewNote ? (
+                        <div
+                          style={{
+                            background: "#efecfb",
+                            borderRadius: 10,
+                            color: "#3f2fa3",
+                            fontSize: 14,
+                            marginTop: 14,
+                            padding: "12px 14px",
+                          }}
+                        >
+                          {reviewNote}
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+
+                {inPv ? (
+                  <LivePreview
+                    canPick={canPick}
+                    draft={d}
+                    hint={previewHint}
+                    onPage={setPvPage}
+                    onPick={id => {
+                      const z = slot(id);
+                      if (z) setDraft({ avPage: z.place, slotId: id });
+                    }}
+                    place={pvPlace}
+                    places={places}
+                    site={site}
+                    states={slotStates}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      background: "#fff",
+                      border: `1px solid ${LINE}`,
+                      borderRadius: 14,
+                      padding: 16,
+                      position: "sticky",
+                      top: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        color: "#8a867f",
+                        fontSize: 12,
+                        letterSpacing: ".06em",
+                      }}
+                    >
+                      RESUMO
+                    </div>
+                    <div style={{ marginTop: 12 }}>
+                      {d.src ? (
+                        <div style={sumPreviewStyle}>
+                          <Media src={d.src} />
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            ...sumPreviewStyle,
+                            alignItems: "center",
+                            background:
+                              "repeating-linear-gradient(135deg,#f3f1ec 0 8px,#ebe8e2 8px 16px)",
+                            color: "#8a867f",
+                            display: "flex",
+                            fontFamily: mono,
+                            fontSize: 11,
+                            justifyContent: "center",
+                            minHeight: 40,
+                          }}
+                        >
+                          imagem
+                        </div>
+                      )}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 12,
+                        marginTop: 16,
+                      }}
+                    >
+                      {sumRows.map(r => (
+                        <div key={r.label}>
+                          <div style={{ color: "#8a867f", fontSize: 12 }}>
+                            {r.label}
+                          </div>
+                          <div style={r.style}>{r.value}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {view === "done" ? (
+              <div
+                style={{
+                  alignItems: "center",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 14,
+                  margin: "0 auto",
+                  maxWidth: 560,
+                  padding: "60px 28px",
+                  textAlign: "center",
+                }}
+              >
+                <div
+                  style={{
+                    alignItems: "center",
+                    background: INK,
+                    borderRadius: "50%",
+                    color: "#fff",
+                    display: "flex",
+                    fontSize: 26,
+                    height: 56,
+                    justifyContent: "center",
+                    width: 56,
+                  }}
+                >
+                  ✓
+                </div>
+                <div style={{ fontSize: 22, fontWeight: 500 }}>{title}</div>
+                <div style={{ color: MUT, fontSize: 15, textWrap: "pretty" }}>
+                  {lastDone
+                    ? lastDone.mode === "grupo"
+                      ? `“${lastDone.name}” agora aparece nos espaços do ${type(lastDone.typeId)?.name ?? "tipo"}: ${grupoSlots(lastDone).length} espaço(s) em ${(lastDone.pagesMode === "all" ? uniqPages(type(lastDone.typeId)?.slots ?? []) : lastDone.pages).map(placeLabel).join(", ")}.`
+                      : `“${lastDone.name}” agora aparece sozinho em ${slot(lastDone.slotId) ? `${placeLabel(slot(lastDone.slotId)?.place ?? "")} › ${slot(lastDone.slotId)?.name}` : "um espaço"}.`
+                    : ""}
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    justifyContent: "center",
+                    marginTop: 10,
+                  }}
+                >
+                  <button onClick={goCreate} style={ghostBtn} type="button">
+                    Criar outro
+                  </button>
+                  <button
+                    onClick={() => setView("manage")}
+                    style={darkBtn}
+                    type="button"
+                  >
+                    Ver meus anúncios
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {view === "manage" && !loading ? (
+              <div
+                style={{
+                  margin: "0 auto",
+                  maxWidth: 960,
+                  padding: "24px 28px",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <button
+                    onClick={goCreate}
+                    style={{ ...darkBtn, height: 40, padding: "0 16px" }}
+                    type="button"
+                  >
+                    + Criar anúncio
+                  </button>
+                </div>
+                {m.ads.length === 0 ? (
+                  <div
+                    style={{
+                      color: MUT,
+                      fontSize: 14,
+                      padding: 40,
+                      textAlign: "center",
+                    }}
+                  >
+                    Nenhum anúncio ainda.
+                  </div>
+                ) : null}
+                {FORMAT_INFO.map(x => {
+                  const ads = m.ads.filter(a => a.format === x.id);
+                  if (!ads.length) return null;
+                  return (
+                    <div key={x.id} style={{ marginTop: 20 }}>
+                      <GroupHead
+                        name={x.name}
+                        size={formatSizeText(formatSpec(site, x.id))}
+                      />
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 8,
+                        }}
+                      >
+                        {ads.map(a => (
+                          <div
+                            key={a.id}
+                            style={{
+                              alignItems: "center",
+                              background: "#fff",
+                              border: `1px solid ${LINE}`,
+                              borderRadius: 12,
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: 14,
+                              opacity: a.active ? 1 : 0.6,
+                              padding: "10px 12px",
+                            }}
+                          >
+                            <div
+                              style={{
+                                background: "#f1efea",
+                                borderRadius: 8,
+                                flexShrink: 0,
+                                height: 56,
+                                overflow: "hidden",
+                                width: 112,
+                              }}
+                            >
+                              {a.src ? <Media src={a.src} /> : null}
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 15, fontWeight: 500 }}>
+                                {a.name}
+                              </div>
+                              <div
+                                style={{
+                                  color: "#4a4843",
+                                  fontSize: 13,
+                                  marginTop: 3,
+                                }}
+                              >
+                                {whereText(a)}
+                              </div>
+                              <div
+                                style={{
+                                  color: "#8a867f",
+                                  fontSize: 13,
+                                  marginTop: 2,
+                                }}
+                              >
+                                {pagesText(a)}
+                              </div>
+                            </div>
+                            <button
+                              onClick={() =>
+                                save(
+                                  {
+                                    ...m,
+                                    ads: m.ads.map(z =>
+                                      z.id === a.id
+                                        ? { ...z, active: !z.active }
+                                        : z
+                                    ),
+                                  },
+                                  `${a.active ? "Pausou" : "Ligou"} · ${a.name}`,
+                                  `ads-active:${a.id}`
+                                )
+                              }
+                              style={{
+                                alignItems: "center",
+                                background: "none",
+                                border: "none",
+                                color: "#4a4843",
+                                cursor: "pointer",
+                                display: "flex",
+                                flexShrink: 0,
+                                fontSize: 13,
+                                gap: 8,
+                              }}
+                              type="button"
+                            >
+                              <span
+                                style={{
+                                  background: a.active ? INK : "#d6d2cb",
+                                  borderRadius: 999,
+                                  display: "inline-block",
+                                  height: 20,
+                                  position: "relative",
+                                  width: 36,
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    background: "#fff",
+                                    borderRadius: "50%",
+                                    height: 16,
+                                    left: a.active ? 18 : 2,
+                                    position: "absolute",
+                                    top: 2,
+                                    transition: "left .15s",
+                                    width: 16,
+                                  }}
+                                />
+                              </span>
+                              {a.active ? "No ar" : "Pausado"}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setView("wizard");
+                                setStep(5);
+                                setEditingId(a.id);
+                                setPvPage(null);
+                                setUploadError("");
+                                setDraftState({
+                                  avPage: a.slotId
+                                    ? (slot(a.slotId)?.place ?? null)
+                                    : null,
+                                  format: a.format,
+                                  ...(a.frame ? { frame: a.frame } : {}),
+                                  link: a.link,
+                                  mode: a.mode,
+                                  name: a.name,
+                                  pages: a.pages,
+                                  pagesMode: a.pagesMode,
+                                  slotId: a.slotId,
+                                  src: a.src,
+                                  typeId: a.typeId,
+                                });
+                              }}
+                              style={{
+                                ...ghostBtn,
+                                flexShrink: 0,
+                                fontSize: 13,
+                                height: 34,
+                                padding: "0 14px",
+                              }}
+                              type="button"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              aria-label={`Remover ${a.name}`}
+                              className="sbe-axm-rm"
+                              onClick={() =>
+                                save(
+                                  {
+                                    ...m,
+                                    ads: m.ads.filter(z => z.id !== a.id),
+                                  },
+                                  `Removeu · ${a.name}`,
+                                  `ads-remove:${a.id}`
+                                )
+                              }
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                borderRadius: "50%",
+                                color: "#8a867f",
+                                cursor: "pointer",
+                                flexShrink: 0,
+                                height: 34,
+                                width: 34,
+                              }}
+                              title="Remover"
+                              type="button"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {view === "types" && !loading ? (
+              <div
+                style={{
+                  margin: "0 auto",
+                  maxWidth: 960,
+                  padding: "20px 28px 32px",
+                }}
+              >
+                {FORMAT_INFO.map(x => {
+                  const loose = all.filter(
+                    z => z.format === x.id && !typeOfSlot(z.id)
+                  );
+                  return (
+                    <div
+                      key={x.id}
+                      style={{
+                        borderBottom: `1px solid ${LINE}`,
+                        marginTop: 20,
+                        paddingBottom: 20,
+                      }}
+                    >
+                      <div
+                        style={{
+                          alignItems: "center",
+                          display: "flex",
+                          gap: 10,
+                          marginBottom: 12,
+                        }}
+                      >
+                        <span style={{ fontSize: 16, fontWeight: 500 }}>
+                          {x.name}
+                        </span>
+                        <span
+                          style={{
+                            color: "#8a867f",
+                            flex: 1,
+                            fontFamily: mono,
+                            fontSize: 12,
+                          }}
+                        >
+                          {formatSizeText(formatSpec(site, x.id))}
+                        </span>
+                        {x.id === "texto" ? (
+                          <button
+                            onClick={() => {
+                              setPostsReturn("types");
+                              setView("posts");
+                            }}
+                            style={smallBtn}
+                            type="button"
+                          >
+                            Regra dos posts
+                          </button>
+                        ) : null}
+                        <button
+                          onClick={() => openTypeEdit(null, x.id, "types")}
+                          style={smallBtn}
+                          type="button"
+                        >
+                          + Novo tipo
+                        </button>
+                      </div>
+                      <div
+                        style={{
+                          display: "grid",
+                          gap: 10,
+                          gridTemplateColumns:
+                            "repeat(auto-fill,minmax(280px,1fr))",
+                        }}
+                      >
+                        {m.types
+                          .filter(t => t.format === x.id)
+                          .map(t => {
+                            const ids = typeSlots(t.id);
+                            const n = m.ads.filter(
+                              a => a.typeId === t.id
+                            ).length;
+                            return (
+                              <div
+                                key={t.id}
+                                style={{
+                                  background: "#fff",
+                                  border: `1px solid ${LINE}`,
+                                  borderRadius: 12,
+                                  padding: "14px 16px",
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    alignItems: "center",
+                                    display: "flex",
+                                    gap: 8,
+                                  }}
+                                >
+                                  <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div
+                                      style={{ fontSize: 15, fontWeight: 500 }}
+                                    >
+                                      {t.name}
+                                    </div>
+                                    <div
+                                      style={{
+                                        color: MUT,
+                                        fontSize: 13,
+                                        marginTop: 2,
+                                      }}
+                                    >
+                                      {plural(ids.length, "espaço")} ·{" "}
+                                      {plural(n, "anúncio")}
+                                    </div>
+                                  </div>
+                                  <button
+                                    onClick={() =>
+                                      openTypeEdit(t, null, "types")
+                                    }
+                                    style={{
+                                      ...smallBtn,
+                                      height: 32,
+                                      padding: "0 12px",
+                                    }}
+                                    type="button"
+                                  >
+                                    Editar
+                                  </button>
+                                </div>
+                                <Chips
+                                  items={ids.map(id => {
+                                    const z = slot(id);
+                                    return z
+                                      ? `${placeLabel(z.place)} · ${z.name}`
+                                      : id;
+                                  })}
+                                  top={10}
+                                />
+                              </div>
+                            );
+                          })}
+                      </div>
+                      {loose.length ? (
+                        <div
+                          style={{
+                            color: "#8a867f",
+                            fontSize: 13,
+                            marginTop: 10,
+                          }}
+                        >
+                          Sem tipo:{" "}
+                          {loose
+                            .map(z => `${placeLabel(z.place)} · ${z.name}`)
+                            .join(", ")}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {view === "typeEdit" && te && !loading ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 22,
+                  margin: "0 auto",
+                  maxWidth: 760,
+                  padding: "24px 28px 32px",
+                }}
+              >
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 6 }}
+                >
+                  <div style={{ fontSize: 14, fontWeight: 500 }}>
+                    Nome do tipo
+                  </div>
+                  <input
+                    onChange={e => setTe({ ...te, name: e.target.value })}
+                    style={inputStyle}
+                    value={te.name}
+                  />
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 500 }}>Formato</div>
+                  <div style={{ color: MUT, fontSize: 13, marginTop: 4 }}>
+                    Um tipo só junta espaços do mesmo formato.
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      marginTop: 10,
+                    }}
+                  >
+                    {(te.id && te.format
+                      ? [formatInfo(te.format)]
+                      : FORMAT_INFO
+                    ).map(x => (
+                      <button
+                        key={x.id}
+                        onClick={() =>
+                          !te.id && setTe({ ...te, format: x.id, slotIds: [] })
+                        }
+                        style={pill(te.format === x.id)}
+                        type="button"
+                      >
+                        {x.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {te.format ? (
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 500 }}>
+                      Quais espaços fazem parte deste tipo?
+                    </div>
+                    {places.map(p => {
+                      const list = all.filter(
+                        z => z.format === te.format && z.place === p.place
+                      );
+                      if (!list.length) return null;
+                      return (
+                        <div key={p.place}>
+                          <div
+                            style={{
+                              color: "#8a867f",
+                              fontSize: 12,
+                              letterSpacing: ".06em",
+                              margin: "16px 0 8px",
+                            }}
+                          >
+                            {p.label.toUpperCase()}
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 6,
+                            }}
+                          >
+                            {list.map(z => {
+                              const on = te.slotIds.includes(z.id);
+                              const other = typeOfSlot(z.id);
+                              return (
+                                <button
+                                  key={z.id}
+                                  onClick={() =>
+                                    setTe({
+                                      ...te,
+                                      slotIds: on
+                                        ? te.slotIds.filter(y => y !== z.id)
+                                        : [...te.slotIds, z.id],
+                                    })
+                                  }
+                                  style={rowBtn}
+                                  type="button"
+                                >
+                                  <span style={box(on)}>{on ? "✓" : ""}</span>
+                                  <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ fontSize: 14 }}>{z.name}</div>
+                                    <div
+                                      style={{
+                                        color: "#8a867f",
+                                        fontSize: 12,
+                                        marginTop: 2,
+                                      }}
+                                    >
+                                      {z.where}
+                                    </div>
+                                  </div>
+                                  <span
+                                    style={{
+                                      color: "#8a5a00",
+                                      fontSize: 12,
+                                      textAlign: "right",
+                                    }}
+                                  >
+                                    {other && other.id !== te.id
+                                      ? on
+                                        ? `sai do ${other.name}`
+                                        : `está no ${other.name}`
+                                      : ""}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 10,
+                    justifyContent: "flex-end",
+                    paddingTop: 8,
+                  }}
+                >
+                  <button onClick={onHeaderBack} style={ghostBtn} type="button">
+                    Cancelar
+                  </button>
+                  {(() => {
+                    const cant = !(
+                      te.name.trim() &&
+                      te.format &&
+                      te.slotIds.length
+                    );
+                    return (
+                      <button
+                        disabled={cant}
+                        onClick={saveType}
+                        style={primary(cant)}
+                        type="button"
+                      >
+                        Salvar tipo
+                      </button>
+                    );
+                  })()}
+                </div>
+              </div>
+            ) : null}
+
+            {view === "posts" ? (
+              <div className="sbe-axm-posts">
+                <PostAdsPanel
+                  adsOn={site.theme.ads === "on"}
+                  hideMedia={Boolean(stored)}
+                  onSite={(next, label, key) => {
+                    onSite(next, label, key);
+                    // A regra muda o "onde fica" dos espaços do texto: lê de novo.
+                    setScan(x => x + 1);
+                  }}
+                  onTurnOn={() =>
+                    onSite(
+                      setTheme(siteRef.current, { ads: "on" }),
+                      "Ligou os anúncios",
+                      "ads-on"
+                    )
+                  }
+                  onUpload={onUpload}
+                  site={site}
+                />
+              </div>
+            ) : null}
+          </div>
+
+          {view === "wizard" ? (
+            <div
+              style={{
+                alignItems: "center",
+                background: "#fff",
+                borderTop: "1px solid #ebe8e2",
+                display: "flex",
+                gap: 10,
+                padding: "14px 28px",
+              }}
+            >
+              <button
+                onClick={() => setView("home")}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: MUT,
+                  cursor: "pointer",
+                  fontSize: 14,
+                  height: 42,
+                  padding: "0 6px",
+                }}
+                type="button"
+              >
+                Cancelar
+              </button>
+              <div style={{ flex: 1 }} />
+              {step > 1 ? (
+                <button
+                  onClick={() => setStep(step - 1)}
+                  style={ghostBtn}
+                  type="button"
+                >
+                  Voltar
+                </button>
+              ) : null}
+              <button
+                disabled={!ok || loading}
+                onClick={() => {
+                  if (!ok) return;
+                  if (step < 5) setStep(step + 1);
+                  else publish();
+                }}
+                style={primary(!ok || loading)}
+                type="button"
+              >
+                {step < 5
+                  ? "Continuar"
+                  : editingId
+                    ? "Salvar alterações"
+                    : "Publicar anúncio"}
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+const rowBtn: CSSProperties = {
+  alignItems: "center",
+  background: "#fff",
+  border: `1px solid ${LINE}`,
+  borderRadius: 10,
+  cursor: "pointer",
+  display: "flex",
+  gap: 12,
+  padding: "12px 14px",
+  textAlign: "left",
+};
+
+const smallBtn: CSSProperties = {
+  background: "#fff",
+  border: "1px solid #dcd8d1",
+  borderRadius: 999,
+  cursor: "pointer",
+  fontSize: 13,
+  height: 34,
+  padding: "0 14px",
+};
+
+function H({ children }: { children: ReactNode }) {
+  return <div style={{ fontSize: 20, fontWeight: 500 }}>{children}</div>;
+}
+
+function Sub({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ color: MUT, fontSize: 14, marginTop: 6 }}>{children}</div>
+  );
+}
+
+function Desc({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ color: MUT, fontSize: 14, marginTop: 4, textWrap: "pretty" }}>
+      {children}
+    </div>
+  );
+}
+
+function Chips({ items, top = 8 }: { items: string[]; top?: number }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: top }}>
+      {items.map(c => (
+        <span key={c} style={chip}>
+          {c}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function GroupHead({ name, size }: { name: string; size: string }) {
+  return (
+    <div
+      style={{
+        alignItems: "baseline",
+        display: "flex",
+        gap: 8,
+        marginBottom: 10,
+      }}
+    >
+      <span style={{ fontSize: 15, fontWeight: 500 }}>{name}</span>
+      <span style={{ color: "#8a867f", fontFamily: mono, fontSize: 12 }}>
+        {size}
+      </span>
+    </div>
+  );
+}
+
+function HomeCard({
+  icon,
+  onClick,
+  text,
+  title,
+}: {
+  icon: string;
+  onClick: () => void;
+  text: string;
+  title: string;
+}) {
+  return (
+    <button
+      className="sbe-axm-card"
+      onClick={onClick}
+      style={{
+        alignItems: "center",
+        background: "#fff",
+        border: `1px solid ${LINE}`,
+        borderRadius: 14,
+        cursor: "pointer",
+        display: "flex",
+        gap: 18,
+        padding: "20px 22px",
+        textAlign: "left",
+      }}
+      type="button"
+    >
+      <div
+        style={{
+          alignItems: "center",
+          background: "#f1efea",
+          borderRadius: "50%",
+          display: "flex",
+          flexShrink: 0,
+          fontSize: 18,
+          height: 44,
+          justifyContent: "center",
+          width: 44,
+        }}
+      >
+        {icon}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 17, fontWeight: 500 }}>{title}</div>
+        <div style={{ color: MUT, fontSize: 14, marginTop: 4 }}>{text}</div>
+      </div>
+      <div style={{ color: "#8a867f", fontSize: 22 }}>›</div>
+    </button>
+  );
+}
+
+const DEVICE_W = 1280;
+
+/**
+ * Prévia no seu site (passos 3 e 4): o site de verdade na página escolhida, com cada espaço de anúncio marcado — em
+ * roxo onde o anúncio vai aparecer (com a imagem nova), tracejado os que aceitam o formato, listrado os outros — e o
+ * nome de cada um. No avulso, clicar num espaço tracejado escolhe ele.
+ */
+function LivePreview({
+  canPick,
+  draft,
+  hint,
+  onPage,
+  onPick,
+  place,
+  places,
+  site,
+  states,
+}: {
+  canPick: boolean;
+  draft: Draft;
+  hint: string;
+  onPage: (place: string) => void;
+  onPick: (slotId: string) => void;
+  place: SlotPlace | undefined;
+  places: SlotPlace[];
+  site: Site;
+  states: Map<
+    string,
+    { click: boolean; kind: "mine" | "other" | "possible"; tag: string }
+  >;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const zoom = width ? Math.min(1, width / DEVICE_W) : 0;
+  const px = (n: number) => `${Number((n / (zoom || 1)).toFixed(2))}px`;
+
+  // Os espaços onde o anúncio vai aparecer mostram a imagem nova; os outros ficam vazios (só o desenho do espaço).
+  const mine = [...states.entries()]
+    .filter(([, s]) => s.kind === "mine")
+    .map(([id]) => id);
+  const statesKey = JSON.stringify([...states.entries()]);
+  const shown = useMemo<Site>(() => {
+    const preview: AdManager = {
+      ads: draft.src.trim()
+        ? mine.map(id => ({
+            active: true,
+            format: draft.format ?? "faixa",
+            ...(draft.frame ? { frame: draft.frame } : {}),
+            id: `pv-${id}`,
+            link: "",
+            mode: "avulso" as const,
+            name: "Seu anúncio",
+            pages: [],
+            pagesMode: "all" as const,
+            slotId: id,
+            src: draft.src.trim(),
+            typeId: null,
+          }))
+        : [],
+      types: [],
+    };
+    return {
+      ...site,
+      theme: {
+        ...site.theme,
+        adManager: serializeAdManager(preview),
+        ads: "on",
+      },
+    };
+  }, [site, statesKey, draft.src, draft.frame]);
+
+  // Marca cada espaço desenhado com o estado e o nome (o CSS abaixo desenha contorno, tracejado e etiqueta).
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    for (const el of wrap.querySelectorAll<HTMLElement>("[data-ad-slot]")) {
+      const s = states.get(el.dataset.adSlot ?? "");
+      const target = el.querySelector<HTMLElement>(".sb-ad-box") ?? el;
+      target.dataset.axpv = s?.kind ?? "other";
+      target.dataset.axtag = s?.tag ?? "Anúncio";
+      el.dataset.axclick = s?.click ? "1" : "";
+    }
+    // Dentro da prévia o navegador pode não carregar as imagens "lazy": carregam já.
+    for (const img of wrap.querySelectorAll<HTMLImageElement>(
+      'img[loading="lazy"]'
+    ))
+      img.loading = "eager";
+  });
+
+  // Ao trocar de página (ou de escolha), rola até o anúncio — ou até o primeiro espaço que aceita o formato.
+  const firstKey = `${place?.place}|${mine.join(",")}|${zoom > 0}`;
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!(wrap && zoom)) return;
+    const go = () => {
+      const el =
+        wrap.querySelector<HTMLElement>('[data-axpv="mine"]') ??
+        wrap.querySelector<HTMLElement>('[data-axpv="possible"]');
+      if (!el) return;
+      const top =
+        el.getBoundingClientRect().top -
+        wrap.getBoundingClientRect().top +
+        wrap.scrollTop;
+      const fits =
+        top + el.getBoundingClientRect().height + 20 <= wrap.clientHeight;
+      wrap.scrollTo({
+        behavior: "smooth",
+        top: fits ? 0 : Math.max(0, top - 60),
+      });
+    };
+    const timers = [80, 700].map(ms => setTimeout(go, ms));
+    return () => {
+      for (const t of timers) clearTimeout(t);
+    };
+  }, [firstKey]);
+
+  const onClickCapture = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!canPick) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-ad-slot]");
+    const id = el?.dataset.adSlot;
+    if (id && states.get(id)?.click) onPick(id);
+  };
+
+  const tag = `position:absolute;left:${px(4)};top:${px(4)};z-index:3;font:500 ${px(10)}/${px(14)} Roboto,system-ui,sans-serif;padding:${px(1)} ${px(6)};border-radius:999px;white-space:nowrap;max-width:calc(100% - ${px(8)});overflow:hidden;text-overflow:ellipsis;content:attr(data-axtag);pointer-events:none;letter-spacing:0;text-transform:none`;
+  const css = [
+    `.sbe-axm-live [data-axpv]{position:relative;border-radius:${px(4)};box-sizing:border-box}`,
+    ".sbe-axm-live [data-axpv] .sb-ad-ph{font-size:0;border:0;background:transparent}",
+    `.sbe-axm-live [data-axpv]::after{${tag}}`,
+    `.sbe-axm-live [data-axpv="mine"]{outline:${px(3)} solid ${VIOLET};outline-offset:${px(2)};background:#efecfb}`,
+    `.sbe-axm-live [data-axpv="mine"]::after{background:${VIOLET};color:#fff}`,
+    `.sbe-axm-live [data-axpv="possible"]{border:${px(2)} dashed ${VIOLET};background:#f5f3fd}`,
+    `.sbe-axm-live [data-axpv="possible"]::after{background:#fff;color:${VIOLET}}`,
+    `.sbe-axm-live [data-axpv="other"]{background:repeating-linear-gradient(135deg,#f3f1ec 0 ${px(6)},#ebe8e2 ${px(6)} ${px(12)})}`,
+    `.sbe-axm-live [data-axpv="other"]::after{background:#fff;color:#8a867f}`,
+    `.sbe-axm-live [data-axpv="other"] img,.sbe-axm-live [data-axpv="other"] video,.sbe-axm-live [data-axpv="other"] iframe,.sbe-axm-live [data-axpv="possible"] img,.sbe-axm-live [data-axpv="possible"] video,.sbe-axm-live [data-axpv="possible"] iframe{visibility:hidden}`,
+    ".sbe-axm-live [data-ad-slot]{cursor:default}",
+    `.sbe-axm-live [data-axclick="1"],.sbe-axm-live [data-axclick="1"] *{cursor:pointer}`,
+  ].join("");
+
+  const slug = (place?.path ?? "/").replace(/^\/+/, "");
+  return (
+    <div
+      style={{
+        background: "#fff",
+        border: `1px solid ${LINE}`,
+        borderRadius: 14,
+        overflow: "hidden",
+        position: "sticky",
+        top: 0,
+      }}
+    >
+      <div
+        style={{
+          borderBottom: "1px solid #ebe8e2",
+          display: "flex",
+          flexDirection: "column",
+          gap: 10,
+          padding: "12px 14px",
+        }}
+      >
+        <div>
+          <div style={{ alignItems: "center", display: "flex", gap: 8 }}>
+            <span
+              style={{
+                background: "#2f9e5b",
+                borderRadius: "50%",
+                height: 8,
+                width: 8,
+              }}
+            />
+            <span style={{ fontSize: 15, fontWeight: 500 }}>
+              Prévia no seu site
+            </span>
+          </div>
+          <div
+            style={{
+              color: MUT,
+              fontSize: 13,
+              marginTop: 3,
+              textWrap: "pretty",
+            }}
+          >
+            É assim que a página aparece para quem visita. {hint}
+          </div>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {places.map(p => (
+            <button
+              key={p.place}
+              onClick={() => onPage(p.place)}
+              style={{
+                ...pill(p.place === place?.place),
+                fontSize: 13,
+                height: 30,
+                padding: "0 12px",
+              }}
+              type="button"
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        style={{
+          alignItems: "center",
+          background: "#f3f1ec",
+          borderBottom: "1px solid #ebe8e2",
+          display: "flex",
+          gap: 6,
+          padding: "8px 12px",
+        }}
+      >
+        {[0, 1, 2].map(i => (
+          <span
+            key={i}
+            style={{
+              background: "#d6d2cb",
+              borderRadius: "50%",
+              height: 8,
+              width: 8,
+            }}
+          />
+        ))}
+        <span
+          style={{
+            alignItems: "center",
+            background: "#fff",
+            borderRadius: 6,
+            color: MUT,
+            display: "flex",
+            flex: 1,
+            fontFamily: mono,
+            fontSize: 11,
+            height: 22,
+            marginLeft: 6,
+            overflow: "hidden",
+            padding: "0 8px",
+            whiteSpace: "nowrap",
+          }}
+        >
+          seusite.com.br/{slug}
+        </span>
+      </div>
+      <div
+        className="sbe-axm-live"
+        onClickCapture={onClickCapture}
+        ref={wrapRef}
+        style={{ maxHeight: 560, overflow: "auto" }}
+      >
+        <style>{css}</style>
+        {zoom && place ? (
+          <div
+            className="sbe-post-frame"
+            style={{ background: site.theme.bg, width: DEVICE_W, zoom }}
+          >
+            <SiteRenderer
+              frameQueries
+              key={place.path}
+              mode="edit"
+              path={place.path}
+              site={shown}
+            />
+          </div>
+        ) : (
+          <div style={{ height: 320 }} />
+        )}
+      </div>
+      <div
+        style={{
+          borderTop: "1px solid #ebe8e2",
+          color: MUT,
+          display: "flex",
+          flexWrap: "wrap",
+          fontSize: 12,
+          gap: 14,
+          padding: "10px 14px",
+        }}
+      >
+        <Legend swatch={{ background: VIOLET }}>Seu anúncio</Legend>
+        <Legend swatch={{ border: `2px dashed ${VIOLET}` }}>
+          Espaço que aceita este formato
+        </Legend>
+        <Legend swatch={{ background: "#e2ded6" }}>Outros espaços</Legend>
+      </div>
+    </div>
+  );
+}
+
+function Legend({
+  children,
+  swatch,
+}: {
+  children: ReactNode;
+  swatch: CSSProperties;
+}) {
+  return (
+    <span style={{ alignItems: "center", display: "flex", gap: 6 }}>
+      <span
+        style={{
+          borderRadius: 3,
+          boxSizing: "border-box",
+          height: 12,
+          width: 12,
+          ...swatch,
+        }}
+      />
+      {children}
+    </span>
+  );
+}

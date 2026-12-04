@@ -1,0 +1,446 @@
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import {
+  type AdFormat,
+  type AdManager,
+  type AdType,
+  type ManagedAd,
+  postSlotId,
+} from "../blocks/ad-manager.js";
+import {
+  AD_KEYS,
+  type AdItem,
+  type AdKey,
+  type AdSpec,
+  adPagesOf,
+  adSpec,
+  adSpots,
+  globalAds,
+  isPostAdKey,
+  postAdMedia,
+  postAdsRule,
+  sideAdCount,
+} from "../blocks/ads.js";
+import { categoryPath, postPath } from "../blocks/helpers.js";
+import type { Site } from "../model/index.js";
+import { SiteRenderer } from "../renderer/SiteRenderer.js";
+import { layoutPostAds } from "./PostAdsPanel.js";
+import { findBlock } from "./tree.js";
+
+/**
+ * Espaços de anúncio do site inteiro para o modal Anúncios (`editor/AdsModal.tsx`) e a conversão dos anúncios antigos
+ * para o gerenciador (`blocks/ad-manager.ts`). Os espaços saem dos próprios blocos: cada página (e uma categoria e um
+ * post, que valem por todos) é desenhada fora da tela e o `[data-ad-slot]` de cada `AdBox` vira um espaço.
+ */
+
+/** Formato do anúncio: o tamanho da imagem e em quais espaços ela pode entrar. */
+export interface AdFormatInfo {
+  desc: string;
+  /** Desenho do cartão: onde o anúncio fica na página de exemplo (em %). */
+  icon: { height: string; left: string; top: string; width: string };
+  id: AdFormat;
+  name: string;
+}
+
+export const FORMAT_INFO: AdFormatInfo[] = [
+  {
+    desc: "Banner horizontal no topo ou entre os blocos da página.",
+    icon: { height: "14%", left: "6%", top: "14%", width: "88%" },
+    id: "faixa",
+    name: "Faixa larga",
+  },
+  {
+    desc: "Coluna da direita, ao lado do conteúdo.",
+    icon: { height: "76%", left: "70%", top: "14%", width: "24%" },
+    id: "lateral",
+    name: "Lateral",
+  },
+  {
+    desc: "Dentro dos posts, ao lado do 1º parágrafo.",
+    icon: { height: "30%", left: "66%", top: "30%", width: "26%" },
+    id: "quadrado",
+    name: "Quadrado",
+  },
+  {
+    desc: "Dentro dos posts, entre os parágrafos.",
+    icon: { height: "13%", left: "8%", top: "46%", width: "56%" },
+    id: "texto",
+    name: "No meio do texto",
+  },
+];
+
+export const formatInfo = (id: AdFormat): AdFormatInfo =>
+  FORMAT_INFO.find(f => f.id === id) ?? (FORMAT_INFO[0] as AdFormatInfo);
+
+/** Tamanho ideal da imagem no formato (os mesmos do CSS dos anúncios: ver `adSpec`). */
+export function formatSpec(site: Site, id: AdFormat): AdSpec {
+  if (id === "lateral")
+    return adSpec("side", site.theme, sideAdCount(site.theme, 1));
+  if (id === "quadrado") return adSpec("square", site.theme);
+  return adSpec("banner", site.theme);
+}
+
+export const formatSizeText = (spec: AdSpec) => `${spec.w} × ${spec.h} px`;
+
+/** Um espaço de anúncio: um lugar numa página onde o anúncio aparece. */
+export interface AdSlot {
+  format: AdFormat;
+  id: string;
+  /** Chave antiga do anúncio (`banner`, `side`…, `postInline`): usada só para converter os anúncios antigos. */
+  legacyKey: string;
+  /** Id antigo do espaço (`data-ad-spot`), para converter a mídia própria dele. */
+  legacySpot?: string;
+  /** "Faixa larga 2", "Lateral 1º", "Meio do texto"… (numerados por formato em cada lugar). */
+  name: string;
+  /** `page:<id>`, `categories` ou `posts`. */
+  place: string;
+  /** Onde fica na página: "antes de “Vídeos curtos”", "coluna da direita, 1ª posição"… */
+  where: string;
+}
+
+export interface SlotPlace {
+  label: string;
+  /** Endereço que a prévia abre (a página, a primeira categoria ou o post mais recente). */
+  path: string;
+  place: string;
+}
+
+/** Os lugares do site que podem ter espaços: cada página, as categorias (juntas) e os posts (juntos). */
+export function slotPlaces(site: Site): SlotPlace[] {
+  const post = site.posts.find(p => p.status === "published") ?? site.posts[0];
+  const cat = site.categories[0];
+  return [
+    ...site.pages.map(p => ({
+      label: p.title || (p.slug ? p.slug : "Início"),
+      path: p.slug ? `/${p.slug}/` : "/",
+      place: `page:${p.id}`,
+    })),
+    ...(cat
+      ? [{ label: "Categorias", path: categoryPath(cat), place: "categories" }]
+      : []),
+    ...(post ? [{ label: "Posts", path: postPath(post), place: "posts" }] : []),
+  ];
+}
+
+const SIDE_ORDER: Record<string, number> = { side: 1, side2: 2, side3: 3 };
+
+/** Espaço de dentro do texto dos posts (o mesmo em todos os posts), com a regra de agora em "onde fica". */
+function postSlot(site: Site, key: "postInline" | "postSide"): AdSlot {
+  const rule = postAdsRule(site, undefined, layoutPostAds(site));
+  return key === "postInline"
+    ? {
+        format: "texto",
+        id: postSlotId(key),
+        legacyKey: key,
+        name: "Meio do texto",
+        place: "posts",
+        where: rule.count
+          ? `a cada ${rule.every} parágrafo${rule.every === 1 ? "" : "s"}, até ${rule.count} ${rule.count === 1 ? "vez" : "vezes"}`
+          : "desligado na regra dos posts (0 anúncios no texto)",
+      }
+    : {
+        format: "quadrado",
+        id: postSlotId(key),
+        legacyKey: key,
+        name: "Ao lado do 1º parágrafo",
+        place: "posts",
+        where: rule.side
+          ? "à direita do 1º parágrafo"
+          : "desligado na regra dos posts",
+      };
+}
+
+/** Os espaços que um lugar desenhou (`root` = o HTML da página), na ordem da página. */
+export function scanSlots(
+  root: ParentNode,
+  site: Site,
+  place: SlotPlace,
+  labelOf: (type: string) => string
+): AdSlot[] {
+  const seen = new Set<string>();
+  const out: AdSlot[] = [];
+  const count: Partial<Record<AdFormat, number>> = {};
+  for (const el of root.querySelectorAll<HTMLElement>("[data-ad-slot]")) {
+    const id = el.dataset.adSlot ?? "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const key = el.dataset.adKey ?? "";
+    if (key === "postInline" || key === "postSide") {
+      out.push(postSlot(site, key));
+      continue;
+    }
+    const format: AdFormat =
+      key === "postInline"
+        ? "texto"
+        : key === "postSide" || el.classList.contains("sb-ad-square")
+          ? "quadrado"
+          : el.classList.contains("sb-ad-side")
+            ? "lateral"
+            : "faixa";
+    const n = (count[format] ?? 0) + 1;
+    count[format] = n;
+    const name =
+      format === "faixa"
+        ? `Faixa larga ${n}`
+        : format === "lateral"
+          ? `Lateral ${n}º`
+          : `Quadrado ${n}`;
+    let where = "";
+    {
+      const host = el.closest<HTMLElement>("[data-block-id]");
+      const type = host?.dataset.blockType ?? "";
+      if (type === "adSlot") {
+        // Bloco "Anúncio" sozinho: diz o que vem embaixo dele ("antes de “Vídeos curtos”").
+        const sib = (start: Element | null, dir: "next" | "prev") => {
+          let at = start;
+          while (at && !(at as HTMLElement).dataset?.blockType)
+            at =
+              dir === "next"
+                ? at.nextElementSibling
+                : at.previousElementSibling;
+          return at as HTMLElement | null;
+        };
+        const next = sib(host?.nextElementSibling ?? null, "next");
+        const prev = sib(host?.previousElementSibling ?? null, "prev");
+        where = !prev
+          ? "topo da página"
+          : next?.dataset.blockType
+            ? `antes de “${labelOf(next.dataset.blockType)}”`
+            : "no fim da página";
+      } else if (format === "lateral" && SIDE_ORDER[key]) {
+        where = `coluna da direita, ${SIDE_ORDER[key]}ª posição`;
+      } else {
+        where = type ? labelOf(type) : "";
+      }
+    }
+    out.push({
+      format,
+      id,
+      legacyKey: key,
+      legacySpot: el.dataset.adSpot,
+      name,
+      place: place.place,
+      where,
+    });
+  }
+  return out;
+}
+
+/**
+ * Todos os espaços do site: cada lugar desenhado fora da tela (anúncios ligados, como no editor), lido e descartado.
+ * Só no navegador.
+ */
+export function collectAdSlots(
+  site: Site,
+  labelOf: (type: string) => string
+): AdSlot[] {
+  if (typeof document === "undefined") return [];
+  const shown: Site = { ...site, theme: { ...site.theme, ads: "on" } };
+  const out: AdSlot[] = [];
+  const seen = new Set<string>();
+  for (const place of slotPlaces(site)) {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      flushSync(() =>
+        root.render(
+          createElement(SiteRenderer, {
+            mode: "edit",
+            path: place.path,
+            site: shown,
+            skipFonts: true,
+            skipFxRuntime: true,
+          })
+        )
+      );
+      const found = scanSlots(host, site, place, labelOf);
+      // Post curto (ou regra desligada) não desenha os anúncios do texto, mas o espaço existe em todo post.
+      if (
+        place.place === "posts" &&
+        host.querySelector('[data-block-type="postContent"]')
+      )
+        found.push(postSlot(site, "postSide"), postSlot(site, "postInline"));
+      for (const slot of found)
+        if (!seen.has(slot.id)) {
+          seen.add(slot.id);
+          out.push(slot);
+        }
+    } catch {
+      // Página que não desenha fora do editor: fica sem espaços na lista.
+    } finally {
+      root.unmount();
+    }
+  }
+  return out;
+}
+
+const SAFE_SRC = /^(https?:\/\/|\/)/i;
+const NUMBER = /^Anúncio (\d+)$/;
+const TYPE_NUMBER = /^Tipo (\d+)$/;
+
+/** Próximo "Anúncio N" (um a mais que o maior número usado). */
+export function nextAdNumber(m: AdManager): number {
+  return (
+    m.ads.reduce(
+      (max, a) => Math.max(max, Number(NUMBER.exec(a.name.trim())?.[1] ?? 0)),
+      0
+    ) + 1
+  );
+}
+
+/** Próximo "Tipo N". */
+export function nextTypeNumber(m: AdManager): number {
+  return (
+    m.types.reduce(
+      (max, t) =>
+        Math.max(max, Number(TYPE_NUMBER.exec(t.name.trim())?.[1] ?? 0)),
+      0
+    ) + 1
+  );
+}
+
+let idSeq = 0;
+/** Id novo (anúncio ou tipo). */
+export const newId = (prefix: string) =>
+  `${prefix}${Date.now().toString(36)}${(idSeq++).toString(36)}`;
+
+const FORMAT_ORDER: AdFormat[] = ["faixa", "lateral", "quadrado", "texto"];
+const KEY_ORDER = [...AD_KEYS, "postSide", "postInline"];
+
+/**
+ * Converte os anúncios antigos (`theme.adsConfig` e blocos "Anúncio") para o gerenciador, para o site continuar
+ * mostrando o mesmo: um tipo por posição antiga e formato (ex.: todas as faixas do topo = Tipo 1, a lateral 1º =
+ * Tipo 2); cada mídia do rodízio vira um anúncio do tipo (com as páginas dela); o anúncio fixo de um bloco
+ * ("Anúncio 1"), a mídia própria de um espaço e a do bloco (fora do portal) viram anúncios avulsos naquele espaço.
+ */
+export function migrateAds(site: Site, slots: AdSlot[]): AdManager {
+  const types: AdType[] = [];
+  const ads: ManagedAd[] = [];
+  const legacyOf = new Map<string, string>();
+  const groups = new Map<string, AdSlot[]>();
+  for (const s of slots) {
+    const k = `${s.format}|${s.legacyKey}`;
+    groups.set(k, [...(groups.get(k) ?? []), s]);
+  }
+  const ordered = [...groups.entries()].sort(([a], [b]) => {
+    const [fa = "", ka = ""] = a.split("|");
+    const [fb = "", kb = ""] = b.split("|");
+    return (
+      FORMAT_ORDER.indexOf(fa as AdFormat) -
+        FORMAT_ORDER.indexOf(fb as AdFormat) ||
+      KEY_ORDER.indexOf(ka) - KEY_ORDER.indexOf(kb)
+    );
+  });
+  const general = globalAds(site.theme);
+  const inPosts = postAdMedia(site.theme);
+  const cfgOf = (key: string) =>
+    isPostAdKey(key)
+      ? inPosts[key]
+      : (AD_KEYS as readonly string[]).includes(key)
+        ? general[key as AdKey]
+        : undefined;
+  for (const [k, list] of ordered) {
+    const [format = "faixa", key = ""] = k.split("|");
+    const id = newId("t");
+    types.push({
+      format: format as AdFormat,
+      id,
+      name: `Tipo ${types.length + 1}`,
+      seconds: cfgOf(key)?.seconds ?? 6,
+      slots: list.map(s => s.id),
+    });
+    legacyOf.set(id, key);
+  }
+
+  let n = 0;
+  const nameOf = (item: AdItem) => item.name?.trim() || `Anúncio ${++n}`;
+  // Os nomes já usados ("Anúncio 3") continuam; os novos vêm depois do maior.
+  for (const k of [...AD_KEYS, "postSide", "postInline"] as const)
+    for (const item of cfgOf(k)?.items ?? [])
+      n = Math.max(n, Number(NUMBER.exec(item.name?.trim() ?? "")?.[1] ?? 0));
+  const named = new Map<string, string>();
+  const adOf = (
+    item: AdItem,
+    link: string,
+    format: AdFormat,
+    rest: Pick<ManagedAd, "mode" | "pages" | "pagesMode" | "slotId" | "typeId">
+  ): ManagedAd => {
+    const key = `${item.src}\n${item.name ?? ""}`;
+    const name = named.get(key) ?? nameOf(item);
+    named.set(key, name);
+    return {
+      active: true,
+      format,
+      ...(item.frame ? { frame: item.frame } : {}),
+      id: newId("a"),
+      link: item.link?.trim() || link,
+      name,
+      src: item.src.trim(),
+      ...rest,
+    };
+  };
+
+  // O rodízio de cada posição: cada mídia vira um anúncio do tipo.
+  for (const t of types) {
+    const cfg = cfgOf(legacyOf.get(t.id) ?? "");
+    for (const item of cfg?.items ?? []) {
+      if (!SAFE_SRC.test(item.src.trim())) continue;
+      const pages = adPagesOf(site, item.pages);
+      ads.push(
+        adOf(item, cfg?.link ?? "", t.format, {
+          mode: "grupo",
+          pages,
+          pagesMode: pages.length ? "some" : "all",
+          slotId: null,
+          typeId: t.id,
+        })
+      );
+    }
+  }
+
+  // O que valia só num espaço vira um anúncio avulso nele.
+  const own = adSpots(site.theme);
+  const portal = site.theme.variant === "portal";
+  for (const s of slots) {
+    const avulso = (item: AdItem, link: string) =>
+      ads.push(
+        adOf(item, link, s.format, {
+          mode: "avulso",
+          pages: [],
+          pagesMode: "all",
+          slotId: s.id,
+          typeId: null,
+        })
+      );
+    const spot = s.legacySpot ? own[s.legacySpot] : undefined;
+    const spotItem = spot?.items.find(i => SAFE_SRC.test(i.src.trim()));
+    if (spot && spotItem) {
+      avulso(spotItem, spot.link);
+      continue;
+    }
+    const blockId = s.id.slice(s.id.indexOf("|") + 1, s.id.lastIndexOf(":"));
+    const block = s.id.includes("|@") ? undefined : findBlock(site, blockId);
+    if (block?.type !== "adSlot") continue;
+    const items = Array.isArray(block.props.items)
+      ? (block.props.items as AdItem[])
+      : [];
+    const blockItem = items.find(i => SAFE_SRC.test(String(i.src).trim()));
+    if (!portal && blockItem) {
+      avulso(blockItem, String(block.props.link ?? ""));
+      continue;
+    }
+    const fixed = String(block.props.adName ?? "").trim();
+    if (!fixed) continue;
+    const key = s.legacyKey as AdKey;
+    const pool = [key, ...AD_KEYS.filter(k => k !== key)].flatMap(k =>
+      (general[k]?.items ?? []).map(i => ({ i, link: general[k].link }))
+    );
+    const hit = pool.find(
+      x => x.i.name?.trim() === fixed && SAFE_SRC.test(x.i.src.trim())
+    );
+    if (hit) avulso(hit.i, hit.link);
+  }
+
+  return { ads, types };
+}

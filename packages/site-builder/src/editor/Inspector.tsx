@@ -1114,7 +1114,7 @@ function AdButton({
     <div className="sbe-adrow">
       <span>
         <b>{label}</b>
-        <small>Só neste espaço desta página</small>
+        <small>Criar anúncio, meus anúncios e tipos de espaço</small>
       </span>
       <button
         className="sbe-btn"
@@ -1637,7 +1637,7 @@ export function Inspector({
             <Tip
               items={[
                 "Liga os espaços de anúncio do template: as faixas largas e os da lateral direita.",
-                "Cada espaço de cada página tem o seu anúncio: clique num espaço no site, ou abra a lista abaixo e escolha a página.",
+                "Os anúncios ficam no botão “Anúncios”: crie um e ponha em todos os espaços de um tipo (ex.: todas as faixas largas) ou num espaço só.",
               ]}
             />
             {site.theme.ads === "on" && site.theme.variant === "portal" ? (
@@ -1646,8 +1646,8 @@ export function Inspector({
             {site.theme.ads === "on" ? (
               <div className="sbe-adrow">
                 <span>
-                  <b>Anúncios de cada página</b>
-                  <small>Escolha a página e o espaço</small>
+                  <b>Anúncios</b>
+                  <small>Criar, ver e organizar os tipos de espaço</small>
                 </span>
                 <button
                   className="sbe-btn"

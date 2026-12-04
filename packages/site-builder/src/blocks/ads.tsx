@@ -1,6 +1,12 @@
 import { type CSSProperties, Fragment } from "react";
 import { z } from "zod";
 import type { Post, PostAds, Site } from "../model/index.js";
+import {
+  adManagerOf,
+  managerSlotId,
+  postSlotId,
+  slotMedia,
+} from "./ad-manager.js";
 import { defineBlock } from "./define.js";
 import { href } from "./helpers.js";
 import type { FieldDef, RenderContext } from "./types.js";
@@ -336,6 +342,16 @@ function adsConfigObject(
   }
 }
 
+/**
+ * O anúncio de dentro do post tem o que mostrar? (com o gerenciador, algum anúncio no espaço dele; senão, as mídias
+ * antigas). Sem nada, o espaço e o rótulo não aparecem no site.
+ */
+export function postAdHasMedia(site: Site, key: PostAdKey): boolean {
+  const m = adManagerOf(site.theme);
+  if (m) return slotMedia(m, postSlotId(key)).items.length > 0;
+  return postAdMedia(site.theme)[key].items.some(i => i.src.trim());
+}
+
 /** Mídias, link e tempo dos anúncios de dentro dos posts. */
 export function postAdMedia(
   theme: Record<string, string>
@@ -580,12 +596,21 @@ export function AdBox({
     : spotId
       ? SPOT_SIZE_NAMES[size]
       : AD_NAMES[key];
+  // Gerenciador de anúncios (modal Anúncios): o espaço é o lugar (as categorias juntas) + o bloco + a posição.
+  const manager = adManagerOf(ctx.site.theme);
+  const mPlace = isPostAdKey(key) ? AD_PLACE_POSTS : adPlaceOf(ctx);
+  const slotId = isPostAdKey(key)
+    ? postSlotId(key)
+    : mPlace && ctx.blockId
+      ? managerSlotId(mPlace, ctx.blockId, spot ?? key)
+      : undefined;
   if (!adsEnabled(ctx)) {
     // No editor, explica por que o espaço está vazio; no site publicado, não ocupa lugar.
     return ctx.mode === "edit" ? (
       <div
         className={`sb-ad sb-ad-${size}`}
         data-ad-key={key}
+        data-ad-slot={slotId}
         data-ad-spot={spotId}
       >
         <div className="sb-ad-box">
@@ -601,8 +626,16 @@ export function AdBox({
   let here: AdItem[];
   let baseLink: string;
   let secs: number;
-  const ownSpot = spotId ? adSpots(ctx.site.theme)[spotId] : undefined;
-  if (ownSpot) {
+  const ownSpot =
+    !manager && spotId ? adSpots(ctx.site.theme)[spotId] : undefined;
+  if (manager) {
+    // Os anúncios do espaço: o avulso dele ou os do tipo, se alternando (só os que valem nesta página).
+    const own = slotId ? slotMedia(manager, slotId) : { items: [], seconds: 6 };
+    all = own.items.filter(i => SAFE_SRC.test(i.src));
+    here = all;
+    baseLink = "";
+    secs = own.seconds;
+  } else if (ownSpot) {
     // Mídia só deste espaço (modal Anúncios → "Cada espaço").
     all = ownSpot.items.filter(i => SAFE_SRC.test(i.src));
     here = all;
@@ -622,7 +655,7 @@ export function AdBox({
     baseLink = shared.link;
     secs = shared.seconds;
   }
-  const fixed = ownSpot ? "" : adName?.trim();
+  const fixed = ownSpot || manager ? "" : adName?.trim();
   const shift = here.length ? offset % here.length : 0;
   const media = [...here.slice(shift), ...here.slice(0, shift)];
   if (media.length === 0 && ctx.mode !== "edit") return null;
@@ -695,13 +728,15 @@ export function AdBox({
   const inner =
     media.length === 0 ? (
       <div className="sb-ad-ph">
-        {all.length
-          ? `${fixed || name} — nenhuma mídia marcada para esta página; clique para escolher`
-          : fixed
-            ? `${fixed} — não existe mais (ou não tem mídia neste formato); clique para escolher outro`
-            : spotId
-              ? `${name} — clique para escolher a imagem ou o vídeo deste espaço`
-              : `${name} — clique para escolher a imagem ou o vídeo`}
+        {manager
+          ? `${name} — sem anúncio; crie um no botão “Anúncios”`
+          : all.length
+            ? `${fixed || name} — nenhuma mídia marcada para esta página; clique para escolher`
+            : fixed
+              ? `${fixed} — não existe mais (ou não tem mídia neste formato); clique para escolher outro`
+              : spotId
+                ? `${name} — clique para escolher a imagem ou o vídeo deste espaço`
+                : `${name} — clique para escolher a imagem ou o vídeo`}
       </div>
     ) : (
       media.map((item, i) => {
@@ -737,6 +772,7 @@ export function AdBox({
     <div
       className={`sb-ad sb-ad-${size}`}
       data-ad-key={key}
+      data-ad-slot={slotId}
       data-ad-spot={spotId}
       data-ads=""
       data-sec={Math.max(2, secs)}
