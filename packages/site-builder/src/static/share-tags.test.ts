@@ -109,4 +109,23 @@ describe("prévia do link (Open Graph)", () => {
     expect(meta(home, "twitter:card")).toBe("summary");
     expect(meta(home, "og:site_name")).toBe(site.name);
   });
+
+  test("sem imagem ao compartilhar: o favicon, inteiro, em cartão pequeno", async () => {
+    const site = portal();
+    site.theme.shareImage = "";
+    site.theme.favicon = "https://cdn.exemplo/s/g/b/site-builder/icone.webp";
+    const calls: unknown[] = [];
+    const files = await exportSiteToStatic(site, {
+      shareImage: (src, focus, kind) => {
+        calls.push([src, focus, kind]);
+        return { height: 630, url: "https://atlas/icone.jpg", width: 630 };
+      },
+      siteUrl: "https://portal.com.br",
+    });
+    const home = files.find(f => f.path === "index.html")?.content ?? "";
+    expect(meta(home, "og:image")).toBe("https://atlas/icone.jpg");
+    expect(meta(home, "og:image:width")).toBe("630");
+    expect(meta(home, "twitter:card")).toBe("summary");
+    expect(calls).toContainEqual([site.theme.favicon, null, "icon"]);
+  });
 });

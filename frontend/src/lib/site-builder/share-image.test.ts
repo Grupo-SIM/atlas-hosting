@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  containFit,
   coverCrop,
   isShareImageKey,
+  logoBackground,
   parseFocus,
   shareImageFor,
   storjKeyOf,
@@ -39,6 +41,11 @@ describe("imagem da prévia do link", () => {
     });
     expect(fn?.(URL_OK, null)?.url).not.toContain("f=");
     expect(fn?.("https://i.ytimg.com/vi/x/hqdefault.jpg", null)).toBeNull();
+    expect(fn?.(URL_OK, null, "icon")).toEqual({
+      height: 630,
+      url: "https://atlas.app/api/site-builder/share-image?k=site-builder%2F9f1c-capa.webp&m=icon",
+      width: 630,
+    });
     expect(shareImageFor(undefined, "atlas")).toBeUndefined();
     expect(shareImageFor("atlas.app", "atlas")).toBeUndefined();
   });
@@ -57,5 +64,35 @@ describe("imagem da prévia do link", () => {
     const wide = coverCrop(4000, 1000, { x: 50, y: 50 });
     expect(wide.resize).toEqual({ height: 630, width: 2520 });
     expect(wide.left).toBe(660);
+  });
+
+  test("logo inteiro e centralizado, com respiro", () => {
+    // 1600×297 em 1200×630: largura manda (912/1600 = 0.57) → 912×169.
+    expect(containFit(1600, 297, { height: 630, width: 1200 })).toEqual({
+      height: 169,
+      left: 144,
+      top: 231,
+      width: 912,
+    });
+    expect(containFit(1080, 1080, { height: 630, width: 630 })).toEqual({
+      height: 479,
+      left: 76,
+      top: 76,
+      width: 479,
+    });
+  });
+
+  test("fundo escuro para logo claro, branco para logo escuro", () => {
+    const px = (r: number, g: number, b: number, a: number) =>
+      Uint8Array.from([r, g, b, a]);
+    const join = (...p: Uint8Array[]) =>
+      Uint8Array.from(p.flatMap(x => [...x]));
+    expect(logoBackground(join(px(255, 255, 255, 255), px(0, 0, 0, 0)))).toBe(
+      "#111111"
+    );
+    expect(logoBackground(join(px(20, 20, 20, 255), px(0, 0, 0, 0)))).toBe(
+      "#ffffff"
+    );
+    expect(logoBackground(px(0, 0, 0, 0))).toBe("#ffffff");
   });
 });

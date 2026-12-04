@@ -59,11 +59,12 @@ export interface ExportOptions {
   /**
    * Imagem da prévia do link (WhatsApp, Facebook, Telegram…) na versão para redes — no Atlas, uma rota que entrega
    * JPEG 1200×630 com o ponto do recorte (as capas ficam em WebP, que nem todo app mostra na prévia). `null` = a
-   * imagem como está.
+   * imagem como está. `icon`: o favicon, na falta de imagem própria — inteiro, sem recorte.
    */
   shareImage?: (
     src: string,
-    focus: CoverFocus | null
+    focus: CoverFocus | null,
+    kind?: "icon"
   ) => { height: number; url: string; width: number } | null;
   /** `https://dominio` do site publicado: o endereço de cada página na prévia do link (`og:url`). */
   siteUrl?: string;
@@ -72,7 +73,7 @@ export interface ExportOptions {
 /**
  * Prévia do link (Open Graph + Twitter): sem isto, o WhatsApp e as redes pegam a primeira imagem da página (o logo).
  * Post: título, resumo e capa do post (ou a miniatura do vídeo). Páginas e categorias: o nome, a descrição do site e
- * a "Imagem ao compartilhar o link" do tema.
+ * a "Imagem ao compartilhar o link" do tema — na falta dela, o favicon.
  */
 function shareTags(
   site: Site,
@@ -89,11 +90,18 @@ function shareTags(
       : src.startsWith("/") && base
         ? base + src
         : "";
-  const raw =
+  const own =
     (post && postShareImage(post)) || site.theme.shareImage?.trim() || "";
+  // Sem imagem própria, o favicon: senão o WhatsApp pega a primeira imagem da página (o logo) e corta.
+  const icon = !own;
+  const raw = own || site.theme.favicon?.trim() || "";
   const src = absolute(raw.replace(/#.*$/, ""));
   const focus = post?.coverImage?.trim() ? coverFocusOf(post.coverImage) : null;
-  const image = src ? (options.shareImage?.(src, focus) ?? { url: src }) : null;
+  const image = src
+    ? (options.shareImage?.(src, focus, icon ? "icon" : undefined) ?? {
+        url: src,
+      })
+    : null;
   const meta = (
     key: string,
     content: string | number | undefined,
@@ -117,7 +125,11 @@ function shareTags(
     image && "height" in image ? meta("og:image:height", image.height) : "",
     image ? meta("og:image:alt", title || site.name) : "",
     post?.publishedAt ? meta("article:published_time", post.publishedAt) : "",
-    meta("twitter:card", image ? "summary_large_image" : "summary", "name"),
+    meta(
+      "twitter:card",
+      image && !icon ? "summary_large_image" : "summary",
+      "name"
+    ),
   ].join("");
 }
 

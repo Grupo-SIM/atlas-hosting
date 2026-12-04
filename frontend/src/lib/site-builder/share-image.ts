@@ -8,6 +8,9 @@ import type { CoverFocus } from "@repo/site-builder/static";
  */
 export const SHARE_IMAGE_SIZE = { height: 630, width: 1200 } as const;
 
+/** Favicon na prévia (`m=icon`): quadrado — o WhatsApp mostra como miniatura ao lado do título. */
+export const SHARE_ICON_SIZE = { height: 630, width: 630 } as const;
+
 /** Chaves que a rota aceita: imagens do Criador de Sites (envios e biblioteca), sem subir de pasta. */
 const KEY =
   /^site-builder\/[a-z0-9][a-z0-9/._-]*\.(?:webp|jpe?g|png|gif|avif)$/i;
@@ -62,21 +65,66 @@ export function shareImageFor(
 ):
   | ((
       src: string,
-      focus: CoverFocus | null
+      focus: CoverFocus | null,
+      kind?: "icon"
     ) => { height: number; url: string; width: number } | null)
   | undefined {
   const root = base?.trim().replace(/\/+$/, "");
   if (!(root && /^https?:\/\//.test(root))) return undefined;
-  return (src, focus) => {
+  return (src, focus, kind) => {
     const key = storjKeyOf(src, bucket);
     if (!key) return null;
     const params = new URLSearchParams({ k: key });
     if (focus) params.set("f", `${pad(focus.x)},${pad(focus.y)}`);
+    if (kind === "icon") params.set("m", "icon");
     return {
-      ...SHARE_IMAGE_SIZE,
+      ...(kind === "icon" ? SHARE_ICON_SIZE : SHARE_IMAGE_SIZE),
       url: `${root}/api/site-builder/share-image?${params}`,
     };
   };
+}
+
+/**
+ * Logo (imagem com transparência ou o favicon) na prévia: inteiro e centralizado com margem, em vez de recortado.
+ * `scale` é a escala que cabe em `box` com 12% de respiro em cada lado.
+ */
+export function containFit(
+  width: number,
+  height: number,
+  box: { height: number; width: number }
+): { height: number; left: number; top: number; width: number } {
+  const scale = Math.min(
+    (box.width * 0.76) / width,
+    (box.height * 0.76) / height
+  );
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  return {
+    height: h,
+    left: Math.round((box.width - w) / 2),
+    top: Math.round((box.height - h) / 2),
+    width: w,
+  };
+}
+
+/**
+ * Fundo atrás do logo transparente: branco, ou quase preto se o logo é claro (texto branco some no branco — o caso
+ * de logos feitos para cabeçalho escuro). Luminância média dos pixels visíveis, pesada pela opacidade (RGBA cru).
+ */
+export function logoBackground(rgba: Uint8Array | Buffer): string {
+  let sum = 0;
+  let weight = 0;
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    const a = (rgba[i + 3] ?? 0) / 255;
+    if (a === 0) continue;
+    const lum =
+      0.2126 * (rgba[i] ?? 0) +
+      0.7152 * (rgba[i + 1] ?? 0) +
+      0.0722 * (rgba[i + 2] ?? 0);
+    sum += lum * a;
+    weight += a;
+  }
+  return weight > 0 && sum / weight > 170 ? "#111111" : "#ffffff";
 }
 
 /**

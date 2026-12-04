@@ -1601,7 +1601,7 @@ export function Inspector({
             />
             <FieldInput
               field={{
-                help: "Aparece quando alguém manda o link do site ou de uma página no WhatsApp, Facebook ou Telegram (os posts usam a própria capa). Ideal: 1200 × 630 px. Vale depois de publicar.",
+                help: "Aparece quando alguém manda o link do site ou de uma página no WhatsApp, Facebook ou Telegram (os posts usam a própria capa). Ideal: 1200 × 630 px. Sem imagem, vai o favicon. Vale depois de publicar.",
                 key: "shareImage",
                 kind: "image",
                 label: "Imagem ao compartilhar o link",
