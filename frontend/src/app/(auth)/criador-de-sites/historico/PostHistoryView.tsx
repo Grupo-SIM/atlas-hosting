@@ -25,12 +25,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
   HISTORY_PERIODS,
   type HistoryEvent,
   type HistoryPeriod,
@@ -46,18 +40,6 @@ const ACT: Record<string, { c: string; icon: LucideIcon; label: string }> = {
 };
 const actOf = (a: string) =>
   ACT[a] ?? { c: "#a1a1aa", icon: History, label: a };
-
-const TIPS: Record<string, string> = {
-  criado: "Post novo gravado no site ao salvar o editor.",
-  endereco:
-    "O endereço (slug) do post mudou. Links para o endereço antigo passam a dar 404.",
-  excluido:
-    "Post que existia no banco e saiu do site ao salvar. Com editor novo, foi exclusão feita na tela; com editor antigo, pode ter sido sobrescrita.",
-  publicado:
-    'Site publicado de novo no mesmo endereço ("Publicar"). Guarda quantos posts foram ao ar e os 15 mais novos.',
-  titulo: "O título do post mudou. O registro guarda o título anterior.",
-  todos: "Todos os registros do período, de todas as ações.",
-};
 
 const rgba = (hex: string, a: number) => {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -331,7 +313,7 @@ export function PostHistoryView({
 
   let lastDay = "";
   return (
-    <TooltipProvider delayDuration={150}>
+    <>
       <div className="space-y-6 p-6 pb-16">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -523,33 +505,27 @@ export function PostHistoryView({
             {tabs.map(a => {
               const on = action === a;
               return (
-                <Tooltip key={a}>
-                  <TooltipTrigger asChild>
-                    <button
-                      className={`flex h-8 items-center gap-1.5 rounded-md border px-3 font-medium text-[13px] transition-colors hover:bg-muted hover:text-foreground ${
-                        on
-                          ? "border-zinc-500 bg-muted text-foreground"
-                          : "text-muted-foreground"
-                      }`}
-                      onClick={() => setAction(a)}
-                      type="button"
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{
-                          background: a === "todos" ? "#a1a1aa" : actOf(a).c,
-                        }}
-                      />
-                      {a === "todos" ? "Todos" : actOf(a).label}
-                      <span className="font-normal text-muted-foreground">
-                        {count(a)}
-                      </span>
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-[260px]" side="bottom">
-                    {TIPS[a]}
-                  </TooltipContent>
-                </Tooltip>
+                <button
+                  className={`flex h-8 items-center gap-1.5 rounded-md border px-3 font-medium text-[13px] transition-colors hover:bg-muted hover:text-foreground ${
+                    on
+                      ? "border-zinc-500 bg-muted text-foreground"
+                      : "text-muted-foreground"
+                  }`}
+                  key={a}
+                  onClick={() => setAction(a)}
+                  type="button"
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{
+                      background: a === "todos" ? "#a1a1aa" : actOf(a).c,
+                    }}
+                  />
+                  {a === "todos" ? "Todos" : actOf(a).label}
+                  <span className="font-normal text-muted-foreground">
+                    {count(a)}
+                  </span>
+                </button>
               );
             })}
           </div>
@@ -790,6 +766,6 @@ export function PostHistoryView({
           ) : null}
         </SheetContent>
       </Sheet>
-    </TooltipProvider>
+    </>
   );
 }
