@@ -70,6 +70,12 @@ describe("site-builder caddy", () => {
     expect(own).toContain("# END atlas-site a.com");
     expect(buildSiteBlock("x.sites.com", false)).toContain("x.sites.com {");
     expect(buildSiteBlock("x.sites.com", false)).not.toContain("www.");
+    // Páginas e a 404 revalidam sempre: link aberto antes da publicação não fica preso no 404 guardado.
+    expect(own).toContain("@pages path */ *.html");
+    expect(own).toContain('header @pages Cache-Control "no-cache"');
+    expect(own).toMatch(
+      /handle_errors \{\n\t\theader Cache-Control "no-cache"/
+    );
   });
 
   test("script só mexe em /srv/www/<dominio> e no Caddyfile.base, com lock e backup", () => {

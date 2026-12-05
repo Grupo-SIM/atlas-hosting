@@ -664,6 +664,10 @@ Caddyfile base em `/opt/caddy/Caddyfile.base`. Para cada site o script remoto (`
    O arquivo é regravado no mesmo inode, então funciona mesmo montado no container.
 
 O bloco serve `root * /srv/www/<dominio>` com `file_server`, gzip e `404.html`; `www.` só entra em domínio próprio.
+As páginas (`*/`, `*.html`) e a 404 saem com `Cache-Control: no-cache` (o navegador guarda, mas revalida pelo ETag e
+recebe 304 se nada mudou). Sem cabeçalho, o navegador usava o cache heurístico: quem abria o link de um post antes de
+ele ser publicado continuava vendo o 404 guardado por vários minutos depois da publicação. As páginas de manutenção e de
+suspensão também são `no-cache`. Um site já publicado só recebe o bloco novo na próxima publicação.
 O HTTPS é automático (Let's Encrypt no primeiro acesso, depois do DNS propagar) — não há passo de certificado.
 **O script não recarrega o Caddy**: o caddy-docker-proxy relê o arquivo base no próximo ciclo de polling
 (`--polling-interval`, 30 s por padrão). Se as VPS usarem outro valor ou desligarem o polling, o site só aparece

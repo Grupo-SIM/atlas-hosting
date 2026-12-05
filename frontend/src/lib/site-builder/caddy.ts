@@ -26,6 +26,15 @@ export function assertValidRoot(root: string): string {
   return clean;
 }
 
+/**
+ * Páginas (HTML) sempre conferidas com o servidor antes de usar a cópia guardada (`no-cache` = guarda, mas revalida
+ * pelo ETag; volta 304 quando nada mudou). Sem isso o navegador aplica o cache heurístico (10% da idade do arquivo):
+ * quem abriu o link de um post antes da publicação continuava vendo a página 404 por vários minutos depois de o post
+ * ir ao ar. Imagens, CSS e JS seguem com o comportamento padrão.
+ */
+const PAGES_NO_CACHE = `@pages path */ *.html
+	header @pages Cache-Control "no-cache"`;
+
 /** Caddyfile base lido pelo caddy-docker-proxy; os blocos dos sites são acrescentados a ele. */
 export const CADDYFILE_BASE = "/opt/caddy/Caddyfile.base";
 
@@ -49,9 +58,11 @@ export function buildSiteBlock(
 ${hosts} {
 	root * ${siteDir(domain, caddyRoot)}
 	encode gzip
+	${PAGES_NO_CACHE}
 	file_server
 
 	handle_errors {
+		header Cache-Control "no-cache"
 		rewrite * /404.html
 		file_server
 	}
@@ -174,6 +185,7 @@ export function buildSuspendedBlock(
 ${hosts} {
 	root * ${suspendedDir(caddyRoot)}
 	encode gzip
+	header Cache-Control "no-cache"
 
 	handle {
 		rewrite * /index.html
@@ -244,6 +256,7 @@ export function buildMaintenanceBlock(
 ${hosts} {
 	root * ${maintenanceDir(domain, caddyRoot)}
 	encode gzip
+	header Cache-Control "no-cache"
 
 	handle {
 		rewrite * /index.html
