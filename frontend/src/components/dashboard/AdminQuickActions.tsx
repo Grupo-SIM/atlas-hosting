@@ -1,4 +1,4 @@
-import { Crown, Globe, Server, Ticket, Users } from "lucide-react";
+import { Crown, Globe, History, Server, Ticket, Users } from "lucide-react";
 import { MotionDiv } from "./MotionDiv";
 import {
   containerVariants,
@@ -17,12 +17,16 @@ export function AdminQuickActions({
   allowed?: "all" | string[];
 }) {
   const show = (area: string) => allowed === "all" || allowed.includes(area);
-  const infra = [
-    "admin_vps",
-    "admin_suppliers",
-    "admin_vps_plans",
-    "admin_exclusivity",
-  ].some(show);
+  // Histórico dos posts: só admin completo (mostra conteúdo e e-mails de todos os sites).
+  const fullAdmin = allowed === "all";
+  const infra =
+    fullAdmin ||
+    [
+      "admin_vps",
+      "admin_suppliers",
+      "admin_vps_plans",
+      "admin_exclusivity",
+    ].some(show);
   const clients = ["admin_users", "admin_affiliates", "admin_vouchers"].some(
     show
   );
@@ -85,6 +89,17 @@ export function AdminQuickActions({
                 pattern="waves"
                 subtitle="Templates com exclusividade, preços e revendas"
                 title="Exclusividade de templates"
+              />
+            )}
+
+            {fullAdmin && (
+              <QuickActionCard
+                gradient="from-zinc-500 to-zinc-700"
+                href="/admin/historico-posts"
+                Icon={History}
+                pattern="grid"
+                subtitle="Quem criou, excluiu ou publicou cada post dos sites"
+                title="Histórico dos posts"
               />
             )}
           </div>
