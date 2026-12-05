@@ -55,13 +55,22 @@ interface SiteRow extends HistorySite {
   ownerId: string;
 }
 
-/** Sites que têm algum registro, com o domínio publicado quando houver. */
-export async function listHistorySites(): Promise<SiteRow[]> {
-  const withEvents = await db
-    .selectDistinct({ siteId: pgBuilderPostEvent.siteId })
-    .from(pgBuilderPostEvent);
-  const siteIds = withEvents.map(r => r.siteId);
-  if (siteIds.length === 0) return [];
+/**
+ * Sites que a pessoa vê no histórico: o dono, todos os dele (mesmo sem registro ainda); o admin (`ownerId`
+ * ausente), todos os que têm algum registro. Vem com o domínio publicado quando houver.
+ */
+export async function listHistorySites(ownerId?: string): Promise<SiteRow[]> {
+  let filter = ownerId ? eq(pgBuilderSite.userId, ownerId) : undefined;
+  if (!ownerId) {
+    const withEvents = await db
+      .selectDistinct({ siteId: pgBuilderPostEvent.siteId })
+      .from(pgBuilderPostEvent);
+    if (withEvents.length === 0) return [];
+    filter = inArray(
+      pgBuilderSite.id,
+      withEvents.map(r => r.siteId)
+    );
+  }
   const rows = await db
     .select({
       domain: pgBuilderPublication.domain,
@@ -74,7 +83,7 @@ export async function listHistorySites(): Promise<SiteRow[]> {
       pgBuilderPublication,
       eq(pgBuilderPublication.siteId, pgBuilderSite.id)
     )
-    .where(inArray(pgBuilderSite.id, siteIds));
+    .where(filter);
   return rows
     .map(s => ({
       id: s.id,
@@ -98,7 +107,17 @@ export async function loadPostHistory(input: {
     // "Mantido" é diagnóstico da proteção do salvamento: fica no banco, fora desta tela.
     ne(pgBuilderPostEvent.action, "mantido"),
   ];
-  if (input.siteId) where.push(eq(pgBuilderPostEvent.siteId, input.siteId));
+  // Nunca fora dos sites da lista (que já é só o que a pessoa pode ver): "Todos os sites" é a lista inteira.
+  const allowed = input.sites.map(x => x.id);
+  if (input.siteId && !allowed.includes(input.siteId))
+    throw new Error("Site fora do histórico desta conta.");
+  if (allowed.length === 0)
+    return { current: [], events: [], sites, truncated: false };
+  where.push(
+    input.siteId
+      ? eq(pgBuilderPostEvent.siteId, input.siteId)
+      : inArray(pgBuilderPostEvent.siteId, allowed)
+  );
   const rows = await db
     .select({
       action: pgBuilderPostEvent.action,

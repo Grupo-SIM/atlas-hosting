@@ -95,7 +95,7 @@ export function AdminQuickActions({
             {fullAdmin && (
               <QuickActionCard
                 gradient="from-zinc-500 to-zinc-700"
-                href="/admin/historico-posts"
+                href="/criador-de-sites/historico"
                 Icon={History}
                 pattern="grid"
                 subtitle="Quem criou, excluiu ou publicou cada post dos sites"

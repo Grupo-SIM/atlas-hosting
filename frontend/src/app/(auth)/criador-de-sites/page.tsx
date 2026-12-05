@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { desc, eq, sql } from "drizzle-orm";
-import { Crown, LayoutTemplate, PenLine, Plus } from "lucide-react";
+import { Crown, History, LayoutTemplate, PenLine, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -100,6 +100,15 @@ export default async function SiteBuilderPage({
             </div>
             <div className="flex flex-wrap gap-2">
               {canBrowse ? <ClientSitesModal canEdit={canEditClients} /> : null}
+              {mySites.length > 0 || user.isAdmin === true ? (
+                <Link
+                  className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
+                  href="/criador-de-sites/historico"
+                >
+                  <History className="size-[15px]" />
+                  Histórico dos posts
+                </Link>
+              ) : null}
               <Link
                 className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
                 href="/criador-de-sites/exclusividades"

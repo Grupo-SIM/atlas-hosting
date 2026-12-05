@@ -62,6 +62,9 @@ contas que só **criam, editam, excluem e publicam posts** nos sites que ele mar
   um post e, com um post aberto, os do layout dos posts (o `postHeader` mostra título e capa: duplo clique no título e
   troca da imagem gravam no post); `edit()` recusa qualquer mudança fora dos posts (`onlyPostsChanged`). Sem IA, Elementos, Camadas, Mídia,
   Anúncios, Manutenção e "Restaurar original".
+- **Histórico dos posts** (`/criador-de-sites/historico`, `builder_post_events`): o dono vê os próprios sites, o admin
+  todos os que têm registro; subconta é redirecionada (a tela mostra e-mails das outras contas). `loadPostHistory`
+  recusa site fora da lista de `listHistorySites`. `/admin/historico-posts` só redireciona para lá.
 
 ## Falta (fase B)
 
