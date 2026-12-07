@@ -68,7 +68,7 @@ export interface WidgetsHoroscope {
   link?: string;
   /** Nome do signo em português ("Leão"). */
   sign: string;
-  /** "fonte: …" do rodapé. */
+  /** Não é mais enviado nem mostrado (o card do horóscopo não tem rodapé de fonte); só em dados salvos antigos. */
   source?: string;
   text: string;
   /** O signo (`SIGNS[].value`), para marcar o ícone na grade. */

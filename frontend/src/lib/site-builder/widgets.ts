@@ -239,15 +239,12 @@ export async function loadWidgets(query: {
         24 * 60 * 60_000,
         () => translate(en.text)
       );
+      // Sem "fonte: …": no card do horóscopo o rodapé não aparece (a fonte fica só na economia). Sem `source`, o script
+      // dos sites já publicados também limpa o rodapé que veio no HTML antigo.
       return {
         date: en.date,
         link: horoscopeLink(sign.value),
-        ...(pt
-          ? {
-              source: "fonte: Free Horoscope API · tradução automática",
-              text: pt,
-            }
-          : { source: "fonte: Free Horoscope API", text: en.text }),
+        text: pt ?? en.text,
       };
     })(),
   ]);

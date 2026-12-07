@@ -119,7 +119,7 @@ ficam em WebP, que o WhatsApp nem sempre mostra. Posts publicados antes só ganh
 pontos, %, "Moedas | Compra", "atualizado …" e "fonte: …"; sem o Yahoo, o dólar vira o destaque), placar da ESPN (`?dates=` de Brasília, até 3 ligas;
 escudos por `espnLogo`, 64px pelo `combiner` do CDN; 3 jogos e o resto em "Mais jogos", um `<details>` que mostra os
 `.sb-hub-game-x` por `:has()`, sem JS) e freehoroscopeapi.com (inglês) traduzido pelo MyMemory (se o tradutor recusar,
-sai o inglês e ele fica em pausa 30 min). A grade de signos (`data-sign`) só funciona no site publicado: o
+sai o inglês e ele fica em pausa 30 min). O card do horóscopo **não mostra "fonte: …"** (só a economia mostra): a API não manda `source` e o rodapé vazio some pelo CSS (`.sb-hub-foot:empty`). A grade de signos (`data-sign`) só funciona no site publicado: o
 `widgetsScript` pede a rota com o signo clicado. Modo manual: `splitMatch` separa o jogo digitado. A leitura é pura em `blocks/hub-widgets.ts`; a busca com cache (5 min, 2 min, 1 dia por signo) em
 `frontend/src/lib/site-builder/widgets.ts`, servida pela rota pública `app/api/site-builder/widgets` (CORS aberto). O editor
 grava em `feed` pelo `onLoadWidgets` (a cada 10 min ou ao mudar signo/ligas); a publicação usa `withFreshWidgets`; o site

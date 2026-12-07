@@ -1008,7 +1008,8 @@ const hubWidgets = defineBlock(
                 </div>
               ) : null}
               <small className="sb-hub-foot" data-w="horo-note">
-                {auto ? (horo?.source ?? "") : p.horoNote}
+                {/* Automático: sem "fonte: …" no horóscopo (fica vazio e o CSS esconde). */}
+                {auto ? "" : p.horoNote}
               </small>
             </div>
             {p.ctaHoro ? (
