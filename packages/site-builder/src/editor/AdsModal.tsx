@@ -1224,12 +1224,14 @@ export function AdsModal({
                   text={`${loading ? "…" : `${activeN} no ar, ${pausedN} pausado(s).`} Editar, pausar ou remover.`}
                   title="Ver meus anúncios"
                 />
+                {/* "Organizar tipos de espaço" oculto por enquanto (ainda não é usado); para reativar, descomente.
                 <HomeCard
                   icon="▦"
                   onClick={() => setView("types")}
                   text="Junte espaços do mesmo formato num tipo (ex.: Tipo 1 = faixas largas da home) para pôr um anúncio em todos de uma vez."
                   title="Organizar tipos de espaço"
                 />
+                */}
                 <div
                   style={{
                     borderTop: `1px solid ${LINE}`,
