@@ -7,6 +7,8 @@
 export const KIT_CSS = `
 .sb .kit{--k-bg:var(--sb-bg);--k-fg:var(--sb-fg);--k-primary:var(--sb-accent);--k-on-primary:var(--sb-bg);--k-muted:var(--sb-muted);--k-card:var(--sb-card);--k-border:color-mix(in srgb,var(--sb-fg) 13%,transparent);--k-soft:color-mix(in srgb,var(--sb-fg) 5%,var(--sb-bg));--k-radius:14px;position:relative;color:var(--k-fg);font-family:var(--sb-font-body)}
 .sb .kit *{box-sizing:border-box}
+/* Textos digitados com Enter (ou colados em parágrafos) mostram as quebras de linha, como foram escritos */
+.sb .kit :is(p,h1,h2,h3,h4,blockquote,li,figcaption,small){white-space:pre-line}
 .sb .kit a{color:inherit;text-decoration:none}
 .sb .kit-wrap{width:min(1200px,100% - 32px);margin-inline:auto}
 .sb .kit-narrow{width:min(760px,100% - 32px)}

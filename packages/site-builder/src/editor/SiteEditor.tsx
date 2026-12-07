@@ -94,7 +94,7 @@ import {
 } from "./groups.js";
 import { type FocusHint, Inspector, matchItem } from "./Inspector.js";
 import { Icon } from "./icons.js";
-import { inlineTarget } from "./inline-text.js";
+import { inlineTarget, textLines } from "./inline-text.js";
 import { type BlockBox, pointTarget } from "./insert-point.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { LinkTargetsContext } from "./LinkInput.js";
@@ -5258,6 +5258,12 @@ export function SiteEditor({
     }
     e.preventDefault();
     clearHover();
+    // O elemento mostra quebras de linha (`white-space: pre-line`…)? Então o texto colado em parágrafos, ou com
+    // Shift+Enter, grava com as quebras; senão elas sumiriam na tela e o texto é juntado numa linha, como antes.
+    const keepLines = /^(pre|break-spaces)/.test(
+      el.ownerDocument.defaultView?.getComputedStyle(el).whiteSpace ?? ""
+    );
+    const clean = (v: string) => (keepLines ? textLines(v) : squash(v));
     el.contentEditable = "plaintext-only";
     if (el.contentEditable !== "plaintext-only") el.contentEditable = "true";
     el.setAttribute("data-sbe-editing", "");
@@ -5288,7 +5294,8 @@ export function SiteEditor({
       done = true;
       el.removeEventListener("blur", onBlur);
       el.removeEventListener("keydown", onKey);
-      const typed = squash(el.textContent ?? "");
+      // `innerText` conta as quebras do jeito que aparecem (o colar pode criar `<br>`); `textContent` as perderia.
+      const typed = clean(el.innerText ?? el.textContent ?? "");
       el.removeAttribute("contenteditable");
       el.removeAttribute("data-sbe-editing");
       inlineEdit.current = null;
@@ -5299,7 +5306,7 @@ export function SiteEditor({
       } else {
         setFrameKey(k => k + 1);
       }
-      if (!commit || !typed || typed === squash(original)) return;
+      if (!commit || !typed || typed === clean(original)) return;
       const now = siteRef.current;
       const current = findBlock(now, blockId);
       const where = current ? target(now, current.props, typed) : null;
@@ -5335,6 +5342,8 @@ export function SiteEditor({
     const onBlur = () => finish(true);
     const onKey = (ev: globalThis.KeyboardEvent) => {
       if (ev.key !== "Enter" && ev.key !== "Escape") return;
+      // Shift+Enter num texto que mostra quebras: nova linha (Enter sozinho confirma).
+      if (ev.key === "Enter" && ev.shiftKey && keepLines) return;
       ev.preventDefault();
       ev.stopPropagation();
       finish(ev.key === "Enter");

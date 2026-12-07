@@ -43,6 +43,14 @@ posição / o anúncio fixo (`adName`), filtrados pelas páginas de cada mídia.
 site sem `theme.adManager`, e a conversão os transforma em anúncios avulsos.
 Os anúncios de dentro do texto dos posts (`postSide`/`postInline`) não têm espaço (aba "Dentro dos posts").
 
+**Texto colado com parágrafos (edição no canvas).** O `startInlineEdit` (`SiteEditor`) lê o texto com `innerText` (o
+colar em `plaintext-only` pode virar `<br>`) e só guarda as quebras de linha quando o elemento as mostra
+(`white-space` `pre*`, medido ao começar); senão junta numa linha, como antes. `inlineTextPatch` grava as quebras só em
+campo `textarea` (`text` junta) e aceita reeditar um valor com quebras quando a tela mostra as mesmas linhas
+(`textLines`). Os blocos `kit*` têm `white-space: pre-line` nos textos (`renderer/kit.ts`); nenhum template tinha `\n`
+neles. Não há regra geral: outros templates têm `\n` em textos que hoje aparecem numa linha (ex.: `margem` com `\n` e
+`<br>` juntos), e mudariam.
+
 **Gerenciador de anúncios** (`blocks/ad-manager.ts`, modal `editor/AdsModal.tsx`, desde 12/2026): o botão "Anúncios"
 abre o menu do protótipo "Anúncios" (criar em 5 passos, meus anúncios, tipos de espaço). Grava em `theme.adManager`
 (JSON `{ v, types, ads }`); **com ele presente, é a única fonte** do que cada `AdBox` mostra — `adsConfig` (rodízio por

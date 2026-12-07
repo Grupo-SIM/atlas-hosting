@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { inlineTarget, inlineTextPatch } from "./inline-text.js";
+import { inlineTarget, inlineTextPatch, textLines } from "./inline-text.js";
 
 const fields = [
   { key: "title", kind: "text", label: "Título" },
@@ -150,5 +150,35 @@ describe("texto de vários parágrafos (o texto do post)", () => {
 
   test("parágrafo repetido no campo: na dúvida, não mexe", () => {
     expect(patch({ body: "Igual.\n\nIgual." }, "Igual.", "Novo")).toBeNull();
+  });
+});
+
+describe("texto colado em parágrafos (quebras de linha)", () => {
+  test("textLines: mantém as quebras, junta espaços e limita as linhas em branco", () => {
+    expect(textLines("  A  linha\r\n\r\n\r\n\r\nB  b  \n C ")).toBe(
+      "A linha\n\nB b\nC"
+    );
+  });
+
+  test("campo de várias linhas guarda os parágrafos como foram colados", () => {
+    expect(
+      patch({ body: "Texto velho" }, "Texto velho", "Primeiro.\n\nSegundo.")
+    ).toEqual({ body: "Primeiro.\n\nSegundo." });
+  });
+
+  test("campo de uma linha junta as linhas", () => {
+    expect(patch({ title: "Velho" }, "Velho", "A\n\nB")).toEqual({
+      title: "A B",
+    });
+  });
+
+  test("texto com parágrafos que a tela mostra pode ser editado de novo no canvas", () => {
+    expect(patch({ body: "A\n\nB" }, "A\n\nB", "A\n\nB\n\nC")).toEqual({
+      body: "A\n\nB\n\nC",
+    });
+  });
+
+  test("se a tela não mostra as quebras, não troca o texto inteiro (as quebras se perderiam)", () => {
+    expect(patch({ body: "A\nB" }, "A B", "Novo")).toBeNull();
   });
 });

@@ -8,7 +8,24 @@ const norm = (v: unknown) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * Texto com as quebras de linha (parágrafos colados, Enter): cada linha com os espaços juntados, no máximo uma linha
+ * em branco entre parágrafos.
+ */
+export const textLines = (v: unknown) =>
+  String(v ?? "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map(l => l.replace(/[\s\u00a0]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
 const isText = (f: FieldDef) => f.kind === "text" || f.kind === "textarea";
+
+/** Campo de uma linha (`text`) não guarda quebra de linha; o de várias (`textarea`) guarda como veio. */
+const fit = (f: FieldDef, text: string) =>
+  f.kind === "textarea" ? text : norm(text);
 
 /**
  * Texto de vários parágrafos (o texto de um post): troca só o parágrafo que está na tela, se ele for texto simples
@@ -53,16 +70,21 @@ export function inlineTextPatch(
   const want = norm(oldText);
   if (!want) return null;
   const stored = (key: string) => props[key] ?? defaults[key];
-  // Valor guardado igual ao da tela e numa linha só: o que a pessoa digita pode substituí-lo sem perder nada.
+  const shown = textLines(oldText);
+  // Valor guardado igual ao da tela: o que a pessoa digita pode substituí-lo sem perder nada. Com quebras de linha, só
+  // se a tela mostra as mesmas quebras (o bloco desenha as linhas); senão elas sumiriam ao gravar.
   const same = (v: unknown) =>
-    typeof v === "string" && !v.includes("\n") && norm(v) === want;
+    typeof v === "string" &&
+    (v.includes("\n")
+      ? shown.includes("\n") && textLines(v) === shown
+      : norm(v) === want);
   const hits: Record<string, unknown>[] = [];
   for (const m of matchItem(fields, props, defaults, hint)) {
     if (m.kind === "field") {
       if (!isText(m.field)) continue;
       const value = stored(m.field.key);
       if (same(value)) {
-        hits.push({ [m.field.key]: newText });
+        hits.push({ [m.field.key]: fit(m.field, newText) });
         continue;
       }
       const para = replaceParagraph(value, want, newText);
@@ -93,7 +115,7 @@ export function inlineTextPatch(
     if (!(item && sub)) continue;
     hits.push({
       [m.field.key]: items.map((it, i) =>
-        i === m.index ? { ...(it as object), [sub.key]: newText } : it
+        i === m.index ? { ...(it as object), [sub.key]: fit(sub, newText) } : it
       ),
     });
   }
@@ -123,6 +145,8 @@ export function inlineTarget(input: {
   site: Site;
 }): InlineTarget | null {
   const { defaults, fields, hint, newText, oldText, props, site } = input;
+  // Título e resumo de post, categoria e menu são de uma linha.
+  const line = norm(newText);
   const patch = inlineTextPatch(
     fields,
     props,
@@ -141,19 +165,19 @@ export function inlineTarget(input: {
       return {
         id: item.post.id,
         kind: "post",
-        patch: { title: newText },
+        patch: { title: line },
         what: "Título",
       };
     if (norm(item.post.excerpt) === want)
       return {
         id: item.post.id,
         kind: "post",
-        patch: { excerpt: newText },
+        patch: { excerpt: line },
         what: "Resumo",
       };
   }
   if (item.category && norm(item.category.name) === want)
-    return { id: item.category.id, kind: "category", name: newText };
+    return { id: item.category.id, kind: "category", name: line };
   // Item do menu: só quando o nome é de um item só (nomes repetidos deixam a dúvida de qual é).
   const hits = site.menu.flatMap((m, i): { i: number; j?: number }[] => [
     ...(norm(m.label) === want ? [{ i }] : []),
@@ -167,11 +191,11 @@ export function inlineTarget(input: {
       kind: "menu",
       menu: site.menu.map((m, i) => {
         if (i !== hit.i) return m;
-        if (hit.j === undefined) return { ...m, label: newText };
+        if (hit.j === undefined) return { ...m, label: line };
         return {
           ...m,
           children: (m.children ?? []).map((c, j) =>
-            j === hit.j ? { ...c, label: newText } : c
+            j === hit.j ? { ...c, label: line } : c
           ),
         };
       }),
