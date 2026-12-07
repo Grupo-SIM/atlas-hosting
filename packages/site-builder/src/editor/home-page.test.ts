@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { Block, Page, Site } from "../model/index.js";
-import { duplicatePage, setHomePage, updatePage } from "./site-ops.js";
+import {
+  addCategory,
+  addPage,
+  duplicatePage,
+  setHomePage,
+  updatePage,
+} from "./site-ops.js";
 
 const page = (id: string, slug: string, title: string, blocks: Block[] = []) =>
   ({ blocks, id, slug, status: "published", title }) as Page;
@@ -94,5 +100,16 @@ describe("duplicatePage", () => {
     expect(res?.page.slug).toBe("inicio-copia");
     expect(res?.site.pages.filter(p => p.slug === "")).toHaveLength(1);
     expect(duplicatePage(site(), "nada")).toBeNull();
+  });
+});
+
+describe("página nova", () => {
+  test("nasce publicada (vai ao ar), mesmo com uma categoria de mesmo nome", () => {
+    const withCat = addCategory(site(), "Artigos");
+    const res = addPage(withCat, "Artigos");
+    expect(res.page.status).toBe("published");
+    expect(res.page.slug).toBe("artigos");
+    expect(res.site.pages.some(p => p.id === res.page.id)).toBe(true);
+    expect(res.site.categories.some(c => c.slug === "artigos")).toBe(true);
   });
 });

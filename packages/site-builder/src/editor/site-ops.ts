@@ -19,6 +19,10 @@ export function uniqueSlug(
   return slug;
 }
 
+/**
+ * Página nova, logo publicada: entra no site na próxima publicação. Antes nascia rascunho, e o site publicado (que só
+ * leva o que está publicado) ficava sem ela — "criei a página e ela sumiu". Rascunho continua na Situação da página.
+ */
 export function addPage(site: Site, title: string): { page: Page; site: Site } {
   const next = clone(site);
   const heading = createBlock("heading");
@@ -27,7 +31,7 @@ export function addPage(site: Site, title: string): { page: Page; site: Site } {
     blocks: [heading, createBlock("text")],
     id: `page-${newBlockId()}`,
     slug: uniqueSlug(next, title),
-    status: "draft",
+    status: "published",
     title,
   };
   next.pages.push(page);

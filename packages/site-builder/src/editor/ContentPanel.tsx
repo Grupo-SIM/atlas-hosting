@@ -241,7 +241,12 @@ export function ContentPanel({
                 }
               >
                 {p.slug === "" ? <em> inicial</em> : null}
-                {p.status === "draft" ? <em> rascunho</em> : null}
+                {p.status === "draft" ? (
+                  <em title="Rascunho: não vai para o site publicado. Mude a Situação para Publicada.">
+                    {" "}
+                    rascunho
+                  </em>
+                ) : null}
               </ItemRow>
             ))}
             {/* O que o menu abre e não é uma das páginas (as abas de categoria…): aparece junto, como no cabeçalho. */}
@@ -328,6 +333,13 @@ export function ContentPanel({
                 }
                 value={currentPage.status}
               />
+              {currentPage.status === "draft" ? (
+                <p className="sbe-hint">
+                  Rascunho: esta página não vai para o site publicado (quem
+                  abrir o endereço dela vê “página não encontrada”). Mude para
+                  Publicada e publique o site.
+                </p>
+              ) : null}
               {currentPage.slug === "" ? (
                 <p className="sbe-hint">
                   Esta é a página inicial do site (endereço /).

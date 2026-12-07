@@ -228,6 +228,10 @@ com `rolou: "no"`.
 página inicial** em Páginas → Configurações da página; na IA, `editar_pagina` com `inicial: true`. `updatePage`
 nunca muda o slug da home atual.
 
+**Página nova**: `addPage` (`editor/site-ops.ts`, usado pela "Nova página" e pela IA `criar_pagina`) cria a página
+**publicada**. Antes nascia rascunho e o `exportSiteToStatic` (que só leva páginas publicadas) deixava o site no ar sem ela
+— a pessoa criava a página, publicava e ela "sumia". Rascunho continua na Situação da página, com aviso no painel.
+
 **Duplicar página**: `duplicatePage` (`editor/site-ops.ts`) põe a cópia logo depois da original — blocos com ids novos
 (`withNewIds`) mas **com as âncoras** (numa página nova elas não se repetem), título "… (cópia)", `uniqueSlug` a partir de
 `<slug>-copia` e rascunho; a home duplicada vira página comum. Botão "Duplicar página" nas configurações da página; na IA,
