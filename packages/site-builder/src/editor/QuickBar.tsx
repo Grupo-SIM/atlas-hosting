@@ -685,7 +685,7 @@ export interface Arrange {
   onAlign: (to: AlignTo, scope: AlignScope) => void;
   /** Vários itens: exclui (oculta) todos. */
   onDelete: () => void;
-  /** Vários itens: duplica os que são itens de lista do bloco. */
+  /** Duplica o que está selecionado (bloco, item de lista, post, link do menu ou uma cópia solta de qualquer parte). */
   onDuplicate: () => void;
   /** Salva o que está selecionado em Meus elementos (sem isso, o botão some). */
   onSave?: () => void;
@@ -1001,7 +1001,7 @@ export function QuickBar({
         <button
           className="sbq-btn"
           onClick={arrange.onDuplicate}
-          title="Duplicar (Ctrl+D): copia os itens de lista selecionados"
+          title="Duplicar (Ctrl+D): copia os itens selecionados"
           type="button"
         >
           <Icon name="copy" size={13} />
@@ -1247,6 +1247,18 @@ export function QuickBar({
       ) : null}
       {link ? <LinkMenu link={link} /> : null}
       {posts ? <PostsMenu posts={posts} /> : null}
+      {social ? null : (
+        <button
+          aria-label="Duplicar"
+          className="sbq-btn"
+          onClick={arrange.onDuplicate}
+          title="Duplicar (Ctrl+D): item de lista entra de novo na lista; parte fixa do modelo vira uma cópia solta para arrastar"
+          type="button"
+        >
+          <Icon name="copy" size={13} />
+          Duplicar
+        </button>
+      )}
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />
       <ArrangeMenu arrange={arrange} />
       <LayersMenu layers={layers} onLayer={onLayer} onPick={onPickLayer} />

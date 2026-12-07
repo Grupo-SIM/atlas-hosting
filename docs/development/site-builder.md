@@ -195,6 +195,19 @@ itens, o recorte do `cropBlock` (o mesmo de "Salvar em Meus elementos"). `editor
 recarregar. O Ctrl+V insere com `insertBlockCopy` (ids novos) depois do bloco selecionado ou no fim da página aberta. Botão
 Copiar nas barras de ação do `Inspector`.
 
+**Duplicar qualquer coisa (Ctrl+D)**: `duplicateSelection` (`SiteEditor`) é o Ctrl+D, o "Duplicar" da `QuickBar` (um item
+ou vários) e o do `Inspector`. Sem item selecionado (ou num item solto), duplica o bloco inteiro (`duplicateWhole`; a cópia de
+item solto sai deslocada por `shiftPlace`). Com itens, cada um vira: item de lista do bloco (o próprio ou o item de que faz
+parte, pelo `matchItem` + posição entre os irmãos) → `duplicateItemsPatch`; parte de card de lista de posts
+(`[data-repeat-list] > *`) → `duplicatePost` e `limit` + 1; link do menu (cabeçalho ou `nav`) → `duplicateMenuItem`;
+qualquer outra parte do modelo → **cópia solta** no mesmo bloco: `cutoutBlock` (`editor/duplicate.ts`) clona o bloco com
+só aquela parte à mostra (`cropPaths` oculta o resto) e as caixas em volta dela com `display: contents`, então a parte
+ocupa a caixa do item solto sem o espaçamento nem a grade de onde estava, com as classes e a herança de fonte e cor; do
+`style` do bloco só ficam letra e cor. `looseLook` mede a proporção da foto, a altura mínima de um quadro e tira o
+`position: absolute`; `loosePlace` põe a cópia na caixa do original, `DUP_OFFSET` px deslocada. Tudo num passo de desfazer.
+Escrevendo num texto do canvas, o Ctrl+D grava o texto e duplica (pela versão nova da função, via `duplicateRef`). Item
+solto (que não seja imagem nem ícones) já selecionado: o clique seguinte entra nele, para editar o texto da cópia.
+
 **Uma seção por bloco**: cada faixa visual da página é um bloco (no editor, clicar numa não pode selecionar a de baixo junto).
 Bloco antigo que juntava duas seções empilhadas é separado em `editor/split-sections.ts` (`SPLITS`: tipo e props de cada
 parte e o filho da raiz que inicia a segunda, para renumerar `elStyles`/`fx`/`groups`). O `SiteEditor` aplica

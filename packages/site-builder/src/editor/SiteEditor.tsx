@@ -64,6 +64,13 @@ import { deleteTargetFor, duplicateItemsPatch } from "./delete-target.js";
 import { elementTree } from "./dom-tree.js";
 import { clearDraft, readDraft, saveDraft } from "./draft-backup.js";
 import {
+  cutoutBlock,
+  duplicateMenuItem,
+  looseLook,
+  loosePlace,
+  shiftPlace,
+} from "./duplicate.js";
+import {
   type DraggedElement,
   ELEMENT_DRAG_TYPE,
   ElementsPanel,
@@ -3841,9 +3848,7 @@ export function SiteEditor({
       });
       setSelectedId(null);
     } else if (action === "duplicate") {
-      const res = duplicateBlock(site, selected.id);
-      edit(res.site, { id: res.id, kind: "Novo", label: `Duplicou · ${name}` });
-      if (res.id) setSelectedId(res.id);
+      duplicateSelection();
     } else if (action === "hide") {
       toggleHidden(selected.id);
     } else {
@@ -4001,6 +4006,16 @@ export function SiteEditor({
         void save();
         return;
       }
+      // Escrevendo num texto do canvas (o clique já abre a escrita): o Ctrl+D grava o texto e duplica o item. Depois
+      // do texto gravado, pela versão nova da função (a desta renderização ainda vê o texto antigo).
+      const typing = inlineEdit.current;
+      if (mod && k === "d" && selectedId && typing && e.target === typing.el) {
+        e.preventDefault();
+        typing.finish(true);
+        typing.el.blur();
+        setTimeout(() => duplicateRef.current(), 60);
+        return;
+      }
       if (isTyping(e.target)) return;
       const onControl =
         e.target instanceof HTMLButtonElement ||
@@ -4031,8 +4046,7 @@ export function SiteEditor({
         pasteClip();
       } else if (mod && k === "d" && selectedId) {
         e.preventDefault();
-        if (multiPaths) duplicateMembers();
-        else blockAction("duplicate");
+        duplicateSelection();
       } else if ((k === "delete" || k === "backspace") && selectedId) {
         e.preventDefault();
         blockAction("delete");
@@ -4336,10 +4350,18 @@ export function SiteEditor({
           label: `Signo · ${signBtn.getAttribute("aria-label") ?? signValue}`,
         });
     }
-    // Item solto: o clique pega o item inteiro (mover, redimensionar, trocar a mídia), não a imagem de dentro.
+    // Item solto: o clique pega o item inteiro (mover, redimensionar, trocar a mídia), não a imagem de dentro. Já
+    // selecionado, o clique seguinte entra nele (o texto de uma cópia solta, um botão dela), menos na foto e nos ícones.
     if (block && freeWrapOf(block)) {
-      select(blockId);
-      return;
+      const free = findBlock(siteRef.current, blockId ?? "");
+      const enter =
+        blockId === selectedId &&
+        free?.type !== "image" &&
+        free?.type !== "kitSocialIcons";
+      if (!enter) {
+        select(blockId);
+        return;
+      }
     }
     const el = block
       ? pickElement(
@@ -5583,59 +5605,225 @@ export function SiteEditor({
     window.addEventListener("pointercancel", up);
   };
 
+  /** Bloco inteiro: a cópia entra logo abaixo; a de um item solto fica um pouco deslocada, para não cobrir o original. */
+  const duplicateWhole = () => {
+    if (!selected) return;
+    const res = duplicateBlock(site, selected.id);
+    if (!res.id) return;
+    let next = res.site;
+    const host = freeWrapOf(blockEl(selected.id))?.parentElement;
+    if (selected.place && host)
+      next = setBlockPlace(
+        next,
+        res.id,
+        shiftPlace(selected.place, host.getBoundingClientRect())
+      );
+    edit(next, {
+      id: res.id,
+      kind: "Novo",
+      label: `Duplicou · ${labelOf(selected.type)}`,
+    });
+    setSelectedId(res.id);
+    setElPath("");
+    setMulti(null);
+  };
+
   /**
-   * Duplica os itens selecionados que são itens de lista do bloco (cards, links do menu, ícones…): a cópia entra
-   * logo depois de cada um. Partes fixas do modelo (um título, a foto de um destaque) não têm como ser copiadas.
+   * Ctrl+D, o "Duplicar" da barra e o do painel: duplica o que estiver selecionado, seja o que for. Sem item, o bloco
+   * inteiro. Com itens: o item de lista que ele é (ou de que faz parte) entra de novo na lista; um card de post
+   * duplica o post; um link do menu duplica o item do menu; qualquer outra parte do modelo (título, foto, botão,
+   * quadro) vira uma cópia solta no mesmo bloco, um pouco deslocada, para arrastar e editar. Tudo num Ctrl+Z.
    */
-  const duplicateMembers = () => {
-    if (!(selected && multiPaths)) return;
+  const duplicateSelection = () => {
+    if (!selected) return;
+    const paths = multiPaths ?? (elPath ? [elPath] : []);
     const node = blockEl(selected.id);
     const def = getBlockDefinition(selected.type);
-    if (!(node && def)) return;
+    // Bloco inteiro, a parte de fora do bloco (o caminho sem ponto é a seção dele) ou algo dentro de um item solto.
+    if (
+      !(node && def) ||
+      selected.place ||
+      paths.length === 0 ||
+      paths.every(p => !p.includes("."))
+    ) {
+      duplicateWhole();
+      return;
+    }
     const stored = (key: string) => selected.props[key] ?? def.defaults[key];
-    const items: { index: number; key: string }[] = [];
-    for (const path of multiPaths) {
-      const el = elementAt(node, path);
-      if (!el) continue;
-      const siblings = el.parentElement
+    const listLength = (key: string) => {
+      const v = stored(key);
+      return Array.isArray(v) ? v.length : -1;
+    };
+    const siblingsOf = (el: HTMLElement) =>
+      el.parentElement
         ? Array.from(el.parentElement.children).filter(
             c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
           )
         : [];
-      const t = deleteTargetFor({
-        elPath: path,
-        listLength: key => {
-          const v = stored(key);
-          return Array.isArray(v) ? v.length : -1;
-        },
-        matches: matchItem(def.fields, selected.props, def.defaults, {
-          ...hintOf(el, basePath),
-          n: 0,
-        }),
-        position: siblings.indexOf(el),
-        siblings: siblings.length,
-      });
-      if (t.kind === "listItem") items.push({ index: t.index, key: t.key });
+    const countField = def.fields.find(
+      f => f.key === "limit" && f.kind === "number"
+    );
+    const inHeader = rootOf(site, selected.id) === "header";
+    // Todos os elementos do bloco (sem os itens soltos): a cópia solta oculta os que não são a parte copiada.
+    const all: string[] = [];
+    for (const el of Array.from(node.querySelectorAll<HTMLElement>("*"))) {
+      if (["STYLE", "SCRIPT", "LINK"].includes(el.tagName)) continue;
+      if (el.closest(".sb-free") && node.contains(el.closest(".sb-free")))
+        continue;
+      const p = pathWithin(el, node);
+      if (p) all.push(p);
     }
-    const patch = duplicateItemsPatch(stored, items);
-    if (!Object.keys(patch).length) {
-      flash(
-        "Estes itens são partes fixas do bloco e não dá para copiar um por um. Para copiar tudo, selecione o bloco e use Ctrl+D."
+
+    const items: { index: number; key: string }[] = [];
+    const itemPaths: string[] = [];
+    const posts: string[] = [];
+    const menuLinks: { href?: string; label: string }[] = [];
+    const loose: string[] = [];
+    for (const path of paths) {
+      const el = elementAt(node, path);
+      if (!el) continue;
+      const hint = hintOf(el, basePath);
+      const matches = matchItem(def.fields, selected.props, def.defaults, {
+        ...hint,
+        n: 0,
+      });
+      // Item de lista do bloco (ele ou o item de que ele faz parte): o mais de dentro que bate em posição e tamanho.
+      const listed = matches.flatMap(m =>
+        m.kind === "item" ? [{ index: m.index, key: m.field.key }] : []
       );
+      let item: { index: number; key: string; path: string } | undefined;
+      for (let a: HTMLElement | null = el; a && a !== node && !item; ) {
+        const sibs = siblingsOf(a);
+        const pos = sibs.indexOf(a);
+        const hit = listed.find(
+          m => m.index === pos && listLength(m.key) === sibs.length
+        );
+        if (hit) item = { ...hit, path: pathWithin(a, node) };
+        a = a.parentElement;
+      }
+      if (item) {
+        if (!items.some(i => i.key === item.key && i.index === item.index)) {
+          items.push({ index: item.index, key: item.key });
+          itemPaths.push(item.path);
+        }
+        continue;
+      }
+      // Card de uma lista que vem dos posts: duplica o post (a cópia aparece logo abaixo dele).
+      const card = el.closest("[data-repeat-list] > *");
+      const post =
+        card && node.contains(card) && countField && hint.itemHref
+          ? site.posts.find(p => postPath(p) === hint.itemHref)
+          : undefined;
+      if (post) {
+        if (!posts.includes(post.id)) posts.push(post.id);
+        continue;
+      }
+      // Link do menu do site (no cabeçalho ou numa barra de navegação).
+      const link = el.closest("a");
+      if (link && node.contains(link) && (inHeader || link.closest("nav"))) {
+        const label = squash(link.textContent ?? "");
+        const href = hintOf(link, basePath).href;
+        if (duplicateMenuItem(site.menu, label, href)) {
+          menuLinks.push({ href, label });
+          continue;
+        }
+      }
+      loose.push(path);
+    }
+
+    let next = site;
+    const done: string[] = [];
+    if (items.length) {
+      next = updateBlockProps(
+        next,
+        selected.id,
+        duplicateItemsPatch(stored, items)
+      );
+      done.push(items.length === 1 ? "1 item" : `${items.length} itens`);
+    }
+    if (posts.length) {
+      let count = Number(selected.props.limit ?? def.defaults.limit ?? 0);
+      for (const id of posts) {
+        const copy = duplicatePost(next, id);
+        if (!copy) continue;
+        next = copy.site;
+        count++;
+      }
+      if (count > 0)
+        next = updateBlockProps(next, selected.id, { limit: count });
+      done.push(posts.length === 1 ? "1 post" : `${posts.length} posts`);
+    }
+    for (const { href, label } of menuLinks) {
+      const menu = duplicateMenuItem(next.menu, label, href);
+      if (menu) next = setMenu(next, menu);
+    }
+    if (menuLinks.length)
+      done.push(
+        menuLinks.length === 1
+          ? "1 item do menu"
+          : `${menuLinks.length} itens do menu`
+      );
+    const hostBox = node.getBoundingClientRect();
+    const looseIds: string[] = [];
+    for (const path of loose) {
+      const el = elementAt(node, path);
+      const place = el
+        ? loosePlace(el.getBoundingClientRect(), hostBox)
+        : undefined;
+      if (!(el && place)) continue;
+      const res = addFreeBlock(
+        next,
+        selected.id,
+        cutoutBlock(selected, path, all, looseLook(el)),
+        place
+      );
+      if (!res.id) continue;
+      next = res.site;
+      looseIds.push(res.id);
+    }
+    if (looseIds.length)
+      done.push(
+        looseIds.length === 1
+          ? "1 cópia solta"
+          : `${looseIds.length} cópias soltas`
+      );
+    if (next === site) {
+      flash("Não deu para duplicar isto. Selecione o bloco e use Ctrl+D.");
       return;
     }
-    edit(updateBlockProps(site, selected.id, patch), {
+    edit(next, {
       id: selected.id,
       kind: "Novo",
-      label: `Duplicou ${items.length} itens · ${labelOf(selected.type)}`,
+      label: `Duplicou ${done.join(", ")} · ${labelOf(selected.type)}`,
     });
-    setMulti(null);
-    flash(
-      items.length < multiPaths.length
-        ? `Duplicados ${items.length} de ${multiPaths.length} itens (os outros são partes fixas do bloco).`
-        : `Duplicados ${items.length} itens.`
-    );
+    // A cópia fica selecionada: a solta para arrastar; o item de lista, no lugar dele (logo depois do original).
+    const [onlyLoose] = looseIds;
+    const [onlyItem] = itemPaths;
+    if (paths.length === 1 && onlyLoose) {
+      select(onlyLoose);
+      flash(
+        "Cópia criada por cima do original: arraste para onde quiser. Clique nela de novo para editar o texto."
+      );
+    } else if (paths.length === 1 && onlyItem) {
+      const cut = onlyItem.lastIndexOf(".");
+      const copyPath = `${onlyItem.slice(0, cut + 1)}${Number(onlyItem.slice(cut + 1)) + 1}`;
+      setMulti(null);
+      setElPath(copyPath);
+      flash("Duplicado: a cópia entrou logo depois do original.");
+    } else {
+      setMulti(null);
+      flash(
+        paths.length === 1 && posts.length
+          ? "Post duplicado: a cópia aparece logo depois dele e já está nos seus posts para editar."
+          : paths.length === 1 && menuLinks.length
+            ? "Item do menu duplicado (o menu é o mesmo em todas as páginas)."
+            : `Duplicado: ${done.join(", ")}.`
+      );
+    }
   };
+
+  const duplicateRef = useRef(duplicateSelection);
+  duplicateRef.current = duplicateSelection;
 
   /** Setas do teclado empurram o item selecionado (Shift = 10 px). */
   const nudge = (dx: number, dy: number) => {
@@ -6113,7 +6301,7 @@ export function SiteEditor({
       : Boolean(savedGroup),
     onAlign: alignSelection,
     onDelete: () => blockAction("delete"),
-    onDuplicate: duplicateMembers,
+    onDuplicate: duplicateSelection,
     onGroup: groupSelection,
     onSave: elementLibrary ? openSaveElement : undefined,
     onUngroup: ungroupSelection,
