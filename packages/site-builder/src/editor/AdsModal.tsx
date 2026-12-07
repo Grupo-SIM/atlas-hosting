@@ -193,6 +193,7 @@ type View =
 interface Draft {
   avPage: string | null;
   format: AdFormat | null;
+  /** Link de quando ainda não há imagem (a primeira enviada fica com ele); depois, cada imagem tem o seu. */
   link: string;
   mode: "avulso" | "grupo" | null;
   name: string;
@@ -200,7 +201,7 @@ interface Draft {
   pagesMode: "all" | "some";
   /** Segundos de cada imagem quando há mais de uma (slide). */
   seconds: number;
-  /** As imagens, na ordem do slide (a primeira vira `src`, as outras `extra`). */
+  /** As imagens, na ordem do slide (a primeira vira `src`, as outras `extra`), cada uma com o seu link e nome. */
   slides: AdSlide[];
   slotId: string | null;
   typeId: string | null;
@@ -223,6 +224,17 @@ const emptyDraft = (): Draft => ({
 /** Segundos por imagem do slide: de 2 a 60. */
 const clampSeconds = (n: number) =>
   Math.min(60, Math.max(2, Math.round(n) || AD_SLIDE_SECONDS));
+
+/** Os links do anúncio: o da imagem, ou um por imagem quando é slide ("1: https://… · 2: sem link"). */
+const slideLinksText = (slides: AdSlide[], link: string) =>
+  slides.length > 1
+    ? slides
+        .map(
+          (x, k) =>
+            `${k + 1}${x.name?.trim() ? ` (${x.name.trim()})` : ""}: ${x.link?.trim() || "sem link"}`
+        )
+        .join(" · ")
+    : (slides[0]?.link ?? link).trim();
 
 /** "1 imagem" ou "3 imagens · slide, 5 s cada". */
 const slidesText = (n: number, seconds: number) =>
@@ -473,6 +485,20 @@ export function AdsModal({
   const ratio = spec ? `${spec.w} / ${spec.h}` : "6 / 1";
   /** A imagem escolhida no passo 2 (a que se enquadra, move ou remove). */
   const curSlide = Math.max(0, Math.min(sel, d.slides.length - 1));
+  /** Muda o link ou o nome da imagem `k` (vão junto com ela ao mudar a ordem). */
+  const setSlide = (k: number, p: Pick<AdSlide, "link" | "name">) =>
+    setDraftState(x => ({
+      ...x,
+      slides: x.slides.map((sl, i) => (i === k ? { ...sl, ...p } : sl)),
+    }));
+  /** Link do anúncio de uma imagem só (ou de antes de enviar a imagem). */
+  const singleLink = d.slides[0]?.link ?? d.link;
+  const setSingleLink = (link: string) =>
+    setDraftState(x => ({
+      ...x,
+      link,
+      slides: x.slides.map((sl, i) => (i === 0 ? { ...sl, link } : sl)),
+    }));
 
   const valid = (n: number, x: Draft) => {
     if (n === 1) return Boolean(x.format);
@@ -592,16 +618,28 @@ export function AdsModal({
     if (!d.format || !d.mode) return;
     const old = m.ads.find(a => a.id === editingId);
     const [first, ...rest] = d.slides;
+    const slideName = rest.length ? first?.name?.trim() : "";
     const ad: ManagedAd = {
       active: old ? old.active : true,
-      // Mais de uma imagem: as outras e os segundos de cada uma (o slide).
-      ...(rest.length ? { extra: rest, seconds: clampSeconds(d.seconds) } : {}),
+      // Mais de uma imagem: as outras (cada uma com o seu link e nome) e os segundos de cada uma (o slide).
+      ...(rest.length
+        ? {
+            extra: rest.map(x => ({
+              ...(x.frame ? { frame: x.frame } : {}),
+              link: x.link?.trim() ?? "",
+              ...(x.name?.trim() ? { name: x.name.trim() } : {}),
+              src: x.src,
+            })),
+            seconds: clampSeconds(d.seconds),
+          }
+        : {}),
       format: d.format,
       ...(first?.frame ? { frame: first.frame } : {}),
       id: editingId ?? newId("a"),
-      link: d.link.trim(),
+      link: (first?.link ?? d.link).trim(),
       mode: d.mode,
       name: d.name.trim() || `Anúncio ${nextAdN}`,
+      ...(slideName ? { slideName } : {}),
       pages: d.mode === "grupo" && d.pagesMode === "some" ? d.pages : [],
       pagesMode: d.mode === "grupo" ? d.pagesMode : "all",
       slotId: d.mode === "avulso" ? d.slotId : null,
@@ -702,7 +740,11 @@ export function AdsModal({
         const url = await onUpload(file);
         setDraftState(x => ({
           ...x,
-          slides: [...x.slides, { src: url }].slice(0, MAX_AD_SLIDES),
+          // A primeira imagem fica com o link já digitado; as outras começam sem (cada uma tem o seu).
+          slides: [
+            ...x.slides,
+            { link: x.slides.length ? "" : x.link, src: url },
+          ].slice(0, MAX_AD_SLIDES),
         }));
       }
       // Mostra a primeira das novas.
@@ -885,7 +927,10 @@ export function AdsModal({
       ...sumVal(f && spec ? `${f.name} · ${formatSizeText(spec)}` : ""),
     },
     { label: "Imagens", ...sumVal(slidesText(d.slides.length, d.seconds)) },
-    { label: "Link", ...sumVal(d.link) },
+    {
+      label: d.slides.length > 1 ? "Links" : "Link",
+      ...sumVal(slideLinksText(d.slides, d.link)),
+    },
     { label: "Onde aparece", ...sumVal(where) },
     { label: "Páginas", ...sumVal(pagesValue) },
   ];
@@ -914,7 +959,11 @@ export function AdsModal({
       onEdit: () => setStep(2),
       value: slidesText(d.slides.length, d.seconds),
     },
-    { label: "Link", onEdit: () => setStep(2), value: d.link || "Sem link" },
+    {
+      label: d.slides.length > 1 ? "Links" : "Link",
+      onEdit: () => setStep(2),
+      value: slideLinksText(d.slides, d.link) || "Sem link",
+    },
     { label: "Onde aparece", onEdit: () => setStep(3), value: where },
     { label: "Páginas", onEdit: () => setStep(4), value: pagesValue },
   ];
@@ -1513,6 +1562,7 @@ export function AdsModal({
                                     position: "relative",
                                     width: tall ? 40 : 96,
                                   }}
+                                  title={x.name?.trim() || undefined}
                                   type="button"
                                 >
                                   <Media
@@ -1740,27 +1790,125 @@ export function AdsModal({
                           value={d.name}
                         />
                       </div>
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 6,
-                          marginTop: 16,
-                        }}
-                      >
-                        <div style={{ fontSize: 14, fontWeight: 500 }}>
-                          Link ao clicar{" "}
-                          <span style={{ color: "#8a867f", fontWeight: 400 }}>
-                            (opcional)
-                          </span>
+                      {d.slides.length > 1 ? (
+                        // Slide: cada imagem tem o seu link e o seu nome (podem ser anunciantes diferentes).
+                        <div
+                          data-slide-info={curSlide + 1}
+                          style={{
+                            border: `1px solid ${LINE}`,
+                            borderRadius: 10,
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 12,
+                            marginTop: 16,
+                            padding: 14,
+                          }}
+                        >
+                          <div
+                            style={{
+                              alignItems: "center",
+                              display: "flex",
+                              gap: 10,
+                            }}
+                          >
+                            <div
+                              style={{
+                                aspectRatio: ratio,
+                                background: "#f1efea",
+                                borderRadius: 6,
+                                flexShrink: 0,
+                                overflow: "hidden",
+                                position: "relative",
+                                width: tall ? 32 : 72,
+                              }}
+                            >
+                              <Media
+                                frame={d.slides[curSlide]?.frame}
+                                src={d.slides[curSlide]?.src ?? ""}
+                              />
+                            </div>
+                            <div>
+                              <div style={{ fontSize: 14, fontWeight: 600 }}>
+                                Imagem {curSlide + 1} de {d.slides.length}
+                              </div>
+                              <div style={{ color: MUT, fontSize: 13 }}>
+                                Cada imagem tem o seu link e o seu nome. Clique
+                                em outra imagem acima para preencher a dela.
+                              </div>
+                            </div>
+                          </div>
+                          <label
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 6,
+                            }}
+                          >
+                            <span style={{ fontSize: 14, fontWeight: 500 }}>
+                              Nome desta imagem{" "}
+                              <span
+                                style={{ color: "#8a867f", fontWeight: 400 }}
+                              >
+                                (só você vê)
+                              </span>
+                            </span>
+                            <input
+                              onChange={e =>
+                                setSlide(curSlide, { name: e.target.value })
+                              }
+                              placeholder="Ex.: o nome do anunciante"
+                              style={inputStyle}
+                              value={d.slides[curSlide]?.name ?? ""}
+                            />
+                          </label>
+                          <label
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 6,
+                            }}
+                          >
+                            <span style={{ fontSize: 14, fontWeight: 500 }}>
+                              Link ao clicar nesta imagem{" "}
+                              <span
+                                style={{ color: "#8a867f", fontWeight: 400 }}
+                              >
+                                (opcional)
+                              </span>
+                            </span>
+                            <input
+                              onChange={e =>
+                                setSlide(curSlide, { link: e.target.value })
+                              }
+                              placeholder="https://site-do-anunciante.com.br"
+                              style={inputStyle}
+                              value={d.slides[curSlide]?.link ?? ""}
+                            />
+                          </label>
                         </div>
-                        <input
-                          onChange={e => setDraft({ link: e.target.value })}
-                          placeholder="https://site-do-anunciante.com.br"
-                          style={inputStyle}
-                          value={d.link}
-                        />
-                      </div>
+                      ) : (
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 6,
+                            marginTop: 16,
+                          }}
+                        >
+                          <div style={{ fontSize: 14, fontWeight: 500 }}>
+                            Link ao clicar{" "}
+                            <span style={{ color: "#8a867f", fontWeight: 400 }}>
+                              (opcional)
+                            </span>
+                          </div>
+                          <input
+                            onChange={e => setSingleLink(e.target.value)}
+                            placeholder="https://site-do-anunciante.com.br"
+                            style={inputStyle}
+                            value={singleLink}
+                          />
+                        </div>
+                      )}
                     </>
                   ) : null}
 
@@ -3326,7 +3474,14 @@ function LivePreview({
         ? mine.map(id => ({
             active: true,
             ...(draft.slides.length > 1
-              ? { extra: draft.slides.slice(1), seconds: draft.seconds }
+              ? {
+                  // Sem os links: a prévia não leva a lugar nenhum.
+                  extra: draft.slides.slice(1).map(({ frame, src }) => ({
+                    ...(frame ? { frame } : {}),
+                    src,
+                  })),
+                  seconds: draft.seconds,
+                }
               : {}),
             format: draft.format ?? "faixa",
             ...(draft.slides[0]?.frame ? { frame: draft.slides[0].frame } : {}),

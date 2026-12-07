@@ -73,6 +73,12 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
   slide aceitam GIF animado; no rodízio o `fx-runtime` (`FX_VERSION` 26, `regif`) troca o `#fragmento` do `src` do GIF
   quando chega a vez dele, para a animação recomeçar do primeiro quadro (vem do cache, sem baixar de novo). GIF acima
   do limite de imagem (8 MB) recebe a dica de converter em MP4.
+- **Link e nome de cada imagem do slide** (podem ser anunciantes diferentes): `AdSlide.link`/`AdSlide.name` em cada
+  `extra`; a primeira imagem usa `ad.link` e `ad.slideName`. `adSlides` devolve cada uma com o seu link (imagem gravada
+  antes, sem `link`, fica com o do anúncio) e `slotMedia` passa o link e o nome de cada mídia ao `AdBox`, que, com
+  links diferentes, põe cada imagem no seu `<a>`. No modal, com 2+ imagens, o passo 2 troca "Link ao clicar" por um
+  quadro "Imagem N de M" com "Nome desta imagem" e "Link ao clicar nesta imagem" da miniatura escolhida (vão junto ao
+  mudar a ordem); a revisão lista os links ("1 (Coop): https://…"). O nome do anúncio continua sendo o do slide todo.
 - **Enquadramento no passo 2** (`editor/AdFramer.tsx`): a imagem grande é o espaço no formato; arrastar, zoom (barra,
   roda) e os botões de borda/centro/inteira/preencher gravam o `frame` daquela imagem do slide (`AdSlide.frame`; a
   primeira vai em `ManagedAd.frame`). Mesma conta do `AdPreviewDialog` (`dragAxis` em `ad-crop.ts`, `useMediaSize` em

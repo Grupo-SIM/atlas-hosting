@@ -254,7 +254,9 @@ describe("anúncio com várias imagens (slide)", () => {
       }),
     })?.ads[0];
     expect(old?.extra).toBeUndefined();
-    expect(old && adSlides(old)).toEqual([{ src: "https://img/b.png" }]);
+    expect(old && adSlides(old)).toEqual([
+      { link: "", src: "https://img/b.png" },
+    ]);
   });
 
   test("no site: os segundos em cada imagem e a barrinha com um traço por imagem; uma imagem só, sem barrinha", () => {
@@ -301,5 +303,59 @@ describe("anúncio com várias imagens (slide)", () => {
     const one = slotHtml(html, "ad-1");
     expect(one).toContain("u.png");
     expect(one).not.toContain("sb-ad-bar");
+  });
+
+  test("cada imagem do slide tem o seu link e o seu nome; a gravada antes, sem link, fica com o do anúncio", () => {
+    const { home, site } = portal();
+    const slot = `page:${home}|ad-0:banner`;
+    const m: AdManager = {
+      ads: [
+        ad({
+          extra: [
+            { link: "https://coop", name: "Coop", src: "https://img/coop.png" },
+            { link: "", src: "https://img/sem.png" },
+            { src: "https://img/antiga.png" },
+          ],
+          id: "A",
+          link: "https://rim",
+          mode: "avulso",
+          name: "Topo da home",
+          slideName: "Hospital do RIM",
+          slotId: slot,
+          src: "https://img/rim.png",
+          typeId: null,
+        }),
+      ],
+      types: [],
+    };
+    // Gravado e lido de volta: os links e nomes de cada imagem ficam.
+    const back = adManagerOf({ adManager: serializeAdManager(m) });
+    if (!back) throw new Error("não leu");
+    const a = back.ads[0];
+    expect(a && adSlides(a).map(x => [x.name, x.link])).toEqual([
+      ["Hospital do RIM", "https://rim"],
+      ["Coop", "https://coop"],
+      [undefined, ""],
+      [undefined, "https://rim"],
+    ]);
+    expect(slotMedia(back, slot).items.map(i => [i.name, i.link])).toEqual([
+      ["Hospital do RIM", "https://rim"],
+      ["Coop", "https://coop"],
+      ["Topo da home", ""],
+      ["Topo da home", "https://rim"],
+    ]);
+    // No site: links diferentes, cada imagem dentro do seu link (a sem link, sem).
+    site.theme.adManager = serializeAdManager(back);
+    const zero = slotHtml(
+      renderToStaticMarkup(createElement(SiteRenderer, { path: "/", site })),
+      "ad-0"
+    );
+    expect(zero).toMatch(/<a [^>]*href="https:\/\/rim"[^>]*>[\s\S]*?rim\.png/);
+    expect(zero).toMatch(
+      /<a [^>]*href="https:\/\/coop"[^>]*>[\s\S]*?coop\.png/
+    );
+    expect(zero).toMatch(
+      /<div class="sb-ad-item sb-ad-a"[^>]*><img[^>]*sem\.png/
+    );
   });
 });
