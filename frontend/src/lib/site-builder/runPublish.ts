@@ -250,6 +250,40 @@ export async function runPublish(
 
   const includeWww = input.kind === "domain";
 
+  const pointDns = async () => {
+    if (input.kind === "subdomain" && zoneId) {
+      await cloudflareApi.upsertDnsRecord(zoneId, {
+        content: target.ip,
+        name: domain,
+        proxied: false,
+        ttl: 1,
+        // IP → registro A; hostname (ex.: o CNAME vps.simintermediacoes.com) → CNAME.
+        type: IPV4_RE.test(target.ip) ? "A" : "CNAME",
+      });
+      log.info("DNS do subdomínio apontado", { domain, ip: target.ip });
+    } else {
+      await configureWebHostingDns(domain, target.ip);
+      log.info("DNS do domínio apontado (raiz e www)", {
+        domain,
+        ip: target.ip,
+      });
+    }
+  };
+  // Republicação no mesmo endereço e servidor: o DNS já aponta para cá, então a conferência vai junto com a geração do
+  // HTML em vez de esperar o envio. Na primeira publicação (ou mudança de endereço/servidor) o DNS só aponta depois do
+  // site estar servindo, para o certificado sair de primeira. O erro guardado (não rejeitado) evita "unhandled
+  // rejection" enquanto o resto roda; ele derruba a publicação no passo 6 igual antes.
+  const dnsAhead =
+    previous?.status === "published" &&
+    previous.domain === domain &&
+    previous.kind === input.kind &&
+    previous.serverIp === target.ip
+      ? pointDns().then(
+          () => null,
+          (error: unknown) => error
+        )
+      : null;
+
   try {
     // 5) Gera o HTML estático e envia. Só o conteúdo salvo é publicado.
     const { exportSiteToStatic } = await import("@repo/site-builder/static");
@@ -295,23 +329,12 @@ export async function runPublish(
       });
     }
 
-    // 6) Aponta o DNS depois do site já estar servindo.
-    if (input.kind === "subdomain" && zoneId) {
-      await cloudflareApi.upsertDnsRecord(zoneId, {
-        content: target.ip,
-        name: domain,
-        proxied: false,
-        ttl: 1,
-        // IP → registro A; hostname (ex.: o CNAME vps.simintermediacoes.com) → CNAME.
-        type: IPV4_RE.test(target.ip) ? "A" : "CNAME",
-      });
-      log.info("DNS do subdomínio apontado", { domain, ip: target.ip });
+    // 6) Aponta o DNS depois do site já estar servindo (republicação: já foi conferido em paralelo).
+    if (dnsAhead) {
+      const dnsError = await dnsAhead;
+      if (dnsError) throw dnsError;
     } else {
-      await configureWebHostingDns(domain, target.ip);
-      log.info("DNS do domínio apontado (raiz e www)", {
-        domain,
-        ip: target.ip,
-      });
+      await pointDns();
     }
   } catch (error) {
     const message = sanitize(error, input.password);

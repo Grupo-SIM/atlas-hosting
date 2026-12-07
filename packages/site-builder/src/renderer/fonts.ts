@@ -171,6 +171,13 @@ export const fontFaceCss = (fonts: FontFile[]) =>
     .join("");
 
 /**
+ * Resultado por site: procurar as fontes converte o site inteiro em texto (`JSON.stringify`), e a publicação desenha
+ * todas as páginas com o mesmo objeto. Sem isto, num portal com ~280 páginas eram ~60% do tempo de gerar o HTML (o
+ * site inteiro virava texto uma vez por página). O site é imutável (cada edição é um objeto novo).
+ */
+const stylesheetCache = new WeakMap<object, Map<string, string | null>>();
+
+/**
  * URL do CSS do Google Fonts: fontes do tema + qualquer fonte conhecida usada em estilos de
  * blocos/elementos (`'Nome'` no JSON do site). Só nomes da lista, nunca texto do usuário.
  */
@@ -180,6 +187,24 @@ export function fontStylesheet(
   },
   /** Templates de origem de elementos salvos usados no site: as fontes fixas deles também vão. */
   originVariants: string[] = []
+): string | null {
+  const key = originVariants.join("|");
+  let bySite = stylesheetCache.get(site);
+  if (bySite?.has(key)) return bySite.get(key) ?? null;
+  const url = buildFontStylesheet(site, originVariants);
+  if (!bySite) {
+    bySite = new Map();
+    stylesheetCache.set(site, bySite);
+  }
+  bySite.set(key, url);
+  return url;
+}
+
+function buildFontStylesheet(
+  site: {
+    theme: Record<string, string>;
+  },
+  originVariants: string[]
 ): string | null {
   const theme = site.theme;
   const names: string[] = [];

@@ -15,6 +15,7 @@ import {
   buildRemoveScript,
   buildSiteBlock,
   CADDYFILE_BASE,
+  releaseDir,
   WEB_ROOT,
 } from "./caddy";
 
@@ -160,6 +161,55 @@ describe("site-builder caddy", () => {
     expect(readFileSync(caddyfile, "utf8")).toBe(
       'a.com {\n\trespond "manual"\n}\n'
     );
+  });
+});
+
+describe("deploy local: arquivos já gravados na release (sem tar)", () => {
+  const prepare = () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "caddy-local-"));
+    const webRoot = path.join(dir, "www");
+    const caddyfile = path.join(dir, "Caddyfile.base");
+    writeFileSync(caddyfile, 'other.com {\n\trespond "ok"\n}\n');
+    mkdirSync(path.join(webRoot, "a.com"), { recursive: true });
+    writeFileSync(path.join(webRoot, "a.com", "velho.html"), "velho");
+    const script = buildDeployScript({ ...base, archive: null, webRoot })
+      .split("\n")
+      // flock não existe em todo sistema de teste; o resto roda de verdade.
+      .filter(l => !/^(exec 9|flock)/.test(l))
+      .join("\n")
+      .replaceAll(CADDYFILE_BASE, toWslPath(caddyfile));
+    return { caddyfile, dir, script, webRoot };
+  };
+
+  test("a release fica ao lado da pasta no ar e o script não empacota nem extrai", () => {
+    expect(releaseDir("a.com", "1700000000")).toBe(
+      `${WEB_ROOT}/a.com.new-1700000000`
+    );
+    expect(() => releaseDir("a.com", "1; id")).toThrow();
+    expect(() => releaseDir("a.com;id", "1")).toThrow();
+    const script = buildDeployScript({ ...base, archive: null });
+    expect(script).not.toContain("tar ");
+    expect(script).not.toContain("/tmp/atlas-site");
+    expect(script).toContain(`"${WEB_ROOT}/a.com.new-1700000000"`);
+  });
+
+  test("troca a pasta no ar pela release e grava o bloco do Caddy", () => {
+    const { caddyfile, dir, script, webRoot } = prepare();
+    const release = releaseDir("a.com", base.releaseId, webRoot);
+    mkdirSync(release, { recursive: true });
+    writeFileSync(path.join(release, "index.html"), "novo");
+    runBashScript(dir, "local.sh", script);
+    expect(readdirSync(path.join(webRoot, "a.com"))).toEqual(["index.html"]);
+    expect(readdirSync(webRoot)).toEqual(["a.com"]);
+    expect(readFileSync(caddyfile, "utf8")).toContain(
+      "# BEGIN atlas-site a.com"
+    );
+  });
+
+  test("sem a release, falha e o site no ar fica como estava", () => {
+    const { dir, script, webRoot } = prepare();
+    expect(() => runBashScript(dir, "missing.sh", script)).toThrow();
+    expect(readdirSync(path.join(webRoot, "a.com"))).toEqual(["velho.html"]);
   });
 });
 

@@ -43,6 +43,25 @@ describe("fontStylesheet", () => {
   });
 });
 
+describe("fontStylesheet: uma vez por site", () => {
+  test("o mesmo site devolve o mesmo resultado; outro objeto (site editado) calcula de novo", () => {
+    const site = { theme: { fontBody: "Roboto", fontHeading: "Raleway" } };
+    const url = fontStylesheet(site);
+    expect(fontStylesheet(site)).toBe(url);
+    const edited = { theme: { ...site.theme, fontHeading: "Lora" } };
+    expect(fontStylesheet(edited)).toContain("family=Lora");
+    expect(fontStylesheet(edited)).not.toContain("family=Raleway");
+  });
+
+  test("templates de origem diferentes não se misturam", () => {
+    const site = { theme: { fontBody: "Roboto" } };
+    const plain = fontStylesheet(site);
+    expect(fontStylesheet(site, ["sorveteria"])).toContain("Luckiest");
+    expect(fontStylesheet(site)).toBe(plain);
+    expect(plain ?? "").not.toContain("Luckiest");
+  });
+});
+
 describe("fontStylesheet: itálico por fonte", () => {
   test("a variante consultoria pede Noto Serif Display em itálico 300 e Titillium sem o peso 500", () => {
     const url = fontStylesheet({

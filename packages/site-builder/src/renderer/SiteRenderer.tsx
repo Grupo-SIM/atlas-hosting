@@ -128,8 +128,15 @@ function cssKey(css: string): string {
   return (h >>> 0).toString(36);
 }
 
-/** Templates de origem dos elementos salvos de outro template usados no site (sem repetir). */
+const originsCache = new WeakMap<Site, string[]>();
+
+/**
+ * Templates de origem dos elementos salvos de outro template usados no site (sem repetir). Uma vez por site: a
+ * publicação desenha todas as páginas com o mesmo objeto (o site é imutável).
+ */
 export function originsOf(site: Site): string[] {
+  const hit = originsCache.get(site);
+  if (hit) return hit;
   const out = new Set<string>();
   const walk = (blocks: Block[]) => {
     for (const b of blocks) {
@@ -143,7 +150,9 @@ export function originsOf(site: Site): string[] {
   walk(site.categoryLayout);
   for (const p of site.pages) walk(p.blocks);
   for (const p of site.posts) walk(p.blocks);
-  return [...out];
+  const list = [...out];
+  originsCache.set(site, list);
+  return list;
 }
 
 /**

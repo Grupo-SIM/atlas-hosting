@@ -84,8 +84,25 @@ function conflictPattern(domain: string): string {
  *  3. substitui/acrescenta o bloco do site no Caddyfile.base, com backup.
  * O Caddyfile é regravado no mesmo arquivo (mesmo inode), então funciona mesmo se estiver montado no container.
  */
+/**
+ * Release nova do site, ao lado da pasta no ar (mesmo disco: a troca é um `mv`). No deploy local o Atlas grava os
+ * arquivos direto aqui; via SSH o script extrai o pacote nela.
+ */
+export function releaseDir(
+  domain: string,
+  releaseId: string,
+  root: string = WEB_ROOT
+): string {
+  if (!/^[0-9]+$/.test(releaseId)) throw new Error("Release inválida");
+  return `${siteDir(assertValidDomain(domain), assertValidRoot(root))}.new-${releaseId}`;
+}
+
 export function buildDeployScript(args: {
-  archive: string;
+  /**
+   * Pacote `.tgz` enviado ao servidor. `null`: os arquivos já estão em `releaseDir` (deploy local, mesmo servidor):
+   * sem empacotar, copiar e extrair, o script só troca a pasta e o bloco do Caddy.
+   */
+  archive: string | null;
   /** Como o container do Caddy enxerga `webRoot` (padrão: o mesmo caminho). */
   caddyRoot?: string;
   domain: string;
@@ -98,12 +115,22 @@ export function buildDeployScript(args: {
   const caddyRoot = assertValidRoot(args.caddyRoot ?? webRoot);
   const domain = assertValidDomain(args.domain);
   if (!/^[0-9]+$/.test(args.releaseId)) throw new Error("Release inválida");
-  if (!/^\/tmp\/atlas-site-[0-9]+\.tgz$/.test(args.archive)) {
+  if (
+    args.archive !== null &&
+    !/^\/tmp\/atlas-site-[0-9]+\.tgz$/.test(args.archive)
+  ) {
     throw new Error("Arquivo temporário inválido");
   }
 
   const dir = siteDir(domain, webRoot);
-  const next = `${dir}.new-${args.releaseId}`;
+  const next = releaseDir(domain, args.releaseId, webRoot);
+  const extract =
+    args.archive === null
+      ? `[ -d "${next}" ] || { echo "${next} não encontrado" >&2; exit 1; }`
+      : `rm -rf "${next}"
+mkdir -p "${next}"
+tar -xzf "${args.archive}" -C "${next}"
+rm -f "${args.archive}"`;
   const prev = `${dir}.old-${args.releaseId}`;
   const lock = `${CADDYFILE_BASE}.atlas.lock`;
 
@@ -119,10 +146,7 @@ if grep -Eq '${conflictPattern(domain)}' "$TMP"; then
   echo "${domain} já está configurado no ${CADDYFILE_BASE} fora do Atlas" >&2
   exit 1
 fi
-rm -rf "${next}"
-mkdir -p "${next}"
-tar -xzf "${args.archive}" -C "${next}"
-rm -f "${args.archive}"
+${extract}
 chmod -R a+rX "${next}"
 [ ! -d "${dir}" ] || mv "${dir}" "${prev}"
 mv "${next}" "${dir}"

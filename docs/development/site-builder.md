@@ -666,10 +666,20 @@ Premissa: as VPS rodam **caddy-docker-proxy** com `/srv/www` visível ao contain
 Caddyfile base em `/opt/caddy/Caddyfile.base`. Para cada site o script remoto (`lib/site-builder/caddy.ts`):
 
 1. sob `flock`, confere que o domínio não está configurado no `Caddyfile.base` fora do Atlas (se estiver, aborta);
-2. extrai os arquivos em `/srv/www/<dominio>.new-*` e troca `/srv/www/<dominio>`;
+2. extrai os arquivos em `/srv/www/<dominio>.new-*` e troca `/srv/www/<dominio>`. No **deploy local** (`local: true`: o
+   Atlas roda na própria VM dos sites) não há pacote: o Node grava os arquivos direto nessa release (`releaseDir`,
+   `writeSiteFiles`, 32 de cada vez) e o script (`buildDeployScript` com `archive: null`) só confere e troca. Empacotar
+   65 MB de um portal de ~280 páginas levava ~5 s, mais ~1 s para extrair; se o script falhar, a release é apagada;
 3. substitui (ou acrescenta) no `Caddyfile.base` o bloco do site, entre os marcadores
    `# BEGIN atlas-site <dominio>` / `# END atlas-site <dominio>`, guardando backup em `Caddyfile.base.atlas-bak`.
    O arquivo é regravado no mesmo inode, então funciona mesmo montado no container.
+
+**Tempo da publicação.** Gerar o HTML desenha cada página com o mesmo objeto do site; o que depende só do site é
+calculado uma vez por objeto (`WeakMap`): `fontStylesheet` (faz `JSON.stringify` do site inteiro para achar as
+fontes, ~60% do tempo de gerar num portal antes do cache) e `originsOf`. O site é imutável (o desfazer do editor já
+depende disso): ao mudar um cache desses, não altere o site no lugar. Republicar no mesmo domínio, servidor e tipo
+(`builder_publications` com status `published`) confere o DNS em paralelo com a geração; na primeira publicação ou ao
+trocar de endereço/servidor o DNS continua só depois do site estar servindo (o certificado sai no primeiro acesso).
 
 O bloco serve `root * /srv/www/<dominio>` com `file_server`, gzip e `404.html`; `www.` só entra em domínio próprio.
 As páginas (`*/`, `*.html`) e a 404 saem com `Cache-Control: no-cache` (o navegador guarda, mas revalida pelo ETag e

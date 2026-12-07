@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -10,6 +10,7 @@ import {
   buildRemoveScript,
   buildRestoreSiteScript,
   buildSuspendScript,
+  releaseDir,
 } from "./caddy";
 import {
   describeError,
@@ -158,10 +159,40 @@ async function runRemoteScript(
   if (out) log.info("Saída do script remoto", { saida: out.slice(-600) });
 }
 
+/** Arquivos gravados ao mesmo tempo: um portal tem centenas de páginas, uma por vez somava segundos. */
+const WRITE_CONCURRENCY = 32;
+
+/** Grava os arquivos do site em `root`, sem deixar nenhum caminho escapar dela. */
+export async function writeSiteFiles(root: string, files: StaticSiteFile[]) {
+  const dirs = new Set<string>();
+  const items = files.map(file => {
+    const dest = path.join(root, file.path);
+    // Defesa extra: caminhos vêm de slugs validados, mas nunca escapam da pasta do site.
+    if (!dest.startsWith(`${root}${path.sep}`)) {
+      throw new Error(`Caminho inválido: ${file.path}`);
+    }
+    dirs.add(path.dirname(dest));
+    return { content: file.content, dest };
+  });
+  await mkdir(root, { recursive: true });
+  await Promise.all([...dirs].map(dir => mkdir(dir, { recursive: true })));
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await writeFile(item.dest, item.content, "utf8");
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(WRITE_CONCURRENCY, items.length) }, worker)
+  );
+}
+
 /**
- * Publica o site estático no servidor: empacota, envia, extrai numa release nova, troca o
- * link `current` e garante o container de origem. Mesmo padrão do `setupSentinela` (SSH/SCP), mas com
- * `execFile` para funcionar no Node do container de produção.
+ * Publica o site estático no servidor numa release nova e troca a pasta no ar de uma vez (`mv`). Via SSH: empacota,
+ * envia e o script extrai. Local (o Atlas roda no servidor dos sites): grava direto na release, sem empacotar, copiar
+ * nem extrair. Mesmo padrão do `setupSentinela` (SSH/SCP), mas com `execFile` para funcionar no Node do container de
+ * produção.
  */
 export async function deploySite(args: {
   domain: string;
@@ -189,21 +220,44 @@ export async function deploySite(args: {
         sshInvocation(args.target)
       );
   const releaseId = String(Date.now());
+  const deployScript = (archive: string | null) =>
+    buildDeployScript({
+      archive,
+      caddyRoot: args.target.caddyRoot,
+      domain,
+      includeWww: args.includeWww,
+      releaseId,
+      webRoot: args.target.webRoot,
+    });
+
+  if (!ssh) {
+    // Mesmo servidor: a release nova fica ao lado da pasta no ar; o script só confere o Caddyfile e troca as duas.
+    const release = releaseDir(domain, releaseId, args.target.webRoot);
+    try {
+      await stage(
+        log,
+        "gravar arquivos do site",
+        args.target,
+        { ...base, destino: release },
+        () => writeSiteFiles(release, args.files)
+      );
+      await stage(log, "rodar script de deploy", args.target, base, () =>
+        runRemoteScript(args.target, deployScript(null), log)
+      );
+    } finally {
+      // Deu certo: a release já virou a pasta no ar e não há o que apagar. Falhou: não fica lixo no servidor.
+      await rm(release, { force: true, recursive: true }).catch(() => {});
+    }
+    return;
+  }
+
   const workDir = await mkdtemp(path.join(tmpdir(), "site-deploy-"));
 
   try {
     const siteDir = path.join(workDir, "site");
-    await stage(log, "gravar arquivos do site", args.target, base, async () => {
-      for (const file of args.files) {
-        const dest = path.join(siteDir, file.path);
-        // Defesa extra: caminhos vêm de slugs validados, mas nunca escapam da pasta do site.
-        if (!dest.startsWith(`${siteDir}${path.sep}`)) {
-          throw new Error(`Caminho inválido: ${file.path}`);
-        }
-        await mkdir(path.dirname(dest), { recursive: true });
-        await writeFile(dest, file.content, "utf8");
-      }
-    });
+    await stage(log, "gravar arquivos do site", args.target, base, () =>
+      writeSiteFiles(siteDir, args.files)
+    );
 
     const archive = path.join(workDir, "site.tgz");
     await stage(log, "empacotar (tar)", args.target, base, () =>
@@ -213,35 +267,17 @@ export async function deploySite(args: {
     const remoteArchive = `/tmp/atlas-site-${releaseId}.tgz`;
     await stage(
       log,
-      ssh ? "enviar pacote (scp)" : "copiar pacote (local)",
+      "enviar pacote (scp)",
       args.target,
       { ...base, destino: remoteArchive },
       async () => {
-        if (ssh) {
-          const scp = ssh.run("scp", [
-            archive,
-            `${ssh.remote}:${remoteArchive}`,
-          ]);
-          await runLocal(scp.bin, scp.args, ssh.env);
-        } else {
-          await copyFile(archive, remoteArchive);
-        }
+        const scp = ssh.run("scp", [archive, `${ssh.remote}:${remoteArchive}`]);
+        await runLocal(scp.bin, scp.args, ssh.env);
       }
     );
 
     await stage(log, "rodar script de deploy", args.target, base, () =>
-      runRemoteScript(
-        args.target,
-        buildDeployScript({
-          archive: remoteArchive,
-          caddyRoot: args.target.caddyRoot,
-          domain,
-          includeWww: args.includeWww,
-          releaseId,
-          webRoot: args.target.webRoot,
-        }),
-        log
-      )
+      runRemoteScript(args.target, deployScript(remoteArchive), log)
     );
   } finally {
     await rm(workDir, { force: true, recursive: true }).catch(() => {});
