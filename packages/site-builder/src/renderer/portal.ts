@@ -376,6 +376,10 @@ ${S} .sb-hub-slides .si-car-dots button.on{background:#fff;transform:scale(1.25)
 @media (prefers-reduced-motion:reduce){${S} .sb-hub-slides .si-car-track>a{transition:none}}
 ${S} .sb-hub-lead ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:0;padding:18px 24px;list-style:none}
 ${S} .sb-hub-lead li a{display:block;color:#fff;font-size:14px;font-weight:700;line-height:1.3}
+${S} .sb-hub-lead li[data-off]{display:none}
+${S}.sb-js .sb-hub-lead ul[data-sb-follow] li{animation:sb-hub-in .5s ease}
+@keyframes sb-hub-in{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){${S} .sb-hub-lead ul[data-sb-follow] li{animation:none}}
 ${S} .sb-hub-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding-top:24px;border-top:1px solid #e4e4e4}
 ${S} .sb-hub-card{display:flex;flex-direction:column;gap:10px}
 ${S} .sb-hub-card-img{display:block;aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:#e9eaec}

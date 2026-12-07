@@ -7,7 +7,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * só dentro de `raiz` (miniaturas: `startSiteFx`, uma chamada por cartão em vez de várias varrendo a página).
  * Ao mudar o script, suba `FX_VERSION` (a prévia troca a versão carregada sem recarregar a página).
  */
-export const FX_VERSION = 26;
+export const FX_VERSION = 27;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -318,7 +318,10 @@ if(box.getAttribute("data-fade")){
 /* transição em fade (data-fade): slides empilhados, o atual ganha .on; sem laço de clones */
 var fsl=Array.prototype.slice.call(track.children),fn=fsl.length,fcur=0,ft=null,fdots=[],fac=new AbortController(),fo={signal:fac.signal};
 var fcf=box.getAttribute("data-effect")==="coverflow";
-function fshow(i){fcur=(i+fn)%fn;fsl.forEach(function(x,k){x.classList.toggle("on",k===fcur);if(fcf){x.classList.toggle("is-prev",fn>2&&k===(fcur-1+fn)%fn);x.classList.toggle("is-next",fn>1&&k===(fcur+1)%fn)}});fdots.forEach(function(d,k){d.classList.toggle("on",k===fcur)})}
+var ffol=box.getAttribute("data-follow")&&box.parentElement?box.parentElement.querySelector("[data-sb-follow]"):null;
+/* data-follow (destaque da Vitrine, "passam juntas"): a lista ao lado mostra as 3 matérias seguintes à do slide */
+function ffollow(){if(!ffol||!fsl[fcur])return;var cp=Number(fsl[fcur].getAttribute("data-post"))||0,its=ffol.children,m=its.length;for(var q=0;q<m;q++){var it=its[q],r=((Number(it.getAttribute("data-post"))||0)-cp+m)%m;if(r>=1&&r<=3){it.removeAttribute("data-off");it.style.order=String(r)}else{it.setAttribute("data-off","");it.style.order=""}}}
+function fshow(i){fcur=(i+fn)%fn;fsl.forEach(function(x,k){x.classList.toggle("on",k===fcur);if(fcf){x.classList.toggle("is-prev",fn>2&&k===(fcur-1+fn)%fn);x.classList.toggle("is-next",fn>1&&k===(fcur+1)%fn)}});fdots.forEach(function(d,k){d.classList.toggle("on",k===fcur)});ffollow()}
 function fstop(){clearTimeout(ft);ft=null}
 function fplay(){fstop();if(reduce||fn<2||box.getAttribute("data-autoplay")==="0")return;ft=setTimeout(function(){fshow(fcur+1);fplay()},delay+speed)}
 if(fn>1){

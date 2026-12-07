@@ -126,15 +126,49 @@ const hubFront = defineBlock(
     areas: z.array(frontAreaSchema).default([]),
     /** Quantos posts passam no destaque (slide); 1 = um post só (as imagens extras dele ainda passam). */
     leadCount: z.coerce.number().int().min(1).max(6).default(1).catch(1),
+    /**
+     * `photo`: só a foto do destaque passa (as 3 manchetes de baixo ficam paradas). `rotate`: a foto e as 3 manchetes
+     * passam juntas — a foto mostra uma matéria e a faixa as 3 seguintes; a cada slide tudo anda uma, e as próximas
+     * da categoria vão entrando.
+     */
+    leadMode: z.enum(["photo", "rotate"]).default("photo").catch("photo"),
     /** Segundos de cada slide do destaque. */
     leadSeconds: z.coerce.number().min(2).max(30).default(6).catch(6),
+    /** Passam juntas: quantas matérias da categoria giram no destaque e na faixa. */
+    rotateCount: z.coerce.number().int().min(2).max(20).default(8).catch(8),
   }),
   {
     fields: [
       {
+        key: "leadMode",
+        kind: "select",
+        label: "Destaque e as 3 manchetes de baixo",
+        optionHelp: {
+          photo:
+            "A foto grande mostra os posts do destaque (mais de 1 = slide); as 3 manchetes de baixo ficam paradas.",
+          rotate:
+            "Um slide só: a foto mostra uma matéria e a faixa de baixo as 3 seguintes. A cada slide tudo anda uma e as próximas da categoria do destaque vão entrando.",
+        },
+        options: [
+          { label: "Só a foto passa", value: "photo" },
+          {
+            label: "Passam juntas (foto + 3 manchetes)",
+            value: "rotate",
+          },
+        ],
+      },
+      {
         key: "leadCount",
         kind: "number",
         label: "Posts no destaque (mais de 1 = slide)",
+        showWhen: { equals: "photo", key: "leadMode" },
+      },
+      {
+        help: "Da categoria do destaque, das mais recentes; faltando, completa com as outras matérias do site.",
+        key: "rotateCount",
+        kind: "number",
+        label: "Quantas matérias passam",
+        showWhen: { equals: "rotate", key: "leadMode" },
       },
       {
         key: "leadSeconds",
@@ -176,16 +210,33 @@ const hubFront = defineBlock(
       };
       const lead = main.list[main.start];
       if (!lead) return null;
+      // Passam juntas: as matérias da categoria do destaque (a partir do "pular"), completadas com as outras do site.
+      const rotate = p.leadMode === "rotate";
+      const rotation = rotate
+        ? (() => {
+            const from = main.list.slice(main.start);
+            return [...from, ...all.filter(post => !from.includes(post))].slice(
+              0,
+              p.rotateCount
+            );
+          })()
+        : [];
       // Posts do destaque (sem repetir quando a lista é curta) e os slides: cada imagem de cada um.
-      const leads = cycle(main.list, main.start, p.leadCount);
+      const leads = rotate
+        ? rotation
+        : cycle(main.list, main.start, p.leadCount);
       const slides = leadSlides(leads);
       const after = main.start + leads.length;
-      const links = cycle(main.list, after, 3);
+      const links = rotate ? rotation : cycle(main.list, after, 3);
       const grid = gridPosts(
         new Set([...leads, ...links].map(post => post.id))
       );
       const slide = (s: (typeof slides)[number]) => (
-        <a href={href(ctx, postPath(s.post))} key={s.key}>
+        <a
+          data-post={rotate ? rotation.indexOf(s.post) : undefined}
+          href={href(ctx, postPath(s.post))}
+          key={s.key}
+        >
           <Img alt="" src={s.src} />
           <strong>{s.post.title}</strong>
         </a>
@@ -200,6 +251,7 @@ const hubFront = defineBlock(
                   data-delay={Math.round(p.leadSeconds * 1000)}
                   data-dots="1"
                   data-fade="1"
+                  data-follow={rotate ? "1" : undefined}
                   data-si-car=""
                   data-speed="600"
                 >
@@ -223,13 +275,23 @@ const hubFront = defineBlock(
               ) : (
                 slides.map(slide)
               )}
-              <ul>
-                {links.map(post => (
-                  <li key={post.id}>
-                    <a href={href(ctx, postPath(post))}>{post.title}</a>
-                  </li>
-                ))}
-              </ul>
+              {/* Passam juntas: todas as matérias na lista, à mostra só as 3 seguintes à da foto (o slide mexe nisso). */}
+              {rotate && links.length < 2 ? null : (
+                <ul data-sb-follow={rotate ? "" : undefined}>
+                  {links.map((post, i) => (
+                    <li
+                      data-off={rotate && (i === 0 || i > 3) ? "" : undefined}
+                      data-post={rotate ? i : undefined}
+                      key={post.id}
+                      style={
+                        rotate && i > 0 && i <= 3 ? { order: i } : undefined
+                      }
+                    >
+                      <a href={href(ctx, postPath(post))}>{post.title}</a>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             <div className="sb-hub-grid" data-sb-item={3}>
               {cycle(grid.list, grid.start, 6).map(post => (

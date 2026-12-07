@@ -215,6 +215,13 @@ ocupa a caixa do item solto sem o espaçamento nem a grade de onde estava, com a
 Escrevendo num texto do canvas, o Ctrl+D grava o texto e duplica (pela versão nova da função, via `duplicateRef`). Item
 solto (que não seja imagem nem ícones) já selecionado: o clique seguinte entra nele, para editar o texto da cópia.
 
+**Vitrine: foto e manchetes passando juntas** (`hubFront`, `leadMode: "rotate"`): as `rotateCount` matérias da área 0
+(categoria e "pular" do Destaque, completadas com as outras do site) viram os slides da foto (`data-post` = posição) e
+todas entram no `<ul data-sb-follow>`, com `data-off` nas que não estão entre as 3 seguintes. No carrossel em fade
+(`data-si-car` + `data-follow`), o `fx-runtime` (`ffollow`) reordena a lista a cada slide (`order` 1–3, o resto
+`data-off`). Sem JS, a foto da 1ª e as 3 seguintes. Padrão `photo`: igual a antes (`leadCount` posts na foto, 3 links
+parados).
+
 **Uma seção por bloco**: cada faixa visual da página é um bloco (no editor, clicar numa não pode selecionar a de baixo junto).
 Bloco antigo que juntava duas seções empilhadas é separado em `editor/split-sections.ts` (`SPLITS`: tipo e props de cada
 parte e o filho da raiz que inicia a segunda, para renumerar `elStyles`/`fx`/`groups`). O `SiteEditor` aplica

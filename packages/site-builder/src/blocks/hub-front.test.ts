@@ -154,3 +154,78 @@ describe("Vitrine do portal: cada área com a sua categoria", () => {
     expect(areaLinks(html, 3)[0]).toBe(`/${newest[4]?.slug}/`);
   });
 });
+
+describe("Vitrine: foto e as 3 manchetes passam juntas", () => {
+  const catWithPosts = (s: Site) => {
+    const counts = new Map<string, number>();
+    for (const p of s.posts)
+      if (p.categoryId && p.status === "published")
+        counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1);
+    const best = [...counts].sort((a, b) => b[1] - a[1])[0];
+    const cat = s.categories.find(c => c.id === best?.[0]);
+    if (!cat) throw new Error("template sem categoria com posts");
+    return cat;
+  };
+
+  test("um slide por matéria; a lista tem todas, à mostra só as 3 seguintes à da foto", async () => {
+    const html = await render(
+      site(undefined, { leadMode: "rotate", rotateCount: 6 })
+    );
+    expect(html).toContain('data-follow="1"');
+    const start = html.indexOf("data-sb-follow");
+    const list = html.slice(start, html.indexOf("</ul>", start));
+    const items = [...list.matchAll(/<li([^>]*)>/g)].map(m => m[1] as string);
+    expect(items).toHaveLength(6);
+    // A 1ª está na foto; as 3 seguintes aparecem; as outras esperam a vez.
+    expect(items.map(a => a.includes("data-off"))).toEqual([
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(items[1]).toContain("order:1");
+    // Os slides são das mesmas matérias, na mesma ordem (o slide diz qual é a sua).
+    const track = html.slice(
+      html.indexOf("si-car-track"),
+      html.indexOf("si-car-arrow")
+    );
+    expect([...track.matchAll(/data-post="(\d+)"/g)].map(m => m[1])).toEqual([
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+    ]);
+  });
+
+  test("puxa da categoria do destaque e completa com outras se ela tiver poucas", async () => {
+    const base = site();
+    const cat = catWithPosts(base);
+    const inCat = base.posts
+      .filter(p => p.categoryId === cat.id && p.status === "published")
+      .map(p => `/${p.slug}/`);
+    const html = await render(
+      site([{ categorySlug: cat.slug }], {
+        leadMode: "rotate",
+        rotateCount: inCat.length + 2,
+      })
+    );
+    const start = html.indexOf("data-sb-follow");
+    const list = html.slice(start, html.indexOf("</ul>", start));
+    const hrefs = [...list.matchAll(/href="([^"]+)"/g)].map(
+      m => m[1] as string
+    );
+    expect(hrefs).toHaveLength(inCat.length + 2);
+    expect(new Set(hrefs.slice(0, inCat.length))).toEqual(new Set(inCat));
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  test("padrão continua 'só a foto passa' (sites salvos não mudam)", async () => {
+    const html = await render(site());
+    expect(html).not.toContain("data-sb-follow");
+    expect(html).not.toContain("data-off");
+  });
+});
