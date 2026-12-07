@@ -831,24 +831,88 @@ function Paragraphs({ breaks, text }: { breaks?: boolean; text: string }) {
   );
 }
 
-const text = defineBlock(z.object({ text: str("Escreva seu texto aqui.") }), {
-  fields: [
-    {
-      key: "text",
-      kind: "textarea",
-      label:
-        "Texto (linha em branco separa parágrafos; **negrito**, *itálico*, [texto](link))",
-    },
-  ],
-  group: "content",
-  label: "Texto",
-  render: p => (
-    <div className="sb-container sb-text">
-      <Paragraphs text={p.text} />
+/** Parágrafos de um texto (linha em branco separa), sem os vazios. */
+const textParas = (text: string) => text.split(/\n{2,}/).filter(t => t.trim());
+
+/** Anúncio no meio do texto do post (com o rótulo "Continua depois da publicidade" em cima). */
+function InTextAd({
+  ctx,
+  label,
+  offset,
+}: {
+  ctx: RenderContext;
+  label?: string;
+  offset: number;
+}) {
+  return (
+    <div className="sb-post-adinline">
+      {label ? <span>{label}</span> : null}
+      <AdBox
+        ctx={ctx}
+        items={[]}
+        label=""
+        link=""
+        offset={offset}
+        seconds={6}
+        size="banner"
+        slot="postInline"
+      />
     </div>
-  ),
-  type: "text",
-});
+  );
+}
+
+/** Ponto de um anúncio dentro de um bloco de texto do post (`Conteúdo do post` põe isso só na hora de desenhar). */
+const inTextAdSchema = z.object({ after: z.number(), offset: z.number() });
+
+const text = defineBlock(
+  z.object({
+    /** Anúncios no meio deste texto: depois de qual parágrafo (só o `Conteúdo do post` preenche; não se grava). */
+    inTextAds: z.array(inTextAdSchema).optional().catch(undefined),
+    /** O rótulo desses anúncios (o do `Conteúdo do post`). */
+    inTextLabel: z.string().optional().catch(undefined),
+    text: str("Escreva seu texto aqui."),
+  }),
+  {
+    fields: [
+      {
+        key: "text",
+        kind: "textarea",
+        label:
+          "Texto (linha em branco separa parágrafos; **negrito**, *itálico*, [texto](link))",
+      },
+    ],
+    group: "content",
+    label: "Texto",
+    render: (p, ctx) => {
+      const ads = p.inTextAds ?? [];
+      if (!ads.length)
+        return (
+          <div className="sb-container sb-text">
+            <Paragraphs text={p.text} />
+          </div>
+        );
+      // Texto do post com anúncio no meio: o texto em pedaços, com o anúncio depois do parágrafo de cada um.
+      const paras = textParas(p.text);
+      let from = 0;
+      return (
+        <div className="sb-container sb-text">
+          {ads.map(ad => {
+            const chunk = paras.slice(from, ad.after + 1).join("\n\n");
+            from = ad.after + 1;
+            return (
+              <Fragment key={ad.offset}>
+                <Paragraphs text={chunk} />
+                <InTextAd ctx={ctx} label={p.inTextLabel} offset={ad.offset} />
+              </Fragment>
+            );
+          })}
+          <Paragraphs text={paras.slice(from).join("\n\n")} />
+        </div>
+      );
+    },
+    type: "text",
+  }
+);
 
 /** Proporções que o corte da mídia do post oferece no painel (o arrasto no canvas aceita qualquer valor). */
 const POST_RATIOS = [
@@ -2831,23 +2895,56 @@ function paragraphsOf(block: Block): number {
     : 0;
 }
 
+/** Lugar de um anúncio no meio do texto: depois do bloco `block` ou, com `para`, depois desse parágrafo dele. */
+export interface InTextAdSpot {
+  block: number;
+  para?: number;
+}
+
+const isHeadingPara = (para: string) => /^#{2,3} /.test(para.trim());
+const isBulletPara = (para: string | undefined) =>
+  Boolean(para?.startsWith("• "));
+
 /**
- * Onde entram os anúncios no meio do texto: depois do bloco em que se completam `every` parágrafos desde o último
- * anúncio, nunca depois do último bloco, e no máximo `max`. Texto curto recebe menos anúncios (os que cabem); texto
- * longo recebe todos. Devolve os índices dos blocos após os quais vai um anúncio.
+ * Onde entram os anúncios no meio do texto: depois do parágrafo em que se completam `every` parágrafos desde o
+ * último anúncio — também no meio de um bloco de texto (post com o texto todo num bloco só recebe os anúncios) —,
+ * nunca depois do último parágrafo do post, e no máximo `max`. Não logo depois de um título (`## `) nem no meio de
+ * uma lista: vai no parágrafo seguinte. Texto curto recebe menos anúncios (os que cabem); texto longo recebe todos.
  */
 export function inTextAdSlots(
   blocks: Block[],
   max: number,
   every: number
-): number[] {
-  const out: number[] = [];
+): InTextAdSpot[] {
+  const out: InTextAdSpot[] = [];
   if (max <= 0 || every <= 0) return out;
   let since = 0;
   blocks.forEach((b, i) => {
+    if (out.length >= max) return;
+    const lastBlock = i === blocks.length - 1;
+    if (b.type === "text" && typeof b.props.text === "string") {
+      const paras = textParas(b.props.text);
+      paras.forEach((para, k) => {
+        if (out.length >= max) return;
+        since++;
+        if (since < every || isHeadingPara(para)) return;
+        if (k === paras.length - 1) {
+          // Último parágrafo do bloco: o anúncio vai depois do bloco (se não é o fim do post).
+          if (!lastBlock) {
+            out.push({ block: i });
+            since = 0;
+          }
+          return;
+        }
+        if (isBulletPara(para) && isBulletPara(paras[k + 1])) return;
+        out.push({ block: i, para: k });
+        since = 0;
+      });
+      return;
+    }
     since += paragraphsOf(b);
-    if (since >= every && i < blocks.length - 1 && out.length < max) {
-      out.push(i);
+    if (since >= every && !lastBlock) {
+      out.push({ block: i });
       since = 0;
     }
   });
@@ -2910,6 +3007,21 @@ const postContent = defineBlock(
         adsEnabled(ctx) && has("postInline")
           ? inTextAdSlots(blocks, rule.count, rule.every)
           : [];
+      // Anúncio no meio de um bloco de texto: o próprio texto o desenha entre os parágrafos (o bloco continua um só,
+      // e editar o texto no canvas edita o texto inteiro, que é o que está gravado).
+      const withAds = (b: Block, i: number): Block => {
+        const inside = slots.flatMap((s, offset) =>
+          s.block === i && s.para !== undefined
+            ? [{ after: s.para, offset }]
+            : []
+        );
+        return inside.length
+          ? {
+              ...b,
+              props: { ...b.props, inTextAds: inside, inTextLabel: p.adLabel },
+            }
+          : b;
+      };
       const cover = contentShowsCover(ctx.site, post, p.metaCover);
       return (
         <div
@@ -2940,26 +3052,19 @@ const postContent = defineBlock(
               />
             </div>
           ) : null}
-          {blocks.map((b, i) => (
-            <Fragment key={b.id}>
-              {ctx.renderBlocks([b])}
-              {slots.includes(i) ? (
-                <div className="sb-post-adinline">
-                  {p.adLabel ? <span>{p.adLabel}</span> : null}
-                  <AdBox
-                    ctx={ctx}
-                    items={[]}
-                    label=""
-                    link=""
-                    offset={slots.indexOf(i)}
-                    seconds={6}
-                    size="banner"
-                    slot="postInline"
-                  />
-                </div>
-              ) : null}
-            </Fragment>
-          ))}
+          {blocks.map((b, i) => {
+            const after = slots.findIndex(
+              s => s.block === i && s.para === undefined
+            );
+            return (
+              <Fragment key={b.id}>
+                {ctx.renderBlocks([withAds(b, i)])}
+                {after >= 0 ? (
+                  <InTextAd ctx={ctx} label={p.adLabel} offset={after} />
+                ) : null}
+              </Fragment>
+            );
+          })}
         </div>
       );
     },

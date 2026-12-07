@@ -281,7 +281,11 @@ sai só com o ranking do momento. **Métrica nova** ("mais comentados"…): acre
 `<template>`: use `:last-of-type`.
 
 **Anúncios dentro do texto do post**: o bloco `postContent` põe o 300×250 ao lado do 1º parágrafo e faixas no meio
-do texto (`inTextAdSlots`: no máximo `count`, a cada `every` parágrafos, nunca no fim — texto curto recebe menos).
+do texto (`inTextAdSlots`: no máximo `count`, a cada `every` parágrafos, nunca depois do último parágrafo do post —
+texto curto recebe menos; não logo depois de um título `## ` nem no meio de uma lista). Os parágrafos contam também
+dentro de um bloco de texto: post com o texto todo num bloco só recebe os anúncios entre os parágrafos dele. Nesse
+caso o `postContent` passa `inTextAds` (depois de qual parágrafo) e `inTextLabel` ao bloco `text` só na hora de
+desenhar (não se grava); o texto continua um bloco só, e a edição no canvas grava o texto inteiro.
 A regra vem de `postAdsRule`: `post.ads` (regra própria) → `theme.postAds` (JSON, todos os posts) → props do bloco
 (padrão do template). Configura-se no modal de Anúncios, aba "Dentro dos posts" (`editor/PostAdsPanel.tsx`), com
 prévia de um post. As mídias são próprias, separadas das das páginas: chaves `postSide` e `postInline` no
