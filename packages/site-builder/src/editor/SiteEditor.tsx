@@ -108,6 +108,11 @@ import { stepOrder } from "./move-step.js";
 import { PostModal } from "./PostModal.js";
 import { PostShareBar } from "./PostShareBar.js";
 import {
+  expectedPublishTime,
+  type PostPublish,
+  rememberPublishTime,
+} from "./publish-time.js";
+import {
   type Arrange,
   type LiveText,
   QuickBar,
@@ -5750,31 +5755,48 @@ export function SiteEditor({
     paintHover();
   };
 
-  const doPublish = async (password?: string) => {
-    if (!onPublish) return;
+  const doPublish = async (
+    password?: string
+  ): Promise<{ ok: true } | { error: string; ok: false }> => {
+    if (!onPublish)
+      return { error: "Publicar não está disponível.", ok: false };
     setPublishing(true);
     setPublishError("");
+    const fail = (error: string) => {
+      setPublishError(error);
+      return { error, ok: false as const };
+    };
+    const startedAt = Date.now();
     try {
-      if (!(await save())) {
-        setPublishError("Não foi possível salvar antes de publicar.");
-        return;
-      }
+      if (!(await save()))
+        return fail("Não foi possível salvar antes de publicar.");
       const result = await onPublish(siteRef.current, password);
-      if (!result.ok) {
-        setPublishError(result.error);
-        return;
-      }
+      if (!result.ok) return fail(result.error);
+      rememberPublishTime(publish?.domain, Date.now() - startedAt);
       setLog([]);
       setReview(false);
       flash(
         publish?.domain ? `Publicado em ${publish.domain}` : "Site publicado"
       );
+      return { ok: true };
     } catch {
-      setPublishError("Não foi possível publicar. Tente novamente.");
+      return fail("Não foi possível publicar. Tente novamente.");
     } finally {
       setPublishing(false);
     }
   };
+
+  // "Criar post" publica sozinho (o link só aparece com o post no ar). Só quando o site já tem endereço e não pede a
+  // senha da VPS. Com outras alterações pendentes (layout, blocos…), não publica sozinho: o botão do aviso avisa que
+  // elas vão junto.
+  const publishPost: PostPublish | undefined =
+    onPublish && publish?.domain && !publish.askPassword
+      ? {
+          expectedMs: expectedPublishTime(publish.domain),
+          others: log.filter(e => !e.label.startsWith("Post ·")).length,
+          run: () => doPublish(),
+        }
+      : undefined;
 
   const restoreOriginal = () => {
     if (!originalSite) return;
@@ -7454,6 +7476,7 @@ export function SiteEditor({
             onPreviewImage={onPreviewImage}
             onUploadImage={onUploadImage}
             postsOnly={postsOnly}
+            publishPost={publishPost}
             site={site}
             siteUrl={publish?.domain ? `https://${publish.domain}` : undefined}
           />

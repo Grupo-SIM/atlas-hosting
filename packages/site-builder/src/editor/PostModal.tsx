@@ -28,7 +28,7 @@ import { FieldInput } from "./fields.js";
 import { croppableSource, ImageCropDialog } from "./ImageCropDialog.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
-import { PostCreatedDialog } from "./PostCreatedDialog.js";
+import { PostCreatedDialog, type PublishRun } from "./PostCreatedDialog.js";
 import {
   applyContent,
   applyDraft,
@@ -49,6 +49,7 @@ import {
   postToForm,
   removeContent,
 } from "./post-draft.js";
+import type { PostPublish } from "./publish-time.js";
 import { RichTextField } from "./RichTextField.js";
 import { addCategory } from "./site-ops.js";
 
@@ -179,6 +180,7 @@ export function PostModal({
   onPreviewImage,
   onUploadImage,
   postsOnly = false,
+  publishPost,
   site,
   siteUrl,
 }: {
@@ -196,6 +198,8 @@ export function PostModal({
   onUploadImage?: (file: File) => Promise<string>;
   /** Subconta "só posts": sem "+ Nova categoria…" (escolhe entre as que existem). */
   postsOnly?: boolean;
+  /** Publica o site depois de criar o post (o link só aparece com ele no ar). Sem isso, o aviso pede para publicar. */
+  publishPost?: PostPublish;
   site: Site;
   /** `https://dominio` do site publicado: o "Post criado" copia o link do post nele. */
   siteUrl?: string;
@@ -206,6 +210,36 @@ export function PostModal({
     path: string;
     title: string;
   } | null>(null);
+  /** Publicação depois do "Criar post": andamento para a porcentagem e, no fim, o link liberado. */
+  const [published, setPublished] = useState<PublishRun | null>(null);
+  const publishRef = useRef(publishPost);
+  publishRef.current = publishPost;
+  const startPublish = async () => {
+    const pub = publishRef.current;
+    if (!pub) return;
+    setPublished({
+      expectedMs: pub.expectedMs,
+      startedAt: Date.now(),
+      state: "run",
+    });
+    const result = await pub.run();
+    setPublished(p =>
+      p
+        ? result.ok
+          ? { ...p, state: "ok" }
+          : { ...p, error: result.error, state: "error" }
+        : p
+    );
+  };
+  // Post criado: publica sozinho (salva e publica), a não ser que haja outras alterações pendentes que iriam junto.
+  const autoFor = useRef("");
+  useEffect(() => {
+    if (!created || autoFor.current === created.path) return;
+    autoFor.current = created.path;
+    setPublished(null);
+    if (publishRef.current && publishRef.current.others === 0)
+      void startPublish();
+  }, [created]);
   /**
    * Imagem escolhida (capa, mídia ou imagem do texto) passa antes pelo "Ajustar imagem": proporção, zoom e o que
    * fica. GIF (perderia a animação), SVG e vídeo sobem direto. Cancelar não envia nada (erro sem mensagem).
@@ -575,7 +609,10 @@ export function PostModal({
                 setCreated(null);
                 onOpen(created.path);
               }}
+              onPublish={publishPost ? () => void startPublish() : undefined}
+              others={publishPost?.others ?? 0}
               path={created.path}
+              published={published}
               siteUrl={siteUrl}
               title={created.title}
             />

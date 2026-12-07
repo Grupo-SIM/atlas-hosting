@@ -952,6 +952,13 @@ export const editorCss = `
 .sbe .sbe-postdone-body input{width:100%;font-size:13px}
 .sbe-postdone-actions{display:flex;flex-wrap:wrap;gap:8px}
 .sbe .sbe-postdone-actions .sbe-btn{flex:1 1 180px;justify-content:center;gap:6px;height:40px}
+.sbe-postdone-progress{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.sbe-postdone-progresshead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px}
+.sbe-postdone-progresshead b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.sbe-postdone-bar{position:relative;display:block;height:8px;overflow:hidden;border-radius:999px;background:var(--chip)}
+.sbe-postdone-bar i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--violet);transition:width .2s linear}
+.sbe .sbe-postdone-progress .sbe-btn{justify-content:center;gap:6px;height:40px}
+.sbe-postdone-error{font-size:12.5px;color:var(--danger)}
 .sbe-share{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line2);background:#f4f2fd}
 .sbe-share-title{font-size:12px;font-weight:600;color:var(--violet);margin-right:2px}
 .sbe .sbe-share .sbe-btn{padding:5px 10px;height:30px;text-decoration:none;color:var(--ink)}

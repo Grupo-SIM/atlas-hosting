@@ -89,6 +89,14 @@ pelo `onInsertSaved`. Rede nova: acrescente em `SOCIAL_NETWORKS` (o path do `ico
 **Post criado**: "Criar post" no `PostModal` abre o `PostCreatedDialog` (Copiar link — `siteUrl` = `https://` + domínio
 publicado + `postPath`, com seleção do campo se a área de transferência falhar — e Pré-visualizar o post, que é o
 `onOpen` do modal).
+"Criar post" também **publica o site na hora** (`publishPost` do `SiteEditor` → `doPublish`: salva e publica) e o
+`PostCreatedDialog` só mostra o link e o Copiar link depois que a publicação termina. Antes, o link aparecia na hora e
+quem abria ou compartilhava antes de publicar via "página não encontrada" (a publicação leva ~15–18 s num portal de
+~250 posts). O servidor não manda o andamento: a porcentagem anda pelo tempo (`editor/publish-time.ts`, ~86% no tempo
+esperado, no máximo 95% até a resposta), calibrada pela média das últimas publicações daquele domínio neste navegador
+(`localStorage` `sbe-publish-ms:<domínio>`). Não publica sozinho quando há alterações pendentes que não são de posts
+(entradas do histórico sem o rótulo `Post ·`): aí o aviso mostra "Publicar agora" dizendo quantas vão junto. Site sem
+endereço ou com `askPassword` (VPS do usuário): comportamento antigo, link com o aviso de publicar.
 
 **Divulgar** (`editor/PostShareBar.tsx`): com o canvas num post, a barra abaixo do zoom copia a matéria no formato do
 WhatsApp (`*título*`, primeiro parágrafo, link — `postShareText` em `blocks/post-share.ts`), o link, a capa (vira PNG
