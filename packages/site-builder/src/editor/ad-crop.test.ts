@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { adFrameCrop, coverCrop, ratioLabel } from "./ad-crop.js";
+import { adFrameCrop, coverCrop, dragAxis, ratioLabel } from "./ad-crop.js";
 
 describe("coverCrop (object-fit: cover centralizado)", () => {
   test("mídia na mesma proporção do espaço: nada é cortado", () => {
@@ -72,5 +72,21 @@ describe("ratioLabel", () => {
     expect(ratioLabel(970, 150)).toBe("6,5 : 1");
     expect(ratioLabel(300, 300)).toBe("1 : 1");
     expect(ratioLabel(300, 600)).toBe("0,5 : 1");
+  });
+});
+
+describe("dragAxis (arrastar a imagem no espaço)", () => {
+  test("imagem maior que o espaço: arrastar para baixo mostra a parte de cima (o ponto fixo sobe)", () => {
+    // Foto 16:9 numa faixa 970×150: a altura passa ~3,6× o espaço.
+    const crop = adFrameCrop({ h: 1080, w: 1920 }, { h: 150, w: 970 });
+    const y = dragAxis(50, 40, 150, crop.over.h);
+    expect(y).toBeLessThan(50);
+    expect(dragAxis(50, 10_000, 150, crop.over.h)).toBe(0);
+    expect(dragAxis(50, -10_000, 150, crop.over.h)).toBe(100);
+  });
+
+  test("no eixo em que a imagem tem o tamanho exato do espaço, não anda", () => {
+    const crop = adFrameCrop({ h: 1080, w: 1920 }, { h: 150, w: 970 });
+    expect(dragAxis(50, 200, 970, crop.over.w)).toBe(50);
   });
 });

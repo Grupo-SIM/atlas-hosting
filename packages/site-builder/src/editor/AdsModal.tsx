@@ -24,7 +24,12 @@ import {
   slotAds,
   slotPlace,
 } from "../blocks/ad-manager.js";
-import { adEmbed, adEmbedThumb, isVideoUrl } from "../blocks/ads.js";
+import {
+  adEmbed,
+  adEmbedThumb,
+  adFrameStyle,
+  isVideoUrl,
+} from "../blocks/ads.js";
 import type { Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import {
@@ -32,6 +37,7 @@ import {
   mediaKindOf,
   uploadSizeError,
 } from "../upload-limits.js";
+import { AdFramer } from "./AdFramer.js";
 import {
   type AdSlot,
   collectAdSlots,
@@ -178,6 +184,7 @@ type View =
   | "done"
   | "home"
   | "manage"
+  | "slot"
   | "posts"
   | "typeEdit"
   | "types"
@@ -243,12 +250,22 @@ function fileProblem(file: File): string | null {
 }
 
 /** A mídia do anúncio numa caixa (imagem, vídeo ou a capa do vídeo do YouTube), cobrindo o espaço. */
-function Media({ src, style }: { src: string; style?: CSSProperties }) {
+function Media({
+  frame,
+  src,
+  style,
+}: {
+  /** Enquadramento escolhido (zoom e posição), como no site. */
+  frame?: ManagedAd["frame"];
+  src: string;
+  style?: CSSProperties;
+}) {
   const fill: CSSProperties = {
     display: "block",
     height: "100%",
     objectFit: "cover",
     width: "100%",
+    ...adFrameStyle(frame),
     ...style,
   };
   if (isVideoUrl(src))
@@ -339,13 +356,14 @@ function SlideShow({
   const cur = slides[at];
   return (
     <>
-      {cur ? <Media src={cur.src} /> : null}
+      {cur ? <Media frame={cur.frame} src={cur.src} /> : null}
       {n > 1 ? <SlideBar active={at} ms={ms} n={n} /> : null}
     </>
   );
 }
 
 export function AdsModal({
+  initialSlot,
   initialView = "home",
   labelOf,
   onClose,
@@ -353,6 +371,11 @@ export function AdsModal({
   onUpload,
   site,
 }: {
+  /**
+   * Espaço clicado no site (`data-ad-slot`): abre em "Este espaço", com o que ele mostra, "Editar" e "+ Adicionar
+   * anúncio neste espaço".
+   */
+  initialSlot?: string;
   /** "posts": abre na regra dos anúncios de dentro do texto dos posts (clique num anúncio de dentro do post). */
   initialView?: "home" | "posts";
   labelOf: (type: string) => string;
@@ -396,7 +419,9 @@ export function AdsModal({
       key
     );
 
-  const [view, setView] = useState<View>(initialView);
+  const [view, setView] = useState<View>(
+    initialSlot && initialView === "home" ? "slot" : initialView
+  );
   const [postsReturn, setPostsReturn] = useState<View>("home");
   const [step, setStep] = useState(1);
   const [draft, setDraftState] = useState<Draft>(emptyDraft);
@@ -442,6 +467,8 @@ export function AdsModal({
   const f = d.format ? formatInfo(d.format) : null;
   const spec = d.format ? formatSpec(site, d.format) : null;
   const ratio = spec ? `${spec.w} / ${spec.h}` : "6 / 1";
+  /** A imagem escolhida no passo 2 (a que se enquadra, move ou remove). */
+  const curSlide = Math.max(0, Math.min(sel, d.slides.length - 1));
 
   const valid = (n: number, x: Draft) => {
     if (n === 1) return Boolean(x.format);
@@ -499,14 +526,63 @@ export function AdsModal({
   };
 
   // ------------------------------------------------------------------ ações
-  const goCreate = () => {
+  /**
+   * Começa um anúncio novo. `preset` já escolhe formato e lugar ("+ Adicionar anúncio neste espaço", "+ Novo anúncio de
+   * …", "Criar outro no mesmo lugar"): aí abre direto no passo da imagem.
+   */
+  const goCreate = (preset: Partial<Draft> = {}) => {
     setView("wizard");
-    setStep(1);
-    setDraftState(emptyDraft());
+    setStep(preset.format ? 2 : 1);
+    setDraftState({ ...emptyDraft(), ...preset });
     setEditingId(null);
     setPvPage(null);
     setUploadError("");
     setSel(0);
+  };
+  /** Abre um anúncio que já existe na revisão (cada linha tem "Alterar"). */
+  const openEdit = (a: ManagedAd) => {
+    setView("wizard");
+    setStep(5);
+    setEditingId(a.id);
+    setPvPage(null);
+    setUploadError("");
+    setDraftState({
+      avPage: a.slotId ? (slot(a.slotId)?.place ?? null) : null,
+      format: a.format,
+      link: a.link,
+      mode: a.mode,
+      name: a.name,
+      pages: a.pages,
+      pagesMode: a.pagesMode,
+      seconds: a.seconds ?? AD_SLIDE_SECONDS,
+      slides: adSlides(a),
+      slotId: a.slotId,
+      typeId: a.typeId,
+    });
+    setSel(0);
+  };
+  /**
+   * "+ Adicionar anúncio neste espaço": no tipo do espaço (se alterna com os outros, só nesta página) ou, sem tipo ou
+   * com um avulso no espaço, avulso nele (substitui o que está lá; a revisão avisa).
+   */
+  const presetForSlot = (sid: string): Partial<Draft> => {
+    const sl = slot(sid);
+    const t = typeOfSlot(sid);
+    const place = sl?.place ?? slotPlace(sid);
+    if (t && !slotAds(m, sid).fixed)
+      return {
+        format: t.format,
+        mode: "grupo",
+        pages: [place],
+        pagesMode: "some",
+        typeId: t.id,
+      };
+    return {
+      avPage: place,
+      format: sl?.format ?? t?.format ?? "faixa",
+      mode: "avulso",
+      slotId: sid,
+    };
   };
   const publish = () => {
     if (!d.format || !d.mode) return;
@@ -659,6 +735,12 @@ export function AdsModal({
     posts: [
       "Anúncios dentro dos posts",
       "Quantos anúncios entram no texto dos posts e onde: para todos os posts, alguns ou um só.",
+    ],
+    slot: [
+      "Este espaço",
+      initialSlot && slot(initialSlot)
+        ? `${placeLabel(slot(initialSlot)?.place ?? "")} › ${slot(initialSlot)?.name} · ${slot(initialSlot)?.where}`
+        : "O que aparece no espaço que você clicou.",
     ],
     typeEdit: [
       te?.id ? "Editar tipo" : "Novo tipo",
@@ -1041,7 +1123,7 @@ export function AdsModal({
                   O que você quer fazer?
                 </div>
                 <button
-                  onClick={goCreate}
+                  onClick={() => goCreate()}
                   style={{
                     alignItems: "center",
                     background: INK,
@@ -1348,42 +1430,56 @@ export function AdsModal({
                         </button>
                       ) : (
                         <>
-                          <div
-                            {...dragProps}
-                            style={{ ...uploadBoxStyle, marginTop: 20 }}
-                          >
-                            <Media
-                              src={
-                                d.slides[Math.min(sel, d.slides.length - 1)]
-                                  ?.src ?? ""
-                              }
-                              style={{ pointerEvents: "none" }}
-                            />
-                            {d.slides.length > 1 ? (
-                              <SlideBar
-                                active={Math.min(sel, d.slides.length - 1)}
-                                n={d.slides.length}
-                              />
-                            ) : null}
-                            {dragging || uploading ? (
-                              <div
-                                style={{
-                                  alignItems: "center",
-                                  background: "rgba(91,71,207,.85)",
-                                  color: "#fff",
-                                  display: "flex",
-                                  fontSize: 15,
-                                  fontWeight: 500,
-                                  inset: 0,
-                                  justifyContent: "center",
-                                  pointerEvents: "none",
-                                  position: "absolute",
-                                }}
-                              >
-                                {uploading || "Solte para adicionar ao slide"}
-                              </div>
-                            ) : null}
-                          </div>
+                          <AdFramer
+                            box={spec ?? { h: 1, w: 6 }}
+                            boxStyle={{ ...uploadBoxStyle, marginTop: 20 }}
+                            dropProps={dragProps}
+                            frame={d.slides[curSlide]?.frame}
+                            key={d.slides[curSlide]?.src}
+                            onFrame={frame =>
+                              setDraftState(x => ({
+                                ...x,
+                                slides: x.slides.map((sl, k) =>
+                                  k === curSlide
+                                    ? {
+                                        ...(frame ? { frame } : {}),
+                                        src: sl.src,
+                                      }
+                                    : sl
+                                ),
+                              }))
+                            }
+                            overlay={
+                              <>
+                                {d.slides.length > 1 ? (
+                                  <SlideBar
+                                    active={curSlide}
+                                    n={d.slides.length}
+                                  />
+                                ) : null}
+                                {dragging || uploading ? (
+                                  <div
+                                    style={{
+                                      alignItems: "center",
+                                      background: "rgba(91,71,207,.85)",
+                                      color: "#fff",
+                                      display: "flex",
+                                      fontSize: 15,
+                                      fontWeight: 500,
+                                      inset: 0,
+                                      justifyContent: "center",
+                                      pointerEvents: "none",
+                                      position: "absolute",
+                                    }}
+                                  >
+                                    {uploading ||
+                                      "Solte para adicionar ao slide"}
+                                  </div>
+                                ) : null}
+                              </>
+                            }
+                            src={d.slides[curSlide]?.src ?? ""}
+                          />
                           <div
                             style={{
                               display: "flex",
@@ -1393,8 +1489,7 @@ export function AdsModal({
                             }}
                           >
                             {d.slides.map((x, k) => {
-                              const on =
-                                k === Math.min(sel, d.slides.length - 1);
+                              const on = k === curSlide;
                               return (
                                 <button
                                   aria-label={`Imagem ${k + 1}`}
@@ -1417,6 +1512,7 @@ export function AdsModal({
                                   type="button"
                                 >
                                   <Media
+                                    frame={x.frame}
                                     src={x.src}
                                     style={{ pointerEvents: "none" }}
                                   />
@@ -1504,15 +1600,13 @@ export function AdsModal({
                               </>
                             ) : null}
                             <button
-                              onClick={() =>
-                                removeSlide(Math.min(sel, d.slides.length - 1))
-                              }
+                              onClick={() => removeSlide(curSlide)}
                               style={{ ...slideBtn, color: "#a3292f" }}
                               type="button"
                             >
                               Remover{" "}
                               {d.slides.length > 1
-                                ? `a imagem ${Math.min(sel, d.slides.length - 1) + 1}`
+                                ? `a imagem ${curSlide + 1}`
                                 : "a imagem"}
                             </button>
                           </div>
@@ -2214,9 +2308,36 @@ export function AdsModal({
                     marginTop: 10,
                   }}
                 >
-                  <button onClick={goCreate} style={ghostBtn} type="button">
+                  <button
+                    onClick={() => goCreate()}
+                    style={ghostBtn}
+                    type="button"
+                  >
                     Criar outro
                   </button>
+                  {lastDone ? (
+                    <button
+                      onClick={() =>
+                        goCreate(
+                          lastDone.mode === "grupo"
+                            ? {
+                                format: lastDone.format,
+                                mode: "grupo",
+                                pages: lastDone.pages,
+                                pagesMode: lastDone.pagesMode,
+                                typeId: lastDone.typeId,
+                              }
+                            : { format: lastDone.format }
+                        )
+                      }
+                      style={ghostBtn}
+                      type="button"
+                    >
+                      {lastDone.mode === "grupo"
+                        ? "Criar outro no mesmo lugar"
+                        : `Criar outro de ${formatInfo(lastDone.format).name}`}
+                    </button>
+                  ) : null}
                   <button
                     onClick={() => setView("manage")}
                     style={darkBtn}
@@ -2226,6 +2347,30 @@ export function AdsModal({
                   </button>
                 </div>
               </div>
+            ) : null}
+
+            {view === "slot" && initialSlot ? (
+              <SlotView
+                ads={(() => {
+                  const c = slotAds(m, initialSlot);
+                  return c.fixed ? [c.fixed] : c.rotation;
+                })()}
+                loading={loading}
+                note={(() => {
+                  const c = slotAds(m, initialSlot);
+                  const t = typeOfSlot(initialSlot);
+                  if (c.fixed)
+                    return `Este espaço mostra um anúncio só (avulso). Um anúncio novo aqui substitui o atual. Para mostrar vários, um de cada vez, ponha várias imagens no anúncio (slide)${t ? "" : " ou junte o espaço a um tipo em “Organizar tipos de espaço”"}.`;
+                  if (t)
+                    return c.rotation.length
+                      ? `Os anúncios do ${t.name} se alternam aqui, um de cada vez. Um anúncio novo entra no rodízio, só nesta página.`
+                      : `Este espaço é do ${t.name}, que ainda não tem anúncio nesta página.`;
+                  return "Nenhum anúncio neste espaço ainda.";
+                })()}
+                onAdd={() => goCreate(presetForSlot(initialSlot))}
+                onAll={() => setView("manage")}
+                onEdit={openEdit}
+              />
             ) : null}
 
             {view === "manage" && !loading ? (
@@ -2238,7 +2383,7 @@ export function AdsModal({
               >
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <button
-                    onClick={goCreate}
+                    onClick={() => goCreate()}
                     style={{ ...darkBtn, height: 40, padding: "0 16px" }}
                     type="button"
                   >
@@ -2259,13 +2404,44 @@ export function AdsModal({
                 ) : null}
                 {FORMAT_INFO.map(x => {
                   const ads = m.ads.filter(a => a.format === x.id);
-                  if (!ads.length) return null;
+                  // Formato sem anúncio: aparece se o site tem espaço dele, com o botão para criar o primeiro.
+                  if (!(ads.length || all.some(z => z.format === x.id)))
+                    return null;
                   return (
                     <div key={x.id} style={{ marginTop: 20 }}>
-                      <GroupHead
-                        name={x.name}
-                        size={formatSizeText(formatSpec(site, x.id))}
-                      />
+                      <div
+                        style={{
+                          alignItems: "baseline",
+                          display: "flex",
+                          gap: 12,
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <GroupHead
+                          name={x.name}
+                          size={formatSizeText(formatSpec(site, x.id))}
+                        />
+                        <button
+                          onClick={() => goCreate({ format: x.id })}
+                          style={{
+                            background: "none",
+                            border: 0,
+                            color: VIOLET,
+                            cursor: "pointer",
+                            fontSize: 13,
+                            fontWeight: 500,
+                            padding: 0,
+                          }}
+                          type="button"
+                        >
+                          + Novo anúncio de {x.name}
+                        </button>
+                      </div>
+                      {ads.length ? null : (
+                        <div style={{ color: MUT, fontSize: 13 }}>
+                          Nenhum anúncio neste formato ainda.
+                        </div>
+                      )}
                       <div
                         style={{
                           display: "flex",
@@ -2299,7 +2475,9 @@ export function AdsModal({
                                 width: 112,
                               }}
                             >
-                              {a.src ? <Media src={a.src} /> : null}
+                              {a.src ? (
+                                <Media frame={a.frame} src={a.src} />
+                              ) : null}
                               {a.extra?.length ? (
                                 <span
                                   style={{
@@ -2394,29 +2572,7 @@ export function AdsModal({
                               {a.active ? "No ar" : "Pausado"}
                             </button>
                             <button
-                              onClick={() => {
-                                setView("wizard");
-                                setStep(5);
-                                setEditingId(a.id);
-                                setPvPage(null);
-                                setUploadError("");
-                                setDraftState({
-                                  avPage: a.slotId
-                                    ? (slot(a.slotId)?.place ?? null)
-                                    : null,
-                                  format: a.format,
-                                  link: a.link,
-                                  mode: a.mode,
-                                  name: a.name,
-                                  pages: a.pages,
-                                  pagesMode: a.pagesMode,
-                                  seconds: a.seconds ?? AD_SLIDE_SECONDS,
-                                  slides: adSlides(a),
-                                  slotId: a.slotId,
-                                  typeId: a.typeId,
-                                });
-                                setSel(0);
-                              }}
+                              onClick={() => openEdit(a)}
                               style={{
                                 ...ghostBtn,
                                 flexShrink: 0,
@@ -2939,6 +3095,121 @@ function GroupHead({ name, size }: { name: string; size: string }) {
       <span style={{ color: "#8a867f", fontFamily: mono, fontSize: 12 }}>
         {size}
       </span>
+    </div>
+  );
+}
+
+/** "Este espaço" (clique num espaço de anúncio no site): o que ele mostra, "Editar" e "+ Adicionar anúncio". */
+function SlotView({
+  ads,
+  loading,
+  note,
+  onAdd,
+  onAll,
+  onEdit,
+}: {
+  ads: ManagedAd[];
+  loading: boolean;
+  note: string;
+  onAdd: () => void;
+  onAll: () => void;
+  onEdit: (ad: ManagedAd) => void;
+}) {
+  return (
+    <div style={{ margin: "0 auto", maxWidth: 760, padding: "24px 28px" }}>
+      {loading ? (
+        <div style={{ color: MUT, fontSize: 14, padding: 24 }}>
+          Lendo os espaços do site…
+        </div>
+      ) : (
+        <>
+          <div style={{ color: "#4a4843", fontSize: 14, lineHeight: 1.5 }}>
+            {note}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+              marginTop: 16,
+            }}
+          >
+            {ads.map(a => {
+              const n = adSlides(a).length;
+              return (
+                <div
+                  key={a.id}
+                  style={{
+                    alignItems: "center",
+                    background: "#fff",
+                    border: `1px solid ${LINE}`,
+                    borderRadius: 12,
+                    display: "flex",
+                    gap: 14,
+                    padding: "10px 12px",
+                  }}
+                >
+                  <div
+                    style={{
+                      background: "#f1efea",
+                      borderRadius: 8,
+                      flexShrink: 0,
+                      height: 56,
+                      overflow: "hidden",
+                      width: 112,
+                    }}
+                  >
+                    <Media frame={a.frame} src={a.src} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 15, fontWeight: 500 }}>
+                      {a.name}
+                    </div>
+                    <div style={{ color: MUT, fontSize: 13, marginTop: 3 }}>
+                      {slidesText(n, a.seconds ?? AD_SLIDE_SECONDS)}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => onEdit(a)}
+                    style={{
+                      ...ghostBtn,
+                      fontSize: 13,
+                      height: 34,
+                      padding: "0 14px",
+                    }}
+                    type="button"
+                  >
+                    Editar
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 10,
+              marginTop: 20,
+            }}
+          >
+            <button
+              onClick={onAdd}
+              style={{ ...darkBtn, height: 40, padding: "0 16px" }}
+              type="button"
+            >
+              + Adicionar anúncio neste espaço
+            </button>
+            <button
+              onClick={onAll}
+              style={{ ...ghostBtn, height: 40, padding: "0 16px" }}
+              type="button"
+            >
+              Ver todos os meus anúncios
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

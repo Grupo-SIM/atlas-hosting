@@ -879,6 +879,8 @@ export function SiteEditor({
    */
   const [adModal, setAdModal] = useState<{
     blockId?: string;
+    /** Espaço do gerenciador clicado (`data-ad-slot`): o modal abre em "Este espaço". */
+    managerSlot?: string;
     /** Espaço clicado (bloco "Anúncio"): escolhe se mostra o rodízio ou um anúncio fixo ("Anúncio 1"…). */
     slotId?: string;
     kind: AdKey;
@@ -3958,6 +3960,7 @@ export function SiteEditor({
     setAdModal({
       blockId: own ? block.id : undefined,
       kind,
+      managerSlot: adEl.getAttribute("data-ad-slot") ?? undefined,
       slotId: block?.type === "adSlot" ? block.id : undefined,
       // Clique num espaço da página: abre "Cada espaço" já nele.
       ...(spot ? { spot, tab: "spot" as const } : {}),
@@ -7446,6 +7449,7 @@ export function SiteEditor({
 
         {adModal ? (
           <AdsModal
+            initialSlot={adModal.managerSlot}
             initialView={adModal.tab === "posts" ? "posts" : "home"}
             labelOf={labelOf}
             onClose={() => setAdModal(null)}

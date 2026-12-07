@@ -64,6 +64,22 @@ export function adFrameCrop(
   };
 }
 
+/**
+ * Arrastar a mídia no espaço: o novo ponto fixo (0–100) de um eixo quando o cursor anda `deltaPx` num espaço de
+ * `boxPx`. O ponto da mídia sob o cursor anda `1 − tamanho` por unidade do ponto fixo (ver `visibleRange`), então o
+ * ponto fixo anda `delta / (1 − tamanho)`, e a mídia acompanha o cursor. Mídia do tamanho exato do espaço não anda.
+ */
+export function dragAxis(
+  from: number,
+  deltaPx: number,
+  boxPx: number,
+  over: number
+): number {
+  const k = 1 - over;
+  if (Math.abs(k) < 0.01 || !(boxPx > 0)) return from;
+  return Math.min(100, Math.max(0, from + ((deltaPx / boxPx) * 100) / k));
+}
+
 /** Corte centralizado, sem zoom (o padrão do site). */
 export function coverCrop(
   media: { h: number; w: number },

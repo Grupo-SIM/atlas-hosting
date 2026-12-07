@@ -62,6 +62,14 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
   dele). A barrinha vale para qualquer espaço com mais de uma mídia, inclusive o rodízio de um tipo. No modal, o passo 2
   envia várias (`multiple`, arrastar várias), com miniaturas, mover/remover e "Segundos de cada imagem"; o Resumo passa
   o slide (`SlideShow`).
+- **Enquadramento no passo 2** (`editor/AdFramer.tsx`): a imagem grande é o espaço no formato; arrastar, zoom (barra,
+  roda) e os botões de borda/centro/inteira/preencher gravam o `frame` daquela imagem do slide (`AdSlide.frame`; a
+  primeira vai em `ManagedAd.frame`). Mesma conta do `AdPreviewDialog` (`dragAxis` em `ad-crop.ts`, `useMediaSize` em
+  `media-size.ts`) e o mesmo `adFrameStyle` do site. Miniaturas, Resumo e "Meus anúncios" mostram já enquadrado.
+- **Vários anúncios e editar**: `goCreate(preset)` abre direto na imagem com formato/lugar escolhidos ("+ Novo anúncio de
+  …" em "Meus anúncios", "Criar outro no mesmo lugar"/"de {formato}" no fim); `openEdit` abre um existente na revisão.
+  Clicar num espaço no canvas passa `data-ad-slot` (`initialSlot`) e o modal abre na view `slot` ("Este espaço",
+  `presetForSlot`: no tipo do espaço com `pages` = o lugar; sem tipo ou com avulso, avulso no espaço).
 - **Lista de espaços** (`editor/ad-slots.ts`, `collectAdSlots`): cada página, a 1ª categoria e o post mais recente são
   desenhados fora da tela (`createRoot` + `flushSync`, modo edit, anúncios ligados) e os `[data-ad-slot]` viram espaços,
   numerados por formato em cada lugar ("Faixa larga 2", "Lateral 1º") com "onde fica"; os dois do texto do post entram

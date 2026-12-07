@@ -263,7 +263,10 @@ describe("anúncio com várias imagens (slide)", () => {
     site.theme.adManager = serializeAdManager({
       ads: [
         ad({
-          extra: [{ src: "https://img/s2.png" }, { src: "https://img/s3.png" }],
+          extra: [
+            { frame: { x: 50, y: 100, zoom: 1.5 }, src: "https://img/s2.png" },
+            { src: "https://img/s3.png" },
+          ],
           id: "S",
           mode: "avulso",
           seconds: 4,
@@ -290,6 +293,10 @@ describe("anúncio com várias imagens (slide)", () => {
     ).toBe(3);
     expect(zero).toMatch(
       /<span aria-hidden="true" class="sb-ad-bar">(<i><\/i>){3}<\/span>/
+    );
+    // O enquadramento de cada imagem do slide (passo 2 do modal) vai junto: aqui a 2ª encostada embaixo, com zoom.
+    expect(zero).toMatch(
+      /object-position:50% 100%;transform:scale\(1\.5\)[^"]*"[^>]*src="https:\/\/img\/s2\.png"|src="https:\/\/img\/s2\.png"[^>]*object-position:50% 100%/
     );
     const one = slotHtml(html, "ad-1");
     expect(one).toContain("u.png");

@@ -10,52 +10,15 @@ import {
   cleanAdFrame,
 } from "../blocks/ads.js";
 import { formatSize, UPLOAD_LIMIT_MB } from "../upload-limits.js";
-import { adFrameCrop, ratioLabel } from "./ad-crop.js";
+import { adFrameCrop, dragAxis, ratioLabel } from "./ad-crop.js";
 import { Modal } from "./Modal.js";
+import { useMediaSize } from "./media-size.js";
 
 const SIZE_NAMES: Record<AdSpec["size"], string> = {
   banner: "Faixa larga",
   side: "Coluna lateral",
   square: "Quadrado",
 };
-
-/** Lê as dimensões da mídia (imagem ou vídeo) no navegador; `null` enquanto carrega, `"erro"` se não abrir. */
-function useMediaSize(src: string, isVideo: boolean) {
-  const [size, setSize] = useState<{ h: number; w: number } | "erro" | null>(
-    null
-  );
-  useEffect(() => {
-    setSize(null);
-    if (isVideo) {
-      const v = document.createElement("video");
-      v.preload = "metadata";
-      v.onloadedmetadata = () =>
-        setSize(
-          v.videoWidth && v.videoHeight
-            ? { h: v.videoHeight, w: v.videoWidth }
-            : "erro"
-        );
-      v.onerror = () => setSize("erro");
-      v.src = src;
-      return () => {
-        v.onloadedmetadata = null;
-        v.onerror = null;
-        v.src = "";
-      };
-    }
-    const img = new Image();
-    img.onload = () =>
-      // SVG sem tamanho próprio vem com 0: nesse caso ele se ajusta ao espaço, sem corte a mostrar.
-      setSize({ h: img.naturalHeight || 0, w: img.naturalWidth || 0 });
-    img.onerror = () => setSize("erro");
-    img.src = src;
-    return () => {
-      img.onload = null;
-      img.onerror = null;
-    };
-  }, [src, isVideo]);
-  return size;
-}
 
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, v));
@@ -131,14 +94,8 @@ export function AdPreviewDialog({
     const el = slotRef.current;
     if (!(start && el && crop)) return;
     const r = el.getBoundingClientRect();
-    const axis = (delta: number, px: number, over: number, from: number) => {
-      const k = 1 - over;
-      return Math.abs(k) < 0.01
-        ? from
-        : clamp(from + ((delta / px) * 100) / k, 0, 100);
-    };
-    const x = axis(e.clientX - start.px, r.width, crop.over.w, start.fx);
-    const y = axis(e.clientY - start.py, r.height, crop.over.h, start.fy);
+    const x = dragAxis(start.fx, e.clientX - start.px, r.width, crop.over.w);
+    const y = dragAxis(start.fy, e.clientY - start.py, r.height, crop.over.h);
     setFrame(f => ({
       ...f,
       x: Math.round(x * 10) / 10,
