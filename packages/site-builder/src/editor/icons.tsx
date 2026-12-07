@@ -168,6 +168,14 @@ const nodes: Record<string, Node> = {
     ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" }],
     ["path", { d: "M2 12h20" }],
   ],
+  "grip-vertical": [
+    ["circle", { cx: "9", cy: "12", r: "1" }],
+    ["circle", { cx: "9", cy: "5", r: "1" }],
+    ["circle", { cx: "9", cy: "19", r: "1" }],
+    ["circle", { cx: "15", cy: "12", r: "1" }],
+    ["circle", { cx: "15", cy: "5", r: "1" }],
+    ["circle", { cx: "15", cy: "19", r: "1" }],
+  ],
   group: [
     ["path", { d: "M3 7V5c0-1.1.9-2 2-2h2" }],
     ["path", { d: "M17 3h2c1.1 0 2 .9 2 2v2" }],

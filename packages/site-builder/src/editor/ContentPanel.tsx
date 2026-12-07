@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
+import { type DragRowProps, useDragList } from "./drag-list.js";
 import { FieldInput, Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { LinkInput } from "./LinkInput.js";
@@ -19,6 +20,12 @@ import {
   targetOf,
 } from "./menu-places.js";
 import { PostList } from "./PostList.js";
+import {
+  moveItem,
+  orderEntries,
+  readPagesOrder,
+  setPagesOrder,
+} from "./panel-order.js";
 import {
   addCategory,
   addPage,
@@ -188,6 +195,111 @@ export function ContentPanel({
     });
   };
 
+  // Lista de Páginas: as páginas e as abas do menu juntas, na ordem que a pessoa deixou arrastando.
+  const pageEntries = orderEntries(
+    [
+      ...site.pages.map(page => ({ key: `p:${page.id}`, page })),
+      ...menuOnlyItems(site).map(menu => ({
+        key: `m:${menuPath(menu.href)}`,
+        menu,
+      })),
+    ] as {
+      key: string;
+      menu?: ReturnType<typeof menuOnlyItems>[number];
+      page?: Site["pages"][number];
+    }[],
+    readPagesOrder(site.theme)
+  );
+  const pageDrag = useDragList((from, to) => {
+    const moved = pageEntries[from];
+    const keys = moveItem(
+      pageEntries.map(e => e.key),
+      from,
+      to
+    );
+    edit(setPagesOrder(site, keys), {
+      label: `Ordem das páginas · ${moved?.page?.title ?? moved?.menu?.label ?? ""}`,
+    });
+  });
+  const categoryDrag = useDragList((from, to) => {
+    const moved = site.categories[from];
+    edit(
+      { ...site, categories: moveItem(site.categories, from, to) },
+      { label: `Ordem das categorias · ${moved?.name ?? ""}` }
+    );
+  });
+
+  const pageRow = (p: Page, index: number, key: string) => (
+    <ItemRow
+      active={currentPage?.id === p.id}
+      drag={pageDrag.rowProps(index)}
+      home={
+        p.slug === ""
+          ? "current"
+          : p.slug === "404"
+            ? undefined
+            : () => askSetHome(p)
+      }
+      key={key}
+      link={linkTo(p.slug ? `/${p.slug}/` : "/")}
+      name={p.title}
+      noDelete={
+        p.slug === ""
+          ? "A página inicial não pode ser excluída (defina outra como inicial antes)."
+          : undefined
+      }
+      onDelete={() => askRemovePage(p)}
+      onOpen={() => goTo(p.slug ? `/${p.slug}/` : "/")}
+      onRename={title =>
+        edit(updatePage(site, p.id, { title }), {
+          label: `Renomeou a página · ${p.title} → ${title}`,
+        })
+      }
+    >
+      {p.slug === "" ? <em> inicial</em> : null}
+      {p.status === "draft" ? (
+        <em title="Rascunho: não vai para o site publicado. Mude a Situação para Publicada.">
+          {" "}
+          rascunho
+        </em>
+      ) : null}
+    </ItemRow>
+  );
+  // O que o menu abre e não é uma das páginas (as abas de categoria…): aparece junto, como no cabeçalho.
+  const menuRow = (
+    m: ReturnType<typeof menuOnlyItems>[number],
+    index: number,
+    key: string
+  ) => (
+    <ItemRow
+      active={menuPath(currentPath ?? "") === menuPath(m.href)}
+      deleteLabel="Remover do menu"
+      drag={pageDrag.rowProps(index)}
+      key={key}
+      link={linkTo(m.href)}
+      name={m.label}
+      onDelete={() =>
+        confirm({
+          confirmLabel: "Remover",
+          message:
+            "O item sai do menu (cabeçalho, menu do celular e rodapé). O que ele abre, como a categoria e os posts dela, continua no site.",
+          onConfirm: () =>
+            edit(setMenu(site, removeMenuAt(site.menu, m.at)), {
+              kind: "Removido",
+              label: `Menu · ${m.label}`,
+            }),
+          title: `Remover "${m.label}" do menu?`,
+        })
+      }
+      onOpen={() => goTo(m.href)}
+      onRename={label =>
+        edit(setMenu(site, renameMenuAt(site.menu, m.at, label)), {
+          label: `Renomeou no menu · ${m.label} → ${label}`,
+        })
+      }
+    />
+  );
+
   return (
     <div className="sbe-pad">
       <div className="sbe-tabs2" hidden={postsOnly}>
@@ -214,70 +326,13 @@ export function ContentPanel({
             }}
           />
           <ul className="sbe-items">
-            {site.pages.map(p => (
-              <ItemRow
-                active={currentPage?.id === p.id}
-                home={
-                  p.slug === ""
-                    ? "current"
-                    : p.slug === "404"
-                      ? undefined
-                      : () => askSetHome(p)
-                }
-                key={p.id}
-                link={linkTo(p.slug ? `/${p.slug}/` : "/")}
-                name={p.title}
-                noDelete={
-                  p.slug === ""
-                    ? "A página inicial não pode ser excluída (defina outra como inicial antes)."
-                    : undefined
-                }
-                onDelete={() => askRemovePage(p)}
-                onOpen={() => goTo(p.slug ? `/${p.slug}/` : "/")}
-                onRename={title =>
-                  edit(updatePage(site, p.id, { title }), {
-                    label: `Renomeou a página · ${p.title} → ${title}`,
-                  })
-                }
-              >
-                {p.slug === "" ? <em> inicial</em> : null}
-                {p.status === "draft" ? (
-                  <em title="Rascunho: não vai para o site publicado. Mude a Situação para Publicada.">
-                    {" "}
-                    rascunho
-                  </em>
-                ) : null}
-              </ItemRow>
-            ))}
-            {/* O que o menu abre e não é uma das páginas (as abas de categoria…): aparece junto, como no cabeçalho. */}
-            {menuOnlyItems(site).map(m => (
-              <ItemRow
-                active={menuPath(currentPath ?? "") === menuPath(m.href)}
-                deleteLabel="Remover do menu"
-                key={m.href}
-                link={linkTo(m.href)}
-                name={m.label}
-                onDelete={() =>
-                  confirm({
-                    confirmLabel: "Remover",
-                    message:
-                      "O item sai do menu (cabeçalho, menu do celular e rodapé). O que ele abre, como a categoria e os posts dela, continua no site.",
-                    onConfirm: () =>
-                      edit(setMenu(site, removeMenuAt(site.menu, m.at)), {
-                        kind: "Removido",
-                        label: `Menu · ${m.label}`,
-                      }),
-                    title: `Remover "${m.label}" do menu?`,
-                  })
-                }
-                onOpen={() => goTo(m.href)}
-                onRename={label =>
-                  edit(setMenu(site, renameMenuAt(site.menu, m.at, label)), {
-                    label: `Renomeou no menu · ${m.label} → ${label}`,
-                  })
-                }
-              />
-            ))}
+            {pageEntries.map((entry, index) =>
+              entry.page
+                ? pageRow(entry.page, index, entry.key)
+                : entry.menu
+                  ? menuRow(entry.menu, index, entry.key)
+                  : null
+            )}
           </ul>
           {currentPage && (
             <Drop title="Configurações da página">
@@ -628,8 +683,13 @@ export function ContentPanel({
               })
             }
           />
-          {site.categories.map(c => (
-            <div className="sbe-list-row" key={c.id}>
+          {site.categories.map((c, index) => (
+            <div
+              className="sbe-list-row"
+              key={c.id}
+              {...categoryDrag.rowProps(index)}
+            >
+              <DragGrip />
               <input
                 onChange={e =>
                   edit(renameCategory(site, c.id, e.target.value), {
@@ -987,10 +1047,23 @@ async function copyText(text: string): Promise<boolean> {
  * mesmo: Enter ou clicar fora salva, Esc cancela; nome vazio não salva) e Excluir. Dois cliques no nome também
  * renomeiam.
  */
+/** Puxador de arrastar (no toque é por ele; com o mouse, a linha inteira arrasta). */
+const DragGrip = () => (
+  <span
+    aria-hidden="true"
+    className="sbe-drag-grip"
+    data-drag-grip=""
+    title="Arraste para mudar a ordem"
+  >
+    <Icon name="grip-vertical" size={12} />
+  </span>
+);
+
 function ItemRow({
   active,
   children,
   deleteLabel = "Excluir",
+  drag,
   home,
   link,
   name,
@@ -1003,6 +1076,8 @@ function ItemRow({
   /** Selos depois do nome ("inicial", "rascunho"…). */
   children?: ReactNode;
   deleteLabel?: string;
+  /** Arrastar para mudar a ordem da lista (`useDragList`). */
+  drag?: DragRowProps;
   /**
    * Página do site: "Definir como página inicial" no menu (`"current"` = já é a inicial, a opção fica desativada).
    * Sem isso (itens do menu que são categorias, 404), a opção não aparece.
@@ -1057,7 +1132,7 @@ function ItemRow({
     if (save && next && next !== name) onRename(next);
   };
   return (
-    <li className={active ? "on sbe-item" : "sbe-item"} ref={root}>
+    <li {...drag} className={active ? "on sbe-item" : "sbe-item"} ref={root}>
       {editing ? (
         <input
           aria-label={`Novo nome para ${name}`}
@@ -1154,6 +1229,7 @@ function ItemRow({
               </button>
             </div>
           ) : null}
+          {drag ? <DragGrip /> : null}
         </>
       )}
     </li>

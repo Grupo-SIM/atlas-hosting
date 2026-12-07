@@ -436,6 +436,13 @@ export const editorCss = `
 .sbe-items li.on button{background:var(--violet-bg);color:#3f33a3}
 .sbe-items em{color:var(--soft);font-size:11px}
 .sbe-items li.sbe-item{position:relative}
+.sbe-drag-grip{position:absolute;top:50%;left:-1px;z-index:1;display:grid;place-items:center;width:12px;height:24px;color:var(--soft);opacity:0;cursor:grab;touch-action:none;transform:translateY(-50%);transition:opacity .15s}
+.sbe-drag-grip svg{width:12px;height:12px}
+[data-drag-row]:hover>.sbe-drag-grip,[data-dragging]>.sbe-drag-grip{opacity:1}
+@media (hover:none){.sbe-drag-grip{opacity:.55}}
+[data-dragging]{background:#fff;border-radius:8px}
+.sbe-list-row[data-drag-row]{position:relative;padding-left:12px}
+.sbe-list-row[data-drag-row]>.sbe-drag-grip{opacity:.55}
 .sbe-items li.sbe-item>button:first-child{padding-right:36px}
 .sbe .sbe-items .sbe-item-more{position:absolute;top:50%;right:5px;transform:translateY(-50%);display:grid;place-items:center;width:28px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--soft)}
 .sbe .sbe-items .sbe-item-more:hover,.sbe .sbe-items .sbe-item-more:focus-visible,.sbe .sbe-items .sbe-item-more.on{background:var(--chip);color:var(--ink)}

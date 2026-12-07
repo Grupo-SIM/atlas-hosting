@@ -235,6 +235,13 @@ com `rolou: "no"`.
 página inicial** em Páginas → Configurações da página; na IA, `editar_pagina` com `inicial: true`. `updatePage`
 nunca muda o slug da home atual.
 
+**Ordem das listas do painel Páginas** (arrastando): `useDragList` (`editor/drag-list.tsx`) reordena qualquer lista de
+linhas (`data-drag-row`): com o mouse, a linha inteira (menos campos de texto e o menu ⋯); no toque, pelo puxador
+`[data-drag-grip]` (`touch-action: none`). As outras abrem espaço (`rowShift`), o destino sai do centro da linha
+(`dropIndex`) e o clique que termina o arrasto é engolido. Categorias: `moveItem` em `site.categories`. Páginas: a lista
+mistura páginas e `menuOnlyItems`, então a ordem fica em `theme.pagesOrder` (JSON de `p:<id>` / `m:<endereço>`,
+`editor/panel-order.ts`); `setPagesOrder` também ordena `site.pages`. Itens sem lugar na ordem guardada vão para o fim.
+
 **Página nova**: `addPage` (`editor/site-ops.ts`, usado pela "Nova página" e pela IA `criar_pagina`) cria a página
 **publicada**. Antes nascia rascunho e o `exportSiteToStatic` (que só leva páginas publicadas) deixava o site no ar sem ela
 — a pessoa criava a página, publicava e ela "sumia". Rascunho continua na Situação da página, com aviso no painel.
