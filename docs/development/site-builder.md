@@ -54,6 +54,14 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
   substitui o que o espaço mostra; publicar um avulso pausa o avulso que já estava no espaço); `active: false` = pausado.
 - `slotAds`/`slotMedia`: o avulso ativo do espaço, senão os anúncios ativos do tipo que valem no lugar, em rodízio.
   `postAdHasMedia` decide se o `postContent` desenha os anúncios do texto.
+- **Slide (várias imagens num anúncio)**: `extra` (as imagens depois de `src`, até `MAX_AD_SLIDES` = 10 no total) e
+  `seconds` (2–60, padrão `AD_SLIDE_SECONDS` = 5). `adSlides(ad)` dá a lista; `slotMedia` solta cada imagem como uma
+  mídia do rodízio com `seconds` próprio (anúncio de uma imagem só fica com os segundos do tipo). O `AdBox` põe
+  `data-sec` em cada `.sb-ad-item` e, com 2+ mídias, a barrinha `.sb-ad-bar` (um `<i>` por mídia); o `fx-runtime`
+  (`FX_VERSION` 25) marca `done` nos traços anteriores e `run` no atual, que enche em `--sb-ad-d` (vídeo: a duração
+  dele). A barrinha vale para qualquer espaço com mais de uma mídia, inclusive o rodízio de um tipo. No modal, o passo 2
+  envia várias (`multiple`, arrastar várias), com miniaturas, mover/remover e "Segundos de cada imagem"; o Resumo passa
+  o slide (`SlideShow`).
 - **Lista de espaços** (`editor/ad-slots.ts`, `collectAdSlots`): cada página, a 1ª categoria e o post mais recente são
   desenhados fora da tela (`createRoot` + `flushSync`, modo edit, anúncios ligados) e os `[data-ad-slot]` viram espaços,
   numerados por formato em cada lugar ("Faixa larga 2", "Lateral 1º") com "onde fica"; os dois do texto do post entram

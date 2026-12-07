@@ -120,6 +120,8 @@ export interface AdItem {
   link?: string;
   name?: string;
   pages?: string[];
+  /** Segundos desta mídia no rodízio (slide de um anúncio); vazio = os do espaço. */
+  seconds?: number;
   src: string;
 }
 
@@ -666,11 +668,15 @@ export function AdBox({
   const target = (url: string) =>
     /^https?:/i.test(url) ? "_blank" : undefined;
 
+  const secOf = (item: AdItem) =>
+    item.seconds ? Math.max(2, Math.min(60, item.seconds)) : undefined;
   const mediaEl = (
     item: AdItem,
     className: string | undefined,
     linked: boolean
   ) => {
+    // Os segundos vão na mídia que roda (`.sb-ad-item`); dentro de um link próprio, ficam no link.
+    const sec = className ? secOf(item) : undefined;
     const embed = adEmbed(item.src);
     if (embed) {
       // Com link (ou no editor, onde clicar seleciona o anúncio) o vídeo não recebe o clique; sem link, o player
@@ -686,7 +692,7 @@ export function AdBox({
         .join(" ");
       const thumb = adEmbedThumb(item.src);
       return (
-        <span className={cls}>
+        <span className={cls} data-sec={sec}>
           {ctx.thumbnail ? (
             thumb ? (
               <img alt="" loading="lazy" src={thumb} />
@@ -707,6 +713,7 @@ export function AdBox({
       <video
         autoPlay={!ctx.thumbnail}
         className={className}
+        data-sec={sec}
         loop={media.length === 1}
         muted
         playsInline
@@ -718,6 +725,7 @@ export function AdBox({
       <img
         alt=""
         className={className}
+        data-sec={sec}
         loading="lazy"
         src={item.src}
         style={adFrameStyle(item.frame)}
@@ -752,6 +760,7 @@ export function AdBox({
         return url ? (
           <a
             className={`${cls} sb-ad-a`}
+            data-sec={secOf(item)}
             href={href(ctx, url)}
             key={item.src}
             rel="noopener sponsored"
@@ -760,14 +769,31 @@ export function AdBox({
             {mediaEl(item, undefined, true)}
           </a>
         ) : (
-          <div className={`${cls} sb-ad-a`} key={item.src}>
+          <div
+            className={`${cls} sb-ad-a`}
+            data-sec={secOf(item)}
+            key={item.src}
+          >
             {mediaEl(item, undefined, false)}
           </div>
         );
       })
     );
 
-  const box = <div className="sb-ad-box">{inner}</div>;
+  // Mais de uma mídia: a barrinha de passagem, um traço por mídia; o da atual enche no tempo dela (o `fx-runtime`
+  // marca `run`/`done`), mostrando que há outra depois.
+  const box = (
+    <div className="sb-ad-box">
+      {inner}
+      {media.length > 1 ? (
+        <span aria-hidden="true" className="sb-ad-bar">
+          {media.map(item => (
+            <i key={item.src} />
+          ))}
+        </span>
+      ) : null}
+    </div>
+  );
   return (
     <div
       className={`sb-ad sb-ad-${size}`}

@@ -7,10 +7,14 @@ import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { getTemplate } from "../templates/index.js";
 import {
   type AdManager,
+  adManagerOf,
+  adSlides,
+  MAX_AD_SLIDES,
   type ManagedAd,
   postSlotId,
   serializeAdManager,
   slotAds,
+  slotMedia,
 } from "./ad-manager.js";
 import { postAdHasMedia } from "./ads.js";
 
@@ -185,5 +189,110 @@ describe("gerenciador de anúncios (theme.adManager)", () => {
     expect(avulso[0]?.src).toBe("https://img/dois.png");
     // Mesmo anúncio antigo (rodízio e fixo) = mesmo nome.
     expect(avulso[0]?.name).toBe("Anúncio 2");
+  });
+});
+
+describe("anúncio com várias imagens (slide)", () => {
+  const slot = "page:h|ad-0:banner";
+  const types = [
+    {
+      format: "faixa" as const,
+      id: "T1",
+      name: "Tipo 1",
+      seconds: 8,
+      slots: [slot],
+    },
+  ];
+
+  test("cada imagem entra na sequência com os segundos do anúncio; o de uma imagem só usa os do tipo", () => {
+    const m: AdManager = {
+      ads: [
+        ad({
+          extra: [{ src: "https://img/a2.png" }, { src: "https://img/a3.png" }],
+          id: "A",
+          link: "https://a",
+          seconds: 3,
+          src: "https://img/a1.png",
+        }),
+        ad({ id: "B", src: "https://img/b.png" }),
+      ],
+      types,
+    };
+    const { items } = slotMedia(m, slot);
+    expect(items.map(i => [i.src, i.seconds, i.link])).toEqual([
+      ["https://img/a1.png", 3, "https://a"],
+      ["https://img/a2.png", 3, "https://a"],
+      ["https://img/a3.png", 3, "https://a"],
+      ["https://img/b.png", 8, ""],
+    ]);
+  });
+
+  test("gravado e lido de volta: imagens vazias saem, no máximo 10, segundos entre 2 e 60", () => {
+    const extra = Array.from({ length: 15 }, (_, i) => ({
+      src: `https://img/${i}.png`,
+    }));
+    const raw = serializeAdManager({
+      ads: [
+        ad({
+          extra: [{ src: " " }, ...extra],
+          id: "A",
+          seconds: 999,
+          src: "https://img/a.png",
+        }),
+      ],
+      types,
+    });
+    const back = adManagerOf({ adManager: raw })?.ads[0];
+    expect(back?.seconds).toBe(60);
+    expect(back && adSlides(back).length).toBe(MAX_AD_SLIDES);
+    expect(back?.extra?.[0]?.src).toBe("https://img/0.png");
+    // Anúncio antigo (sem extra): uma imagem, como antes.
+    const old = adManagerOf({
+      adManager: serializeAdManager({
+        ads: [ad({ id: "B", src: "https://img/b.png" })],
+        types,
+      }),
+    })?.ads[0];
+    expect(old?.extra).toBeUndefined();
+    expect(old && adSlides(old)).toEqual([{ src: "https://img/b.png" }]);
+  });
+
+  test("no site: os segundos em cada imagem e a barrinha com um traço por imagem; uma imagem só, sem barrinha", () => {
+    const { home, site } = portal();
+    const s = (b: string) => `page:${home}|${b}:banner`;
+    site.theme.adManager = serializeAdManager({
+      ads: [
+        ad({
+          extra: [{ src: "https://img/s2.png" }, { src: "https://img/s3.png" }],
+          id: "S",
+          mode: "avulso",
+          seconds: 4,
+          slotId: s("ad-0"),
+          src: "https://img/s1.png",
+          typeId: null,
+        }),
+        ad({
+          id: "U",
+          mode: "avulso",
+          slotId: s("ad-1"),
+          src: "https://img/u.png",
+          typeId: null,
+        }),
+      ],
+      types: [],
+    });
+    const html = renderToStaticMarkup(
+      createElement(SiteRenderer, { path: "/", site })
+    );
+    const zero = slotHtml(html, "ad-0");
+    expect(
+      zero.match(/class="sb-ad-item[^"]*"[^>]*data-sec="4"/g)?.length
+    ).toBe(3);
+    expect(zero).toMatch(
+      /<span aria-hidden="true" class="sb-ad-bar">(<i><\/i>){3}<\/span>/
+    );
+    const one = slotHtml(html, "ad-1");
+    expect(one).toContain("u.png");
+    expect(one).not.toContain("sb-ad-bar");
   });
 });

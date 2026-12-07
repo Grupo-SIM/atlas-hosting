@@ -7,7 +7,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * só dentro de `raiz` (miniaturas: `startSiteFx`, uma chamada por cartão em vez de várias varrendo a página).
  * Ao mudar o script, suba `FX_VERSION` (a prévia troca a versão carregada sem recarregar a página).
  */
-export const FX_VERSION = 24;
+export const FX_VERSION = 25;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -185,6 +185,14 @@ function play(v){var p=v.play();if(p&&p.catch)p.catch(function(){})}
 function vid(el){return el.tagName==="VIDEO"?el:el.querySelector("video")}
 if(its.length<2){var v0=its[0]&&vid(its[0]);if(v0)play(v0);return}
 var sec=(Number(ad.getAttribute("data-sec"))||6)*1000,cur=0,t=null;
+/* barrinha de passagem: os traços das mídias que já passaram cheios, o da atual enchendo no tempo dela */
+var bar=Array.prototype.slice.call(ad.querySelectorAll(".sb-ad-bar i"));
+function seg(n,ms){
+bar.forEach(function(b,k){b.classList.remove("run");b.classList.toggle("done",k<n)});
+var b=bar[n];if(!b)return;
+b.style.setProperty("--sb-ad-d",Math.max(0,ms)+"ms");void b.offsetWidth;b.classList.add("run");
+}
+function vms(v){return isFinite(v.duration)&&v.duration>0?v.duration*1000:60000}
 function show(n){
 cur=n;
 its.forEach(function(el,k){
@@ -192,11 +200,13 @@ var on=k===n;
 el.classList.toggle("on",on);
 var v=vid(el);if(v){if(on){v.currentTime=0;play(v)}else v.pause()}
 });
+var v=vid(its[n]),ms=v?vms(v):(Number(its[n].getAttribute("data-sec"))*1000||sec);
+seg(n,ms);
 clearTimeout(t);
-t=setTimeout(next,vid(its[n])?60000:sec);
+t=setTimeout(next,v?60000:ms);
 }
 function next(){show((cur+1)%its.length)}
-its.forEach(function(el,k){var v=vid(el);if(v)v.addEventListener("ended",function(){if(cur===k)next()})});
+its.forEach(function(el,k){var v=vid(el);if(v){v.addEventListener("ended",function(){if(cur===k)next()});v.addEventListener("loadedmetadata",function(){if(cur===k)seg(k,vms(v)-v.currentTime*1000)})}});
 show(0);
 off.push(function(){clearTimeout(t)});
 });

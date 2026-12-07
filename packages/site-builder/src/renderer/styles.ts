@@ -84,6 +84,12 @@ export const siteCss = `
 .sb-ad-square .sb-ad-box{aspect-ratio:300/250}
 .sb-ad-item{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s ease;pointer-events:none}
 .sb-ad-item.on{opacity:1}
+.sb-ad-bar{position:absolute;left:8px;right:8px;bottom:6px;z-index:2;display:flex;gap:4px;pointer-events:none}
+.sb-ad-bar i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.45);box-shadow:0 0 3px rgba(0,0,0,.35);overflow:hidden}
+.sb-ad-bar i::after{content:"";display:block;width:0;height:100%;background:#fff}
+.sb-ad-bar i.done::after{width:100%}
+.sb-ad-bar i.run::after{animation:sb-ad-fill var(--sb-ad-d,6s) linear forwards}
+@keyframes sb-ad-fill{to{width:100%}}
 .sb-ad-a.on{pointer-events:auto}
 .sb-ad-a>img,.sb-ad-a>video{display:block;width:100%;height:100%;object-fit:cover}
 .sb-ad-embed{display:block;overflow:hidden;background:#000;container-type:size}

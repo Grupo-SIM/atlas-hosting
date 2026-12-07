@@ -12,9 +12,13 @@ import {
   useState,
 } from "react";
 import {
+  AD_SLIDE_SECONDS,
   type AdFormat,
   type AdManager,
+  type AdSlide,
   adManagerOf,
+  adSlides,
+  MAX_AD_SLIDES,
   type ManagedAd,
   serializeAdManager,
   slotAds,
@@ -149,6 +153,27 @@ const chip: CSSProperties = {
 };
 const mono = "ui-monospace,monospace";
 
+const slideBtn: CSSProperties = {
+  background: "#fff",
+  border: `1px solid ${LINE}`,
+  borderRadius: 8,
+  color: INK,
+  cursor: "pointer",
+  fontSize: 13,
+  height: 30,
+  padding: "0 10px",
+};
+
+const stepBtn: CSSProperties = {
+  background: "#f6f4f0",
+  border: 0,
+  color: INK,
+  cursor: "pointer",
+  fontSize: 16,
+  height: 32,
+  width: 32,
+};
+
 type View =
   | "done"
   | "home"
@@ -161,14 +186,16 @@ type View =
 interface Draft {
   avPage: string | null;
   format: AdFormat | null;
-  frame?: ManagedAd["frame"];
   link: string;
   mode: "avulso" | "grupo" | null;
   name: string;
   pages: string[];
   pagesMode: "all" | "some";
+  /** Segundos de cada imagem quando há mais de uma (slide). */
+  seconds: number;
+  /** As imagens, na ordem do slide (a primeira vira `src`, as outras `extra`). */
+  slides: AdSlide[];
   slotId: string | null;
-  src: string;
   typeId: string | null;
 }
 
@@ -180,10 +207,19 @@ const emptyDraft = (): Draft => ({
   name: "",
   pages: [],
   pagesMode: "all",
+  seconds: AD_SLIDE_SECONDS,
+  slides: [],
   slotId: null,
-  src: "",
   typeId: null,
 });
+
+/** Segundos por imagem do slide: de 2 a 60. */
+const clampSeconds = (n: number) =>
+  Math.min(60, Math.max(2, Math.round(n) || AD_SLIDE_SECONDS));
+
+/** "1 imagem" ou "3 imagens · slide, 5 s cada". */
+const slidesText = (n: number, seconds: number) =>
+  n > 1 ? `${n} imagens · slide, ${seconds} s cada` : n === 1 ? "1 imagem" : "";
 
 interface TypeDraft {
   format: AdFormat | null;
@@ -222,6 +258,91 @@ function Media({ src, style }: { src: string; style?: CSSProperties }) {
     return thumb ? <img alt="" src={thumb} style={fill} /> : null;
   }
   return <img alt="" src={src} style={fill} />;
+}
+
+/**
+ * A barrinha de passagem do slide, como a do site (`.sb-ad-bar`): um traço por imagem, os anteriores cheios e o da
+ * atual enchendo em `ms` (sem `ms`, cheio: só marca qual é).
+ */
+function SlideBar({
+  active,
+  ms,
+  n,
+}: {
+  active: number;
+  ms?: number;
+  n: number;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        bottom: 6,
+        display: "flex",
+        gap: 4,
+        left: 8,
+        pointerEvents: "none",
+        position: "absolute",
+        right: 8,
+        zIndex: 2,
+      }}
+    >
+      <style>{"@keyframes sbe-ad-fill{from{width:0}to{width:100%}}"}</style>
+      {Array.from({ length: n }, (_, k) => k).map(k => (
+        <span
+          key={k}
+          style={{
+            background: "rgba(255,255,255,.45)",
+            borderRadius: 3,
+            boxShadow: "0 0 3px rgba(0,0,0,.35)",
+            flex: 1,
+            height: 3,
+            overflow: "hidden",
+          }}
+        >
+          <span
+            key={k === active ? `run-${active}` : k}
+            style={{
+              animation:
+                k === active && ms
+                  ? `sbe-ad-fill ${ms}ms linear forwards`
+                  : undefined,
+              background: "#fff",
+              display: "block",
+              height: "100%",
+              width: k < active || (k === active && !ms) ? "100%" : 0,
+            }}
+          />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** O slide do anúncio passando, como no site (resumo à direita). */
+function SlideShow({
+  seconds,
+  slides,
+}: {
+  seconds: number;
+  slides: AdSlide[];
+}) {
+  const [i, setI] = useState(0);
+  const n = slides.length;
+  const at = n ? i % n : 0;
+  const ms = clampSeconds(seconds) * 1000;
+  useEffect(() => {
+    if (n < 2) return;
+    const t = setTimeout(() => setI(x => (x + 1) % n), ms);
+    return () => clearTimeout(t);
+  }, [at, n, ms]);
+  const cur = slides[at];
+  return (
+    <>
+      {cur ? <Media src={cur.src} /> : null}
+      {n > 1 ? <SlideBar active={at} ms={ms} n={n} /> : null}
+    </>
+  );
 }
 
 export function AdsModal({
@@ -287,7 +408,11 @@ export function AdsModal({
   >(null);
   const [pvPage, setPvPage] = useState<string | null>(null);
   const [drag, setDrag] = useState(0);
-  const [uploading, setUploading] = useState(false);
+  /** Texto do envio em andamento ("Enviando 2 de 3…"); vazio = parado. */
+  const [uploading, setUploading] = useState("");
+  /** Imagem escolhida no passo 2 (para ver, mover ou remover). */
+  const [sel, setSel] = useState(0);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState("");
   const setDraft = (p: Partial<Draft>) => setDraftState(d => ({ ...d, ...p }));
   const d = draft;
@@ -320,7 +445,7 @@ export function AdsModal({
 
   const valid = (n: number, x: Draft) => {
     if (n === 1) return Boolean(x.format);
-    if (n === 2) return Boolean(x.src.trim());
+    if (n === 2) return x.slides.length > 0;
     if (n === 3) return Boolean(x.mode);
     if (n === 4)
       return x.mode === "grupo"
@@ -381,14 +506,18 @@ export function AdsModal({
     setEditingId(null);
     setPvPage(null);
     setUploadError("");
+    setSel(0);
   };
   const publish = () => {
     if (!d.format || !d.mode) return;
     const old = m.ads.find(a => a.id === editingId);
+    const [first, ...rest] = d.slides;
     const ad: ManagedAd = {
       active: old ? old.active : true,
+      // Mais de uma imagem: as outras e os segundos de cada uma (o slide).
+      ...(rest.length ? { extra: rest, seconds: clampSeconds(d.seconds) } : {}),
       format: d.format,
-      ...(d.frame ? { frame: d.frame } : {}),
+      ...(first?.frame ? { frame: first.frame } : {}),
       id: editingId ?? newId("a"),
       link: d.link.trim(),
       mode: d.mode,
@@ -396,7 +525,7 @@ export function AdsModal({
       pages: d.mode === "grupo" && d.pagesMode === "some" ? d.pages : [],
       pagesMode: d.mode === "grupo" ? d.pagesMode : "all",
       slotId: d.mode === "avulso" ? d.slotId : null,
-      src: d.src.trim(),
+      src: first?.src.trim() ?? "",
       typeId: d.mode === "grupo" ? d.typeId : null,
     };
     let ads = old ? m.ads.map(a => (a.id === ad.id ? ad : a)) : [...m.ads, ad];
@@ -462,22 +591,42 @@ export function AdsModal({
       setDraft({ pages: [], pagesMode: "all", typeId: id });
     } else setView("types");
   };
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
-    const problem = fileProblem(file);
-    if (problem) {
-      setUploadError(problem);
-      return;
-    }
+  /** Envia as imagens escolhidas e põe no fim do slide (até `MAX_AD_SLIDES`). */
+  const upload = async (files: File[]) => {
+    if (!files.length || uploading) return;
     if (!onUpload) {
       setUploadError("Envio de arquivos indisponível aqui.");
       return;
     }
-    setUploadError("");
-    setUploading(true);
+    const room = MAX_AD_SLIDES - d.slides.length;
+    if (room <= 0) {
+      setUploadError(`O anúncio já tem ${MAX_AD_SLIDES} imagens, o máximo.`);
+      return;
+    }
+    const problems = files.map(fileProblem);
+    const good = files.filter((_, i) => !problems[i]).slice(0, room);
+    const notes = [
+      problems.find(Boolean),
+      files.length - problems.filter(Boolean).length > room
+        ? `Só cabiam mais ${room}: o máximo é ${MAX_AD_SLIDES} imagens por anúncio.`
+        : "",
+    ].filter(Boolean);
+    setUploadError(notes.join(" "));
+    if (!good.length) return;
+    const before = d.slides.length;
     try {
-      const url = await onUpload(file);
-      setDraft({ frame: undefined, src: url });
+      for (const [i, file] of good.entries()) {
+        setUploading(
+          good.length > 1 ? `Enviando ${i + 1} de ${good.length}…` : "Enviando…"
+        );
+        const url = await onUpload(file);
+        setDraftState(x => ({
+          ...x,
+          slides: [...x.slides, { src: url }].slice(0, MAX_AD_SLIDES),
+        }));
+      }
+      // Mostra a primeira das novas.
+      setSel(before);
     } catch (e) {
       setUploadError(
         e instanceof Error && e.message
@@ -485,8 +634,21 @@ export function AdsModal({
           : "Não deu para enviar o arquivo. Tente de novo."
       );
     } finally {
-      setUploading(false);
+      setUploading("");
     }
+  };
+  const moveSlide = (from: number, to: number) => {
+    if (to < 0 || to >= d.slides.length) return;
+    const slides = [...d.slides];
+    const [x] = slides.splice(from, 1);
+    if (!x) return;
+    slides.splice(to, 0, x);
+    setDraft({ slides });
+    setSel(to);
+  };
+  const removeSlide = (k: number) => {
+    setDraft({ slides: d.slides.filter((_, i) => i !== k) });
+    setSel(Math.max(0, Math.min(k, d.slides.length - 2)));
   };
 
   // ------------------------------------------------------------------ cabeçalho
@@ -597,8 +759,7 @@ export function AdsModal({
     onDrop: (e: DragEvent) => {
       e.preventDefault();
       setDrag(0);
-      const file = e.dataTransfer.files?.[0];
-      if (file) void upload(file);
+      void upload([...(e.dataTransfer.files ?? [])]);
     },
   };
 
@@ -637,6 +798,7 @@ export function AdsModal({
       label: "Formato",
       ...sumVal(f && spec ? `${f.name} · ${formatSizeText(spec)}` : ""),
     },
+    { label: "Imagens", ...sumVal(slidesText(d.slides.length, d.seconds)) },
     { label: "Link", ...sumVal(d.link) },
     { label: "Onde aparece", ...sumVal(where) },
     { label: "Páginas", ...sumVal(pagesValue) },
@@ -647,6 +809,7 @@ export function AdsModal({
     borderRadius: 8,
     margin: "0 auto",
     overflow: "hidden",
+    position: "relative",
     width: tall ? "45%" : "100%",
   };
   const reviewRows = [
@@ -659,6 +822,11 @@ export function AdsModal({
       label: "Nome",
       onEdit: () => setStep(2),
       value: d.name.trim() || `Anúncio ${nextAdN}`,
+    },
+    {
+      label: "Imagens",
+      onEdit: () => setStep(2),
+      value: slidesText(d.slides.length, d.seconds),
     },
     { label: "Link", onEdit: () => setStep(2), value: d.link || "Sem link" },
     { label: "Onde aparece", onEdit: () => setStep(3), value: where },
@@ -1128,89 +1296,320 @@ export function AdsModal({
                         Tamanho ideal para {f?.name}:{" "}
                         {spec ? formatSizeText(spec) : ""}.
                       </Sub>
-                      <label
-                        {...dragProps}
-                        style={{
-                          cursor: "pointer",
-                          display: "block",
-                          marginTop: 20,
+                      <input
+                        accept="image/*,video/mp4,video/webm"
+                        disabled={Boolean(uploading)}
+                        multiple
+                        onChange={e => {
+                          void upload([...(e.target.files ?? [])]);
+                          e.target.value = "";
                         }}
-                      >
-                        <input
-                          accept="image/*,video/mp4,video/webm"
-                          disabled={uploading}
-                          onChange={e => {
-                            void upload(e.target.files?.[0]);
-                            e.target.value = "";
+                        ref={fileRef}
+                        style={{ display: "none" }}
+                        type="file"
+                      />
+                      {d.slides.length === 0 ? (
+                        <button
+                          {...dragProps}
+                          disabled={Boolean(uploading)}
+                          onClick={() => fileRef.current?.click()}
+                          style={{
+                            ...uploadEmptyStyle,
+                            cursor: "pointer",
+                            font: "inherit",
+                            marginTop: 20,
                           }}
-                          style={{ display: "none" }}
-                          type="file"
-                        />
-                        {d.src && !uploading ? (
-                          <>
-                            <div style={uploadBoxStyle}>
-                              <Media
-                                src={d.src}
-                                style={{ pointerEvents: "none" }}
-                              />
-                              {dragging ? (
-                                <div
-                                  style={{
-                                    alignItems: "center",
-                                    background: "rgba(91,71,207,.85)",
-                                    color: "#fff",
-                                    display: "flex",
-                                    fontSize: 15,
-                                    fontWeight: 500,
-                                    inset: 0,
-                                    justifyContent: "center",
-                                    pointerEvents: "none",
-                                    position: "absolute",
-                                  }}
-                                >
-                                  Solte para trocar a imagem
-                                </div>
-                              ) : null}
-                            </div>
-                            <div
-                              style={{
-                                color: VIOLET,
-                                fontSize: 13,
-                                marginTop: 8,
-                              }}
-                            >
-                              Clique ou arraste outra imagem para trocar
-                            </div>
-                          </>
-                        ) : (
-                          <div style={uploadEmptyStyle}>
-                            <div style={uploadIconStyle}>↑</div>
-                            <div
-                              style={{
-                                fontSize: 15,
-                                fontWeight: 500,
-                                pointerEvents: "none",
-                              }}
-                            >
-                              {uploading
-                                ? "Enviando…"
-                                : dragging
-                                  ? "Solte a imagem aqui"
-                                  : "Arraste a imagem para cá ou clique para escolher"}
-                            </div>
-                            <div
-                              style={{
-                                color: MUT,
-                                fontSize: 13,
-                                pointerEvents: "none",
-                              }}
-                            >
-                              JPG, PNG ou GIF ·{" "}
-                              {spec ? formatSizeText(spec) : ""}
-                            </div>
+                          type="button"
+                        >
+                          <div style={uploadIconStyle}>↑</div>
+                          <div
+                            style={{
+                              fontSize: 15,
+                              fontWeight: 500,
+                              pointerEvents: "none",
+                            }}
+                          >
+                            {uploading ||
+                              (dragging
+                                ? "Solte as imagens aqui"
+                                : "Arraste as imagens para cá ou clique para escolher")}
                           </div>
-                        )}
-                      </label>
+                          <div
+                            style={{
+                              color: MUT,
+                              fontSize: 13,
+                              pointerEvents: "none",
+                            }}
+                          >
+                            JPG, PNG ou GIF · {spec ? formatSizeText(spec) : ""}{" "}
+                            · mais de uma imagem vira slide (até {MAX_AD_SLIDES}
+                            )
+                          </div>
+                        </button>
+                      ) : (
+                        <>
+                          <div
+                            {...dragProps}
+                            style={{ ...uploadBoxStyle, marginTop: 20 }}
+                          >
+                            <Media
+                              src={
+                                d.slides[Math.min(sel, d.slides.length - 1)]
+                                  ?.src ?? ""
+                              }
+                              style={{ pointerEvents: "none" }}
+                            />
+                            {d.slides.length > 1 ? (
+                              <SlideBar
+                                active={Math.min(sel, d.slides.length - 1)}
+                                n={d.slides.length}
+                              />
+                            ) : null}
+                            {dragging || uploading ? (
+                              <div
+                                style={{
+                                  alignItems: "center",
+                                  background: "rgba(91,71,207,.85)",
+                                  color: "#fff",
+                                  display: "flex",
+                                  fontSize: 15,
+                                  fontWeight: 500,
+                                  inset: 0,
+                                  justifyContent: "center",
+                                  pointerEvents: "none",
+                                  position: "absolute",
+                                }}
+                              >
+                                {uploading || "Solte para adicionar ao slide"}
+                              </div>
+                            ) : null}
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: 8,
+                              marginTop: 10,
+                            }}
+                          >
+                            {d.slides.map((x, k) => {
+                              const on =
+                                k === Math.min(sel, d.slides.length - 1);
+                              return (
+                                <button
+                                  aria-label={`Imagem ${k + 1}`}
+                                  aria-pressed={on}
+                                  key={x.src}
+                                  onClick={() => setSel(k)}
+                                  style={{
+                                    aspectRatio: ratio,
+                                    background: "#f1efea",
+                                    border: on
+                                      ? `2px solid ${VIOLET}`
+                                      : `1px solid ${LINE}`,
+                                    borderRadius: 6,
+                                    cursor: "pointer",
+                                    overflow: "hidden",
+                                    padding: 0,
+                                    position: "relative",
+                                    width: tall ? 40 : 96,
+                                  }}
+                                  type="button"
+                                >
+                                  <Media
+                                    src={x.src}
+                                    style={{ pointerEvents: "none" }}
+                                  />
+                                  <span
+                                    style={{
+                                      background: on
+                                        ? VIOLET
+                                        : "rgba(28,27,25,.7)",
+                                      borderRadius: 4,
+                                      color: "#fff",
+                                      fontSize: 10,
+                                      fontWeight: 600,
+                                      left: 3,
+                                      lineHeight: "14px",
+                                      padding: "0 4px",
+                                      position: "absolute",
+                                      top: 3,
+                                    }}
+                                  >
+                                    {k + 1}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                            {d.slides.length < MAX_AD_SLIDES ? (
+                              <button
+                                aria-label="Adicionar imagens ao slide"
+                                disabled={Boolean(uploading)}
+                                onClick={() => fileRef.current?.click()}
+                                style={{
+                                  alignItems: "center",
+                                  aspectRatio: ratio,
+                                  background: "#fff",
+                                  border: "1.5px dashed #c9c5be",
+                                  borderRadius: 6,
+                                  color: VIOLET,
+                                  cursor: "pointer",
+                                  display: "flex",
+                                  fontSize: 20,
+                                  justifyContent: "center",
+                                  padding: 0,
+                                  width: tall ? 40 : 96,
+                                }}
+                                title="Adicionar imagens"
+                                type="button"
+                              >
+                                +
+                              </button>
+                            ) : null}
+                          </div>
+                          <div
+                            style={{
+                              alignItems: "center",
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: 6,
+                              marginTop: 10,
+                            }}
+                          >
+                            {d.slides.length > 1 ? (
+                              <>
+                                <button
+                                  disabled={sel <= 0}
+                                  onClick={() => moveSlide(sel, sel - 1)}
+                                  style={{
+                                    ...slideBtn,
+                                    opacity: sel <= 0 ? 0.4 : 1,
+                                  }}
+                                  type="button"
+                                >
+                                  ‹ Mover para antes
+                                </button>
+                                <button
+                                  disabled={sel >= d.slides.length - 1}
+                                  onClick={() => moveSlide(sel, sel + 1)}
+                                  style={{
+                                    ...slideBtn,
+                                    opacity:
+                                      sel >= d.slides.length - 1 ? 0.4 : 1,
+                                  }}
+                                  type="button"
+                                >
+                                  Mover para depois ›
+                                </button>
+                              </>
+                            ) : null}
+                            <button
+                              onClick={() =>
+                                removeSlide(Math.min(sel, d.slides.length - 1))
+                              }
+                              style={{ ...slideBtn, color: "#a3292f" }}
+                              type="button"
+                            >
+                              Remover{" "}
+                              {d.slides.length > 1
+                                ? `a imagem ${Math.min(sel, d.slides.length - 1) + 1}`
+                                : "a imagem"}
+                            </button>
+                          </div>
+                          <div
+                            style={{ color: MUT, fontSize: 13, marginTop: 10 }}
+                          >
+                            {d.slides.length > 1
+                              ? `${d.slides.length} imagens: o anúncio vira slide, nesta ordem, com uma barrinha mostrando que vem outra.`
+                              : `Quer um slide? Clique em + ou arraste mais imagens (até ${MAX_AD_SLIDES}): elas passam uma de cada vez.`}
+                          </div>
+                          {d.slides.length > 1 ? (
+                            <div
+                              style={{
+                                alignItems: "center",
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: 10,
+                                marginTop: 16,
+                              }}
+                            >
+                              <div style={{ fontSize: 14, fontWeight: 500 }}>
+                                Segundos de cada imagem
+                              </div>
+                              <div
+                                style={{
+                                  alignItems: "center",
+                                  border: `1px solid ${LINE}`,
+                                  borderRadius: 8,
+                                  display: "flex",
+                                  overflow: "hidden",
+                                }}
+                              >
+                                <button
+                                  aria-label="Menos segundos"
+                                  disabled={d.seconds <= 2}
+                                  onClick={() =>
+                                    setDraftState(x => ({
+                                      ...x,
+                                      seconds: clampSeconds(x.seconds - 1),
+                                    }))
+                                  }
+                                  style={stepBtn}
+                                  type="button"
+                                >
+                                  −
+                                </button>
+                                <input
+                                  aria-label="Segundos de cada imagem"
+                                  inputMode="numeric"
+                                  max={60}
+                                  min={2}
+                                  onBlur={e =>
+                                    setDraft({
+                                      seconds: clampSeconds(
+                                        Number(e.target.value)
+                                      ),
+                                    })
+                                  }
+                                  onChange={e =>
+                                    setDraft({
+                                      seconds:
+                                        Number(
+                                          e.target.value.replace(/\D/g, "")
+                                        ) || 0,
+                                    })
+                                  }
+                                  style={{
+                                    border: 0,
+                                    fontSize: 14,
+                                    outline: "none",
+                                    textAlign: "center",
+                                    width: 44,
+                                  }}
+                                  value={d.seconds || ""}
+                                />
+                                <button
+                                  aria-label="Mais segundos"
+                                  disabled={d.seconds >= 60}
+                                  onClick={() =>
+                                    setDraftState(x => ({
+                                      ...x,
+                                      seconds: clampSeconds(x.seconds + 1),
+                                    }))
+                                  }
+                                  style={stepBtn}
+                                  type="button"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              <span style={{ color: MUT, fontSize: 13 }}>
+                                de 2 a 60 (vídeo passa até o fim)
+                              </span>
+                            </div>
+                          ) : null}
+                        </>
+                      )}
                       {uploadError ? (
                         <div
                           style={{
@@ -1725,9 +2124,9 @@ export function AdsModal({
                       RESUMO
                     </div>
                     <div style={{ marginTop: 12 }}>
-                      {d.src ? (
+                      {d.slides.length ? (
                         <div style={sumPreviewStyle}>
-                          <Media src={d.src} />
+                          <SlideShow seconds={d.seconds} slides={d.slides} />
                         </div>
                       ) : (
                         <div
@@ -1896,10 +2295,27 @@ export function AdsModal({
                                 flexShrink: 0,
                                 height: 56,
                                 overflow: "hidden",
+                                position: "relative",
                                 width: 112,
                               }}
                             >
                               {a.src ? <Media src={a.src} /> : null}
+                              {a.extra?.length ? (
+                                <span
+                                  style={{
+                                    background: "rgba(28,27,25,.78)",
+                                    borderRadius: 6,
+                                    bottom: 4,
+                                    color: "#fff",
+                                    fontSize: 11,
+                                    padding: "1px 6px",
+                                    position: "absolute",
+                                    right: 4,
+                                  }}
+                                >
+                                  {a.extra.length + 1} imagens
+                                </span>
+                              ) : null}
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 15, fontWeight: 500 }}>
@@ -1989,16 +2405,17 @@ export function AdsModal({
                                     ? (slot(a.slotId)?.place ?? null)
                                     : null,
                                   format: a.format,
-                                  ...(a.frame ? { frame: a.frame } : {}),
                                   link: a.link,
                                   mode: a.mode,
                                   name: a.name,
                                   pages: a.pages,
                                   pagesMode: a.pagesMode,
+                                  seconds: a.seconds ?? AD_SLIDE_SECONDS,
+                                  slides: adSlides(a),
                                   slotId: a.slotId,
-                                  src: a.src,
                                   typeId: a.typeId,
                                 });
+                                setSel(0);
                               }}
                               style={{
                                 ...ghostBtn,
@@ -2630,11 +3047,14 @@ function LivePreview({
   const statesKey = JSON.stringify([...states.entries()]);
   const shown = useMemo<Site>(() => {
     const preview: AdManager = {
-      ads: draft.src.trim()
+      ads: draft.slides[0]?.src.trim()
         ? mine.map(id => ({
             active: true,
+            ...(draft.slides.length > 1
+              ? { extra: draft.slides.slice(1), seconds: draft.seconds }
+              : {}),
             format: draft.format ?? "faixa",
-            ...(draft.frame ? { frame: draft.frame } : {}),
+            ...(draft.slides[0]?.frame ? { frame: draft.slides[0].frame } : {}),
             id: `pv-${id}`,
             link: "",
             mode: "avulso" as const,
@@ -2642,7 +3062,7 @@ function LivePreview({
             pages: [],
             pagesMode: "all" as const,
             slotId: id,
-            src: draft.src.trim(),
+            src: draft.slides[0]?.src.trim() ?? "",
             typeId: null,
           }))
         : [],
@@ -2656,7 +3076,7 @@ function LivePreview({
         ads: "on",
       },
     };
-  }, [site, statesKey, draft.src, draft.frame]);
+  }, [site, statesKey, draft.slides, draft.seconds]);
 
   // Marca cada espaço desenhado com o estado e o nome (o CSS abaixo desenha contorno, tracejado e etiqueta).
   useLayoutEffect(() => {

@@ -11,7 +11,8 @@ import { z } from "zod";
  *   os de dentro do texto dos posts são `posts|@postSide` e `posts|@postInline`. O `AdBox` põe o id em `data-ad-slot`.
  * - **Tipo**: um grupo de espaços do mesmo formato; cada espaço está em no máximo um tipo. Os anúncios do tipo se
  *   alternam em todos os espaços dele, um de cada vez (filtrados pelas páginas de cada anúncio).
- * - **Anúncio**: uma imagem (ou vídeo) com link, num tipo (`grupo`, em todas as páginas do tipo ou só em algumas) ou
+ * - **Anúncio**: uma imagem (ou vídeo) com link — ou várias (`extra`), que viram slide com a barrinha de passagem e
+ *   `seconds` por imagem —, num tipo (`grupo`, em todas as páginas do tipo ou só em algumas) ou
  *   num espaço só (`avulso`: substitui o que o espaço mostra). Pausado (`active: false`) não aparece.
  */
 
@@ -27,8 +28,24 @@ export interface AdType {
   slots: string[];
 }
 
+/** Uma imagem (ou vídeo) do slide de um anúncio. */
+export interface AdSlide {
+  frame?: { x: number; y: number; zoom: number };
+  src: string;
+}
+
+/** Imagens de um anúncio (a primeira é `src`). */
+export const MAX_AD_SLIDES = 10;
+/** Segundos por imagem do slide de um anúncio quando não foi escolhido. */
+export const AD_SLIDE_SECONDS = 5;
+
 export interface ManagedAd {
   active: boolean;
+  /**
+   * Imagens depois da primeira (`src`/`frame`): com elas o anúncio vira slide, uma de cada vez, com a barrinha que
+   * mostra a passagem.
+   */
+  extra?: AdSlide[];
   format: AdFormat;
   /** Enquadramento da mídia no espaço (ver `AdFrame` em `ads.tsx`); vem dos anúncios antigos. */
   frame?: { x: number; y: number; zoom: number };
@@ -39,6 +56,8 @@ export interface ManagedAd {
   /** Só com `pagesMode: "some"`: os lugares (`page:<id>`, `categories`, `posts`) onde aparece. */
   pages: string[];
   pagesMode: "all" | "some";
+  /** Segundos de cada imagem do slide (só com `extra`; vídeo passa até o fim). */
+  seconds?: number;
   /** `avulso`: o espaço que ele substitui. */
   slotId: string | null;
   src: string;
@@ -67,19 +86,36 @@ const typeSchema = z.object({
   slots: z.array(z.string()).catch([]),
 });
 
+const frameSchema = z
+  .object({ x: num(0, 100, 50), y: num(0, 100, 50), zoom: num(0.05, 4, 1) })
+  .optional()
+  .catch(undefined);
+
+const slideSchema = z.object({ frame: frameSchema, src: z.string() });
+
 const adSchema = z.object({
   active: z.boolean().catch(true),
-  format: formatSchema,
-  frame: z
-    .object({ x: num(0, 100, 50), y: num(0, 100, 50), zoom: num(0.05, 4, 1) })
+  extra: z
+    .array(z.unknown())
+    .transform(list =>
+      list
+        .flatMap(x => {
+          const r = slideSchema.safeParse(x);
+          return r.success && r.data.src.trim() ? [r.data] : [];
+        })
+        .slice(0, MAX_AD_SLIDES - 1)
+    )
     .optional()
     .catch(undefined),
+  format: formatSchema,
+  frame: frameSchema,
   id: z.string().min(1),
   link: z.string().catch(""),
   mode: z.enum(["avulso", "grupo"]),
   name: z.string().catch("Anúncio"),
   pages: z.array(z.string()).catch([]),
   pagesMode: z.enum(["all", "some"]).catch("all"),
+  seconds: num(2, 60, AD_SLIDE_SECONDS).optional().catch(undefined),
   slotId: z.string().nullable().catch(null),
   src: z.string().catch(""),
   typeId: z.string().nullable().catch(null),
@@ -135,6 +171,15 @@ export const slotPlace = (slotId: string) =>
 export const typeOfSlot = (m: AdManager, slotId: string) =>
   m.types.find(t => t.slots.includes(slotId));
 
+/** As imagens do anúncio, na ordem do slide (a primeira é `src`); sem as vazias. */
+export const adSlides = (
+  ad: Pick<ManagedAd, "extra" | "frame" | "src">
+): AdSlide[] =>
+  [
+    { ...(ad.frame ? { frame: ad.frame } : {}), src: ad.src },
+    ...(ad.extra ?? []),
+  ].filter(x => x.src.trim());
+
 /** O anúncio aparece neste lugar? (todas as páginas, ou o lugar está entre as escolhidas) */
 export const adShowsInPlace = (ad: ManagedAd, place: string) =>
   ad.pagesMode === "all" || ad.pages.includes(place);
@@ -166,7 +211,10 @@ export function slotAds(
   return { fixed, rotation, type };
 }
 
-/** Mídias do espaço para o `AdBox` (imagem/vídeo, link e enquadramento de cada anúncio) e os segundos de cada uma. */
+/**
+ * Mídias do espaço para o `AdBox` (imagem/vídeo, link e enquadramento) e os segundos de cada uma. Anúncio com várias
+ * imagens entra com todas, em sequência, cada uma com os segundos dele; anúncio de uma imagem só, com os do tipo.
+ */
 export function slotMedia(
   m: AdManager,
   slotId: string
@@ -175,19 +223,26 @@ export function slotMedia(
     frame?: ManagedAd["frame"];
     link: string;
     name: string;
+    seconds?: number;
     src: string;
   }[];
   seconds: number;
 } {
   const { fixed, rotation, type } = slotAds(m, slotId);
   const list = fixed ? [fixed] : rotation;
+  const seconds = type?.seconds ?? 6;
   return {
-    items: list.map(a => ({
-      ...(a.frame ? { frame: a.frame } : {}),
-      link: a.link,
-      name: a.name,
-      src: a.src,
-    })),
-    seconds: type?.seconds ?? 6,
+    items: list.flatMap(a => {
+      const slides = adSlides(a);
+      const sec = slides.length > 1 ? (a.seconds ?? AD_SLIDE_SECONDS) : seconds;
+      return slides.map(x => ({
+        ...(x.frame ? { frame: x.frame } : {}),
+        link: a.link,
+        name: a.name,
+        seconds: sec,
+        src: x.src,
+      }));
+    }),
+    seconds,
   };
 }
