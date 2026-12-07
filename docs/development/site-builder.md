@@ -113,6 +113,13 @@ apelidos ou endereço; `SocialIcon` (todos os templates) e `NetworkGlyph` usam e
 "Redes sociais" mostra o bloco e os prontos (`SOCIAL_PRESETS` em `ElementsPanel`: cada estilo e cada rede), que entram
 pelo `onInsertSaved`. Rede nova: acrescente em `SOCIAL_NETWORKS` (o path do `icons/<slug>.svg` do Simple Icons).
 
+**Ícones de redes do template** (rodapés, barras do topo): o clique num deles mostra na `QuickBar` o mesmo menu "Rede"
+do `kitSocialIcons` (sem as cores só dele), mais Duplicar e Excluir. `socialItemAt` (`editor/template-social.ts`) acha a
+rede pelo link clicado: a posição dele entre os irmãos numa lista `{ label, url }` do bloco do mesmo tamanho, ou num texto
+uma por linha (`nome | link | …`, os de `parseLinks`/`linkLines`), com rede conhecida e o mesmo `aria-label`/`title`
+quando o link tem. Trocar a rede troca o nome (o `SocialIcon` desenha por ele) e o link de exemplo (`swapNetworkUrl`);
+link próprio fica, com aviso para conferir no botão Link.
+
 **Post criado**: "Criar post" no `PostModal` abre o `PostCreatedDialog` (Copiar link — `siteUrl` = `https://` + domínio
 publicado + `postPath`, com seleção do campo se a área de transferência falhar — e Pré-visualizar o post, que é o
 `onOpen` do modal).

@@ -81,17 +81,20 @@ export interface QuickPosts {
   value?: PostSource;
 }
 
-/** Ícone de rede social clicado no bloco "Redes sociais": trocar a rede, a cor dele ou excluir. */
+/**
+ * Ícone de rede social clicado (no bloco "Redes sociais" ou num que veio no template, como os do rodapé): trocar a
+ * rede, duplicar ou excluir. As cores só dele existem no bloco "Redes sociais" (no template, a cor é a do item).
+ */
 export interface QuickSocial {
   border?: string;
   color?: string;
   hover?: string;
   network: string;
-  onBorder: (color: string) => void;
-  onColor: (color: string) => void;
+  onBorder?: (color: string) => void;
+  onColor?: (color: string) => void;
   /** Cópia do ícone logo ao lado dele, na mesma fileira. */
   onDuplicate: () => void;
-  onHover: (color: string) => void;
+  onHover?: (color: string) => void;
   onNetwork: (id: string) => void;
   onRemove: () => void;
 }
@@ -1200,30 +1203,36 @@ export function QuickBar({
       {social ? (
         <>
           <NetworkMenu social={social} />
-          <ColorMenu
-            allowNone
-            label="Ícone"
-            onPick={social.onColor}
-            resolve={resolve}
-            title="Cor só deste ícone"
-            value={social.color ? resolve(social.color) : undefined}
-          />
-          <ColorMenu
-            allowNone
-            label="Borda"
-            onPick={social.onBorder}
-            resolve={resolve}
-            title="Cor da borda só deste ícone"
-            value={social.border ? resolve(social.border) : undefined}
-          />
-          <ColorMenu
-            allowNone
-            label="Ao passar o mouse"
-            onPick={social.onHover}
-            resolve={resolve}
-            title="Fundo deste ícone ao passar o mouse"
-            value={social.hover ? resolve(social.hover) : undefined}
-          />
+          {social.onColor ? (
+            <ColorMenu
+              allowNone
+              label="Ícone"
+              onPick={social.onColor}
+              resolve={resolve}
+              title="Cor só deste ícone"
+              value={social.color ? resolve(social.color) : undefined}
+            />
+          ) : null}
+          {social.onBorder ? (
+            <ColorMenu
+              allowNone
+              label="Borda"
+              onPick={social.onBorder}
+              resolve={resolve}
+              title="Cor da borda só deste ícone"
+              value={social.border ? resolve(social.border) : undefined}
+            />
+          ) : null}
+          {social.onHover ? (
+            <ColorMenu
+              allowNone
+              label="Ao passar o mouse"
+              onPick={social.onHover}
+              resolve={resolve}
+              title="Fundo deste ícone ao passar o mouse"
+              value={social.hover ? resolve(social.hover) : undefined}
+            />
+          ) : null}
           <button
             aria-label="Duplicar este ícone"
             className="sbq-btn"

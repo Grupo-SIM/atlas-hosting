@@ -158,6 +158,7 @@ import {
 import { startSort } from "./sort-drag.js";
 import { splitStackedBlocks } from "./split-sections.js";
 import { editorCss } from "./styles.js";
+import { socialItemAt, swapNetworkUrl } from "./template-social.js";
 import {
   addFreeBlock,
   addFreeMedia,
@@ -6661,18 +6662,9 @@ export function SiteEditor({
           onHover: c => setItem({ hover: c }, "Cor ao passar o mouse"),
           onNetwork: id => {
             const next = SOCIAL_NETWORKS.find(n => n.id === id);
-            const old = SOCIAL_NETWORKS.find(n => n.id === item.network);
-            const url = item.url.trim().replace(/\/+$/, "");
             // Link ainda é o de exemplo da rede antiga (ou vazio): vira o da nova. Link próprio fica.
-            const placeholder =
-              !url || Boolean(old?.hosts.some(h => url === `https://${h}`));
             setItem(
-              {
-                network: id,
-                ...(placeholder && next?.hosts[0]
-                  ? { url: `https://${next.hosts[0]}/` }
-                  : {}),
-              },
+              { network: id, url: swapNetworkUrl(item.url, item.network, id) },
               `Rede · ${next?.label ?? id}`
             );
           },
@@ -6686,6 +6678,62 @@ export function SiteEditor({
           },
         };
       }
+    }
+    // Ícone de rede social que veio no template (rodapé, barra do topo…): trocar a rede, duplicar ou excluir, só ele.
+    const tplLink =
+      elPath && !social && def && node && selected.type !== "kitSocialIcons"
+        ? el.closest("a")
+        : null;
+    const tplSocial =
+      tplLink && def && node?.contains(tplLink) && tplLink.parentElement
+        ? (() => {
+            const sibs = Array.from(tplLink.parentElement.children).filter(
+              c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
+            );
+            return socialItemAt({
+              count: sibs.length,
+              fields: def.fields,
+              name:
+                tplLink.getAttribute("aria-label") ??
+                tplLink.getAttribute("title") ??
+                undefined,
+              position: sibs.indexOf(tplLink),
+              stored: key => selected.props[key] ?? def.defaults[key],
+            });
+          })()
+        : undefined;
+    if (tplSocial) {
+      const { index, key, network, url } = tplSocial;
+      const save = (next: unknown, what: string, kind?: "Novo") =>
+        edit(updateBlockProps(siteRef.current, selected.id, { [key]: next }), {
+          id: selected.id,
+          key: `${selected.id}-tsoc${key}${index}-${what}`,
+          kind,
+          label: `${what} · ${labelOf(selected.type)}`,
+        });
+      social = {
+        network,
+        onDuplicate: () =>
+          save(tplSocial.duplicate(), "Ícone duplicado", "Novo"),
+        onNetwork: id => {
+          const net = SOCIAL_NETWORKS.find(n => n.id === id);
+          save(tplSocial.setNetwork(id), `Rede · ${net?.label ?? id}`);
+          // Link próprio (o perfil de verdade na rede antiga) não muda sozinho: avisa para trocar.
+          if (
+            net &&
+            url &&
+            url !== "#" &&
+            swapNetworkUrl(url, network, id) === url
+          )
+            flash(
+              `Ícone trocado para ${net.label}. Confira o link dele no botão Link (continua o da rede antiga).`
+            );
+        },
+        onRemove: () => {
+          save(tplSocial.remove(), "Ícone excluído");
+          setElPath("");
+        },
+      };
     }
     return {
       blockColors,
