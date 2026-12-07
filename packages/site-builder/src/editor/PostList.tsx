@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import type { Post, Site } from "../model/index.js";
 import { Icon } from "./icons.js";
+import { MoreButton, usePaged } from "./paged.js";
 
 const NONE = "__none__";
 
@@ -29,8 +30,9 @@ const fold = (text: string) =>
 /**
  * Lista de posts da aba Páginas → Posts: busca, filtro por categoria e grupos por categoria (do mais novo para o
  * mais antigo), cada post com a capa, a data e os selos de rascunho e de origem (Produção de Conteúdo).
- * O grupo do post aberto começa aberto; com busca, todos abrem. Cada linha tem os três pontinhos: Trocar de categoria
- * (`onMove`) e Excluir post (`onRemove`).
+ * Os grupos começam recolhidos; com busca ou filtro, os que têm resultado abrem. Cada grupo mostra 20 posts por vez
+ * ("Mostrar mais"), para não desenhar centenas de linhas de uma vez. Cada linha tem os três pontinhos: Trocar de
+ * categoria (`onMove`) e Excluir post (`onRemove`).
  */
 export function PostList({
   currentId,
@@ -78,28 +80,26 @@ export function PostList({
       .filter(g => g.all > 0);
   }, [site.posts, site.categories, query, category]);
 
-  const current = site.posts.find(p => p.id === currentId);
-  const currentGroup = current
-    ? (groups.find(g => g.posts.some(p => p.id === current.id))?.id ?? null)
-    : null;
   const searching = Boolean(query.trim()) || Boolean(category);
   const shown = groups.filter(g => g.posts.length > 0);
-  const isOpen = (id: string) =>
-    toggled[id] ??
-    (searching ||
-      id === currentGroup ||
-      (!currentGroup && id === shown[0]?.id));
+  // Recolhidos até a pessoa abrir; buscando ou filtrando, os grupos com resultado abrem.
+  const isOpen = (id: string) => toggled[id] ?? searching;
+  // 20 posts por grupo; outra busca ou outro filtro volta para os 20 primeiros.
+  const paged = usePaged(`${query.trim()}|${category}`);
 
   return (
     <div className="sbe-postlist">
       <div className="sbe-postlist-tools">
-        <input
-          aria-label="Buscar post pelo título"
-          onChange={e => setQuery(e.target.value)}
-          placeholder={`Buscar entre ${site.posts.length} posts`}
-          type="search"
-          value={query}
-        />
+        <label className="sbe-search">
+          <Icon name="search" size={14} />
+          <input
+            aria-label="Buscar post pelo título"
+            onChange={e => setQuery(e.target.value)}
+            placeholder={`Buscar entre ${site.posts.length} posts`}
+            type="search"
+            value={query}
+          />
+        </label>
         <select
           aria-label="Filtrar por categoria"
           onChange={e => setCategory(e.target.value)}
@@ -134,7 +134,7 @@ export function PostList({
             </button>
             {isOpen(g.id) ? (
               <ul>
-                {g.posts.map(p => (
+                {paged.slice(g.id, g.posts).map(p => (
                   <li
                     className={onRemove || onMove ? "sbe-postitem" : undefined}
                     key={p.id}
@@ -182,6 +182,15 @@ export function PostList({
                     ) : null}
                   </li>
                 ))}
+                {g.posts.length > paged.slice(g.id, g.posts).length ? (
+                  <li>
+                    <MoreButton
+                      onMore={() => paged.more(g.id)}
+                      shown={paged.slice(g.id, g.posts).length}
+                      total={g.posts.length}
+                    />
+                  </li>
+                ) : null}
               </ul>
             ) : null}
           </section>

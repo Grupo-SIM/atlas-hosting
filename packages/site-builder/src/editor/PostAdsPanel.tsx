@@ -15,6 +15,7 @@ import {
 import type { Block, PostAds, Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { FieldInput } from "./fields.js";
+import { MoreButton, usePaged } from "./paged.js";
 import { setTheme } from "./site-ops.js";
 
 /** O padrão do template: os campos do bloco "Conteúdo do post" no layout dos posts. */
@@ -168,6 +169,8 @@ export function PostAdsPanel({
 
   const q = query.trim().toLowerCase();
   const listed = posts.filter(p => !q || p.title.toLowerCase().includes(q));
+  // 20 posts por vez na lista dos marcados (site com centenas de posts).
+  const paged = usePaged(q);
   const preview = previewPost ?? posts[0];
 
   return (
@@ -348,7 +351,7 @@ export function PostAdsPanel({
               value={query}
             />
             <ul className="sbe-postads-list">
-              {listed.map(p => (
+              {paged.slice("list", listed).map(p => (
                 <li key={p.id}>
                   <label>
                     <input
@@ -368,6 +371,15 @@ export function PostAdsPanel({
                   </button>
                 </li>
               ))}
+              {listed.length > paged.slice("list", listed).length ? (
+                <li>
+                  <MoreButton
+                    onMore={() => paged.more("list")}
+                    shown={paged.slice("list", listed).length}
+                    total={listed.length}
+                  />
+                </li>
+              ) : null}
             </ul>
           </div>
         ) : null}

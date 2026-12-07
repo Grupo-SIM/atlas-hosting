@@ -10,7 +10,7 @@ export const editorCss = `
 .sbe button{font:inherit;color:inherit;cursor:pointer}
 .sbe button:disabled{opacity:.45;cursor:default}
 .sbe button:not([class]){background:#fff;border:1px solid var(--field);border-radius:8px;padding:5px 10px}
-.sbe input[type=text],.sbe input[type=date],.sbe input[type=number],.sbe input[type=password],.sbe input:not([type]),.sbe textarea,.sbe select{font:inherit;color:inherit;background:#fff;border:1px solid var(--field);border-radius:8px;padding:6px 10px;outline:none;min-width:0;width:100%}
+.sbe input[type=text],.sbe input[type=search],.sbe input[type=date],.sbe input[type=number],.sbe input[type=password],.sbe input:not([type]),.sbe textarea,.sbe select{font:inherit;color:inherit;background:#fff;border:1px solid var(--field);border-radius:8px;padding:6px 10px;outline:none;min-width:0;width:100%}
 .sbe input:focus,.sbe textarea:focus,.sbe select:focus{border-color:#b9b4a8}
 .sbe input[type=range]{accent-color:var(--ink);padding:0;border:0;background:transparent;width:110px;flex:none}
 
@@ -467,6 +467,12 @@ export const editorCss = `
 .sbe-postlist{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .sbe-postlist-tools{display:flex;flex-direction:column;gap:6px}
 .sbe-postlist-tools input,.sbe-postlist-tools select{width:100%}
+.sbe-search{display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--mute);cursor:text}
+.sbe-search:focus-within{border-color:#b9b4a8}
+.sbe .sbe-search input{flex:1;min-width:0;width:auto;padding:7px 0;border:0;border-radius:0;background:transparent;color:var(--ink)}
+.sbe li>button.sbe-loadmore{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:4px 0 2px;padding:7px 10px;border:1px dashed var(--line);border-radius:8px;background:#fff;color:var(--ink);font-size:12.5px;cursor:pointer}
+.sbe li>button.sbe-loadmore:hover{background:var(--chip)}
+.sbe-loadmore small{color:var(--mute);font-size:11px}
 .sbe-postlist-empty{margin:8px 2px;font-size:12px;color:var(--mute)}
 .sbe-postgroup{border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
 .sbe .sbe-postgroup-head{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;background:#faf9f6;color:var(--ink);font-size:12.5px;text-align:left;cursor:pointer}
