@@ -61,7 +61,10 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
   (`FX_VERSION` 25) marca `done` nos traços anteriores e `run` no atual, que enche em `--sb-ad-d` (vídeo: a duração
   dele). A barrinha vale para qualquer espaço com mais de uma mídia, inclusive o rodízio de um tipo. No modal, o passo 2
   envia várias (`multiple`, arrastar várias), com miniaturas, mover/remover e "Segundos de cada imagem"; o Resumo passa
-  o slide (`SlideShow`).
+  o slide (`SlideShow`). **GIF**: o upload guarda o GIF como veio (`prepareSiteImage`, com a animação), então anúncio e
+  slide aceitam GIF animado; no rodízio o `fx-runtime` (`FX_VERSION` 26, `regif`) troca o `#fragmento` do `src` do GIF
+  quando chega a vez dele, para a animação recomeçar do primeiro quadro (vem do cache, sem baixar de novo). GIF acima
+  do limite de imagem (8 MB) recebe a dica de converter em MP4.
 - **Enquadramento no passo 2** (`editor/AdFramer.tsx`): a imagem grande é o espaço no formato; arrastar, zoom (barra,
   roda) e os botões de borda/centro/inteira/preencher gravam o `frame` daquela imagem do slide (`AdSlide.frame`; a
   primeira vai em `ManagedAd.frame`). Mesma conta do `AdPreviewDialog` (`dragAxis` em `ad-crop.ts`, `useMediaSize` em

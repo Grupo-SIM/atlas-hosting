@@ -7,7 +7,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * só dentro de `raiz` (miniaturas: `startSiteFx`, uma chamada por cartão em vez de várias varrendo a página).
  * Ao mudar o script, suba `FX_VERSION` (a prévia troca a versão carregada sem recarregar a página).
  */
-export const FX_VERSION = 25;
+export const FX_VERSION = 26;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -183,6 +183,9 @@ off.push(function(){ad.removeAttribute("data-ad-ready")});
 var its=Array.prototype.slice.call(ad.querySelectorAll(".sb-ad-item"));
 function play(v){var p=v.play();if(p&&p.catch)p.catch(function(){})}
 function vid(el){return el.tagName==="VIDEO"?el:el.querySelector("video")}
+/* GIF do rodízio: recomeça a animação quando chega a vez dele (escondido, ele continua rodando e apareceria no meio) */
+var gifN=0;
+function regif(el){var g=el.tagName==="IMG"?el:el.querySelector("img");if(!g)return;var s=g.getAttribute("src")||"";if(!/\\.gif(?:[?#]|$)/i.test(s))return;g.setAttribute("src",s.split("#")[0]+"#sb"+(++gifN))}
 if(its.length<2){var v0=its[0]&&vid(its[0]);if(v0)play(v0);return}
 var sec=(Number(ad.getAttribute("data-sec"))||6)*1000,cur=0,t=null;
 /* barrinha de passagem: os traços das mídias que já passaram cheios, o da atual enchendo no tempo dela */
@@ -193,7 +196,9 @@ var b=bar[n];if(!b)return;
 b.style.setProperty("--sb-ad-d",Math.max(0,ms)+"ms");void b.offsetWidth;b.classList.add("run");
 }
 function vms(v){return isFinite(v.duration)&&v.duration>0?v.duration*1000:60000}
+var shown=false;
 function show(n){
+if(shown)regif(its[n]);shown=true;
 cur=n;
 its.forEach(function(el,k){
 var on=k===n;

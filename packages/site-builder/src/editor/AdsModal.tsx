@@ -246,7 +246,11 @@ function fileProblem(file: File): string | null {
     const bad = imageFormatError(file);
     if (bad) return bad;
   }
-  return uploadSizeError(file, kind);
+  const big = uploadSizeError(file, kind);
+  // GIF animado passa do limite com facilidade: o mesmo anúncio em vídeo MP4 fica bem menor (e o anúncio aceita vídeo).
+  if (big && /gif/i.test(`${file.type} ${file.name}`))
+    return `${big} Dica: GIF animado convertido em vídeo MP4 fica bem menor, e o anúncio aceita vídeo.`;
+  return big;
 }
 
 /** A mídia do anúncio numa caixa (imagem, vídeo ou a capa do vídeo do YouTube), cobrindo o espaço. */
@@ -1423,9 +1427,9 @@ export function AdsModal({
                               pointerEvents: "none",
                             }}
                           >
-                            JPG, PNG ou GIF · {spec ? formatSizeText(spec) : ""}{" "}
-                            · mais de uma imagem vira slide (até {MAX_AD_SLIDES}
-                            )
+                            JPG, PNG, GIF (animado também) ou vídeo MP4 ·{" "}
+                            {spec ? formatSizeText(spec) : ""} · mais de uma
+                            imagem vira slide (até {MAX_AD_SLIDES})
                           </div>
                         </button>
                       ) : (
