@@ -389,11 +389,15 @@ export function ContentPanel({
                 value={currentPage.status}
               />
               {currentPage.status === "draft" ? (
-                <p className="sbe-hint">
-                  Rascunho: esta página não vai para o site publicado (quem
-                  abrir o endereço dela vê “página não encontrada”). Mude para
-                  Publicada e publique o site.
-                </p>
+                <>
+                  <p className="sbe-hint">
+                    Rascunho: não aparece no site publicado.
+                  </p>
+                  <Tip>
+                    Quem abrir o endereço dela vê “página não encontrada”. Mude
+                    para Publicada e publique o site.
+                  </Tip>
+                </>
               ) : null}
               {currentPage.slug === "" ? (
                 <p className="sbe-hint">

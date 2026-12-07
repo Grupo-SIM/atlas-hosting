@@ -19,7 +19,7 @@ import {
   BorderControls,
   ShadowControls,
 } from "./EffectsControls.js";
-import { FieldInput } from "./fields.js";
+import { FieldInput, Tip } from "./fields.js";
 import type { AlignScope, AlignTo } from "./groups.js";
 import { Icon } from "./icons.js";
 import { LinkInput } from "./LinkInput.js";
@@ -661,11 +661,11 @@ function LinkMenu({ link }: { link: QuickLink }) {
             onEnter={apply}
             value={draft}
           />
-          <p className="sbq-hint">
+          <Tip>
             {external
               ? "Outro site: abre em uma nova aba, e o seu site continua aberto."
-              : "Ligue o switch para escolher uma página ou categoria do site; desligado, cole o link de outro site (https://…)."}
-          </p>
+              : "Ligue o switch para escolher uma página ou categoria do site. Desligado, cole o link de outro site (https://…)."}
+          </Tip>
           <div className="sbq-ops">
             <button disabled={Boolean(problem)} onClick={apply} type="button">
               Aplicar link
@@ -744,11 +744,15 @@ function ArrangeMenu({ arrange }: { arrange: Arrange }) {
             ) : null}
           </div>
           {count < 2 && !grouped ? (
-            <p className="sbq-hint">
-              Segure <kbd>Shift</kbd> e clique em outros itens deste bloco, ou
-              arraste a partir de um espaço vazio para marcar uma área:
-              seleciona vários para agrupar, duplicar, salvar ou excluir.
-            </p>
+            <Tip
+              items={[
+                <>
+                  Segure <kbd>Shift</kbd> e clique em outros itens deste bloco.
+                </>,
+                "Ou arraste a partir de um espaço vazio para marcar uma área.",
+                "Com vários marcados, dá para agrupar, duplicar, salvar ou excluir.",
+              ]}
+            />
           ) : null}
           <b>Alinhar</b>
           {canMove ? (
@@ -791,11 +795,11 @@ function ArrangeMenu({ arrange }: { arrange: Arrange }) {
               ))}
             </div>
           ) : null}
-          <p className="sbq-hint">
+          <Tip>
             {canMove
-              ? "Arraste para levar a qualquer lugar; as setas empurram 1 px (Shift = 10 px). No celular e no tablet os itens voltam ao lugar do modelo, para não sair da tela."
+              ? "Arraste para levar a qualquer lugar. As setas do teclado empurram 1 px (Shift = 10 px). No celular e no tablet os itens voltam ao lugar do modelo, para não sair da tela."
               : "Mover e alinhar só no computador: troque a visualização para Desktop. No celular e no tablet os itens ficam no lugar do modelo."}
-          </p>
+          </Tip>
         </div>
       ) : null}
     </div>
