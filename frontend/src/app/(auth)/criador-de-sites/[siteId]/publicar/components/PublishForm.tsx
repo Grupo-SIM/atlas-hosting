@@ -490,7 +490,7 @@ export default function PublishForm({
                     Usada só durante a publicação para enviar os arquivos. Não é
                     gravada. Se a VPS foi criada pelo Atlas, pode deixar em
                     branco. A VPS precisa ter o caddy-docker-proxy com /srv/www
-                    e /opt/caddy/Caddyfile.base.
+                    e /opt/caddy/atlas.conf.
                   </p>
                 </>
               ) : (

@@ -8,7 +8,7 @@
  *   sites; sem isso a opção fica desligada. `SITE_BUILDER_ATLAS_VM_IP` continua valendo como nome antigo.
  * - SITE_BUILDER_SSH_KEY_PATH: chave privada do Atlas para acessar as VMs
  * - SITE_BUILDER_DEPLOY_MODE=local: o Atlas roda na própria VM dos sites; grava direto nas pastas montadas no container
- *   (WEB_ROOT e `/opt/caddy/Caddyfile.base` com o mesmo caminho do servidor), sem SSH nem chave.
+ *   (WEB_ROOT e `/opt/caddy/atlas.conf` com o mesmo caminho do servidor), sem SSH nem chave.
  * - SITE_BUILDER_WEB_ROOT: pasta dos sites na VM (padrão `/srv/www`)
  * - SITE_BUILDER_CADDY_ROOT: a mesma pasta como o container do Caddy a enxerga (padrão = WEB_ROOT).
  *   Ex.: WEB_ROOT=/opt/caddy/sites e CADDY_ROOT=/config/caddy/sites quando o Caddy monta /opt/caddy em /config/caddy.

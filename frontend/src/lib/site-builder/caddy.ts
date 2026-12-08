@@ -35,8 +35,8 @@ export function assertValidRoot(root: string): string {
 const PAGES_NO_CACHE = `@pages path */ *.html
 	header @pages Cache-Control "no-cache"`;
 
-/** Caddyfile base lido pelo caddy-docker-proxy; os blocos dos sites são acrescentados a ele. */
-export const CADDYFILE_BASE = "/opt/caddy/Caddyfile.base";
+/** Arquivo lido pelo caddy-docker-proxy; os blocos dos sites são acrescentados a ele. */
+export const CADDYFILE_BASE = "/opt/caddy/atlas.conf";
 
 export const siteDir = (domain: string, root: string = WEB_ROOT) =>
   `${assertValidRoot(root)}/${domain}`;
@@ -45,7 +45,7 @@ const beginMarker = (domain: string) => `# BEGIN atlas-site ${domain}`;
 const endMarker = (domain: string) => `# END atlas-site ${domain}`;
 
 /**
- * Bloco acrescentado ao Caddyfile.base. Os marcadores permitem que o redeploy substitua o bloco
+ * Bloco acrescentado ao atlas.conf. Os marcadores permitem que o redeploy substitua o bloco
  * do próprio site sem duplicar nem tocar no resto do arquivo. `www.` só entra no domínio próprio.
  */
 export function buildSiteBlock(
@@ -81,7 +81,7 @@ function conflictPattern(domain: string): string {
  * Script remoto:
  *  1. (sob `flock`) confere que o domínio não está configurado por fora do Atlas;
  *  2. extrai o site numa pasta temporária e troca `/srv/www/<dominio>`;
- *  3. substitui/acrescenta o bloco do site no Caddyfile.base, com backup.
+ *  3. substitui/acrescenta o bloco do site no atlas.conf, com backup.
  * O Caddyfile é regravado no mesmo arquivo (mesmo inode), então funciona mesmo se estiver montado no container.
  */
 /**
@@ -222,7 +222,7 @@ ${endMarker(domain)}
 
 /**
  * Script remoto que suspende o site: cria a página de suspensão (uma vez por
- * servidor) e troca **apenas** o bloco deste domínio no Caddyfile.base. Não
+ * servidor) e troca **apenas** o bloco deste domínio no atlas.conf. Não
  * apaga nada do site. Seguro de repetir.
  */
 export function buildSuspendScript(args: {
@@ -291,7 +291,7 @@ ${endMarker(domain)}
 `;
 }
 
-/** Troca só o bloco deste domínio no Caddyfile.base (sob `flock`, com backup), como no deploy. */
+/** Troca só o bloco deste domínio no atlas.conf (sob `flock`, com backup), como no deploy. */
 function swapBlockScript(domain: string, block: string): string {
   const lock = `${CADDYFILE_BASE}.atlas.lock`;
   return `exec 9>"${lock}"
@@ -362,7 +362,7 @@ ${swapBlockScript(domain, buildSiteBlock(domain, args.includeWww, caddyRoot))}rm
 }
 
 /**
- * Script remoto que tira o site do ar: tira o bloco do Caddyfile.base (com backup) e apaga a pasta do site.
+ * Script remoto que tira o site do ar: tira o bloco do atlas.conf (com backup) e apaga a pasta do site.
  * É idempotente — rodar de novo num site já removido não dá erro.
  */
 export function buildRemoveScript(args: {

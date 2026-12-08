@@ -62,7 +62,7 @@ describe("buildSuspendScript", () => {
 
   test("executa: suspende um site e deixa os outros blocos intactos", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "caddy-susp-"));
-    const caddyfile = path.join(dir, "Caddyfile.base");
+    const caddyfile = path.join(dir, "atlas.conf");
     const nodeWebRoot = path.join(dir, "sites");
     const webRoot = toWslPath(nodeWebRoot);
     writeFileSync(
@@ -112,7 +112,7 @@ describe("buildSuspendScript", () => {
 
   test("recusa domínio configurado fora do Atlas", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "caddy-susp-conflict-"));
-    const caddyfile = path.join(dir, "Caddyfile.base");
+    const caddyfile = path.join(dir, "atlas.conf");
     const webRoot = toWslPath(path.join(dir, "sites"));
     writeFileSync(caddyfile, MANUAL_BLOCK);
 
