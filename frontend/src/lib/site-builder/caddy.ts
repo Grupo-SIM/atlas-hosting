@@ -35,8 +35,19 @@ export function assertValidRoot(root: string): string {
 const PAGES_NO_CACHE = `@pages path */ *.html
 	header @pages Cache-Control "no-cache"`;
 
-/** Arquivo lido pelo caddy-docker-proxy; os blocos dos sites são acrescentados a ele. */
-export const CADDYFILE_BASE = "/opt/caddy/atlas.conf";
+/**
+ * Arquivo lido pelo caddy-docker-proxy; os blocos dos sites são acrescentados a ele.
+ * `SITE_BUILDER_CADDYFILE` troca o caminho (padrão `/opt/caddy/atlas.conf`). Vai para scripts de shell, então só
+ * entra caminho absoluto com caracteres seguros.
+ */
+export const CADDYFILE_BASE = (() => {
+  const path =
+    process.env.SITE_BUILDER_CADDYFILE?.trim() || "/opt/caddy/atlas.conf";
+  if (!ROOT_RE.test(path) || path.split("/").includes("..")) {
+    throw new Error(`SITE_BUILDER_CADDYFILE inválido: ${path}`);
+  }
+  return path;
+})();
 
 export const siteDir = (domain: string, root: string = WEB_ROOT) =>
   `${assertValidRoot(root)}/${domain}`;

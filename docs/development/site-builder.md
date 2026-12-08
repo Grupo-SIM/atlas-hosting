@@ -1337,6 +1337,7 @@ Variáveis de ambiente (ver `lib/site-builder/config.ts`):
 - `SITE_BUILDER_SSH_KEY_PATH` — chave privada do Atlas para acessar as VMs.
 - `SITE_BUILDER_DEPLOY_MODE=local` — o Atlas roda **na própria VM** dos sites: o script de deploy roda dentro do container (bash), sem SSH/chave. Exige montar `/opt/caddy:/opt/caddy` no container.
 - `SITE_BUILDER_WEB_ROOT` / `SITE_BUILDER_CADDY_ROOT` — pasta dos sites na VM e o mesmo caminho como o container do Caddy a enxerga (ex.: `/opt/caddy/sites` e `/config/caddy/sites`; padrão `/srv/www` nos dois).
+- `SITE_BUILDER_CADDYFILE` — arquivo do Caddy onde os blocos dos sites são gravados (padrão: `/opt/caddy/atlas.conf`). Caminho absoluto; vale para o Atlas e para os scripts remotos.
 
 Notas de segurança:
 
