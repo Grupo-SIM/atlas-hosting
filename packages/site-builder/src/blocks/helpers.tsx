@@ -373,6 +373,15 @@ export function mediaLayoutText(layout: MediaLayout): string {
   return parts.length ? `{${parts.join(" ")}}` : "";
 }
 
+/**
+ * Legenda da capa do post (crédito, descrição da foto), logo embaixo dela na página do post. Só aparece quando o post
+ * tem legenda: post sem legenda continua com os mesmos elementos de antes.
+ */
+export function CoverCaption({ post }: { post: Pick<Post, "coverCaption"> }) {
+  const text = post.coverCaption?.trim();
+  return text ? <p className="sb-cover-caption">{text}</p> : null;
+}
+
 /** A mídia de uma linha `![legenda](endereço)`, com o vídeo com controles (no meio do texto ninguém quer loop mudo). */
 export function TextMedia({
   caption,

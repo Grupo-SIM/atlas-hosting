@@ -17,6 +17,7 @@ import {
   YES_NO,
 } from "./diario-lib.js";
 import {
+  CoverCaption,
   categoryOf,
   formatDate,
   href,
@@ -167,7 +168,10 @@ const ddPostHead = defineBlock(
           </p>
           <h1>{post.title}</h1>
           {p.showImage === "yes" && showPostCover(post) ? (
-            <Img alt={post.title} className="dd-pimg" src={post.coverImage} />
+            <>
+              <Img alt={post.title} className="dd-pimg" src={post.coverImage} />
+              <CoverCaption post={post} />
+            </>
           ) : null}
         </header>
       );

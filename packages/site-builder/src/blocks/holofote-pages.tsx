@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineBlock } from "./define.js";
 import {
+  CoverCaption,
   categoryOf,
   categoryPath,
   href,
@@ -130,7 +131,10 @@ const hfPostHead = defineBlock(
             <ShareRow label={p.shareLabel} />
           </div>
           {p.showImage === "yes" && showPostCover(post) ? (
-            <Img alt="" className="hf-pimg" src={post.coverImage} />
+            <>
+              <Img alt="" className="hf-pimg" src={post.coverImage} />
+              <CoverCaption post={post} />
+            </>
           ) : null}
         </header>
       );

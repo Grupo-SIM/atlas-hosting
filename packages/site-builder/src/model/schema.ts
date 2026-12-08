@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Site } from "./index.js";
-import { blockSchema } from "./index.js";
+import { blockSchema, POST_CAPTION_MAX } from "./index.js";
 import { STYLE_VALUE_MAX } from "./style.js";
 
 const status = z.enum(["draft", "published"]);
@@ -57,6 +57,7 @@ export const siteSchema: z.ZodType<Site> = z.object({
         .optional(),
       blocks: z.array(blockSchema),
       categoryId: z.string().nullable(),
+      coverCaption: z.string().max(POST_CAPTION_MAX).optional(),
       coverImage: z.string().nullable(),
       excerpt: z.string(),
       gallery: z.array(z.string().max(2048)).max(12).optional(),

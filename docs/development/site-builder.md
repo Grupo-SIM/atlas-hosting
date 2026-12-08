@@ -621,6 +621,11 @@ posts já mostre (`COVER_BLOCKS` em `blocks/post-cover.ts`: `postHeader` e os ca
 Vídeos/robô) não repete a miniatura (`showPostCover`), e post sem capa não ganha quadro vazio. Bloco novo de cabeçalho de
 post que desenha a capa: registre em `COVER_BLOCKS` e use `showPostCover`. `post-cover.test.ts` confere todos os templates.
 
+**Legenda da capa** (`Post.coverCaption`, até `POST_CAPTION_MAX` = 300): campo do Novo post/editar post (`CoverField`,
+só com capa e só em post de categoria; `storedCaption` limpa e descarta sem capa). Os blocos que desenham a capa no
+post põem `<CoverCaption post>` logo depois dela (`p.sb-cover-caption`, só quando há legenda — post sem legenda
+mantém os mesmos elementos, sem deslocar os caminhos de `elStyles`). Bloco novo que desenha a capa: use os dois.
+
 ## Editor em telas menores (responsivo)
 
 O `SiteEditor` mede a própria largura (`ResizeObserver` no `.sbe`) e escolhe o layout (`layoutFor`), que vira classe no

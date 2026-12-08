@@ -4,6 +4,7 @@ import type { Post } from "../model/index.js";
 import { cssUrl } from "../renderer/central.js";
 import { defineBlock } from "./define.js";
 import {
+  CoverCaption,
   categoryOf,
   categoryPath,
   DropCaret,
@@ -1389,7 +1390,10 @@ const sgPost = defineBlock(
         <div className="sg-post">
           <article className="sg-post-main">
             {showPostCover(post) ? (
-              <Img className="sg-post-cover" src={post.coverImage} />
+              <>
+                <Img className="sg-post-cover" src={post.coverImage} />
+                <CoverCaption post={post} />
+              </>
             ) : null}
             {cat ? (
               <p className="sg-post-cat">

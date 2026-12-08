@@ -1,7 +1,12 @@
 import { excerptCut, MEDIA_LINE } from "../blocks/helpers.js";
 import { plainText } from "../blocks/post-share.js";
 import { createBlock, newBlockId } from "../blocks/registry.js";
-import type { Block, Post, Site } from "../model/index.js";
+import {
+  type Block,
+  POST_CAPTION_MAX,
+  type Post,
+  type Site,
+} from "../model/index.js";
 import { mediaLine } from "./rich-text.js";
 import { addPostToPage, uniqueSlug, updatePost } from "./site-ops.js";
 import {
@@ -19,6 +24,8 @@ import {
 export interface PostDraft {
   /** Alinhamento do texto do post; vazio = justificado. */
   align?: TextAlign;
+  /** Legenda da capa (embaixo dela, na página do post). */
+  caption?: string;
   image: string;
   /** Modelo nas páginas com Manchete: foto completa (destaque, o padrão) ou foto pequena (card da lista). */
   layout?: PostLayout;
@@ -39,6 +46,18 @@ export const postTextAlign = (post: Pick<Post, "textAlign">): TextAlign =>
   post.textAlign ?? "justify";
 
 /** O que vai para `Post.textAlign` (justificado = campo vazio). */
+/** O que vai para `Post.coverCaption`: o texto limpo, e só com capa (sem capa, a legenda não tem onde ficar). */
+export const storedCaption = (
+  caption: string | undefined,
+  cover: string | null
+): string | undefined => {
+  const text = (caption ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, POST_CAPTION_MAX);
+  return cover && text ? text : undefined;
+};
+
 const storedAlign = (align: TextAlign | undefined): Post["textAlign"] =>
   align === "center" || align === "left" || align === "right"
     ? align
@@ -214,7 +233,12 @@ export function applyDraft(
       const post = site.posts.find(p => p.id === editing.id);
       if (!post) return null;
       // O endereço do post não muda ao editar (links e buscadores já apontam para ele).
-      const patch: Partial<Post> = { categoryId, coverImage, title };
+      const patch: Partial<Post> = {
+        categoryId,
+        coverCaption: storedCaption(draft.caption, coverImage),
+        coverImage,
+        title,
+      };
       if (simpleBody(post)) {
         patch.blocks = bodyOf(draft, post.blocks[0]?.id);
         patch.excerpt = excerpt;
@@ -230,6 +254,9 @@ export function applyDraft(
     const post: Post = {
       blocks: bodyOf(draft),
       categoryId,
+      ...(storedCaption(draft.caption, coverImage)
+        ? { coverCaption: storedCaption(draft.caption, coverImage) }
+        : {}),
       coverImage,
       excerpt,
       id: newId ?? `post-${newBlockId()}`,
@@ -324,6 +351,8 @@ export type MediaKind = "image" | "none" | "video";
 export interface ContentDraft {
   /** Alinhamento do texto (só no post novo de categoria); vazio = justificado. */
   align?: TextAlign;
+  /** Legenda da imagem de capa. */
+  caption?: string;
   media: string;
   mediaKind: MediaKind;
   text: string;
@@ -574,6 +603,8 @@ export function textToBody(text: string, video: string): Block[] {
 /** Os campos do modal ao editar um post: dados, mídia (capa ou vídeo) e o texto inteiro do corpo. */
 export interface PostForm {
   align: TextAlign;
+  /** Legenda da capa. */
+  caption: string;
   category: string;
   layout: PostLayout;
   media: string;
@@ -591,6 +622,7 @@ export function postToForm(post: Post): PostForm {
   const video = body?.video ? mediaLine(body.video, "") : "";
   return {
     align: postTextAlign(post),
+    caption: post.coverCaption ?? "",
     category: `cat:${post.categoryId ?? ""}`,
     layout: post.layout === "small" ? "small" : "full",
     media: cover,
@@ -623,14 +655,16 @@ export function applyPostForm(
   const post = site.posts.find(p => p.id === postId);
   if (!post) return site;
   const media = form.media.trim();
+  const coverImage =
+    form.mediaKind === "image"
+      ? media || null
+      : form.mediaKind === "none"
+        ? null
+        : post.coverImage;
   const patch: Partial<Post> = {
     categoryId: form.category.slice(4) || null,
-    coverImage:
-      form.mediaKind === "image"
-        ? media || null
-        : form.mediaKind === "none"
-          ? null
-          : post.coverImage,
+    coverCaption: storedCaption(form.caption, coverImage),
+    coverImage,
     layout: form.layout === "small" ? "small" : undefined,
     textAlign: storedAlign(form.align),
     title: form.title.trim(),

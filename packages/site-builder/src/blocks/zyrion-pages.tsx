@@ -3,6 +3,7 @@ import { z } from "zod";
 import { cssUrl } from "../renderer/central.js";
 import { defineBlock } from "./define.js";
 import {
+  CoverCaption,
   categoryOf,
   categoryPath,
   href,
@@ -296,7 +297,10 @@ const zyPostHead = defineBlock(
           </div>
           <hr />
           {p.showImage === "yes" && showPostCover(post) ? (
-            <Img alt="" className="zy-post-img" src={post.coverImage} />
+            <>
+              <Img alt="" className="zy-post-img" src={post.coverImage} />
+              <CoverCaption post={post} />
+            </>
           ) : null}
         </header>
       );

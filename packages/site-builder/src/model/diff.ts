@@ -207,6 +207,8 @@ export function diffSites(before: Site, after: Site): SiteChange[] {
     if (old.slug !== post.slug) fields.push("endereço");
     if (old.excerpt !== post.excerpt) fields.push("resumo");
     if (old.coverImage !== post.coverImage) fields.push("imagem de capa");
+    if ((old.coverCaption ?? "") !== (post.coverCaption ?? ""))
+      fields.push("legenda da capa");
     if ((old.gallery ?? []).join("\n") !== (post.gallery ?? []).join("\n"))
       fields.push("imagens do destaque");
     if (old.categoryId !== post.categoryId) fields.push("categoria");

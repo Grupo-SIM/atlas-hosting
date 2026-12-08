@@ -143,10 +143,15 @@ export interface PostAds {
   side: boolean;
 }
 
+/** Tamanho máximo da legenda da capa de um post. */
+export const POST_CAPTION_MAX = 300;
+
 export interface Post {
   blocks: Block[];
   categoryId: string | null;
   coverImage: string | null;
+  /** Legenda da capa (crédito, descrição da foto): aparece embaixo da capa, na página do post. */
+  coverCaption?: string;
   excerpt: string;
   /**
    * Mais imagens do post para o destaque em slide (Vitrine do portal): a capa e estas passam uma a uma no destaque,

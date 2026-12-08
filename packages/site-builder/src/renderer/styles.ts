@@ -290,6 +290,8 @@ export const siteCss = `
 .sb-sidebar img{border-radius:14px;margin-top:12px;width:100%}
 .sb-post-header img{width:100%;border-radius:12px;margin-block:16px}
 .sb-post-header time{display:block;color:var(--sb-muted);font-size:.8rem}
+.sb-cover-caption{margin:-8px 0 14px;font-size:.82rem;line-height:1.45;color:var(--sb-muted);text-align:left;font-style:normal;letter-spacing:0;text-transform:none}
+.sb-post-meta .sb-cover-caption{margin-top:8px}
 .sb-post-content .sb-container{width:100%;padding-block:6px}
 .sb-post-content .sb-image img{border-radius:12px}
 .sb-fig-wrap{display:flex}

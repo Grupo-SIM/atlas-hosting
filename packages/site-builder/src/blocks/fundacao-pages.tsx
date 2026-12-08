@@ -21,6 +21,7 @@ import {
   YES_NO,
 } from "./fundacao-lib.js";
 import {
+  CoverCaption,
   categoryOf,
   formatDate,
   href,
@@ -811,11 +812,14 @@ const svPostBody = defineBlock(
                 {cat ? <span>{cat.name}</span> : null}
               </div>
               {showPostCover(post) ? (
-                <Pic
-                  alt={post.title}
-                  className="sv-post-cover"
-                  src={post.coverImage}
-                />
+                <>
+                  <Pic
+                    alt={post.title}
+                    className="sv-post-cover"
+                    src={post.coverImage}
+                  />
+                  <CoverCaption post={post} />
+                </>
               ) : null}
               <div className="sv-post-body">
                 {ctx.renderBlocks(post.blocks)}

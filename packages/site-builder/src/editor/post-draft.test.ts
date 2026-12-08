@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { Site } from "../model/index.js";
+import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { getTemplate } from "../templates/index.js";
 import {
   applyContent,
@@ -278,3 +281,72 @@ describe("imagem e vídeo no meio do texto do post", () => {
   });
 });
 
+describe("legenda da capa", () => {
+  test("post novo com capa grava a legenda limpa; sem capa, não grava", () => {
+    const site = portal();
+    const res = applyDraft(
+      site,
+      draft(site, {
+        caption: "  Foto:   Maria Silva \n / Agência ",
+        image: "https://exemplo.com/capa.jpg",
+        title: "Com legenda",
+      }),
+      null
+    );
+    expect(res?.site.posts[0]?.coverCaption).toBe(
+      "Foto: Maria Silva / Agência"
+    );
+    const semCapa = applyDraft(
+      site,
+      draft(site, { caption: "Sobrou", title: "Sem capa" }),
+      null
+    );
+    expect(semCapa?.site.posts[0]?.coverCaption).toBeUndefined();
+  });
+
+  test("editar: o formulário traz a legenda, troca e apaga", () => {
+    const site = portal();
+    const created = applyDraft(
+      site,
+      draft(site, {
+        caption: "Antiga",
+        image: "https://exemplo.com/capa.jpg",
+        title: "Editável",
+      }),
+      null
+    );
+    const s1 = created?.site as Site;
+    const id = s1.posts[0]?.id ?? "";
+    const form = postToForm(s1.posts[0] as Site["posts"][number]);
+    expect(form.caption).toBe("Antiga");
+    const s2 = applyPostForm(s1, id, { ...form, caption: "Nova" });
+    expect(s2.posts.find(p => p.id === id)?.coverCaption).toBe("Nova");
+    const s3 = applyPostForm(s2, id, { ...form, caption: " " });
+    expect(s3.posts.find(p => p.id === id)?.coverCaption).toBeUndefined();
+  });
+
+  test("a página do post mostra a legenda logo depois da capa", () => {
+    const site = portal();
+    const res = applyDraft(
+      site,
+      draft(site, {
+        caption: "Crédito da foto",
+        image: "https://exemplo.com/capa.jpg",
+        text: "Texto.",
+        title: "Post legendado",
+      }),
+      null
+    );
+    const html = renderToStaticMarkup(
+      createElement(SiteRenderer, {
+        mode: "view",
+        path: "/post-legendado/",
+        site: res?.site as Site,
+      })
+    );
+    const at = html.indexOf("capa.jpg");
+    const cap = html.indexOf('class="sb-cover-caption">Crédito da foto<');
+    expect(at).toBeGreaterThan(-1);
+    expect(cap).toBeGreaterThan(at);
+  });
+});

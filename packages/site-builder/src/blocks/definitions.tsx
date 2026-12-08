@@ -35,6 +35,7 @@ import { granaBlocks } from "./grana.js";
 import { graphicsBlocks } from "./graphics.js";
 import { habilidadesBlocks } from "./habilidades.js";
 import {
+  CoverCaption,
   categoryOf,
   categoryPath,
   ExcerptCard,
@@ -2893,7 +2894,10 @@ function PostMeta({
   return (
     <>
       {cover && showPostCover(post) ? (
-        <Img alt={post.title} src={post.coverImage} />
+        <>
+          <Img alt={post.title} src={post.coverImage} />
+          <CoverCaption post={post} />
+        </>
       ) : null}
       {cat ? <span className="sb-tag">{cat.name}</span> : null}
       {variant === "central" ? (

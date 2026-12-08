@@ -14,7 +14,7 @@ import {
   postPageShowsCover,
   withCoverFocus,
 } from "../blocks/post-cover.js";
-import type { Site } from "../model/index.js";
+import { POST_CAPTION_MAX, type Site } from "../model/index.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { mediaKindOf as fileKindOf } from "../upload-limits.js";
@@ -24,7 +24,7 @@ import {
   type CoverSlot,
   measureCoverSlots,
 } from "./cover-slots.js";
-import { FieldInput } from "./fields.js";
+import { FieldInput, Tip } from "./fields.js";
 import { croppableSource, ImageCropDialog } from "./ImageCropDialog.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
@@ -132,6 +132,7 @@ const toPostDraft = (
   layout: PostLayout
 ): PostDraft => ({
   align: c.align,
+  caption: c.caption,
   image: c.mediaKind === "image" ? c.media : "",
   layout,
   target: tab,
@@ -719,6 +720,8 @@ export function PostModal({
                     />
                   ) : null}
                   <CoverField
+                    caption={form.caption}
+                    onCaption={caption => setF({ caption })}
                     onChange={v =>
                       setF({ media: v, mediaKind: v ? "image" : "none" })
                     }
@@ -863,6 +866,13 @@ export function PostModal({
                     />
                   ) : (
                     <CoverField
+                      caption={content.caption}
+                      // Post solto de uma página (bloco "Post") não tem página própria: sem legenda da capa.
+                      onCaption={
+                        pagesMode || blockId
+                          ? undefined
+                          : caption => setContent(c => ({ ...c, caption }))
+                      }
                       onChange={v =>
                         setContent(c => ({
                           ...c,
@@ -945,19 +955,47 @@ function TitleCount({ value }: { value: string }) {
   );
 }
 
-/** Capa do post: a foto dos cartões e destaques (não aparece no texto; fotos e vídeos do conteúdo vão no texto). */
+/** Largura × altura da imagem (lida no navegador); vídeo, link de rede ou imagem que não abre: `null`. */
+function useImageSize(src: string): { h: number; w: number } | null {
+  const [size, setSize] = useState<{ h: number; w: number } | null>(null);
+  useEffect(() => {
+    setSize(null);
+    if (!src) return;
+    const img = new Image();
+    img.onload = () =>
+      img.naturalWidth &&
+      setSize({ h: img.naturalHeight, w: img.naturalWidth });
+    img.src = src;
+    return () => {
+      img.onload = null;
+    };
+  }, [src]);
+  return size;
+}
+
+/**
+ * Capa do post: a foto dos cartões e destaques (não aparece no texto; fotos e vídeos do conteúdo vão no texto). Embaixo,
+ * só as dimensões da imagem e a **legenda da capa** (aparece embaixo dela, na página do post); onde a capa aparece e
+ * como recortar ficam no ⓘ.
+ */
 function CoverField({
+  caption,
+  onCaption,
   onChange,
   onPostPage,
   onUpload,
   value,
 }: {
+  /** Legenda da capa; sem `onCaption` (post solto de página), o campo não aparece. */
+  caption?: string;
+  onCaption?: (v: string) => void;
   onChange: (v: string) => void;
   /** A página do post também mostra a capa (senão, avisa que ela não aparece na prévia do post). */
   onPostPage: boolean;
   onUpload?: (file: File) => Promise<string>;
   value: string;
 }) {
+  const size = useImageSize(value);
   return (
     <div className="sbe-post-cover">
       <FieldInput
@@ -970,11 +1008,39 @@ function CoverField({
         onUpload={onUpload}
         value={value}
       />
-      <small className="sbe-post-cover-note">
-        {onPostPage
-          ? "Imagem, GIF ou vídeo: aparece no topo do post (e na prévia ao lado), nos cartões e no destaque. Ao escolher a imagem, dá para recortar na proporção (16:9, 1:1, 4:5…) antes de enviar. Mais fotos e vídeos no meio do conteúdo vão no texto (botões Imagem e Vídeo)."
-          : "Aparece nos cartões do início e das categorias. Neste site a capa dentro do post está desligada (bloco Conteúdo do post → Imagem de capa no topo do post)."}
-      </small>
+      {size ? (
+        <small className="sbe-post-cover-note">
+          {size.w} × {size.h} px
+        </small>
+      ) : null}
+      {value && onCaption ? (
+        <label className="sbe-field sbe-post-caption">
+          <span>Legenda da capa (opcional)</span>
+          <input
+            maxLength={POST_CAPTION_MAX}
+            onChange={e => onCaption(e.target.value)}
+            placeholder="Ex.: Foto: Maria Silva / Agência"
+            type="text"
+            value={caption ?? ""}
+          />
+        </label>
+      ) : null}
+      <Tip
+        items={
+          onPostPage
+            ? [
+                "Imagem, GIF ou vídeo: aparece no topo do post, nos cartões e no destaque.",
+                "A legenda aparece embaixo da capa, dentro do post.",
+                "Ao escolher a imagem, dá para recortar na proporção (16:9, 1:1, 4:5…) antes de enviar.",
+                "Mais fotos e vídeos no meio do post vão no texto (botões Imagem e Vídeo).",
+              ]
+            : [
+                "Aparece nos cartões do início e das categorias.",
+                "Neste site a capa dentro do post está desligada (bloco Conteúdo do post → Imagem de capa no topo do post); a legenda só aparece com ela.",
+              ]
+        }
+        label="Sobre a capa"
+      />
     </div>
   );
 }
