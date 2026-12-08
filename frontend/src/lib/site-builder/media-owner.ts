@@ -1,3 +1,4 @@
+import { canEditSite } from "@repo/site-builder";
 import type { User } from "@/lib/db/schema";
 import { resolveSiteActor } from "@/lib/site-builder/delegation";
 import { getStorjUrl } from "@/lib/storj";
@@ -24,6 +25,13 @@ export async function libraryOwner(
   if (typeof siteId === "string" && siteId) {
     const actor = await resolveSiteActor(user, siteId);
     if (!actor) return { error: "Site não encontrado.", ok: false };
+    // Usuário da equipe só de visualização não envia arquivos para a conta.
+    if (actor.member && !canEditSite(actor.member.permissions))
+      return {
+        error:
+          "Seu acesso é só de visualização: você vê o site, mas não altera.",
+        ok: false,
+      };
     return { ok: true, ownerId: actor.owner.id };
   }
   return { ok: true, ownerId: user.id };

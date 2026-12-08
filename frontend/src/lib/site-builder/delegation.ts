@@ -15,7 +15,7 @@ import {
 } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
 import { isMasterAdmin, MASTER_ADMIN_EMAIL } from "@/lib/permissions/master";
-import { memberRole } from "./members";
+import { type MemberAccess, memberAccess } from "./members";
 import { checkSiteContent } from "./site-content";
 
 const UUID_RE =
@@ -116,10 +116,11 @@ export interface SiteActor {
   /** O usuário não é o dono: é um admin liberado pelo master editando o site de um cliente. */
   delegated: boolean;
   /**
-   * Subconta "só posts" da conta principal: cria, edita, exclui e publica (no mesmo endereço) posts, e mais nada.
-   * O salvamento grava só os posts por cima do que está salvo.
+   * Usuário da equipe da conta principal (subconta), com o nível de acesso dele: o salvamento grava só o que as
+   * funções liberam (`restrictSite`); publicar só com "Publicar" e no mesmo endereço; manutenção, tirar do ar,
+   * endereço/servidor, aprovações e excluir são só da conta principal.
    */
-  postsOnly?: boolean;
+  member?: MemberAccess;
   owner: { id: string; organizationId: string | null };
   site: BuilderSite;
 }
@@ -141,7 +142,7 @@ export async function resolveSiteActor(
   if (!site) return null;
   const mine = site.userId === user.id;
   const admin = !mine && (await hasAreaAccess(user, "admin_templates", "edit"));
-  const member = mine || admin ? null : await memberRole(user.id, site.id);
+  const member = mine || admin ? null : await memberAccess(user.id, site.id);
   if (!(mine || admin || member)) {
     return null;
   }
@@ -151,8 +152,7 @@ export async function resolveSiteActor(
     .where(eq(pgUser.id, site.userId))
     .limit(1);
   if (!owner) return null;
-  if (member === "posts")
-    return { delegated: false, owner, postsOnly: true, site };
+  if (member) return { delegated: false, member, owner, site };
   return { delegated: !mine, owner, site };
 }
 

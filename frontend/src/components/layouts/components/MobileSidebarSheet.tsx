@@ -31,7 +31,7 @@ export function MobileSidebarSheet({
   /** Usuário de equipe com acesso a alguma área de administração: mostra o botão do painel, sem virar admin. */
   hasAdminAreas?: boolean;
   isAdmin: boolean;
-  /** Conta principal do Criador de Sites: mostra "Subcontas". */
+  /** Conta principal do Criador de Sites: mostra "Usuários e acessos". */
   manageSubaccounts?: boolean;
 }) {
   const [open, setOpen] = useState(false);

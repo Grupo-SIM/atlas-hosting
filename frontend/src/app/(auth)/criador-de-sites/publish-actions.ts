@@ -29,9 +29,10 @@ const NEEDS_APPROVAL =
   "Este site é de um cliente e as suas alterações dependem de validação. Publicar fica para depois de aprovadas (ou com o dono).";
 
 const POSTS_ONLY =
-  "Subcontas só publicam de novo no endereço que a conta principal já configurou.";
-const POSTS_ONLY_FORBIDDEN =
-  "Subcontas só criam e publicam posts; isto é com a conta principal.";
+  "Usuários da equipe só publicam de novo no endereço que a conta principal já configurou.";
+const POSTS_ONLY_FORBIDDEN = "Isto é só com a conta principal (dona do site).";
+const NO_PUBLISH =
+  "Seu acesso não permite publicar. Peça ao administrador da conta.";
 
 type Result<T = object> = ({ ok: true } & T) | { error: string; ok: false };
 
@@ -62,8 +63,10 @@ export async function publishSite(
   if (actor?.delegated && (await getAdminMode(user.id)) !== "auto") {
     return { error: NEEDS_APPROVAL, ok: false };
   }
-  // Subconta "só posts": publica de novo, mas só no mesmo endereço e servidor da publicação atual.
-  if (actor?.postsOnly) {
+  // Usuário da equipe: só com "Publicar", e só de novo no mesmo endereço e servidor da publicação atual.
+  if (actor?.member && !actor.member.permissions.includes("publish"))
+    return { error: NO_PUBLISH, ok: false };
+  if (actor?.member) {
     const current = await currentPublication(actor.site.id);
     const same =
       current &&
@@ -101,7 +104,7 @@ export async function unpublishSite(input: {
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
   const actor = await resolveSiteActor(user, input.siteId);
   if (!actor) return { error: "Site não encontrado.", ok: false };
-  if (actor.postsOnly) return { error: POSTS_ONLY_FORBIDDEN, ok: false };
+  if (actor.member) return { error: POSTS_ONLY_FORBIDDEN, ok: false };
   if (actor.delegated && (await getAdminMode(user.id)) !== "auto") {
     return { error: NEEDS_APPROVAL, ok: false };
   }
@@ -134,7 +137,7 @@ export async function setSiteMaintenance(input: {
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
   const actor = await resolveSiteActor(user, input.siteId);
   if (!actor) return { error: "Site não encontrado.", ok: false };
-  if (actor.postsOnly) return { error: POSTS_ONLY_FORBIDDEN, ok: false };
+  if (actor.member) return { error: POSTS_ONLY_FORBIDDEN, ok: false };
   if (actor.delegated && (await getAdminMode(user.id)) !== "auto") {
     return { error: NEEDS_APPROVAL, ok: false };
   }
@@ -231,7 +234,7 @@ export async function republishSite(input: {
         detail: {
           posts: posts.length,
           recentes: posts.slice(0, 15).map(p => p.slug),
-          subconta: actor.postsOnly || undefined,
+          subconta: actor.member ? true : undefined,
         },
       },
     ]);

@@ -99,6 +99,24 @@ export {
   maintenanceText,
   siteLogo,
 } from "./maintenance.js";
+export {
+  ACCESS_ROLES,
+  type AccessRole,
+  ALL_PERMISSIONS,
+  canEditSite,
+  clampGrant,
+  deniedPermissions,
+  editsEverything,
+  isAccessRole,
+  isPostsOnly,
+  isSitePermission,
+  LEGACY_POSTS_PERMISSIONS,
+  permissionLabel,
+  permissionsOf,
+  restrictSite,
+  SITE_PERMISSIONS,
+  type SitePermission,
+} from "./model/access.js";
 export { diffSites, type SiteChange } from "./model/diff.js";
 export * from "./model/index.js";
 export {

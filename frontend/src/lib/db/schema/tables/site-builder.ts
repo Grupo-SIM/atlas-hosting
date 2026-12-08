@@ -79,6 +79,29 @@ export const pgBuilderSiteMember = pgTable(
 export type BuilderSiteMember = typeof pgBuilderSiteMember.$inferSelect;
 
 /**
+ * Nível de acesso de cada usuário da conta (subconta) no Criador de Sites: `admin` (tudo, inclusive gerenciar os
+ * outros usuários), `editor` (só as funções de `permissions`) ou `viewer` (só vê). As funções são as de
+ * `SITE_PERMISSIONS` (`@repo/site-builder`); quais sites ele abre continua em `builder_site_members`. Subconta sem
+ * linha aqui é a de antes dos níveis ("só posts": Posts + Publicar). Ver `lib/site-builder/members.ts`.
+ */
+export const pgBuilderMemberAccess = pgTable("builder_member_access", {
+  permissions: text("permissions").array().default(sql`'{}'::text[]`).notNull(),
+  role: text("role", { enum: ["admin", "editor", "viewer"] })
+    .default("editor")
+    .notNull(),
+  updatedAt: timestamp("updated_at", { mode: "date" }).defaultNow().notNull(),
+  /** Quem definiu o acesso por último (a conta principal ou um administrador da equipe). */
+  updatedBy: uuid("updated_by").references(() => pgUser.id, {
+    onDelete: "set null",
+  }),
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => pgUser.id, { onDelete: "cascade" }),
+});
+
+export type BuilderMemberAccess = typeof pgBuilderMemberAccess.$inferSelect;
+
+/**
  * Visualizações de cada post de um site publicado, por dia (fuso de São Paulo). O script do site avisa a visita
  * (uma por sessão do navegador); os blocos "Mais lidos" somam o período escolhido. Sem dado pessoal: só a contagem.
  */

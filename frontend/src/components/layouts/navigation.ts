@@ -33,7 +33,7 @@ export interface NavigationItem {
   match?: string;
   /** Prefixo dentro do `match` que pertence a outro item da sidebar (não marca este como ativo). */
   matchExcept?: string;
-  /** Item só existe para a conta principal do Criador de Sites (quem cria subcontas; subconta não vê). */
+  /** Item só existe para quem gerencia usuários do Criador de Sites (a conta principal ou quem ela liberou). */
   subaccountsOnly?: boolean;
   /** Área do painel do cliente que libera o item para contas com acesso de equipe (sem área, todo mundo vê). */
   area?: string;
@@ -87,7 +87,7 @@ export const clientNavigation: NavigationItem[] = [
     href: "/criador-de-sites/subcontas",
     icon: UserPlus,
     match: "/criador-de-sites/subcontas",
-    name: "Subcontas",
+    name: "Usuários e acessos",
     showForAdmin: true,
     subaccountsOnly: true,
   },
@@ -130,7 +130,7 @@ export function getClientNavigation({
   /** Áreas do painel do cliente liberadas para a conta; `null` = sem restrição (cliente comum e admin). */
   clientAreas?: readonly string[] | null;
   isAdmin: boolean;
-  /** Conta principal do Criador de Sites (não é subconta): mostra "Subcontas". */
+  /** Conta principal do Criador de Sites (não é subconta): mostra "Usuários e acessos". */
   manageSubaccounts?: boolean;
 }): NavigationItem[] {
   return clientNavigation.filter(item => {

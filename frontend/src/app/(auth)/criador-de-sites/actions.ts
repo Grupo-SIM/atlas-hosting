@@ -2,15 +2,16 @@
 
 import {
   type Category,
+  canEditSite,
   IMAGE_FORMATS,
   imageFormatError,
   isAdminTemplate,
   isWordpressTemplate,
   mediaKindOf,
   mergePosts,
-  mergePostsOnly,
   type Post,
   type PostsSync,
+  restrictSite,
   UPLOAD_LIMIT_MB,
   uploadLimitBytes,
 } from "@repo/site-builder";
@@ -169,6 +170,14 @@ export async function saveSite(
     return { error: BLOCKED_SITE_MESSAGE, ok: false };
   }
 
+  // Usuário da equipe só de visualização (ou só com Publicar/IA): não grava nada.
+  if (actor.member && !canEditSite(actor.member.permissions)) {
+    return {
+      error: "Seu acesso é só de visualização: você vê o site, mas não altera.",
+      ok: false,
+    };
+  }
+
   // Conserta o que seria recusado (um estilo inválido, uma página sem título) em vez de perder o site inteiro.
   const parsed = checkSiteContent(content);
   if (!parsed.ok) return { error: parsed.error, ok: false };
@@ -197,17 +206,18 @@ export async function saveSite(
       .for("update");
     if (!row) return null;
     const stored = row.content;
-    // Subconta "só posts": o que vale é o site gravado, com os posts dela por cima. Layout, páginas, tema, menu e
-    // categorias que vierem do navegador são ignorados.
-    const site = actor.postsOnly
-      ? mergePostsOnly(stored, parsed.site)
+    // Usuário da equipe: o que vale é o site gravado, com as partes que as funções dele liberam por cima (ex.: só
+    // os posts, só as cores, só os textos). O resto que vier do navegador é ignorado.
+    const site = actor.member
+      ? restrictSite(stored, parsed.site, actor.member.permissions)
       : parsed.site;
     const merge = mergePosts(stored.posts, site.posts, sync);
     const cats = new Set(site.categories.map(c => c.id));
     const usadas = new Set(merge.deles.map(p => p.categoryId));
-    const categories = actor.postsOnly
-      ? []
-      : stored.categories.filter(c => usadas.has(c.id) && !cats.has(c.id));
+    const categories =
+      actor.member && !actor.member.permissions.includes("categories")
+        ? []
+        : stored.categories.filter(c => usadas.has(c.id) && !cats.has(c.id));
     await tx
       .update(pgBuilderSite)
       .set({
@@ -233,7 +243,7 @@ export async function saveSite(
     admin: actor.delegated || undefined,
     // Editor sem `sync` é de antes da mesclagem por post (aberto antes do deploy, sem recarregar).
     editor: sync ? "novo" : "antigo",
-    subconta: actor.postsOnly || undefined,
+    subconta: actor.member ? true : undefined,
   });
   const mudou = merge.deles.length > 0 || merge.removidos.length > 0;
   return {

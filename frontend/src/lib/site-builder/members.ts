@@ -1,8 +1,17 @@
+import {
+  type AccessRole,
+  clampGrant,
+  isAccessRole,
+  LEGACY_POSTS_PERMISSIONS,
+  permissionsOf,
+  type SitePermission,
+} from "@repo/site-builder";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { hash } from "@/lib/auth/scrypt";
 import { generateAffiliateCode, invalidateAllSessions } from "@/lib/auth/utils";
 import { db } from "@/lib/db";
 import {
+  pgBuilderMemberAccess,
   pgBuilderSite,
   pgBuilderSiteMember,
   pgOrganization,
@@ -14,13 +23,16 @@ import {
 } from "@/lib/db/schema";
 
 /**
- * Subcontas "só posts" do Criador de Sites. A conta principal (quem usa o Criador e é dona dos sites) cria uma subconta
- * — uma conta de equipe filha dela (`user_access.parent_user_id`), com só a área "Criador de Sites" — e escolhe em quais
- * sites ela cria, edita, exclui e publica posts (`builder_site_members`). Tudo o mais do site continua da conta
- * principal: o servidor grava só os posts que a subconta manda (`mergePostsOnly`).
+ * Usuários da conta (subcontas) do Criador de Sites, com nível de acesso. A conta principal (quem usa o Criador e é dona
+ * dos sites) cria uma subconta — uma conta de equipe filha dela (`user_access.parent_user_id`), com só a área "Criador
+ * de Sites" —, escolhe em quais sites ela entra (`builder_site_members`) e o nível (`builder_member_access`):
+ * **Administrador** (tudo, inclusive gerenciar os outros usuários), **Editor** (só as funções marcadas: posts, cores,
+ * textos, blocos, anúncios…) ou **Visualizador** (só vê). O servidor grava só o que as funções liberam (`restrictSite`
+ * no `saveSite`). Quem tem "Usuários e acessos" (um Administrador da equipe, ou um Editor com a função) também
+ * gerencia os usuários da conta principal, sem dar mais acesso do que tem nem mexer em quem tem mais (`TeamContext`).
  *
- * Se a tabela `builder_site_members` ainda não existe (migration 0019 pendente), ninguém é subconta de site nenhum:
- * as leituras devolvem vazio e o resto do Criador segue igual.
+ * Tabelas ainda não criadas no banco: sem `builder_site_members`, ninguém é subconta de site nenhum; sem
+ * `builder_member_access`, toda subconta é a de antes ("só posts": Posts + Publicar) e só esse nível pode ser dado.
  */
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -35,7 +47,124 @@ const missingTable = (error: unknown) => {
   return code === "42P01";
 };
 
-/** O papel da conta neste site, se ela é subconta dele (`null` = não é). */
+// --- nível de acesso -------------------------------------------------------------------------------------------------
+
+export interface MemberAccess {
+  permissions: SitePermission[];
+  role: AccessRole;
+}
+
+/** Subconta de antes dos níveis (sem linha em `builder_member_access`): cria, edita e publica posts. */
+export const LEGACY_ACCESS: MemberAccess = {
+  permissions: [...LEGACY_POSTS_PERMISSIONS],
+  role: "editor",
+};
+
+const NOT_READY =
+  "Os níveis de acesso ainda não estão ativos no servidor (falta aplicar a atualização do banco). Por enquanto só dá para criar usuários de posts (Editor com Posts e Publicar).";
+
+const isLegacy = (a: MemberAccess) =>
+  a.role === "editor" &&
+  a.permissions.length === LEGACY_ACCESS.permissions.length &&
+  LEGACY_ACCESS.permissions.every(p => a.permissions.includes(p));
+
+const toAccess = (row: {
+  permissions: string[];
+  role: string;
+}): MemberAccess => {
+  const role = isAccessRole(row.role) ? row.role : "viewer";
+  return { permissions: permissionsOf(role, row.permissions), role };
+};
+
+/** O nível de cada usuário (sem linha, ou sem a tabela: o de antes, "só posts"). */
+export async function readAccessMany(
+  userIds: string[]
+): Promise<Map<string, MemberAccess>> {
+  const out = new Map<string, MemberAccess>();
+  if (userIds.length === 0) return out;
+  try {
+    const rows = await db
+      .select({
+        permissions: pgBuilderMemberAccess.permissions,
+        role: pgBuilderMemberAccess.role,
+        userId: pgBuilderMemberAccess.userId,
+      })
+      .from(pgBuilderMemberAccess)
+      .where(inArray(pgBuilderMemberAccess.userId, userIds));
+    for (const r of rows) out.set(r.userId, toAccess(r));
+  } catch (error) {
+    if (!missingTable(error)) console.error("[subcontas] níveis:", error);
+  }
+  for (const id of userIds) if (!out.has(id)) out.set(id, LEGACY_ACCESS);
+  return out;
+}
+
+export async function readMemberAccess(userId: string): Promise<MemberAccess> {
+  return (await readAccessMany([userId])).get(userId) ?? LEGACY_ACCESS;
+}
+
+let accessTable: boolean | null = null;
+
+/** A tabela dos níveis já existe no banco? (Fica guardado quando sim; enquanto não, confere de novo.) */
+async function accessTableReady(): Promise<boolean> {
+  if (accessTable) return true;
+  try {
+    await db
+      .select({ userId: pgBuilderMemberAccess.userId })
+      .from(pgBuilderMemberAccess)
+      .limit(1);
+    accessTable = true;
+  } catch (error) {
+    if (!missingTable(error)) throw error;
+    accessTable = false;
+  }
+  return accessTable;
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Grava o nível (sem a tabela, só o de antes é aceito e nada é gravado: é o padrão). */
+async function writeAccess(
+  tx: Tx,
+  userId: string,
+  access: MemberAccess,
+  by: string,
+  ready: boolean
+) {
+  if (!ready) return;
+  await tx
+    .insert(pgBuilderMemberAccess)
+    .values({
+      permissions: access.permissions,
+      role: access.role,
+      updatedAt: new Date(),
+      updatedBy: by,
+      userId,
+    })
+    .onConflictDoUpdate({
+      set: {
+        permissions: access.permissions,
+        role: access.role,
+        updatedAt: new Date(),
+        updatedBy: by,
+      },
+      target: pgBuilderMemberAccess.userId,
+    });
+}
+
+async function deleteAccess(userId: string) {
+  try {
+    await db
+      .delete(pgBuilderMemberAccess)
+      .where(eq(pgBuilderMemberAccess.userId, userId));
+  } catch (error) {
+    if (!missingTable(error)) console.error("[subcontas] apagar nível:", error);
+  }
+}
+
+// --- sites -----------------------------------------------------------------------------------------------------------
+
+/** A conta é subconta deste site? (`null` = não é.) */
 export async function memberRole(
   userId: string,
   siteId: string
@@ -56,6 +185,15 @@ export async function memberRole(
     if (!missingTable(error)) console.error("[subcontas] leitura:", error);
     return null;
   }
+}
+
+/** O nível da conta neste site, se ela é subconta dele (`null` = não é). */
+export async function memberAccess(
+  userId: string,
+  siteId: string
+): Promise<MemberAccess | null> {
+  if (!(await memberRole(userId, siteId))) return null;
+  return readMemberAccess(userId);
 }
 
 export interface MemberSite {
@@ -104,33 +242,119 @@ async function createdHere(userId: string): Promise<boolean> {
   return CREATED_ORG.test(row?.org ?? "");
 }
 
-/**
- * A conta é uma subconta **criada** por uma conta principal (conta nova, só para postar)? Ela não cria nem exclui sites
- * e o Criador mostra só os sites liberados. Conta que já existia e foi **vinculada** como subconta não é: segue com os
- * próprios sites e ganha, além deles, os sites em que pode postar.
- */
-export async function isSubaccount(userId: string): Promise<boolean> {
+/** A conta principal de quem esta conta é subconta (`null` = não é subconta de ninguém). */
+async function parentOf(userId: string): Promise<string | null> {
   const [access] = await db
     .select({ parent: pgUserAccess.parentUserId })
     .from(pgUserAccess)
     .innerJoin(pgUser, eq(pgUser.id, pgUserAccess.parentUserId))
     .where(and(eq(pgUserAccess.userId, userId), eq(pgUser.isAdmin, false)))
     .limit(1);
-  return Boolean(access?.parent) && (await createdHere(userId));
+  return access?.parent ?? null;
 }
 
+/**
+ * A conta é uma subconta **criada** por uma conta principal (conta nova, só para a equipe)? Ela não cria nem exclui
+ * sites e o Criador mostra só os sites liberados. Conta que já existia e foi **vinculada** como subconta não é: segue
+ * com os próprios sites e ganha, além deles, os sites liberados.
+ */
+export async function isSubaccount(userId: string): Promise<boolean> {
+  return Boolean(await parentOf(userId)) && (await createdHere(userId));
+}
+
+// --- quem gerencia ---------------------------------------------------------------------------------------------------
+
+/** Quem concede: a conta principal (dona de tudo) ou um usuário da equipe com o nível dele. */
+export type Granter =
+  | { permissions: SitePermission[]; role: "owner" }
+  | { permissions: SitePermission[]; role: AccessRole };
+
+/**
+ * Uma equipe que o usuário gerencia: a dele (conta principal) ou a da conta principal de quem ele é Administrador /
+ * tem "Usuários e acessos". `siteIds` = os sites que ele pode liberar (`null` = todos os da conta principal).
+ */
+export interface TeamContext {
+  granter: Granter;
+  principalId: string;
+  principalName: string;
+  selfId: string;
+  siteIds: string[] | null;
+}
+
+/** As equipes que o usuário gerencia (vazio = nenhuma: a página de usuários não abre para ele). */
+export async function teamContexts(user: {
+  id: string;
+  name?: string | null;
+}): Promise<TeamContext[]> {
+  const out: TeamContext[] = [];
+  const parent = await parentOf(user.id);
+  const created = parent ? await createdHere(user.id) : false;
+  if (!created) {
+    out.push({
+      granter: { permissions: permissionsOf("admin"), role: "owner" },
+      principalId: user.id,
+      principalName: user.name ?? "",
+      selfId: user.id,
+      siteIds: null,
+    });
+  }
+  if (parent) {
+    const access = await readMemberAccess(user.id);
+    if (access.permissions.includes("team")) {
+      const [owner] = await db
+        .select({ name: pgUser.name })
+        .from(pgUser)
+        .where(eq(pgUser.id, parent))
+        .limit(1);
+      const sites = (await memberSites(user.id)).map(s => s.id);
+      out.push({
+        granter: { permissions: access.permissions, role: access.role },
+        principalId: parent,
+        principalName: owner?.name ?? "",
+        selfId: user.id,
+        siteIds: await ownSiteIds(parent, sites),
+      });
+    }
+  }
+  return out;
+}
+
+/** O contexto de uma equipe que o usuário gerencia (refeito a cada ação: Server Actions são POSTs públicos). */
+export async function teamContextFor(
+  user: { id: string; name?: string | null },
+  principalId: string
+): Promise<TeamContext | null> {
+  return (
+    (await teamContexts(user)).find(c => c.principalId === principalId) ?? null
+  );
+}
+
+/** Quem concede pode mexer neste usuário? (Não em si mesmo, nem em quem tem mais acesso que ele.) */
+export function canManage(granter: Granter, target: MemberAccess): boolean {
+  if (granter.role === "owner") return true;
+  if (target.role === "admin" && granter.role !== "admin") return false;
+  return target.permissions.every(p => granter.permissions.includes(p));
+}
+
+// --- lista -----------------------------------------------------------------------------------------------------------
+
 export interface SubaccountRow {
+  access: MemberAccess;
   email: string;
   /** Conta que já existia e foi vinculada: nome, e-mail e senha são dela (não se mexem); remover só desfaz o vínculo. */
   existing: boolean;
   id: string;
+  /** Quem está vendo a lista pode editar e remover este usuário. */
+  manageable: boolean;
   name: string;
+  /** É quem está vendo a lista (um administrador da equipe não muda o próprio acesso). */
+  self: boolean;
   siteIds: string[];
 }
 
-/** As subcontas de uma conta principal, com os sites liberados para cada uma. */
+/** Os usuários de uma equipe, com os sites liberados e o nível de cada um. */
 export async function listSubaccounts(
-  principalId: string
+  ctx: TeamContext
 ): Promise<SubaccountRow[]> {
   const users = await db
     .select({
@@ -143,7 +367,10 @@ export async function listSubaccounts(
     .innerJoin(pgUser, eq(pgUser.id, pgUserAccess.userId))
     .leftJoin(pgOrganization, eq(pgOrganization.id, pgUser.organizationId))
     .where(
-      and(eq(pgUserAccess.parentUserId, principalId), isNull(pgUser.deletedAt))
+      and(
+        eq(pgUserAccess.parentUserId, ctx.principalId),
+        isNull(pgUser.deletedAt)
+      )
     )
     .orderBy(asc(pgUser.name));
   if (users.length === 0) return [];
@@ -164,11 +391,18 @@ export async function listSubaccounts(
   } catch (error) {
     if (!missingTable(error)) console.error("[subcontas] lista:", error);
   }
-  return users.map(({ org, ...u }) => ({
-    ...u,
-    existing: !CREATED_ORG.test(org ?? ""),
-    siteIds: links.filter(l => l.userId === u.id).map(l => l.siteId),
-  }));
+  const levels = await readAccessMany(users.map(u => u.id));
+  return users.map(({ org, ...u }) => {
+    const access = levels.get(u.id) ?? LEGACY_ACCESS;
+    return {
+      ...u,
+      access,
+      existing: !CREATED_ORG.test(org ?? ""),
+      manageable: u.id !== ctx.selfId && canManage(ctx.granter, access),
+      self: u.id === ctx.selfId,
+      siteIds: links.filter(l => l.userId === u.id).map(l => l.siteId),
+    };
+  });
 }
 
 /** Só os sites que são mesmo da conta principal (o que vier de outro dono é ignorado). */
@@ -187,11 +421,60 @@ async function ownSiteIds(
   return rows.map(r => r.id);
 }
 
-/** A subconta é desta conta principal? */
-async function ownsSubaccount(
-  principalId: string,
-  subId: string
-): Promise<boolean> {
+/** Os sites que este contexto libera, dentre os pedidos. */
+async function allowedSites(
+  ctx: TeamContext,
+  siteIds: string[]
+): Promise<string[]> {
+  const own = await ownSiteIds(ctx.principalId, siteIds);
+  return ctx.siteIds ? own.filter(id => ctx.siteIds?.includes(id)) : own;
+}
+
+/** Os sites que este contexto pode trocar num usuário (os outros vínculos dele ficam como estão). */
+async function managedSites(tx: Tx, ctx: TeamContext): Promise<string[]> {
+  if (ctx.siteIds) return ctx.siteIds;
+  const mine = await tx
+    .select({ id: pgBuilderSite.id })
+    .from(pgBuilderSite)
+    .where(eq(pgBuilderSite.userId, ctx.principalId));
+  return mine.map(r => r.id);
+}
+
+/** Troca os sites do usuário dentro do que o contexto gerencia. */
+async function replaceSites(
+  tx: Tx,
+  ctx: TeamContext,
+  userId: string,
+  sites: string[]
+) {
+  const managed = await managedSites(tx, ctx);
+  if (managed.length > 0) {
+    await tx
+      .delete(pgBuilderSiteMember)
+      .where(
+        and(
+          eq(pgBuilderSiteMember.userId, userId),
+          inArray(pgBuilderSiteMember.siteId, managed)
+        )
+      );
+  }
+  if (sites.length > 0) {
+    await tx
+      .insert(pgBuilderSiteMember)
+      .values(
+        sites.map(siteId => ({
+          createdBy: ctx.principalId,
+          role: "posts" as const,
+          siteId,
+          userId,
+        }))
+      )
+      .onConflictDoNothing();
+  }
+}
+
+/** O usuário é desta equipe? */
+async function inTeam(principalId: string, subId: string): Promise<boolean> {
   const [row] = await db
     .select({ userId: pgUserAccess.userId })
     .from(pgUserAccess)
@@ -205,10 +488,26 @@ async function ownsSubaccount(
   return Boolean(row);
 }
 
+/** Pode mexer neste usuário: é da equipe, não é quem está mexendo e não tem mais acesso que ele. */
+async function checkTarget(
+  ctx: TeamContext,
+  subId: string
+): Promise<string | null> {
+  if (subId === ctx.selfId)
+    return "Você não pode mudar o seu próprio acesso. Peça a quem administra a conta.";
+  if (!(await inTeam(ctx.principalId, subId))) return "Usuário não encontrado.";
+  if (!canManage(ctx.granter, await readMemberAccess(subId)))
+    return "Este usuário tem mais acesso do que você: só quem tem esse acesso pode mudá-lo.";
+  return null;
+}
+
 export interface SubaccountInput {
   email: string;
   name: string;
   password: string;
+  /** Funções do Editor (as de `SITE_PERMISSIONS`); ignoradas nos outros níveis. */
+  permissions: string[];
+  role: string;
   siteIds: string[];
 }
 
@@ -230,17 +529,38 @@ export function checkSubaccountInput(
   return null;
 }
 
+/** O nível pedido, dentro do que quem concede pode dar (e do que o banco já aceita). */
+async function grantFor(
+  ctx: TeamContext,
+  input: SubaccountInput
+): Promise<Result<{ access: MemberAccess; ready: boolean }>> {
+  if (!isAccessRole(input.role))
+    return { error: "Escolha o nível de acesso.", ok: false };
+  const grant = clampGrant(ctx.granter, input.role, input.permissions);
+  if ("error" in grant) return { error: grant.error, ok: false };
+  const access = {
+    permissions: permissionsOf(grant.role, grant.permissions),
+    role: grant.role,
+  };
+  const ready = await accessTableReady();
+  if (!ready && !isLegacy(access)) return { error: NOT_READY, ok: false };
+  return { access, ok: true, ready };
+}
+
 /**
- * Cria a subconta: conta nova (e-mail já verificado; entra com a senha definida), organização própria vazia, acesso de
- * equipe filho da conta principal só com "Criador de Sites", e os sites escolhidos (só os da conta principal).
+ * Cria o usuário: conta nova (e-mail já verificado; entra com a senha definida), organização própria vazia, acesso de
+ * equipe filho da conta principal só com "Criador de Sites", o nível e os sites escolhidos (só os da conta principal
+ * que quem cria pode liberar).
  */
 export async function createSubaccount(
-  principalId: string,
+  ctx: TeamContext,
   input: SubaccountInput
 ): Promise<Result<{ id: string; linked: boolean }>> {
   const email = input.email.trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 200)
     return { error: "Informe um e-mail válido.", ok: false };
+  const grant = await grantFor(ctx, input);
+  if (!grant.ok) return grant;
   const [existing] = await db
     .select({ id: pgUser.id })
     .from(pgUser)
@@ -250,14 +570,14 @@ export async function createSubaccount(
   if (existing && (await removedSubaccount(existing.id))) {
     const basics = checkSubaccountInput(input, true);
     if (basics) return { error: basics, ok: false };
-    return reviveSubaccount(principalId, existing.id, input);
+    return reviveSubaccount(ctx, existing.id, input, grant);
   }
   // E-mail que já tem conta no Atlas: vincula a conta dela (sem mexer em nome nem senha).
-  if (existing) return linkExisting(principalId, existing.id, input.siteIds);
+  if (existing) return linkExisting(ctx, existing.id, input.siteIds, grant);
   const basics = checkSubaccountInput(input, true);
   if (basics) return { error: basics, ok: false };
 
-  const sites = await ownSiteIds(principalId, input.siteIds);
+  const sites = await allowedSites(ctx, input.siteIds);
   const name = input.name.trim();
   const password = await hash(input.password);
   let id = "";
@@ -300,30 +620,22 @@ export async function createSubaccount(
         .where(eq(pgOrganization.id, org.id));
       await tx.insert(pgUserAccess).values({
         accessAll: null,
-        parentUserId: principalId,
+        parentUserId: ctx.principalId,
         profile: "viewer",
         userId: user.id,
       });
       await tx
         .insert(pgUserAreaPermission)
         .values({ area: BUILDER_AREA, level: "view", userId: user.id });
-      if (sites.length > 0) {
-        await tx.insert(pgBuilderSiteMember).values(
-          sites.map(siteId => ({
-            createdBy: principalId,
-            role: "posts" as const,
-            siteId,
-            userId: user.id,
-          }))
-        );
-      }
+      await replaceSites(tx, ctx, user.id, sites);
+      await writeAccess(tx, user.id, grant.access, ctx.selfId, grant.ready);
     });
   } catch (error) {
     console.error("[subcontas] falha ao criar:", error);
     return {
       error: missingTable(error)
         ? "Subcontas ainda não estão ativas no servidor (falta aplicar a atualização do banco)."
-        : "Não foi possível criar a subconta.",
+        : "Não foi possível criar o usuário.",
       ok: false,
     };
   }
@@ -351,13 +663,14 @@ async function removedSubaccount(userId: string): Promise<boolean> {
   return !access;
 }
 
-/** Reativa a conta de uma subconta removida como subconta desta conta principal (nome e senha novos). */
+/** Reativa a conta de uma subconta removida como usuário desta equipe (nome e senha novos). */
 async function reviveSubaccount(
-  principalId: string,
+  ctx: TeamContext,
   userId: string,
-  input: SubaccountInput
+  input: SubaccountInput,
+  grant: { access: MemberAccess; ready: boolean }
 ): Promise<Result<{ id: string; linked: boolean }>> {
-  const sites = await ownSiteIds(principalId, input.siteIds);
+  const sites = await allowedSites(ctx, input.siteIds);
   const password = await hash(input.password);
   const name = input.name.trim();
   try {
@@ -374,7 +687,7 @@ async function reviveSubaccount(
         .where(and(eq(pgUser.id, userId), eq(pgUser.isAdmin, false)));
       await tx.insert(pgUserAccess).values({
         accessAll: null,
-        parentUserId: principalId,
+        parentUserId: ctx.principalId,
         profile: "viewer",
         userId,
       });
@@ -382,39 +695,32 @@ async function reviveSubaccount(
         .insert(pgUserAreaPermission)
         .values({ area: BUILDER_AREA, level: "view", userId })
         .onConflictDoNothing();
-      if (sites.length > 0) {
-        await tx
-          .insert(pgBuilderSiteMember)
-          .values(
-            sites.map(siteId => ({
-              createdBy: principalId,
-              role: "posts" as const,
-              siteId,
-              userId,
-            }))
-          )
-          .onConflictDoNothing();
-      }
+      await replaceSites(tx, ctx, userId, sites);
+      await writeAccess(tx, userId, grant.access, ctx.selfId, grant.ready);
     });
   } catch (error) {
     console.error("[subcontas] falha ao reativar:", error);
-    return { error: "Não foi possível criar a subconta.", ok: false };
+    return { error: "Não foi possível criar o usuário.", ok: false };
   }
   return { id: userId, linked: false, ok: true };
 }
 
 /**
- * Vincula uma conta que já existe como subconta "só posts": ela continua com tudo o que é dela (nome, senha, sites,
- * serviços) e ganha acesso de posts aos sites escolhidos. Recusa admin, a própria conta principal, conta suspensa e
+ * Vincula uma conta que já existe como usuário da equipe: ela continua com tudo o que é dela (nome, senha, sites,
+ * serviços) e ganha o nível escolhido nos sites liberados. Recusa admin, a própria conta principal, conta suspensa e
  * conta que já é de outra equipe.
  */
 async function linkExisting(
-  principalId: string,
+  ctx: TeamContext,
   userId: string,
-  siteIds: string[]
+  siteIds: string[],
+  grant: { access: MemberAccess; ready: boolean }
 ): Promise<Result<{ id: string; linked: boolean }>> {
-  if (userId === principalId)
-    return { error: "Esse é o e-mail da sua própria conta.", ok: false };
+  if (userId === ctx.principalId || userId === ctx.selfId)
+    return {
+      error: "Esse é o e-mail da conta principal (ou o seu).",
+      ok: false,
+    };
   const [target] = await db
     .select({
       deletedAt: pgUser.deletedAt,
@@ -428,7 +734,7 @@ async function linkExisting(
     return { error: "Esta conta não está ativa.", ok: false };
   if (target.isAdmin)
     return {
-      error: "Esta conta é de administrador e não pode ser subconta.",
+      error: "Esta conta é de administrador do Atlas e não pode ser subconta.",
       ok: false,
     };
   const [access] = await db
@@ -439,18 +745,18 @@ async function linkExisting(
   if (access) {
     return {
       error:
-        access.parent === principalId
-          ? "Esta conta já é sua subconta: edite os sites dela na lista."
+        access.parent === ctx.principalId
+          ? "Esta conta já é desta equipe: edite o acesso dela na lista."
           : "Esta conta já faz parte de outra equipe.",
       ok: false,
     };
   }
-  const sites = await ownSiteIds(principalId, siteIds);
+  const sites = await allowedSites(ctx, siteIds);
   try {
     await db.transaction(async tx => {
       await tx.insert(pgUserAccess).values({
         accessAll: null,
-        parentUserId: principalId,
+        parentUserId: ctx.principalId,
         profile: "viewer",
         userId,
       });
@@ -458,19 +764,8 @@ async function linkExisting(
         .insert(pgUserAreaPermission)
         .values({ area: BUILDER_AREA, level: "view", userId })
         .onConflictDoNothing();
-      if (sites.length > 0) {
-        await tx
-          .insert(pgBuilderSiteMember)
-          .values(
-            sites.map(siteId => ({
-              createdBy: principalId,
-              role: "posts" as const,
-              siteId,
-              userId,
-            }))
-          )
-          .onConflictDoNothing();
-      }
+      await replaceSites(tx, ctx, userId, sites);
+      await writeAccess(tx, userId, grant.access, ctx.selfId, grant.ready);
     });
   } catch (error) {
     console.error("[subcontas] falha ao vincular:", error);
@@ -484,17 +779,30 @@ async function linkExisting(
   return { id: userId, linked: true, ok: true };
 }
 
-/** Troca nome, e-mail, senha (opcional; derruba as sessões) e os sites da subconta. */
+/** Troca nome, e-mail, senha (opcional; derruba as sessões), o nível e os sites do usuário. */
 export async function updateSubaccount(
-  principalId: string,
+  ctx: TeamContext,
   subId: string,
   input: SubaccountInput
 ): Promise<Result> {
-  if (!(await ownsSubaccount(principalId, subId)))
-    return { error: "Subconta não encontrada.", ok: false };
-  // Conta vinculada (já existia): só os sites mudam; nome, e-mail e senha são dela.
-  const linked = !(await createdHere(subId));
-  if (linked) return setSites(principalId, subId, input.siteIds);
+  const denied = await checkTarget(ctx, subId);
+  if (denied) return { error: denied, ok: false };
+  const grant = await grantFor(ctx, input);
+  if (!grant.ok) return grant;
+  const sites = await allowedSites(ctx, input.siteIds);
+  // Conta vinculada (já existia): só o nível e os sites mudam; nome, e-mail e senha são dela.
+  if (!(await createdHere(subId))) {
+    try {
+      await db.transaction(async tx => {
+        await replaceSites(tx, ctx, subId, sites);
+        await writeAccess(tx, subId, grant.access, ctx.selfId, grant.ready);
+      });
+    } catch (error) {
+      console.error("[subcontas] falha ao salvar vinculada:", error);
+      return { error: "Não foi possível salvar o usuário.", ok: false };
+    }
+    return { ok: true };
+  }
   const basics = checkSubaccountInput(input, false);
   if (basics) return { error: basics, ok: false };
   const email = input.email.trim().toLowerCase();
@@ -506,7 +814,6 @@ export async function updateSubaccount(
   if (taken && taken.id !== subId)
     return { error: "Este e-mail já está cadastrado.", ok: false };
 
-  const sites = await ownSiteIds(principalId, input.siteIds);
   const password = input.password ? await hash(input.password) : null;
   try {
     await db.transaction(async tx => {
@@ -519,100 +826,45 @@ export async function updateSubaccount(
           ...(password ? { password } : {}),
         })
         .where(and(eq(pgUser.id, subId), eq(pgUser.isAdmin, false)));
-      // Os sites desta conta principal são trocados; vínculos com sites de outro dono (se houver) ficam.
-      const mine = await tx
-        .select({ id: pgBuilderSite.id })
-        .from(pgBuilderSite)
-        .where(eq(pgBuilderSite.userId, principalId));
-      const mineIds = mine.map(r => r.id);
-      if (mineIds.length > 0) {
-        await tx
-          .delete(pgBuilderSiteMember)
-          .where(
-            and(
-              eq(pgBuilderSiteMember.userId, subId),
-              inArray(pgBuilderSiteMember.siteId, mineIds)
-            )
-          );
-      }
-      if (sites.length > 0) {
-        await tx.insert(pgBuilderSiteMember).values(
-          sites.map(siteId => ({
-            createdBy: principalId,
-            role: "posts" as const,
-            siteId,
-            userId: subId,
-          }))
-        );
-      }
+      await replaceSites(tx, ctx, subId, sites);
+      await writeAccess(tx, subId, grant.access, ctx.selfId, grant.ready);
     });
     if (password) await invalidateAllSessions(subId);
   } catch (error) {
     console.error("[subcontas] falha ao salvar:", error);
-    return { error: "Não foi possível salvar a subconta.", ok: false };
-  }
-  return { ok: true };
-}
-
-/** Troca só os sites desta conta principal liberados para a subconta. */
-async function setSites(
-  principalId: string,
-  subId: string,
-  siteIds: string[]
-): Promise<Result> {
-  const sites = await ownSiteIds(principalId, siteIds);
-  try {
-    await db.transaction(async tx => {
-      const mine = await tx
-        .select({ id: pgBuilderSite.id })
-        .from(pgBuilderSite)
-        .where(eq(pgBuilderSite.userId, principalId));
-      const mineIds = mine.map(r => r.id);
-      if (mineIds.length > 0) {
-        await tx
-          .delete(pgBuilderSiteMember)
-          .where(
-            and(
-              eq(pgBuilderSiteMember.userId, subId),
-              inArray(pgBuilderSiteMember.siteId, mineIds)
-            )
-          );
-      }
-      if (sites.length > 0) {
-        await tx.insert(pgBuilderSiteMember).values(
-          sites.map(siteId => ({
-            createdBy: principalId,
-            role: "posts" as const,
-            siteId,
-            userId: subId,
-          }))
-        );
-      }
-    });
-  } catch (error) {
-    console.error("[subcontas] falha ao salvar sites:", error);
-    return { error: "Não foi possível salvar os sites.", ok: false };
+    return { error: "Não foi possível salvar o usuário.", ok: false };
   }
   return { ok: true };
 }
 
 /**
- * Remove a subconta. Criada aqui: some dos sites, a conta é suspensa, a senha apagada e as sessões derrubadas.
- * Vinculada (já existia): só perde o vínculo e o acesso aos sites desta conta principal; a conta dela continua normal.
+ * Remove o usuário. Criado aqui: some dos sites, a conta é suspensa, a senha apagada e as sessões derrubadas.
+ * Vinculado (já existia): só perde o vínculo e o acesso aos sites desta conta principal; a conta dele continua normal.
  */
 export async function removeSubaccount(
-  principalId: string,
+  ctx: TeamContext,
   subId: string
 ): Promise<Result> {
-  if (!(await ownsSubaccount(principalId, subId)))
-    return { error: "Subconta não encontrada.", ok: false };
+  const denied = await checkTarget(ctx, subId);
+  if (denied) return { error: denied, ok: false };
+  // Quem gerencia só parte dos sites não remove quem também entra em outros (tiraria o acesso que não é dele dar).
+  if (ctx.siteIds) {
+    const theirs = (await memberSites(subId)).map(s => s.id);
+    const mine = await ownSiteIds(ctx.principalId, theirs);
+    if (mine.some(id => !ctx.siteIds?.includes(id)))
+      return {
+        error:
+          "Este usuário entra em sites que você não gerencia: tire só os seus sites dele, editando.",
+        ok: false,
+      };
+  }
   if (!(await createdHere(subId))) {
     try {
       await db.transaction(async tx => {
         const mine = await tx
           .select({ id: pgBuilderSite.id })
           .from(pgBuilderSite)
-          .where(eq(pgBuilderSite.userId, principalId));
+          .where(eq(pgBuilderSite.userId, ctx.principalId));
         const mineIds = mine.map(r => r.id);
         if (mineIds.length > 0) {
           await tx
@@ -637,7 +889,7 @@ export async function removeSubaccount(
           .where(
             and(
               eq(pgUserAccess.userId, subId),
-              eq(pgUserAccess.parentUserId, principalId)
+              eq(pgUserAccess.parentUserId, ctx.principalId)
             )
           );
       });
@@ -645,6 +897,7 @@ export async function removeSubaccount(
       console.error("[subcontas] falha ao desvincular:", error);
       return { error: "Não foi possível remover o vínculo.", ok: false };
     }
+    await deleteAccess(subId);
     return { ok: true };
   }
   try {
@@ -669,7 +922,8 @@ export async function removeSubaccount(
     await invalidateAllSessions(subId);
   } catch (error) {
     console.error("[subcontas] falha ao remover:", error);
-    return { error: "Não foi possível remover a subconta.", ok: false };
+    return { error: "Não foi possível remover o usuário.", ok: false };
   }
+  await deleteAccess(subId);
   return { ok: true };
 }

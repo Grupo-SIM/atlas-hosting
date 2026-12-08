@@ -37,17 +37,44 @@ Sites → Novo site. Detalhes em `docs/development/site-builder.md`.
   e mapeie a rota em `ADMIN_ROUTE_AREAS`. Sem isso, usuário de equipe não entra (falha fechada).
 - Equipe é criada com organização própria (vazia) e `emailVerified` preenchido (entra direto com a senha definida).
 
-## Subcontas "só posts" do Criador de Sites
+## Usuários da conta e níveis de acesso no Criador de Sites
 
-Quem usa o Criador de Sites (e não é subconta) cria, em **Criador de Sites → Subcontas** (`/criador-de-sites/subcontas`),
-contas que só **criam, editam, excluem e publicam posts** nos sites que ele marcar.
+Quem usa o Criador de Sites (e não é subconta criada) gerencia, em **Usuários e acessos** (`/criador-de-sites/subcontas`),
+usuários da equipe dele com **nível de acesso** por usuário: **Administrador** (todas as funções, inclusive "Usuários e
+acessos"), **Editor** (só as funções marcadas) ou **Visualizador** (abre o editor e vê, sem salvar), e os **sites** em
+que cada um entra.
+
+- **Funções** (`SITE_PERMISSIONS` em `packages/site-builder/src/model/access.ts`): `posts`, `content` (textos, imagens,
+  links), `colors` (cor de texto/fundo/borda/hover, campos de cor, cores da página e do site), `style` (fontes, tamanhos,
+  espaçamentos, efeitos, posição), `layout` (adicionar/excluir/mover/ocultar blocos e itens), `pages`, `menu`,
+  `categories`, `theme` (fontes e opções do tema), `ads`, `publish`, `ai`, `team`.
+- **A regra vale para qualquer template** porque não olha botão por botão: `restrictSite(salvo, veio, funções)` mescla
+  parte a parte (props do bloco por campo — campo de cor = Cores —, chaves de estilo por tipo, estrutura da árvore,
+  páginas, menu, posts, chaves do tema). O **servidor** (`saveSite`) grava o resultado — o navegador nunca é a
+  barreira —, e o **editor** (`SiteEditor access`) usa `deniedPermissions` para recusar a edição na hora com o nome da
+  função que falta. Chaves `maintenance*` do tema nunca passam (manutenção é ação da conta principal).
+- **Só Posts (+ Publicar)** usa a tela própria dos posts de antes (`postsOnly`). Subconta sem linha em
+  `builder_member_access` (ou sem a tabela) é esse nível ("só posts" de antes).
+- **Quem gerencia** (`teamContexts`/`TeamContext` em `lib/site-builder/members.ts`): a conta principal (`owner`) e,
+  na equipe dela, quem tem `team` — um Administrador ou um Editor com "Usuários e acessos". Regra de concessão
+  (`clampGrant` + `canManage`): ninguém dá função que não tem; Administrador só por Administrador (ou o dono); não muda
+  o próprio acesso nem o de quem tem mais acesso; só libera/tira os sites que ele mesmo tem (os outros vínculos do
+  usuário ficam); não remove quem entra em sites que ele não gerencia.
+- **Ações** do servidor (`subcontas/actions.ts`) recebem a conta principal da equipe e refazem `teamContextFor` a cada
+  chamada. Publicar exige `publish` e só republica no mesmo endereço; tirar do ar, manutenção, endereço/servidor,
+  aprovações e excluir recusam qualquer usuário da equipe (`actor.member`). Visualizador não salva nem envia arquivos.
+- **Banco**: `builder_member_access` (usuário → `role`, `permissions text[]`), migration
+  `frontend/drizzle/0021_builder_member_access.sql`. Sem a tabela, só o nível "Editor: Posts + Publicar" pode ser dado
+  (o formulário avisa) e tudo segue como antes.
+
+### Contas e sites (como antes)
 
 - **Conta**: usuário de equipe filho da conta principal (`user_access.parent_user_id`, perfil `viewer`) com só a área
   `client_site_builder` (que dá acesso ao Criador). Ela vê o **painel inteiro**, como qualquer cliente (`clientAreasFor`:
-  conta de equipe criada por um cliente não tem restrição de área); a única restrição é nos sites liberados, só posts.
+  conta de equipe criada por um cliente não tem restrição de área); a restrição é nos sites liberados, pelo nível de acesso.
   E-mail já verificado, organização própria vazia.
 - **E-mail que já tem conta**: a conta existente é **vinculada** (nome, e-mail e senha não mudam; ela segue com os
-  próprios sites e serviços e ganha, no Criador, a seção "Sites para postar"). Recusa admin, a própria conta principal,
+  próprios sites e serviços e ganha, no Criador, a seção "Sites da equipe"). Recusa admin, a própria conta principal,
   conta suspensa e conta que já é de outra equipe. Remover só desfaz o vínculo (não suspende). "Subconta criada" ×
   "vinculada" pelo nome da organização (`... (subconta)`), como `createdByTeam` faz com `(equipe)`; `isSubaccount`
   (não cria site, Criador só com os sites liberados) vale só para a criada.

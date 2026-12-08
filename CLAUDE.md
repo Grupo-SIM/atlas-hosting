@@ -53,6 +53,6 @@ Find development guides under `docs/development/` and read those applicable to t
 change. Keep guide discovery links here when adding new development guides.
 
 - [Criador de Sites](docs/development/site-builder.md) — `packages/site-builder`, templates, editor e publicação.
-- [Equipe e permissões por área](docs/development/team-permissions.md) — usuários de equipe em Administração → Usuários, níveis e regras de concessão; subcontas "só posts" do Criador de Sites.
+- [Equipe e permissões por área](docs/development/team-permissions.md) — usuários de equipe em Administração → Usuários, níveis e regras de concessão; usuários da conta no Criador de Sites com nível de acesso (Administrador, Editor por função, Visualizador).
 - [Carrinho](docs/development/cart.md) — domínios + VPS num pagamento só: fatura `cart`, faturas-filhas e entrega após o pagamento.
 - [E-mail profissional](docs/development/email-pro.md) — revenda do Purelymail: preço com markup do Komodo, entrega após o pagamento, DNS automático, renovação e suspensão.

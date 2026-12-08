@@ -14,7 +14,7 @@ import {
   canAccessSiteBuilder,
   getBuilderUser,
 } from "@/lib/site-builder/access";
-import { isSubaccount } from "@/lib/site-builder/members";
+import { teamContexts } from "@/lib/site-builder/members";
 import { RenewalPendingBanner } from "./components";
 
 export const metadata: Metadata = {
@@ -43,10 +43,11 @@ export default async function AuthLayout({
   const areas = await clientAreasFor(user);
   const clientAreas = areas ? [...areas] : null;
   const emailPro = isEmailProEnabled();
-  // "Subcontas" na sidebar: só quem usa o Criador de Sites e não é, ela mesma, subconta (a mesma regra da página).
+  // "Usuários e acessos" na sidebar: quem gerencia alguma equipe — a conta principal (que não é subconta) ou um
+  // usuário da equipe com "Usuários e acessos" (a mesma regra da página).
   const builderUser = showBuilder ? await getBuilderUser() : null;
   const manageSubaccounts = Boolean(
-    builderUser && !(await isSubaccount(builderUser.id))
+    builderUser && (await teamContexts(builderUser)).length > 0
   );
 
   return (

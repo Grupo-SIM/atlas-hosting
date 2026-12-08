@@ -1,3 +1,4 @@
+import { canEditSite, isPostsOnly, permissionLabel } from "@repo/site-builder";
 import { format } from "date-fns";
 import { desc, eq, sql } from "drizzle-orm";
 import { Crown, History, LayoutTemplate, PenLine, Plus } from "lucide-react";
@@ -9,7 +10,12 @@ import { pgBuilderPublication, pgBuilderSite } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
 import { requireBuilderUser } from "@/lib/site-builder/access";
 import { pendingForReviewer } from "@/lib/site-builder/delegation";
-import { isSubaccount, memberSites } from "@/lib/site-builder/members";
+import {
+  isSubaccount,
+  type MemberAccess,
+  memberSites,
+  readMemberAccess,
+} from "@/lib/site-builder/members";
 import { loadThumbSites } from "@/lib/site-builder/thumb-sites";
 import ClientSitesModal from "./components/ClientSitesModal";
 import { Frame } from "./components/Frame";
@@ -61,6 +67,7 @@ export default async function SiteBuilderPage({
   // Quem pode ver os sites dos clientes fica nesta tela mesmo sem site próprio (o botão "Sites de clientes" está aqui).
   // Conta vinculada como subconta de alguém: além dos próprios sites, os sites em que ela posta.
   const postSites = await memberSites(user.id);
+  const postAccess = postSites.length ? await readMemberAccess(user.id) : null;
   if (mySites.length === 0 && !canBrowse && postSites.length === 0)
     redirect("/criador-de-sites/novo");
 
@@ -129,13 +136,12 @@ export default async function SiteBuilderPage({
           {postSites.length > 0 ? (
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
-                <h2 className="font-medium text-lg">Sites para postar</h2>
+                <h2 className="font-medium text-lg">Sites da equipe</h2>
                 <p className="text-[color:var(--sbx-mute)] text-sm">
-                  Liberados por outra conta: você cria, edita e publica posts
-                  nestes sites.
+                  Liberados por outra conta. {accessText(postAccess)}
                 </p>
               </div>
-              <PostSitesGrid sites={postSites} />
+              <PostSitesGrid access={postAccess} sites={postSites} />
             </div>
           ) : null}
 
@@ -227,6 +233,7 @@ export default async function SiteBuilderPage({
 /** "Sites" da subconta: os sites liberados pela conta principal, cada um com "Editar posts". */
 async function SubaccountSites({ userId }: { userId: string }) {
   const sites = await memberSites(userId);
+  const access = await readMemberAccess(userId);
   return (
     <Frame
       crumbs={[{ label: "Sites" }]}
@@ -236,11 +243,10 @@ async function SubaccountSites({ userId }: { userId: string }) {
         <div className="flex flex-col gap-7">
           <div className="flex flex-col gap-1.5">
             <h1 className="font-medium text-[28px] tracking-[-0.02em]">
-              Sites para postar
+              Sites da equipe
             </h1>
             <p className="text-[color:var(--sbx-mute)] text-sm">
-              Você cria, edita e publica posts nestes sites. O resto de cada
-              site é com a conta principal.
+              {accessText(access)} O resto de cada site é com a conta principal.
             </p>
           </div>
           {sites.length === 0 ? (
@@ -249,7 +255,7 @@ async function SubaccountSites({ userId }: { userId: string }) {
               site para você.
             </p>
           ) : (
-            <PostSitesGrid sites={sites} />
+            <PostSitesGrid access={access} sites={sites} />
           )}
         </div>
       </div>
@@ -257,12 +263,32 @@ async function SubaccountSites({ userId }: { userId: string }) {
   );
 }
 
-/** Cartões dos sites em que a conta posta (liberados por uma conta principal), com "Editar posts". */
+/** O que o nível de acesso deixa fazer nos sites da equipe, numa frase. */
+function accessText(access: MemberAccess | null): string {
+  if (!access || access.role === "viewer" || !canEditSite(access.permissions))
+    return "Você vê estes sites, sem alterar.";
+  if (access.role === "admin") return "Você edita tudo nestes sites.";
+  if (isPostsOnly(access.permissions))
+    return access.permissions.includes("publish")
+      ? "Você cria, edita e publica posts nestes sites."
+      : "Você cria e edita posts nestes sites.";
+  return `Você pode mudar: ${access.permissions.map(permissionLabel).join(", ")}.`;
+}
+
+/** Cartões dos sites liberados por uma conta principal, com o botão conforme o nível de acesso. */
 function PostSitesGrid({
+  access,
   sites,
 }: {
+  access: MemberAccess | null;
   sites: Awaited<ReturnType<typeof memberSites>>;
 }) {
+  const label =
+    !access || !canEditSite(access.permissions)
+      ? "Ver site"
+      : isPostsOnly(access.permissions)
+        ? "Editar posts"
+        : "Editar site";
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[18px]">
       {sites.map(site => (
@@ -282,7 +308,7 @@ function PostSitesGrid({
             href={`/criador-de-sites/${site.id}`}
           >
             <PenLine className="size-[15px]" />
-            Editar posts
+            {label}
           </Link>
         </div>
       ))}

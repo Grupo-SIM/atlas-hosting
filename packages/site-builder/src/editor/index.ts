@@ -1,5 +1,13 @@
+export {
+  ACCESS_ROLES,
+  type AccessRole,
+  editsEverything,
+  isPostsOnly,
+  permissionLabel,
+  SITE_PERMISSIONS,
+  type SitePermission,
+} from "../model/access.js";
 export type { PublishConfig } from "./ReviewDialog.js";
-export type { LoadChannelVideos, LoadVideoInfo } from "./VideoModal.js";
 export {
   type SaveResult,
   SiteEditor,
@@ -18,3 +26,4 @@ export type {
   MediaLibrary,
   SavedElement,
 } from "./types.js";
+export type { LoadChannelVideos, LoadVideoInfo } from "./VideoModal.js";

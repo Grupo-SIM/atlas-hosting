@@ -30,6 +30,13 @@ import {
 import { SOCIAL_DEFAULT_ITEMS } from "../blocks/social-icons.js";
 import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
 import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
+import {
+  type AccessRole,
+  deniedPermissions,
+  editsEverything,
+  permissionLabel,
+  type SitePermission,
+} from "../model/access.js";
 import type { Block, PostSource, Site } from "../model/index.js";
 import { dropPlace, movePlace, type Place } from "../model/place.js";
 import { type PostsSync, postsSync } from "../model/posts-merge.js";
@@ -223,6 +230,12 @@ export interface SiteEditorProps {
    * é selecionável nem editável (e o servidor grava só os posts de todo jeito).
    */
   postsOnly?: boolean;
+  /**
+   * Usuário da conta com nível de acesso (Administrador, Editor ou Visualizador): o editor recusa na hora a mudança
+   * que uma função não liberada faria (`deniedPermissions`) e esconde os painéis que ele não usa. O servidor grava só
+   * o que as funções liberam (`restrictSite`) de todo jeito. Sem isso, o editor é o do dono.
+   */
+  access?: { permissions: readonly SitePermission[]; role: AccessRole };
   /** Switch "Manutenção" no topo (só nos sites do usuário; o editor de templates não passa). */
   maintenance?: MaintenanceConfig;
   /** Prefixo das URLs do canvas (o editor intercepta os cliques, mas os hrefs precisam ser coerentes). */
@@ -288,6 +301,12 @@ const browserStore = (): Pick<
     };
   }
 };
+
+/** Aviso de mudança recusada pelo nível de acesso. */
+const accessMessage = (role: AccessRole, denied: SitePermission[]) =>
+  role === "viewer"
+    ? "Seu acesso é só de visualização: você vê o site, mas não altera."
+    : `Seu acesso não permite mudar: ${denied.map(permissionLabel).join(", ")}. Peça ao administrador da conta.`;
 
 const POSTS_ONLY_MESSAGE =
   "Nesta conta você só pode criar e editar posts. O resto do site é editado pela conta principal.";
@@ -825,6 +844,7 @@ const isRepeated = (el: Element) => !!el.closest("[data-repeat-list] > *");
 const isLooseElement = (el: SavedElement) => el.block.type === "kitSocialIcons";
 
 export function SiteEditor({
+  access,
   postsOnly = false,
   ai,
   basePath = "/site",
@@ -867,6 +887,8 @@ export function SiteEditor({
   const [leftTab, setLeftTab] = useState<LeftTab>(
     postsOnly ? "paginas" : "camadas"
   );
+  /** A função está liberada para este usuário? (Sem nível de acesso = dono: tudo.) */
+  const can = (p: SitePermission) => !access || access.permissions.includes(p);
   // A IA edita o site por conta própria: enquanto trabalha, o usuário não edita junto (as edições se perderiam).
   const [aiBusy, setAiBusy] = useState(false);
   const [aiOpened, setAiOpened] = useState(false);
@@ -1046,7 +1068,11 @@ export function SiteEditor({
   const dirty = site !== savedRef.current;
   const mainRoot = rootForRoute(route);
 
-  const flash = useCallback((message: string) => {
+  // Edição recusada (nível de acesso, só posts): o aviso dela não é trocado pelo "Feito" que vem logo depois.
+  const refusedUntil = useRef(0);
+  const flash = useCallback((message: string, refused = false) => {
+    if (refused) refusedUntil.current = Date.now() + 1800;
+    else if (Date.now() < refusedUntil.current) return;
     setToast(message);
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(""), 2400);
@@ -1193,11 +1219,23 @@ export function SiteEditor({
   /** Aplica a edição; `meta.key` agrupa edições seguidas do mesmo campo num único passo de desfazer. */
   const postsOnlyRef = useRef(postsOnly);
   postsOnlyRef.current = postsOnly;
+  const accessRef = useRef(access);
+  accessRef.current = access;
   const edit = useCallback((next: Site, meta: EditMeta = {}) => {
+    // Nível de acesso: o que uma função não liberada mudaria é recusado (as automáticas, em silêncio).
+    const acc = accessRef.current;
+    if (acc && !editsEverything(acc.permissions)) {
+      const denied = deniedPermissions(siteRef.current, next, acc.permissions);
+      if (denied.length) {
+        if (meta.label && !meta.key?.startsWith("widgets-feed"))
+          flashRef.current?.(accessMessage(acc.role, denied), true);
+        return;
+      }
+    }
     // Subconta "só posts": qualquer mudança fora dos posts é recusada (as automáticas, em silêncio).
     if (postsOnlyRef.current && !onlyPostsChanged(siteRef.current, next)) {
       if (meta.label && !meta.key?.startsWith("widgets-feed")) {
-        flashRef.current?.(POSTS_ONLY_MESSAGE);
+        flashRef.current?.(POSTS_ONLY_MESSAGE, true);
       }
       return;
     }
@@ -6960,6 +6998,7 @@ export function SiteEditor({
             </button>
             <button
               className={leftTab === "elementos" ? "on" : ""}
+              hidden={!can("layout")}
               onClick={() => setLeftTab("elementos")}
               type="button"
             >
@@ -6984,6 +7023,7 @@ export function SiteEditor({
             </button>
             <button
               className={leftTab === "chat" ? "on" : ""}
+              hidden={!can("ai")}
               onClick={() => {
                 setLeftTab("chat");
                 setAiOpened(true);
@@ -7171,6 +7211,7 @@ export function SiteEditor({
         <div className="sbe-leftfoot">
           <button
             className="sbe-btn round"
+            hidden={!can("posts")}
             onClick={() => setNewPost(true)}
             title="Criar um post: escolha a categoria e o que ele mostra"
             type="button"
@@ -7180,7 +7221,7 @@ export function SiteEditor({
           </button>
           <button
             className="sbe-btn round"
-            hidden={postsOnly}
+            hidden={postsOnly || !can("ads")}
             onClick={() => setAdModal({ kind: "banner", pick: true })}
             title="Anúncios do site: imagens, vídeos e links de cada posição"
             type="button"
@@ -7356,7 +7397,7 @@ export function SiteEditor({
           <button
             aria-pressed={site.theme.ads === "on"}
             className={site.theme.ads === "on" ? "sbe-ads on" : "sbe-ads off"}
-            hidden={postsOnly}
+            hidden={postsOnly || !can("ads")}
             onClick={() => setAds(site.theme.ads !== "on")}
             title="Mostrar ou esconder os espaços de anúncio"
             type="button"
@@ -8177,7 +8218,7 @@ export function SiteEditor({
       ) : null}
 
       {/* Celular: no lugar do balão da Atlas IA (escondido nesta tela), o atalho para criar um post. */}
-      {layout === "phone" ? (
+      {layout === "phone" && can("posts") ? (
         <button
           className="sbe-newpost-fab"
           onClick={() => {
@@ -8203,6 +8244,11 @@ export function SiteEditor({
             ] as const
           )
             .filter(([tab]) => !postsOnly || tab === "paginas")
+            .filter(
+              ([tab]) =>
+                (tab !== "elementos" || can("layout")) &&
+                (tab !== "chat" || can("ai"))
+            )
             .map(([tab, icon, label]) => {
               const on = leftOpen && leftTab === tab;
               return (

@@ -40,7 +40,7 @@ export default async function Topbar({
     emailPro?: boolean;
     hasAdminAreas?: boolean;
     isAdmin?: boolean;
-    /** Conta principal do Criador de Sites: mostra "Subcontas" no menu. */
+    /** Conta principal do Criador de Sites: mostra "Usuários e acessos" no menu. */
     manageSubaccounts?: boolean;
   }
 >) {

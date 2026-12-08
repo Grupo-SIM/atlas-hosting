@@ -1,7 +1,14 @@
 "use client";
 
 import type { Site, SiteMetrics } from "@repo/site-builder";
-import { type AiConfig, SiteEditor } from "@repo/site-builder/editor";
+import {
+  type AccessRole,
+  type AiConfig,
+  editsEverything,
+  isPostsOnly,
+  SiteEditor,
+  type SitePermission,
+} from "@repo/site-builder/editor";
 import { type ReactNode, useMemo, useState } from "react";
 import {
   loadChannelVideos,
@@ -90,8 +97,8 @@ export default function SiteEditorClient({
   initialSite,
   maintenanceText,
   metrics,
+  member,
   originalSite,
-  postsOnly = false,
   publishSetup,
   publishWithPassword,
   siteId,
@@ -105,9 +112,12 @@ export default function SiteEditorClient({
   maintenanceText: string;
   /** Ranking dos posts (mais lidos…) do site no ar, para as listas automáticas do canvas. */
   metrics?: SiteMetrics;
+  /**
+   * Usuário da equipe (subconta) com o nível de acesso dele: sem manutenção, restaurar nem configurar a publicação; IA,
+   * Publicar e as partes do site conforme as funções. Só "Posts" (e "Publicar") = a tela própria dos posts.
+   */
+  member?: { permissions: SitePermission[]; role: AccessRole };
   originalSite?: Site;
-  /** Subconta "só posts": o editor só cria, edita e publica posts (sem manutenção, IA, restaurar nem configurar a publicação). */
-  postsOnly?: boolean;
   /** Dados do modal de endereço e servidor (aberto ao publicar pela primeira vez). */
   publishSetup: PublishSetup;
   /** A última publicação foi numa VPS do usuário, que pode exigir a senha SSH. */
@@ -115,6 +125,9 @@ export default function SiteEditorClient({
   siteId: string;
 }) {
   const [setupOpen, setSetupOpen] = useState(false);
+  const postsOnly = member ? isPostsOnly(member.permissions) : false;
+  const memberCan = (p: SitePermission) =>
+    !member || member.permissions.includes(p);
   // Só consulta depois de publicado; a primeira publicação recarrega a página.
   const live = useSiteLive(siteId, !!domain);
   // Imagens e vídeos da conta dona do site (aba "Mídia"); tudo o que é enviado no editor entra nela.
@@ -125,15 +138,18 @@ export default function SiteEditorClient({
   return (
     <>
       <SiteEditor
-        ai={postsOnly ? undefined : aiConfig}
+        access={member && !postsOnly ? member : undefined}
+        ai={postsOnly || !memberCan("ai") ? undefined : aiConfig}
         banner={banner}
         basePath={`/criador-de-sites/${siteId}`}
-        elementLibrary={postsOnly ? undefined : elements}
+        elementLibrary={
+          postsOnly || !memberCan("layout") ? undefined : elements
+        }
         exitHref="/criador-de-sites"
         initialSite={initialSite}
         library={library}
         maintenance={
-          postsOnly
+          member
             ? undefined
             : {
                 defaultText: maintenanceText,
@@ -151,13 +167,17 @@ export default function SiteEditorClient({
         onLoadVideos={loadChannelVideos}
         onLoadWidgets={loadWidgetsData}
         onPreviewImage={previewEditorImage}
-        onPublish={async (_site, password) => {
-          try {
-            return await republishSite({ password, siteId });
-          } catch (error) {
-            return { error: friendlyError(error), ok: false };
-          }
-        }}
+        onPublish={
+          memberCan("publish")
+            ? async (_site, password) => {
+                try {
+                  return await republishSite({ password, siteId });
+                } catch (error) {
+                  return { error: friendlyError(error), ok: false };
+                }
+              }
+            : undefined
+        }
         onResolveChannel={async input => {
           try {
             const result = await resolveYoutubeChannel(input);
@@ -177,14 +197,18 @@ export default function SiteEditorClient({
         onUploadFont={uploadSiteFontFile}
         onUploadImage={file => uploadSiteMedia(file, siteId)}
         onVideoInfo={loadVideoInfo}
-        originalSite={postsOnly ? undefined : originalSite}
+        originalSite={
+          member && !editsEverything(member.permissions)
+            ? undefined
+            : originalSite
+        }
         postsOnly={postsOnly}
         publish={{
           askPassword: publishWithPassword,
           domain,
           liveStatus: live ?? undefined,
           // Subconta não escolhe endereço nem servidor: só republica onde a conta principal já publicou.
-          onSetup: postsOnly ? undefined : () => setSetupOpen(true),
+          onSetup: member ? undefined : () => setSetupOpen(true),
         }}
         storageKey={siteId}
       />

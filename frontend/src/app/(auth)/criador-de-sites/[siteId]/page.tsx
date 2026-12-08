@@ -1,4 +1,9 @@
-import { maintenanceDefaultText } from "@repo/site-builder";
+import {
+  canEditSite,
+  isPostsOnly,
+  maintenanceDefaultText,
+  permissionLabel,
+} from "@repo/site-builder";
 import { format } from "date-fns";
 import { and, eq } from "drizzle-orm";
 import { Lock, TriangleAlert } from "lucide-react";
@@ -18,6 +23,7 @@ import {
   resolveSiteActor,
 } from "@/lib/site-builder/delegation";
 import { listPublishTargets } from "@/lib/site-builder/eligibility";
+import type { MemberAccess } from "@/lib/site-builder/members";
 import { siteMetrics } from "@/lib/site-builder/metrics";
 import { getEffectiveTemplate } from "@/lib/site-builder/templates";
 import { templateName } from "@/lib/template-exclusivity/names";
@@ -157,11 +163,8 @@ export default async function SiteEditorPage({
                   : "none"
               }
             />
-          ) : actor.postsOnly ? (
-            <>
-              <strong>Você edita os posts deste site.</strong> Crie, edite e
-              publique posts; o resto do site é com a conta principal.
-            </>
+          ) : actor.member ? (
+            <MemberBanner access={actor.member} />
           ) : actor.delegated ? (
             <>
               <strong>Site de cliente.</strong> Você está editando como o dono
@@ -172,9 +175,9 @@ export default async function SiteEditorPage({
         domain={publication?.domain ?? null}
         initialSite={review?.content ?? site.content}
         maintenanceText={maintenanceDefaultText(site.templateId)}
+        member={actor.member}
         metrics={metrics}
         originalSite={original?.site}
-        postsOnly={actor.postsOnly === true}
         publishSetup={{
           atlasVmMonthlyBrl: targets.atlasVm.enabled
             ? targets.atlasVm.monthlyBrl
@@ -187,6 +190,39 @@ export default async function SiteEditorPage({
         publishWithPassword={publication?.target === "user_vps"}
         siteId={site.id}
       />
+    </>
+  );
+}
+
+/** Aviso do topo do editor para um usuário da equipe: o nível e o que ele pode mudar. */
+function MemberBanner({ access }: { access: MemberAccess }) {
+  if (access.role === "viewer" || !canEditSite(access.permissions))
+    return (
+      <>
+        <strong>Acesso de visualização.</strong> Você vê o site, mas não altera
+        nada.
+      </>
+    );
+  if (isPostsOnly(access.permissions))
+    return (
+      <>
+        <strong>Você edita os posts deste site.</strong> Crie, edite
+        {access.permissions.includes("publish") ? " e publique" : ""} posts; o
+        resto do site é com a conta principal.
+      </>
+    );
+  if (access.role === "admin")
+    return (
+      <>
+        <strong>Administrador da equipe.</strong> Você edita tudo neste site;
+        endereço, manutenção e tirar do ar são com a conta principal.
+      </>
+    );
+  return (
+    <>
+      <strong>Seu acesso:</strong>{" "}
+      {access.permissions.map(permissionLabel).join(", ")}. O resto do site é
+      com a conta principal.
     </>
   );
 }
