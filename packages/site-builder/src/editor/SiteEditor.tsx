@@ -82,6 +82,7 @@ import {
   ELEMENT_DRAG_TYPE,
   ElementsPanel,
 } from "./ElementsPanel.js";
+import { categoryLabel, customCategories } from "./element-groups.js";
 import { isEmptyClick } from "./empty-click.js";
 import type { ResolveChannel } from "./fields.js";
 import {
@@ -7860,8 +7861,11 @@ export function SiteEditor({
           <SaveElementModal
             categoryChoice={saving.fromCategory}
             defaultName={saving.name}
+            loadCategories={async () =>
+              customCategories(await elementLibrary.list())
+            }
             onClose={() => setSaving(null)}
-            onSave={async (name, followCategory) => {
+            onSave={async (name, followCategory, category) => {
               // Do Layout das categorias: grava se o elemento segue a categoria da página (ou age como comum), a não
               // ser que ele já tenha uma origem de posts escolhida.
               const block =
@@ -7874,9 +7878,11 @@ export function SiteEditor({
                       },
                     }
                   : saving.block;
-              await elementLibrary.save(name, block);
+              await elementLibrary.save(name, block, category);
               setElementsVersion(v => v + 1);
-              flash(`“${name}” salvo em Meus elementos (aba Elementos).`);
+              flash(
+                `“${name}” salvo em ${categoryLabel(category)} (aba Elementos).`
+              );
             }}
             partial={saving.partial}
           />

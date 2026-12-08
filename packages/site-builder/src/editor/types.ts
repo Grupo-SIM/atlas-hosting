@@ -130,6 +130,11 @@ export interface SavedElement {
   /** Quando foi salvo (ISO). */
   at: string;
   block: Block;
+  /**
+   * Categoria do painel Elementos onde ele aparece: o id de uma pronta (ex.: `kitHero`), o nome de uma criada pela
+   * pessoa, ou nada para "Meus elementos" (ver `element-groups.ts`).
+   */
+  category?: string;
   /** Identificador no armazenamento (para excluir). */
   key: string;
   name: string;
@@ -139,9 +144,18 @@ export interface SavedElement {
 export interface ElementLibrary {
   list: () => Promise<SavedElement[]>;
   remove: (key: string) => Promise<void>;
-  /** Troca o nome (o bloco fica igual). */
-  rename?: (key: string, name: string) => Promise<SavedElement>;
-  save: (name: string, block: Block) => Promise<SavedElement>;
+  /** Troca o nome e, com `category` (`""` = "Meus elementos"), a categoria. O bloco fica igual. */
+  rename?: (
+    key: string,
+    name: string,
+    category?: string
+  ) => Promise<SavedElement>;
+  /** Grava na categoria escolhida (sem ela, em "Meus elementos"). */
+  save: (
+    name: string,
+    block: Block,
+    category?: string
+  ) => Promise<SavedElement>;
 }
 
 // ---------- Modo manutenção (switch "Manutenção") ----------

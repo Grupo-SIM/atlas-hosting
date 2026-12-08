@@ -15,26 +15,15 @@ import {
 } from "../blocks/registry.js";
 import { SOCIAL_DEFAULT_ITEMS, SOCIAL_LOOKS } from "../blocks/social-icons.js";
 import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
-import type { BlockGroup } from "../blocks/types.js";
+import {
+  customCategories,
+  ELEMENT_GROUPS,
+  elementsIn,
+  MINE_LABEL,
+} from "./element-groups.js";
 import { Icon } from "./icons.js";
 import { SaveElementModal } from "./SaveElementModal.js";
 import type { ElementLibrary, SavedElement } from "./types.js";
-
-/** Ordem e nome dos grupos na biblioteca: o que é mais visual vem primeiro. */
-/**
- * Grupos do catálogo de elementos prontos (`blocks/kit.tsx`). Só eles aparecem aqui: os blocos antigos continuam
- * existindo (templates e sites já feitos usam), mas o catálogo cresce conforme a necessidade, sem poluir.
- */
-const GROUPS: { id: BlockGroup; label: string }[] = [
-  { id: "kitHeader", label: "Cabeçalho" },
-  { id: "kitHero", label: "Hero" },
-  { id: "kitFeatures", label: "Recursos" },
-  { id: "kitSocial", label: "Prova social" },
-  { id: "kitConversion", label: "Conversão e preços" },
-  { id: "kitInfo", label: "Informações e fechamento" },
-  { id: "kitNews", label: "Notícias" },
-  { id: "kitSocialIcons", label: "Redes sociais" },
-];
 
 /**
  * Pronto da categoria "Redes sociais": um elemento só, com Instagram, YouTube, Facebook e X no estilo do rodapé
@@ -397,7 +386,8 @@ export function ElementsPanel({
   version?: number;
 }) {
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState<BlockGroup | "all" | "mine">("all");
+  /** Aba aberta: "all", "mine", o id de uma categoria pronta ou `c:<nome>` de uma criada pela pessoa. */
+  const [group, setGroup] = useState("all");
   /** Props de arrasto de um item do painel até a página. */
   const dragProps = (item: DraggedElement) => ({
     draggable: true,
@@ -437,6 +427,14 @@ export function ElementsPanel({
     };
   }, [library, version]);
 
+  /** Categorias criadas pela pessoa (aparecem como abas, depois de "Meus elementos"). */
+  const customs = useMemo(() => customCategories(mine ?? []), [mine]);
+  // A categoria aberta deixou de existir (o último elemento dela saiu ou mudou de categoria): volta para os seus.
+  useEffect(() => {
+    if (mine && group.startsWith("c:") && !customs.includes(group.slice(2)))
+      setGroup("mine");
+  }, [customs, group, mine]);
+
   const mineShown = (mine ?? []).filter(m => !q || plain(m.name).includes(q));
   const remove = (el: SavedElement) =>
     onConfirm?.({
@@ -455,25 +453,86 @@ export function ElementsPanel({
       title: "Excluir elemento?",
     });
 
+  /** Um elemento salvo pela pessoa: clique/arraste para usar, lápis para nome e categoria, × para excluir. */
+  const mineCard = (el: SavedElement, sub?: string) => (
+    <div className="sbl-mine" key={el.key}>
+      <button
+        {...dragProps({ saved: el })}
+        onClick={() => onInsertSaved?.(el)}
+        title={`Adicionar: ${el.name} (clique, ou arraste até a página)`}
+        type="button"
+      >
+        <span className="sbl-thumb">
+          <Thumb type={el.block.type} />
+        </span>
+        <span className="sbl-name">{el.name}</span>
+        <small className="sbl-sub">
+          {sub ?? getBlockDefinition(el.block.type)?.label ?? "Bloco"}
+        </small>
+      </button>
+      {library?.rename ? (
+        <button
+          aria-label={`Editar ${el.name}`}
+          className="sbl-del sbl-ren"
+          onClick={() => setRenaming(el)}
+          title="Renomear ou mudar de categoria"
+          type="button"
+        >
+          <Icon name="pencil" size={11} />
+        </button>
+      ) : null}
+      <button
+        aria-label={`Excluir ${el.name}`}
+        className="sbl-del"
+        onClick={() => remove(el)}
+        title="Excluir dos meus elementos"
+        type="button"
+      >
+        <Icon name="x" size={11} />
+      </button>
+    </div>
+  );
+
   // Redes sociais: além do bloco, os prontos (cada estilo e cada rede); a busca acha pelo nome da rede.
   const socialShown = SOCIAL_PRESETS.filter(
     p => !q || plain(p.search).includes(q)
   );
-  const sections = GROUPS.map(g => ({
+  const onlyMine = group === "mine";
+  const sections = ELEMENT_GROUPS.map(g => ({
     ...g,
-    items: defs.filter(
-      d =>
-        d.group === g.id &&
-        // O bloco de ícones entra pelos prontos (o "Círculo com borda" é ele com o padrão).
-        !(d.type === "kitSocialIcons" && onInsertSaved) &&
-        (!q || plain(d.label).includes(q))
-    ),
+    // Na aba "Meus elementos", só os da pessoa que estão nesta categoria.
+    items: onlyMine
+      ? []
+      : defs.filter(
+          d =>
+            d.group === g.id &&
+            // O bloco de ícones entra pelos prontos (o "Círculo com borda" é ele com o padrão).
+            !(d.type === "kitSocialIcons" && onInsertSaved) &&
+            (!q || plain(d.label).includes(q))
+        ),
+    saved: library ? elementsIn(mineShown, g.id) : [],
+    social: !onlyMine && g.id === "kitSocialIcons" && onInsertSaved,
   })).filter(
     s =>
       (s.items.length > 0 ||
-        (s.id === "kitSocialIcons" && socialShown.length > 0)) &&
-      (group === "all" || group === s.id)
+        s.saved.length > 0 ||
+        (s.social && socialShown.length > 0)) &&
+      (group === "all" || onlyMine || group === s.id)
   );
+  const loose = elementsIn(mineShown, undefined);
+  const showLoose =
+    library &&
+    (group === "all" || onlyMine) &&
+    (mine === null ||
+      Boolean(mineError) ||
+      loose.length > 0 ||
+      mineShown.length === 0);
+  const customShown = library
+    ? customs
+        .filter(c => group === "all" || onlyMine || group === `c:${c}`)
+        .map(c => ({ items: elementsIn(mineShown, c), name: c }))
+        .filter(c => c.items.length > 0)
+    : [];
 
   return (
     <div className="sbe-scroll">
@@ -489,11 +548,10 @@ export function ElementsPanel({
         </label>
         <div className="sbl-chips">
           {[
-            { id: "all" as const, label: "Tudo" },
-            ...(library
-              ? [{ id: "mine" as const, label: "Meus elementos" }]
-              : []),
-            ...GROUPS,
+            { id: "all", label: "Tudo" },
+            ...(library ? [{ id: "mine", label: MINE_LABEL }] : []),
+            ...(library ? customs.map(c => ({ id: `c:${c}`, label: c })) : []),
+            ...ELEMENT_GROUPS,
           ].map(g => (
             <button
               className={group === g.id ? "on" : ""}
@@ -505,72 +563,51 @@ export function ElementsPanel({
             </button>
           ))}
         </div>
-        {library && (group === "all" || group === "mine") ? (
+        {showLoose ? (
           <section>
-            <h4 className="sbe-h">Meus elementos</h4>
+            <h4 className="sbe-h">{MINE_LABEL}</h4>
             {mineError ? <p className="sbe-fielderr">{mineError}</p> : null}
             {mine === null ? (
               <p className="sbe-hint">Carregando…</p>
+            ) : loose.length > 0 ? (
+              <div className="sbl-grid">{loose.map(el => mineCard(el))}</div>
             ) : mineShown.length === 0 ? (
               <p className="sbl-empty">
                 {q
                   ? "Nenhum elemento seu com esse nome."
-                  : "Selecione algo no site (um bloco ou itens) e use o botão “Salvar em Meus elementos” no painel da direita."}
+                  : "Selecione algo no site (um bloco ou itens) e use o botão “Salvar em Meus elementos” no painel da direita. Ao salvar, escolha a categoria (ou crie uma)."}
               </p>
-            ) : (
-              <div className="sbl-grid">
-                {mineShown.map(el => (
-                  <div className="sbl-mine" key={el.key}>
-                    <button
-                      {...dragProps({ saved: el })}
-                      onClick={() => onInsertSaved?.(el)}
-                      title={`Adicionar: ${el.name} (clique, ou arraste até a página)`}
-                      type="button"
-                    >
-                      <span className="sbl-thumb">
-                        <Thumb type={el.block.type} />
-                      </span>
-                      <span className="sbl-name">{el.name}</span>
-                      <small className="sbl-sub">
-                        {getBlockDefinition(el.block.type)?.label ?? "Bloco"}
-                      </small>
-                    </button>
-                    {library.rename ? (
-                      <button
-                        aria-label={`Renomear ${el.name}`}
-                        className="sbl-del sbl-ren"
-                        onClick={() => setRenaming(el)}
-                        title="Renomear"
-                        type="button"
-                      >
-                        <Icon name="pencil" size={11} />
-                      </button>
-                    ) : null}
-                    <button
-                      aria-label={`Excluir ${el.name}`}
-                      className="sbl-del"
-                      onClick={() => remove(el)}
-                      title="Excluir dos meus elementos"
-                      type="button"
-                    >
-                      <Icon name="x" size={11} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+            ) : null}
           </section>
         ) : null}
+        {customShown.map(c => (
+          <section key={`c:${c.name}`}>
+            <h4 className="sbe-h">{c.name}</h4>
+            <div className="sbl-grid">{c.items.map(el => mineCard(el))}</div>
+          </section>
+        ))}
         {renaming && library?.rename ? (
           <SaveElementModal
+            category={renaming.category}
             defaultName={renaming.name}
+            loadCategories={async () => customs}
             onClose={() => setRenaming(null)}
-            onSave={async name => {
-              const updated = await library.rename?.(renaming.key, name);
+            onSave={async (name, _follow, category) => {
+              const updated = await library.rename?.(
+                renaming.key,
+                name,
+                category ?? ""
+              );
               if (updated)
                 setMine(list =>
                   (list ?? []).map(m =>
-                    m.key === updated.key ? { ...m, name: updated.name } : m
+                    m.key === updated.key
+                      ? {
+                          ...m,
+                          category: updated.category,
+                          name: updated.name,
+                        }
+                      : m
                   )
                 );
             }}
@@ -578,44 +615,46 @@ export function ElementsPanel({
             rename
           />
         ) : null}
-        {group === "mine"
-          ? null
-          : sections.map(s => (
-              <section key={s.id}>
-                <h4 className="sbe-h">{s.label}</h4>
-                <div className="sbl-grid">
-                  {s.items.map(d => (
+        {sections.map(s => (
+          <section key={s.id}>
+            <h4 className="sbe-h">{s.label}</h4>
+            <div className="sbl-grid">
+              {s.saved.map(el => mineCard(el, "Seu elemento"))}
+              {s.items.map(d => (
+                <button
+                  {...dragProps({ type: d.type })}
+                  key={d.type}
+                  onClick={() => onAdd(d.type)}
+                  title={`Adicionar: ${d.label} (clique, ou arraste até a página)`}
+                  type="button"
+                >
+                  <span className="sbl-thumb">
+                    <Thumb type={d.type} />
+                  </span>
+                  <span className="sbl-name">{d.label}</span>
+                </button>
+              ))}
+              {s.social
+                ? socialShown.map(p => (
                     <button
-                      {...dragProps({ type: d.type })}
-                      key={d.type}
-                      onClick={() => onAdd(d.type)}
-                      title={`Adicionar: ${d.label} (clique, ou arraste até a página)`}
+                      {...dragProps({ saved: p.saved })}
+                      key={p.saved.key}
+                      onClick={() => onInsertSaved?.(p.saved)}
+                      title={`Adicionar: ${p.name} (clique, ou arraste até a página)`}
                       type="button"
                     >
-                      <span className="sbl-thumb">
-                        <Thumb type={d.type} />
-                      </span>
-                      <span className="sbl-name">{d.label}</span>
+                      <span className="sbl-thumb">{p.thumb}</span>
+                      <span className="sbl-name">{p.name}</span>
                     </button>
-                  ))}
-                  {s.id === "kitSocialIcons" && onInsertSaved
-                    ? socialShown.map(p => (
-                        <button
-                          {...dragProps({ saved: p.saved })}
-                          key={p.saved.key}
-                          onClick={() => onInsertSaved(p.saved)}
-                          title={`Adicionar: ${p.name} (clique, ou arraste até a página)`}
-                          type="button"
-                        >
-                          <span className="sbl-thumb">{p.thumb}</span>
-                          <span className="sbl-name">{p.name}</span>
-                        </button>
-                      ))
-                    : null}
-                </div>
-              </section>
-            ))}
-        {sections.length === 0 && group !== "mine" && mineShown.length === 0 ? (
+                  ))
+                : null}
+            </div>
+          </section>
+        ))}
+        {sections.length === 0 &&
+        customShown.length === 0 &&
+        !onlyMine &&
+        mineShown.length === 0 ? (
           <p className="sbe-hint">Nenhum elemento com esse nome.</p>
         ) : null}
       </div>

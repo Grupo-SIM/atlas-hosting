@@ -14,9 +14,9 @@ export function elementLibrary(siteId?: string): ElementLibrary {
   return {
     list: async () => (await listElements(siteId)) as SavedElement[],
     remove: (key: string) => deleteElement(key, siteId),
-    rename: async (key: string, name: string) =>
-      (await renameElement(key, name, siteId)) as SavedElement,
-    save: async (name: string, block: Block) =>
-      (await saveElement(name, block, siteId)) as SavedElement,
+    rename: async (key: string, name: string, category?: string) =>
+      (await renameElement(key, name, siteId, category)) as SavedElement,
+    save: async (name: string, block: Block, category?: string) =>
+      (await saveElement(name, block, siteId, category)) as SavedElement,
   };
 }

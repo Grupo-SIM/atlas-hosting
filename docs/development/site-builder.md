@@ -202,6 +202,14 @@ Arrastar do painel (`ELEMENT_DRAG_TYPE`; o elemento vai por `onDrag`, porque o `
 `insertTargetAt(x, y, "drop")` e mostra `.sbe-dropline`. A regra do ponto é pura, em `editor/insert-point.ts`
 (`pointTarget`); a cópia entra com `insertBlockCopyAt` (`tree.ts`).
 
+**Categorias de Meus elementos**: cada elemento salvo leva `category` no JSON do armazenamento
+(`site-builder/elements/<conta>/…`, rota `api/site-builder/elements`; sem tabela): o id de uma categoria pronta do painel
+(`ELEMENT_GROUPS` em `editor/element-groups.ts`, ex. `kitHero`), o nome de uma criada pela pessoa, ou nada para "Meus
+elementos". O `SaveElementModal` escolhe (ou cria) a categoria ao salvar e ao editar (lápis no card, `PATCH` com
+`category`); `resolveCategory` faz o nome digitado cair numa pronta ou numa já criada. As criadas não têm registro próprio:
+`customCategories` as tira dos elementos salvos, então são da conta e somem quando ficam vazias. No `ElementsPanel`, os
+elementos aparecem na categoria escolhida (nas prontas, junto dos blocos do catálogo) e as criadas viram abas.
+
 **Copiar e colar (Ctrl+C / Ctrl+V)**: `selectionBlock` (`SiteEditor`) transforma a seleção em bloco: o inteiro ou, com
 itens, o recorte do `cropBlock` (o mesmo de "Salvar em Meus elementos"). `editor/clipboard.ts` guarda em `localStorage`
 (`sbe:clipboard`), sem tocar na área de transferência do sistema, então cola em qualquer página, em outro site e depois de

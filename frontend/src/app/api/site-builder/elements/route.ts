@@ -9,6 +9,7 @@ import {
   sessionExpired,
 } from "@/lib/site-builder/editor-route";
 import {
+  cleanElementCategory,
   cleanElementName,
   ELEMENT_MAX_BYTES,
   elementKey,
@@ -39,6 +40,8 @@ async function owner(siteId: unknown) {
 interface Stored {
   at: string;
   block: unknown;
+  /** Categoria do painel Elementos; sem ela, "Meus elementos". */
+  category?: string;
   name: string;
 }
 
@@ -60,6 +63,7 @@ export async function GET(request: Request) {
             return {
               at: String(data.at ?? ""),
               block: block.data,
+              category: cleanElementCategory(data.category),
               key: f.key,
               name: cleanElementName(data.name) || "Elemento",
             };
@@ -82,7 +86,12 @@ export async function GET(request: Request) {
 /** Salva um elemento (o bloco, validado aqui: o editor roda no navegador). */
 export async function POST(request: Request) {
   if (!isSameOrigin(request.headers)) return forbiddenOrigin();
-  let body: { block?: unknown; name?: unknown; site?: unknown };
+  let body: {
+    block?: unknown;
+    category?: unknown;
+    name?: unknown;
+    site?: unknown;
+  };
   try {
     body = await request.json();
   } catch {
@@ -95,7 +104,13 @@ export async function POST(request: Request) {
   const block = blockSchema.safeParse(body.block);
   if (!block.success) return badRequest("Este elemento não pôde ser salvo.");
   const at = new Date();
-  const stored: Stored = { at: at.toISOString(), block: block.data, name };
+  const category = cleanElementCategory(body.category);
+  const stored: Stored = {
+    at: at.toISOString(),
+    block: block.data,
+    category,
+    name,
+  };
   const json = JSON.stringify(stored);
   if (json.length > ELEMENT_MAX_BYTES)
     return badRequest("Este elemento é grande demais para salvar.");
@@ -103,7 +118,7 @@ export async function POST(request: Request) {
   try {
     await putText(key, json);
     return Response.json({
-      item: { at: stored.at, block: block.data, key, name },
+      item: { at: stored.at, block: block.data, category, key, name },
       ok: true,
     });
   } catch (error) {
@@ -140,10 +155,18 @@ export async function DELETE(request: Request) {
   }
 }
 
-/** Renomeia um elemento salvo (só da pasta da própria conta): o bloco fica igual, muda só o nome. */
+/**
+ * Renomeia um elemento salvo (só da pasta da própria conta) e, com `category` (texto; vazio = "Meus elementos"),
+ * muda a categoria. O bloco fica igual.
+ */
 export async function PATCH(request: Request) {
   if (!isSameOrigin(request.headers)) return forbiddenOrigin();
-  let body: { key?: unknown; name?: unknown; site?: unknown };
+  let body: {
+    category?: unknown;
+    key?: unknown;
+    name?: unknown;
+    site?: unknown;
+  };
   try {
     body = await request.json();
   } catch {
@@ -159,14 +182,19 @@ export async function PATCH(request: Request) {
     const data = JSON.parse(await getText(body.key)) as Stored;
     const block = blockSchema.safeParse(data.block);
     if (!block.success) return badRequest("Elemento não encontrado.");
+    const category =
+      typeof body.category === "string"
+        ? cleanElementCategory(body.category)
+        : cleanElementCategory(data.category);
     const stored: Stored = {
       at: String(data.at ?? ""),
       block: block.data,
+      category,
       name,
     };
     await putText(body.key, JSON.stringify(stored));
     return Response.json({
-      item: { at: stored.at, block: block.data, key: body.key, name },
+      item: { at: stored.at, block: block.data, category, key: body.key, name },
       ok: true,
     });
   } catch (error) {

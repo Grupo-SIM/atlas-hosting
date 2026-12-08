@@ -45,3 +45,17 @@ export const cleanElementName = (name: unknown): string =>
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 80);
+
+/**
+ * Categoria do elemento no painel Elementos (o id de uma pronta, ex. `kitHero`, ou o nome que a pessoa criou), limpa
+ * como o nome: sem quebra de linha nem caractere de controle, até 40 letras. Vazia = "Meus elementos" (`undefined`).
+ */
+export const cleanElementCategory = (category: unknown): string | undefined =>
+  typeof category === "string"
+    ? category
+        // biome-ignore lint/suspicious/noControlCharactersInRegex: tira os caracteres de controle de propósito
+        .replace(/[\u0000-\u001f\u007f]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 40) || undefined
+    : undefined;

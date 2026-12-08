@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  cleanElementCategory,
   cleanElementName,
   elementKey,
   elementsPrefix,
@@ -34,5 +35,16 @@ describe("Meus elementos (armazenamento)", () => {
     expect(cleanElementName("  Meu\n  bloco  ")).toBe("Meu bloco");
     expect(cleanElementName("a".repeat(100))).toHaveLength(80);
     expect(cleanElementName(undefined)).toBe("");
+  });
+
+  test("categoria: limpa, até 40 letras; vazia = Meus elementos", () => {
+    expect(cleanElementCategory("kitHero")).toBe("kitHero");
+    expect(cleanElementCategory("  Banners\u0000 de\n campanha ")).toBe(
+      "Banners de campanha"
+    );
+    expect(cleanElementCategory("b".repeat(60))).toHaveLength(40);
+    expect(cleanElementCategory("   ")).toBeUndefined();
+    expect(cleanElementCategory(3)).toBeUndefined();
+    expect(cleanElementCategory(undefined)).toBeUndefined();
   });
 });

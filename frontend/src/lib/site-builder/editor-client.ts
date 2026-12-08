@@ -244,6 +244,7 @@ export async function deleteMedia(key: string, siteId?: string): Promise<void> {
 export interface SavedElementItem {
   at: string;
   block: unknown;
+  category?: string;
   key: string;
   name: string;
 }
@@ -286,11 +287,13 @@ export const listElements = async (siteId?: string) =>
 export const saveElement = async (
   name: string,
   block: unknown,
-  siteId?: string
+  siteId?: string,
+  category?: string
 ) =>
   (
     await elementsCall<{ item: SavedElementItem; ok: true }>("POST", siteId, {
       block,
+      category,
       name,
       site: siteId,
     })
@@ -300,13 +303,16 @@ export const deleteElement = async (key: string, siteId?: string) => {
   await elementsCall<{ ok: true }>("DELETE", siteId, { key, site: siteId });
 };
 
+/** Troca o nome e, com `category` (`""` = "Meus elementos"), a categoria do elemento salvo. */
 export const renameElement = async (
   key: string,
   name: string,
-  siteId?: string
+  siteId?: string,
+  category?: string
 ) =>
   (
     await elementsCall<{ item: SavedElementItem; ok: true }>("PATCH", siteId, {
+      category,
       key,
       name,
       site: siteId,
