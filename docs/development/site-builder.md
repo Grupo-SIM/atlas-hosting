@@ -1297,7 +1297,7 @@ arquivo de configuração do Caddy em `/opt/caddy/atlas.conf`. Para cada site o 
    `writeSiteFiles`, 32 de cada vez) e o script (`buildDeployScript` com `archive: null`) só confere e troca. Empacotar
    65 MB de um portal de ~280 páginas levava ~5 s, mais ~1 s para extrair; se o script falhar, a release é apagada;
 3. substitui (ou acrescenta) no `atlas.conf` o bloco do site, entre os marcadores
-   `# BEGIN atlas-site <dominio>` / `# END atlas-site <dominio>`, guardando backup em `atlas.conf.atlas-bak`.
+   `# BEGIN atlas-site <dominio>` / `# END atlas-site <dominio>`, guardando backup em `atlas.conf.bak`.
    O arquivo é regravado no mesmo inode, então funciona mesmo montado no container.
 
 **Tempo da publicação.** Gerar o HTML desenha cada página com o mesmo objeto do site; o que depende só do site é

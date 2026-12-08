@@ -84,7 +84,7 @@ describe("site-builder caddy", () => {
     expect(script).toContain(`"${WEB_ROOT}/a.com"`);
     expect(script).toContain(CADDYFILE_BASE);
     expect(script).toContain("flock 9");
-    expect(script).toContain(`${CADDYFILE_BASE}.atlas-bak`);
+    expect(script).toContain(`${CADDYFILE_BASE}.bak`);
     // A checagem de conflito acontece antes de trocar qualquer arquivo.
     expect(script.indexOf("já está configurado")).toBeLessThan(
       script.indexOf("tar -xzf")
@@ -141,9 +141,7 @@ describe("site-builder caddy", () => {
     expect(result).toContain("email ops@x.com");
     expect(result).toContain("a.com {");
     expect(result).not.toContain("www.a.com");
-    expect(readFileSync(`${caddyfile}.atlas-bak`, "utf8")).toContain(
-      "www.a.com"
-    );
+    expect(readFileSync(`${caddyfile}.bak`, "utf8")).toContain("www.a.com");
   });
 
   test("recusa domínio já configurado fora do Atlas", () => {

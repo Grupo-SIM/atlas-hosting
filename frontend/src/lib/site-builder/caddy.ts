@@ -143,7 +143,7 @@ mkdir -p "${next}"
 tar -xzf "${args.archive}" -C "${next}"
 rm -f "${args.archive}"`;
   const prev = `${dir}.old-${args.releaseId}`;
-  const lock = `${CADDYFILE_BASE}.atlas.lock`;
+  const lock = `${CADDYFILE_BASE}.lock`;
 
   return `set -euo pipefail
 [ -f "${CADDYFILE_BASE}" ] || { echo "${CADDYFILE_BASE} não encontrado neste servidor" >&2; exit 1; }
@@ -165,7 +165,7 @@ rm -rf "${prev}"
 [ -z "$(tail -c1 "$TMP")" ] || echo >> "$TMP"
 cat >> "$TMP" <<'ATLAS_SITE_BLOCK'
 ${buildSiteBlock(domain, args.includeWww, caddyRoot)}ATLAS_SITE_BLOCK
-cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.atlas-bak"
+cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.bak"
 cat "$TMP" > "${CADDYFILE_BASE}"
 `;
 }
@@ -246,7 +246,7 @@ export function buildSuspendScript(args: {
   const caddyRoot = assertValidRoot(args.caddyRoot ?? webRoot);
   const domain = assertValidDomain(args.domain);
   const dir = suspendedDir(webRoot);
-  const lock = `${CADDYFILE_BASE}.atlas.lock`;
+  const lock = `${CADDYFILE_BASE}.lock`;
 
   return `set -euo pipefail
 [ -f "${CADDYFILE_BASE}" ] || { echo "${CADDYFILE_BASE} não encontrado neste servidor" >&2; exit 1; }
@@ -266,7 +266,7 @@ fi
 [ -z "$(tail -c1 "$TMP")" ] || echo >> "$TMP"
 cat >> "$TMP" <<'ATLAS_SITE_BLOCK'
 ${buildSuspendedBlock(domain, args.includeWww, caddyRoot)}ATLAS_SITE_BLOCK
-cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.atlas-bak"
+cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.bak"
 cat "$TMP" > "${CADDYFILE_BASE}"
 `;
 }
@@ -304,7 +304,7 @@ ${endMarker(domain)}
 
 /** Troca só o bloco deste domínio no atlas.conf (sob `flock`, com backup), como no deploy. */
 function swapBlockScript(domain: string, block: string): string {
-  const lock = `${CADDYFILE_BASE}.atlas.lock`;
+  const lock = `${CADDYFILE_BASE}.lock`;
   return `exec 9>"${lock}"
 flock 9
 TMP="$(mktemp)"
@@ -317,7 +317,7 @@ fi
 [ -z "$(tail -c1 "$TMP")" ] || echo >> "$TMP"
 cat >> "$TMP" <<'ATLAS_SITE_BLOCK'
 ${block}ATLAS_SITE_BLOCK
-cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.atlas-bak"
+cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.bak"
 cat "$TMP" > "${CADDYFILE_BASE}"
 `;
 }
@@ -383,7 +383,7 @@ export function buildRemoveScript(args: {
   const domain = assertValidDomain(args.domain);
   const webRoot = assertValidRoot(args.webRoot ?? WEB_ROOT);
   const dir = siteDir(domain, webRoot);
-  const lock = `${CADDYFILE_BASE}.atlas.lock`;
+  const lock = `${CADDYFILE_BASE}.lock`;
 
   return `set -euo pipefail
 if [ -f "${CADDYFILE_BASE}" ]; then
@@ -392,7 +392,7 @@ if [ -f "${CADDYFILE_BASE}" ]; then
   TMP="$(mktemp)"
   trap 'rm -f "$TMP"' EXIT
   awk -v b="${beginMarker(domain)}" -v e="${endMarker(domain)}" '$0==b{skip=1} {if(!skip)print} $0==e{skip=0}' "${CADDYFILE_BASE}" > "$TMP"
-  cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.atlas-bak"
+  cp -p "${CADDYFILE_BASE}" "${CADDYFILE_BASE}.bak"
   cat "$TMP" > "${CADDYFILE_BASE}"
 fi
 rm -rf "${dir}" "${dir}".new-* "${dir}".old-* "${maintenanceDir(domain, webRoot)}"
