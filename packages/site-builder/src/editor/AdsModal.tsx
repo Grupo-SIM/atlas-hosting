@@ -31,6 +31,7 @@ import {
   adEmbedThumb,
   adFrameStyle,
   isVideoUrl,
+  sideAdCount,
 } from "../blocks/ads.js";
 import type { Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
@@ -54,6 +55,7 @@ import {
   type SlotPlace,
   slotPlaces,
 } from "./ad-slots.js";
+import { Tip } from "./fields.js";
 import { Modal } from "./Modal.js";
 import { PostAdsPanel } from "./PostAdsPanel.js";
 import { setTheme } from "./site-ops.js";
@@ -469,6 +471,8 @@ export function AdsModal({
     (ManagedAd & { edited: boolean }) | null
   >(null);
   const [pvPage, setPvPage] = useState<string | null>(null);
+  /** Espaço que a prévia mostra em destaque (clicado num chip "Esporte · Lateral 1º" de um tipo). */
+  const [pvFocus, setPvFocus] = useState<string | null>(null);
   const [drag, setDrag] = useState(0);
   /** Texto do envio em andamento ("Enviando 2 de 3…"); vazio = parado. */
   const [uploading, setUploading] = useState("");
@@ -703,6 +707,14 @@ export function AdsModal({
     );
     setView("typeEdit");
   };
+  /** Escolhe o tipo do anúncio (passo 4): a prévia vai para a primeira página dele. */
+  const pickType = (typeId: string) => {
+    if (draft?.typeId === typeId) return;
+    setDraft({ pages: [], pagesMode: "all", typeId });
+    setPvPage(null);
+    setPvFocus(null);
+  };
+
   /** Exclui um tipo sem anúncio (os espaços dele ficam sem tipo). */
   const deleteType = (id: string) => {
     const t = m.types.find(x => x.id === id);
@@ -1462,9 +1474,45 @@ export function AdsModal({
                     <>
                       <H>Imagem e link</H>
                       <Sub>
-                        Tamanho ideal para {f?.name}:{" "}
-                        {spec ? formatSizeText(spec) : ""}.
+                        {f?.name}: {spec ? formatSizeText(spec) : ""}
                       </Sub>
+                      {d.format === "quadrado" || d.format === "lateral" ? (
+                        <ShapeSwitch
+                          current={
+                            d.format === "quadrado"
+                              ? "quadrado"
+                              : site.theme.variant === "portal" &&
+                                  sideAdCount(site.theme, 1) === 2
+                                ? "dois"
+                                : "retangulo"
+                          }
+                          onPick={pick => {
+                            const format =
+                              pick === "quadrado" ? "quadrado" : "lateral";
+                            if (format !== d.format)
+                              setDraft({
+                                avPage: null,
+                                format,
+                                pages: [],
+                                pagesMode: "all",
+                                slotId: null,
+                                typeId: null,
+                              });
+                            const n = pick === "dois" ? "2" : "1";
+                            if (
+                              format === "lateral" &&
+                              site.theme.variant === "portal" &&
+                              String(sideAdCount(site.theme, 1)) !== n
+                            )
+                              onSite(
+                                setTheme(siteRef.current, { adsSide: n }),
+                                "Anúncios da lateral",
+                                "ads-side"
+                              );
+                          }}
+                          portal={site.theme.variant === "portal"}
+                        />
+                      ) : null}
                       <input
                         accept="image/*,video/mp4,video/webm"
                         disabled={Boolean(uploading)}
@@ -1510,16 +1558,22 @@ export function AdsModal({
                               pointerEvents: "none",
                             }}
                           >
-                            JPG, PNG, GIF (animado também) ou vídeo MP4 ·{" "}
-                            {spec ? formatSizeText(spec) : ""} · mais de uma
-                            imagem vira slide (até {MAX_AD_SLIDES})
+                            JPG, PNG, GIF ou MP4 ·{" "}
+                            {spec ? formatSizeText(spec) : ""}
                           </div>
                         </button>
                       ) : (
                         <>
                           <AdFramer
                             box={spec ?? { h: 1, w: 6 }}
-                            boxStyle={{ ...uploadBoxStyle, marginTop: 20 }}
+                            boxStyle={{
+                              ...uploadBoxStyle,
+                              marginTop: 20,
+                              // Quadrado: metade da largura (inteiro ficava enorme perto do tamanho real, 300 × 250).
+                              ...(d.format === "quadrado"
+                                ? { width: "50%" }
+                                : {}),
+                            }}
                             dropProps={dragProps}
                             frame={d.slides[curSlide]?.frame}
                             key={d.slides[curSlide]?.src}
@@ -1698,12 +1752,18 @@ export function AdsModal({
                                 : "a imagem"}
                             </button>
                           </div>
-                          <div
-                            style={{ color: MUT, fontSize: 13, marginTop: 10 }}
-                          >
-                            {d.slides.length > 1
-                              ? `${d.slides.length} imagens: o anúncio vira slide, nesta ordem, com uma barrinha mostrando que vem outra.`
-                              : `Quer um slide? Clique em + ou arraste mais imagens (até ${MAX_AD_SLIDES}): elas passam uma de cada vez.`}
+                          <div style={{ marginTop: 8 }}>
+                            <Tip
+                              items={[
+                                `Slide: clique em + ou arraste mais imagens (até ${MAX_AD_SLIDES}); elas passam uma de cada vez, nesta ordem.`,
+                                "Uma barrinha no anúncio mostra que vem outra imagem.",
+                              ]}
+                              label={
+                                d.slides.length > 1
+                                  ? `Slide · ${d.slides.length} imagens`
+                                  : "Slide"
+                              }
+                            />
                           </div>
                           {d.slides.length > 1 ? (
                             <div
@@ -2015,10 +2075,14 @@ export function AdsModal({
                   {step === 4 && d.mode === "grupo" ? (
                     <>
                       <H>Em qual tipo de {f?.name.toLowerCase()}?</H>
-                      <Sub>
-                        O anúncio aparece em todos os espaços do tipo escolhido.
-                        Veja na prévia ao lado onde eles ficam.
-                      </Sub>
+                      <Tip
+                        items={[
+                          "Tipo é um conjunto de espaços do site, todos do mesmo formato.",
+                          "O anúncio aparece em todos os espaços do tipo. Se o tipo tiver outros anúncios, eles se revezam.",
+                          "Clique num espaço (ex.: Esporte · Lateral 1º) para vê-lo na prévia ao lado.",
+                        ]}
+                        label="O que é um tipo?"
+                      />
                       <div
                         style={{
                           display: "flex",
@@ -2035,56 +2099,106 @@ export function AdsModal({
                             const free = adsOfType(m, t.id) === 0;
                             return (
                               <div key={t.id} style={{ position: "relative" }}>
-                                <button
-                                  onClick={() => {
-                                    setDraft({
-                                      pages: [],
-                                      pagesMode: "all",
-                                      typeId: t.id,
-                                    });
-                                    setPvPage(null);
-                                  }}
+                                <div
                                   style={{
                                     ...card(d.typeId === t.id),
-                                    ...(free ? { paddingRight: 52 } : {}),
-                                    width: "100%",
+                                    cursor: "default",
+                                    flexDirection: "column",
+                                    gap: 0,
+                                    padding: 0,
                                   }}
-                                  type="button"
                                 >
-                                  <span style={radio(d.typeId === t.id)} />
-                                  <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div
-                                      style={{
-                                        alignItems: "baseline",
-                                        display: "flex",
-                                        flexWrap: "wrap",
-                                        gap: 8,
-                                      }}
-                                    >
-                                      <span
+                                  <button
+                                    onClick={() => pickType(t.id)}
+                                    style={{
+                                      alignItems: "flex-start",
+                                      background: "transparent",
+                                      border: 0,
+                                      color: "inherit",
+                                      cursor: "pointer",
+                                      display: "flex",
+                                      font: "inherit",
+                                      gap: 14,
+                                      padding: free
+                                        ? "16px 52px 0 18px"
+                                        : "16px 18px 0",
+                                      textAlign: "left",
+                                      width: "100%",
+                                    }}
+                                    type="button"
+                                  >
+                                    <span style={radio(d.typeId === t.id)} />
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                      <div
                                         style={{
-                                          fontSize: 16,
-                                          fontWeight: 500,
+                                          alignItems: "baseline",
+                                          display: "flex",
+                                          flexWrap: "wrap",
+                                          gap: 8,
                                         }}
                                       >
-                                        {t.name}
-                                      </span>
-                                      <span
-                                        style={{ color: MUT, fontSize: 13 }}
-                                      >
-                                        {plural(ids.length, "espaço")}
-                                      </span>
+                                        <span
+                                          style={{
+                                            fontSize: 16,
+                                            fontWeight: 500,
+                                          }}
+                                        >
+                                          {t.name}
+                                        </span>
+                                        <span
+                                          style={{ color: MUT, fontSize: 13 }}
+                                        >
+                                          {plural(ids.length, "espaço")}
+                                        </span>
+                                      </div>
                                     </div>
-                                    <Chips
-                                      items={ids.map(id => {
-                                        const z = slot(id);
-                                        return z
-                                          ? `${placeLabel(z.place)} · ${z.name}`
-                                          : id;
-                                      })}
-                                    />
+                                  </button>
+                                  {/* Cada espaço do tipo: clicar mostra ele na prévia (a página dele, rolada até lá). */}
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexWrap: "wrap",
+                                      gap: 6,
+                                      padding: "8px 18px 16px 52px",
+                                    }}
+                                  >
+                                    {ids.map(id => {
+                                      const z = slot(id);
+                                      const on =
+                                        d.typeId === t.id && pvFocus === id;
+                                      return (
+                                        <button
+                                          aria-pressed={on}
+                                          key={id}
+                                          onClick={() => {
+                                            pickType(t.id);
+                                            if (z) setPvPage(z.place);
+                                            setPvFocus(id);
+                                          }}
+                                          style={{
+                                            ...chip,
+                                            alignItems: "center",
+                                            background: on
+                                              ? VIOLET
+                                              : chip.background,
+                                            border: `1px solid ${on ? VIOLET : "#e2ded6"}`,
+                                            color: on ? "#fff" : chip.color,
+                                            cursor: "pointer",
+                                            display: "inline-flex",
+                                            gap: 4,
+                                          }}
+                                          title="Ver este espaço na prévia"
+                                          type="button"
+                                        >
+                                          <span aria-hidden>⌖</span>
+                                          {z
+                                            ? `${placeLabel(z.place)} · ${z.name}`
+                                            : id}
+                                        </button>
+                                      );
+                                    })}
                                   </div>
-                                </button>
+                                </div>
                                 {free ? (
                                   <button
                                     aria-label={`Excluir ${t.name}`}
@@ -2445,8 +2559,15 @@ export function AdsModal({
                   <LivePreview
                     canPick={canPick}
                     draft={d}
+                    focus={pvFocus}
+                    focusName={
+                      pvFocus ? (slot(pvFocus)?.name ?? "Este espaço") : ""
+                    }
                     hint={previewHint}
-                    onPage={setPvPage}
+                    onPage={pg => {
+                      setPvPage(pg);
+                      setPvFocus(null);
+                    }}
                     onPick={id => {
                       const z = slot(id);
                       if (z) setDraft({ avPage: z.place, slotId: id });
@@ -3506,6 +3627,134 @@ function Desc({ children }: { children: ReactNode }) {
   );
 }
 
+type Shape = "quadrado" | "retangulo" | "dois";
+
+/**
+ * Troca entre o quadrado e a coluna lateral, desenhada: o retângulo alto (300 × 600) ocupa o lugar de dois quadrados
+ * (300 × 300). No portal, "Retângulo" e "2 quadrados" mudam quantos anúncios a coluna da direita mostra (`adsSide`,
+ * todas as páginas); nos outros temas a coluna é a do bloco, e só aparece o retângulo.
+ */
+function ShapeSwitch({
+  current,
+  onPick,
+  portal,
+}: {
+  current: Shape;
+  onPick: (s: Shape) => void;
+  portal: boolean;
+}) {
+  const cell = (h: number): CSSProperties => ({
+    background: "currentColor",
+    borderRadius: 2,
+    height: h,
+    opacity: 0.85,
+    width: 16,
+  });
+  const opts: { draw: ReactNode; id: Shape; label: string; size: string }[] = [
+    {
+      draw: <span style={cell(13)} />,
+      id: "quadrado",
+      label: "Quadrado",
+      size: "300 × 250",
+    },
+    {
+      draw: <span style={cell(32)} />,
+      id: "retangulo",
+      label: "Retângulo",
+      size: "300 × 600",
+    },
+    ...(portal
+      ? [
+          {
+            draw: (
+              <span style={{ display: "grid", gap: 2 }}>
+                <span style={cell(15)} />
+                <span style={cell(15)} />
+              </span>
+            ),
+            id: "dois" as const,
+            label: "2 quadrados",
+            size: "300 × 300",
+          },
+        ]
+      : []),
+  ];
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {opts.map(o => {
+          const on = o.id === current;
+          return (
+            <button
+              aria-pressed={on}
+              key={o.id}
+              onClick={() => {
+                if (!on) onPick(o.id);
+              }}
+              style={{
+                alignItems: "center",
+                background: on ? INK : "#fff",
+                border: `1px solid ${on ? INK : "#dcd8d1"}`,
+                borderRadius: 10,
+                color: on ? "#fff" : INK,
+                cursor: on ? "default" : "pointer",
+                display: "flex",
+                gap: 10,
+                height: 48,
+                padding: "0 14px 0 10px",
+              }}
+              type="button"
+            >
+              <span
+                style={{
+                  alignItems: "center",
+                  display: "flex",
+                  height: 34,
+                  justifyContent: "center",
+                  width: 22,
+                }}
+              >
+                {o.draw}
+              </span>
+              <span style={{ textAlign: "left" }}>
+                <span style={{ display: "block", fontSize: 13 }}>
+                  {o.label}
+                </span>
+                <span
+                  style={{
+                    display: "block",
+                    fontFamily: mono,
+                    fontSize: 11,
+                    opacity: 0.7,
+                  }}
+                >
+                  {o.size}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ marginTop: 6 }}>
+        <Tip
+          items={[
+            "Quadrado: dentro dos posts, ao lado do 1º parágrafo.",
+            "Retângulo: coluna da direita, um anúncio alto no lugar de dois quadrados.",
+            ...(portal
+              ? [
+                  "2 quadrados: a coluna da direita mostra dois anúncios menores no lugar do retângulo.",
+                  "Retângulo e 2 quadrados valem para a coluna da direita de todas as páginas.",
+                ]
+              : []),
+            "A imagem já enviada continua; só o enquadramento muda.",
+          ]}
+          label="Trocar formato"
+        />
+      </div>
+    </div>
+  );
+}
+
 function Chips({ items, top = 8 }: { items: string[]; top?: number }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: top }}>
@@ -3706,6 +3955,24 @@ function HomeCard({
 const DEVICE_W = 1280;
 
 /**
+ * O elemento aparece na prévia? Tem tamanho e não está cortado por uma caixa com `overflow` escondido (os espaços da
+ * coluna lateral que não cabem na altura das matérias ficam fora dela).
+ */
+function shownIn(el: HTMLElement, root: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  if (!(r.width > 1 && r.height > 1)) return false;
+  for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+    if (getComputedStyle(p).overflow === "visible") continue;
+    const c = p.getBoundingClientRect();
+    const overlap =
+      Math.min(r.right, c.right) - Math.max(r.left, c.left) > 1 &&
+      Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 1;
+    if (!overlap) return false;
+  }
+  return true;
+}
+
+/**
  * Prévia no seu site (passos 3 e 4): o site de verdade na página escolhida, com cada espaço de anúncio marcado — em
  * roxo onde o anúncio vai aparecer (com a imagem nova), tracejado os que aceitam o formato, listrado os outros — e o
  * nome de cada um. No avulso, clicar num espaço tracejado escolhe ele.
@@ -3713,6 +3980,8 @@ const DEVICE_W = 1280;
 function LivePreview({
   canPick,
   draft,
+  focus,
+  focusName,
   hint,
   onPage,
   onPick,
@@ -3723,6 +3992,10 @@ function LivePreview({
 }: {
   canPick: boolean;
   draft: Draft;
+  /** Espaço clicado na lista do tipo: a prévia rola até ele e o destaca. */
+  focus?: string | null;
+  /** Nome do espaço em foco ("Lateral 3º"), para o aviso quando ele não aparece na página. */
+  focusName?: string;
   hint: string;
   onPage: (place: string) => void;
   onPick: (slotId: string) => void;
@@ -3802,6 +4075,8 @@ function LivePreview({
       const target = el.querySelector<HTMLElement>(".sb-ad-box") ?? el;
       target.dataset.axpv = s?.kind ?? "other";
       target.dataset.axtag = s?.tag ?? "Anúncio";
+      if (focus && el.dataset.adSlot === focus) target.dataset.axfocus = "";
+      else delete target.dataset.axfocus;
       el.dataset.axclick = s?.click ? "1" : "";
     }
     // Dentro da prévia o navegador pode não carregar as imagens "lazy": carregam já.
@@ -3812,12 +4087,25 @@ function LivePreview({
   });
 
   // Ao trocar de página (ou de escolha), rola até o anúncio — ou até o primeiro espaço que aceita o formato.
-  const firstKey = `${place?.place}|${mine.join(",")}|${zoom > 0}`;
+  const firstKey = `${place?.place}|${mine.join(",")}|${focus}|${zoom > 0}`;
+  /** O espaço clicado não aparece nesta página agora (a coluna não tem altura para ele): o nome dele, para avisar. */
+  const [hiddenFocus, setHiddenFocus] = useState("");
   useEffect(() => {
     const wrap = wrapRef.current;
+    setHiddenFocus("");
     if (!(wrap && zoom)) return;
     const go = () => {
+      const want = focus
+        ? wrap.querySelector<HTMLElement>("[data-axfocus]")
+        : null;
+      if (focus) {
+        const tagOf = focusName || "Este espaço";
+        const ok = Boolean(want && shownIn(want, wrap));
+        setHiddenFocus(ok ? "" : tagOf);
+        if (!ok) return;
+      }
       const el =
+        wrap.querySelector<HTMLElement>("[data-axfocus]") ??
         wrap.querySelector<HTMLElement>('[data-axpv="mine"]') ??
         wrap.querySelector<HTMLElement>('[data-axpv="possible"]');
       if (!el) return;
@@ -3854,6 +4142,8 @@ function LivePreview({
     `.sbe-axm-live [data-axpv]::after{${tag}}`,
     `.sbe-axm-live [data-axpv="mine"]{outline:${px(3)} solid ${VIOLET};outline-offset:${px(2)};background:#efecfb}`,
     `.sbe-axm-live [data-axpv="mine"]::after{background:${VIOLET};color:#fff}`,
+    ".sbe-axm-live [data-axfocus]{animation:sbe-axfocus 1.2s ease-out 2}",
+    `@keyframes sbe-axfocus{0%{box-shadow:0 0 0 0 ${VIOLET}aa}100%{box-shadow:0 0 0 ${px(18)} ${VIOLET}00}}`,
     `.sbe-axm-live [data-axpv="possible"]{border:${px(2)} dashed ${VIOLET};background:#f5f3fd}`,
     `.sbe-axm-live [data-axpv="possible"]::after{background:#fff;color:${VIOLET}}`,
     `.sbe-axm-live [data-axpv="other"]{background:repeating-linear-gradient(135deg,#f3f1ec 0 ${px(6)},#ebe8e2 ${px(6)} ${px(12)})}`,
@@ -3975,6 +4265,37 @@ function LivePreview({
         style={{ maxHeight: 560, overflow: "auto" }}
       >
         <style>{css}</style>
+        {hiddenFocus ? (
+          <div
+            style={{
+              display: "flex",
+              height: 0,
+              justifyContent: "center",
+              position: "sticky",
+              top: 8,
+              zIndex: 5,
+            }}
+          >
+            <div
+              style={{
+                background: INK,
+                borderRadius: 12,
+                boxShadow: "0 4px 14px rgba(0,0,0,.18)",
+                color: "#fff",
+                fontSize: 12,
+                height: "max-content",
+                lineHeight: 1.4,
+                margin: "0 12px",
+                maxWidth: 420,
+                padding: "7px 12px",
+                textAlign: "center",
+              }}
+            >
+              {hiddenFocus} não aparece nesta página agora: faltam matérias para
+              a coluna chegar até ele.
+            </div>
+          </div>
+        ) : null}
         {zoom && place ? (
           <div
             className="sbe-post-frame"

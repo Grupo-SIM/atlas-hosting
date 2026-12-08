@@ -19,6 +19,7 @@ import {
   isVideoUrl,
 } from "../blocks/ads.js";
 import { adFrameCrop, dragAxis } from "./ad-crop.js";
+import { Tip } from "./fields.js";
 import { useMediaSize } from "./media-size.js";
 
 const INK = "#1c1b19";
@@ -286,22 +287,33 @@ export function AdFramer({
             >
               Preencher o espaço
             </button>
-            <span style={{ color: MUT, fontSize: 12 }}>
-              Aparece {crop.visiblePercent}% da imagem
-              {crop.cuts === "sides"
-                ? " (corta dos lados)"
-                : crop.cuts === "top-bottom"
-                  ? " (corta em cima e embaixo)"
-                  : crop.cuts === "all"
-                    ? " (corta em volta)"
-                    : ""}
-              {crop.gaps ? "; sobra fundo nas bordas" : ""}.
+            <span
+              style={{
+                color: MUT,
+                fontFamily: "ui-monospace,monospace",
+                fontSize: 12,
+              }}
+              title="Quanto da imagem aparece no espaço"
+            >
+              {crop.visiblePercent}% visível
             </span>
           </div>
-          <div style={{ color: MUT, fontSize: 12 }}>
-            Arraste a imagem para escolher a parte que aparece; a roda do mouse
-            também dá zoom.
-          </div>
+          <Tip
+            items={[
+              "Arraste a imagem para escolher a parte que aparece; a roda do mouse (ou a pinça) dá zoom.",
+              `Aparece ${crop.visiblePercent}% da imagem${
+                crop.cuts === "sides"
+                  ? ", cortando dos lados"
+                  : crop.cuts === "top-bottom"
+                    ? ", cortando em cima e embaixo"
+                    : crop.cuts === "all"
+                      ? ", cortando em volta"
+                      : ""
+              }${crop.gaps ? "; sobra fundo nas bordas" : ""}.`,
+              "Mostrar inteira: a imagem toda, sem corte. Preencher o espaço: ocupa o espaço todo, cortando o que sobra.",
+            ]}
+            label="Como enquadrar"
+          />
         </div>
       ) : size === null && !embed ? (
         <div style={{ color: MUT, fontSize: 12, marginTop: 8 }}>

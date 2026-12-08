@@ -83,6 +83,14 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
   roda) e os botões de borda/centro/inteira/preencher gravam o `frame` daquela imagem do slide (`AdSlide.frame`; a
   primeira vai em `ManagedAd.frame`). Mesma conta do `AdPreviewDialog` (`dragAxis` em `ad-crop.ts`, `useMediaSize` em
   `media-size.ts`) e o mesmo `adFrameStyle` do site. Miniaturas, Resumo e "Meus anúncios" mostram já enquadrado.
+- **Trocar Quadrado ↔ Lateral no passo 2** (`ShapeSwitch` em `AdsModal.tsx`): Quadrado (300×250), Retângulo (lateral
+  com `adsSide` 1, 300×600) e, no portal, 2 quadrados (lateral com `adsSide` 2, 300×300). Trocar o formato zera tipo,
+  espaço e páginas do rascunho (o tipo é por formato); trocar entre Retângulo e 2 quadrados grava `theme.adsSide` (vale
+  para a coluna de todas as páginas). O quadro do Quadrado tem 50% da largura. Textos de ajuda do passo 2 ficam em `Tip`.
+- **Passo 4, tipos**: cada espaço do tipo é um botão (`pvFocus`): escolhe o tipo, leva a prévia (`LivePreview`, prop
+  `focus`) para a página dele, rola até ele e o faz piscar (`data-axfocus`). Se o espaço não está à vista na página
+  (`shownIn`: sem tamanho ou cortado por caixa com overflow — a lateral que não cabe na altura das matérias), a prévia
+  mostra um aviso fixo no alto em vez de rolar.
 - **Vários anúncios e editar**: `goCreate(preset)` abre direto na imagem com formato/lugar escolhidos ("+ Novo anúncio de
   …" em "Meus anúncios", "Criar outro no mesmo lugar"/"de {formato}" no fim); `openEdit` abre um existente na revisão.
   Clicar num espaço no canvas passa `data-ad-slot` (`initialSlot`) e o modal abre na view `slot` ("Este espaço",
