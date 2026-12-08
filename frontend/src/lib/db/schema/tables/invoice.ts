@@ -34,6 +34,7 @@ export const pgInvoice = pgTable("invoices", {
       | SitePublishInvoiceOptions
       | TemplateExclusivityInvoiceOptions
       | VpsInvoiceOptions
+      | AiBuilderInvoiceOptions
     >()
     .default(defaultDomainRegisterOptions)
     .notNull(),
@@ -257,4 +258,18 @@ export interface VpsInvoiceOptions {
   priceBreakdown?: Record<string, number>;
   /** Item de um pedido do carrinho: só é pago pela fatura `cart` indicada aqui. */
   cartInvoiceId?: string;
+}
+
+export interface AiBuilderInvoiceOptions extends DomainRegisterInvoiceOptions {
+  aiBuilder?: {
+    subscriptionId: string;
+    plan: "starter" | "pro" | "business";
+    credits?: number;
+    cycle?: "monthly" | "annual";
+    /** Início do período pago (ISO). Ausente na primeira fatura: o período começa na criação dela. */
+    periodStart?: string;
+    /** Renovação: aviso de "vence amanhã" já enviado. */
+    lastDayReminderSent?: boolean;
+  };
+  aiBuilderTopup?: { credits: number };
 }

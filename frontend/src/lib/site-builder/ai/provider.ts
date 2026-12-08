@@ -1,0 +1,250 @@
+import type { AiToolDef } from "@repo/site-builder";
+
+export interface ProviderUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface ProviderMessage {
+  content: string;
+  role: "assistant" | "user" | "tool";
+  tool_call_id?: string;
+  tool_calls?: unknown[];
+  /** Conteúdo nativo do Claude, incluindo tool_use e eventuais blocos assinados. */
+  nativeContent?: unknown[];
+}
+
+export interface ProviderTurn {
+  assistantMessage: ProviderMessage;
+  message?: string;
+  toolCalls: { arguments: Record<string, unknown>; id: string; name: string }[];
+  usage: ProviderUsage;
+}
+
+type Provider = "openai" | "anthropic" | "compatible";
+
+export function aiProvider(): Provider {
+  const value = process.env.ATLAS_AI_PROVIDER?.trim().toLowerCase();
+  if (!value || value === "compatible") return "compatible";
+  if (value === "openai") return "openai";
+  if (value === "anthropic" || value === "claude") return "anthropic";
+  throw new Error(
+    "ATLAS_AI_PROVIDER deve ser openai, anthropic ou compatible."
+  );
+}
+
+export function aiModel() {
+  const provider = aiProvider();
+  return (
+    process.env.ATLAS_AI_MODEL?.trim() ||
+    (provider === "anthropic"
+      ? "claude-sonnet-4-6"
+      : provider === "openai"
+        ? "gpt-5.4-mini"
+        : "deepseek-flash")
+  );
+}
+
+function configuration() {
+  const provider = aiProvider();
+  const key =
+    process.env.ATLAS_AI_API_KEY?.trim() ||
+    (provider === "openai"
+      ? process.env.OPENAI_API_KEY?.trim()
+      : provider === "anthropic"
+        ? process.env.ANTHROPIC_API_KEY?.trim()
+        : undefined);
+  if (!key)
+    throw new Error("Configure a chave de API do provedor da Atlas IA.");
+  const endpoint =
+    process.env.ATLAS_AI_API_URL?.trim() ||
+    (provider === "openai"
+      ? "https://api.openai.com/v1/chat/completions"
+      : provider === "anthropic"
+        ? "https://api.anthropic.com/v1/messages"
+        : "https://api.deepseek.com/chat/completions");
+  const maxTokens = Number(process.env.ATLAS_AI_MAX_OUTPUT_TOKENS || 8192);
+  if (!Number.isSafeInteger(maxTokens) || maxTokens < 1)
+    throw new Error("ATLAS_AI_MAX_OUTPUT_TOKENS deve ser um inteiro positivo.");
+  return { endpoint, key, maxTokens, model: aiModel(), provider };
+}
+
+const record = (value: unknown): Record<string, unknown> => {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("Resposta inválida do provedor da IA.");
+  return value as Record<string, unknown>;
+};
+const count = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+
+/** Resultados paralelos de ferramentas precisam ir juntos numa mensagem user do Claude. */
+function anthropicMessages(messages: ProviderMessage[]) {
+  const output: { role: "assistant" | "user"; content: unknown[] }[] = [];
+  for (const message of messages) {
+    const role = message.role === "tool" ? "user" : message.role;
+    const content =
+      message.role === "tool"
+        ? [
+            {
+              content: message.content,
+              tool_use_id: message.tool_call_id,
+              type: "tool_result",
+            },
+          ]
+        : (message.nativeContent ?? [{ text: message.content, type: "text" }]);
+    const previous = output.at(-1);
+    if (previous?.role === role) previous.content.push(...content);
+    else output.push({ content: [...content], role });
+  }
+  return output;
+}
+
+export async function runProviderTurn(input: {
+  messages: ProviderMessage[];
+  signal?: AbortSignal;
+  system: string;
+  tools: AiToolDef[];
+}): Promise<ProviderTurn> {
+  const config = configuration();
+  const anthropic = config.provider === "anthropic";
+  const body = anthropic
+    ? {
+        max_tokens: config.maxTokens,
+        messages: anthropicMessages(input.messages),
+        model: config.model,
+        system: input.system,
+        ...(input.tools.length
+          ? {
+              tools: input.tools.map(tool => ({
+                description: tool.description,
+                input_schema: tool.inputSchema,
+                name: tool.name,
+              })),
+            }
+          : {}),
+      }
+    : {
+        model: config.model,
+        ...(config.provider === "openai"
+          ? { max_completion_tokens: config.maxTokens }
+          : { max_tokens: config.maxTokens }),
+        // Omitir temperature mantém compatibilidade com modelos de raciocínio GPT.
+        messages: [
+          { content: input.system, role: "system" },
+          ...input.messages.map(({ nativeContent: _, ...message }) => message),
+        ],
+        ...(input.tools.length
+          ? {
+              tools: input.tools.map(tool => ({
+                function: {
+                  description: tool.description,
+                  name: tool.name,
+                  parameters: tool.inputSchema,
+                },
+                type: "function",
+              })),
+            }
+          : {}),
+      };
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (anthropic) {
+    headers["x-api-key"] = config.key;
+    headers["anthropic-version"] = "2023-06-01";
+    if (process.env.ATLAS_AI_ANTHROPIC_WORKSPACE_ID?.trim())
+      headers["anthropic-workspace-id"] =
+        process.env.ATLAS_AI_ANTHROPIC_WORKSPACE_ID.trim();
+  } else headers.authorization = `Bearer ${config.key}`;
+  const timeout = AbortSignal.timeout(120_000);
+  const response = await fetch(config.endpoint, {
+    body: JSON.stringify(body),
+    headers,
+    method: "POST",
+    signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,
+  });
+  const raw: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    // Não devolve payloads do provedor (podem conter dados da requisição) ao usuário.
+    throw new Error(
+      response.status === 401 || response.status === 403
+        ? "A API da IA recusou as credenciais. Confira a chave e o acesso ao modelo."
+        : response.status === 429
+          ? "O provedor da IA atingiu seu limite de uso. Tente novamente em instantes."
+          : `Falha no provedor da IA (${response.status}).`
+    );
+  }
+  const data = record(raw);
+  const usage = data.usage ? record(data.usage) : {};
+  if (anthropic) {
+    if (!Array.isArray(data.content))
+      throw new Error("Resposta inválida do Claude.");
+    const blocks = data.content.map(record);
+    const message = blocks
+      .filter(block => block.type === "text")
+      .map(block => String(block.text ?? ""))
+      .join("\n");
+    const toolCalls = blocks
+      .filter(block => block.type === "tool_use")
+      .map(block => {
+        if (typeof block.id !== "string" || typeof block.name !== "string")
+          throw new Error("Ferramenta inválida na resposta do Claude.");
+        return {
+          arguments: record(block.input),
+          id: block.id,
+          name: block.name,
+        };
+      });
+    return {
+      assistantMessage: {
+        content: message,
+        nativeContent: data.content,
+        role: "assistant",
+      },
+      message,
+      toolCalls,
+      usage: {
+        inputTokens:
+          count(usage.input_tokens) +
+          count(usage.cache_creation_input_tokens) +
+          count(usage.cache_read_input_tokens),
+        outputTokens: count(usage.output_tokens),
+      },
+    };
+  }
+  if (!Array.isArray(data.choices) || !data.choices.length)
+    throw new Error("Resposta inválida da API da IA.");
+  const choice = record(data.choices[0]);
+  const assistant = record(choice.message);
+  const message =
+    typeof assistant.content === "string" ? assistant.content : "";
+  const calls = Array.isArray(assistant.tool_calls) ? assistant.tool_calls : [];
+  const toolCalls = calls.map(call => {
+    const item = record(call);
+    const fn = record(item.function);
+    if (
+      typeof item.id !== "string" ||
+      typeof fn.name !== "string" ||
+      typeof fn.arguments !== "string"
+    )
+      throw new Error("Ferramenta inválida na resposta da IA.");
+    return {
+      arguments: record(JSON.parse(fn.arguments)),
+      id: item.id,
+      name: fn.name,
+    };
+  });
+  return {
+    assistantMessage: {
+      content: message,
+      role: "assistant",
+      ...(calls.length ? { tool_calls: calls } : {}),
+    },
+    message,
+    toolCalls,
+    usage: {
+      inputTokens: count(usage.prompt_tokens),
+      outputTokens: count(usage.completion_tokens),
+    },
+  };
+}

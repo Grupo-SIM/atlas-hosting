@@ -1,6 +1,19 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+import { db } from "@/lib/db";
+import { pgAiBuilderSubscription, pgInvoice } from "@/lib/db/schema";
 import { FORBIDDEN_MESSAGE, getBuilderUser } from "@/lib/site-builder/access";
+import { activeAiSubscription } from "@/lib/site-builder/ai/access";
+import { atlasCreditsConfigOrNull } from "@/lib/site-builder/ai/config";
+import { creditBalance } from "@/lib/site-builder/ai/credits";
+import { getAiBuilderUser } from "@/lib/site-builder/ai/gate";
+import {
+  type AiBillingCycle,
+  type AiPlan,
+  ATLAS_CREDITS_PREFIX,
+  aiQuote,
+} from "@/lib/site-builder/ai/pricing";
 import {
   isWorkerConfigured,
   workerDisconnect,
@@ -8,6 +21,7 @@ import {
   workerStartLogin,
   workerStatus,
 } from "@/lib/site-builder/ai/worker";
+import { createSite } from "./actions";
 
 /** Estado da conexão Claude do usuário (assinatura dele, guardada no claude-worker). */
 export type AiStatusResult =
@@ -95,4 +109,127 @@ export async function disconnectAi(): Promise<{ ok: true } | Failure> {
     console.error("[Atlas IA] desconectar", error);
     return { error: UNAVAILABLE, ok: false };
   }
+}
+
+const CREDITS_UNAVAILABLE =
+  "Os planos do Atlas Créditos estão indisponíveis no momento. Tente mais tarde.";
+
+export async function createAiSite(name: string) {
+  const user = await getAiBuilderUser();
+  if (!user || !(await activeAiSubscriptionFor(user.id))) {
+    return {
+      error: "Assine o Criador IA antes de criar um site.",
+      ok: false as const,
+    };
+  }
+  return createSite({ name, templateId: "atlas-hosting" });
+}
+
+async function activeAiSubscriptionFor(userId: string) {
+  return activeAiSubscription(userId);
+}
+
+export async function getAiBuilderAccess() {
+  const user = await getAiBuilderUser();
+  if (!user) return { active: false, credits: 0, error: FORBIDDEN_MESSAGE };
+  const subscription = await activeAiSubscription(user.id);
+  return {
+    active: Boolean(subscription),
+    credits: await creditBalance(user.id),
+    plan: subscription?.plan ?? null,
+  };
+}
+
+export async function createAiBuilderSubscription(input: {
+  plan: AiPlan;
+  credits: number;
+  cycle: AiBillingCycle;
+}) {
+  const user = await getAiBuilderUser();
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false as const };
+  const config = atlasCreditsConfigOrNull();
+  if (!config) return { error: CREDITS_UNAVAILABLE, ok: false as const };
+  const quote = aiQuote(config.plans, input.plan, input.credits, input.cycle);
+  if (!quote)
+    return {
+      error: "Plano ou quantidade de créditos inválidos.",
+      ok: false as const,
+    };
+
+  const [subscription] = await db
+    .insert(pgAiBuilderSubscription)
+    .values({ plan: quote.plan, userId: user.id })
+    .returning({ id: pgAiBuilderSubscription.id });
+  if (!subscription)
+    return {
+      error: "Não foi possível iniciar a assinatura.",
+      ok: false as const,
+    };
+  const amount = quote.amount;
+  const [invoice] = await db
+    .insert(pgInvoice)
+    .values({
+      amount,
+      currency: "BRL",
+      description: `Atlas Créditos ${quote.plan === "pro" ? "Pro" : "Business"} — ${quote.credits} créditos/mês · ${quote.cycle === "annual" ? "anual" : "mensal"}`,
+      dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      metadata: {
+        aiBuilder: {
+          credits: quote.credits,
+          cycle: quote.cycle,
+          plan: quote.plan,
+          subscriptionId: subscription.id,
+        },
+      },
+      orgId: user.organization.id,
+      reference: `${ATLAS_CREDITS_PREFIX}${subscription.id}`,
+      status: "pending",
+      type: "subscription",
+      userId: user.id,
+    })
+    .returning({ id: pgInvoice.id });
+  return invoice
+    ? { ok: true as const, redirect: `/checkout/${invoice.id}` }
+    : { error: "Não foi possível criar a cobrança.", ok: false as const };
+}
+
+export async function startFreeAiBuilder() {
+  const user = await getAiBuilderUser();
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false as const };
+  const existing = await activeAiSubscription(user.id);
+  if (!existing)
+    await db
+      .insert(pgAiBuilderSubscription)
+      .values({ plan: "free", status: "active", userId: user.id });
+  return { ok: true as const, redirect: "/criador-de-sites/novo/ia" };
+}
+
+export async function createAiBuilderTopup(credits: number) {
+  const user = await getAiBuilderUser();
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false as const };
+  const config = atlasCreditsConfigOrNull();
+  if (!config) return { error: CREDITS_UNAVAILABLE, ok: false as const };
+  const topup = config.topups.find(row => row.credits === credits);
+  if (!topup)
+    return { error: "Pacote de créditos inválido.", ok: false as const };
+  const amount = topup.price;
+  const reference = `${ATLAS_CREDITS_PREFIX}${randomUUID()}`;
+  const [invoice] = await db
+    .insert(pgInvoice)
+    .values({
+      amount,
+      currency: "BRL",
+      description: `Atlas Créditos — ${credits} créditos extras`,
+      dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      metadata: { aiBuilderTopup: { credits } },
+      orgId: user.organization.id,
+      reference,
+      status: "pending",
+      type: "subscription",
+      userId: user.id,
+    })
+    .returning({ id: pgInvoice.id });
+  return invoice
+    ? { ok: true as const, redirect: `/checkout/${invoice.id}` }
+    : { error: "Não foi possível criar a cobrança.", ok: false as const };
 }

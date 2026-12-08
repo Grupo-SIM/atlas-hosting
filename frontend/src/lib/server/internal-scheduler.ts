@@ -51,12 +51,13 @@ async function invokeInternalGet(path: string): Promise<void> {
           await import("@/app/api/internal/domain-payments/reconcile/route")
         ).GET;
       case "/api/internal/site-builder/video-bot":
-        return (
-          await import("@/app/api/internal/site-builder/video-bot/route")
-        ).GET;
+        return (await import("@/app/api/internal/site-builder/video-bot/route"))
+          .GET;
       case "/api/internal/namecheap-verification":
         return (await import("@/app/api/internal/namecheap-verification/route"))
           .GET;
+      case "/api/internal/atlas-credits":
+        return (await import("@/app/api/internal/atlas-credits/route")).GET;
       case "/api/internal/domains/reconcile-cloudflare-activation":
         return (
           await import(
@@ -160,6 +161,11 @@ export function startInternalScheduler() {
     name: "email-pro",
     run: () => invokeInternalGet("/api/internal/email-pro"),
   };
+  // Atlas Créditos (Criador com IA): faturas e avisos de renovação.
+  const atlasCredits: ScheduledJob = {
+    name: "atlas-credits",
+    run: () => invokeInternalGet("/api/internal/atlas-credits"),
+  };
   const expiryNotifications: ScheduledJob = {
     name: "expiry-notifications",
     run: () => invokeInternalGet("/api/internal/expiry-notifications"),
@@ -207,6 +213,7 @@ export function startInternalScheduler() {
   scheduleEvery(siteHostingRenewal, FIFTEEN_MINUTES);
   scheduleEvery(templateExclusivity, FIFTEEN_MINUTES);
   scheduleEvery(emailPro, FIFTEEN_MINUTES);
+  scheduleEvery(atlasCredits, FIFTEEN_MINUTES);
   // Checkpoints VPS persistidos; domínios mantêm execução diária.
   scheduleDailyAtUtcHour(expiryNotifications, 12);
   console.info("[SCHEDULER] Agendadores internos iniciados.");

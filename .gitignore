@@ -48,6 +48,7 @@ frontend/src/app/api/route.ts
 pnpm-lock.yaml
 frontend/drizzle/*
 !frontend/drizzle/0002_add-domain-dns-management.sql
+!frontend/drizzle/0022_ai_builder.sql
 
 php-api/
 

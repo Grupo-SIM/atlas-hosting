@@ -1,0 +1,91 @@
+# Criador com IA
+
+O fluxo `/criador-de-sites/novo/ia` cria um site a partir de uma conversa e reaproveita as ferramentas do editor (`@repo/site-builder/src/ai/tools.ts`). O provedor é configurável por ambiente:
+
+- `ATLAS_AI_PROVIDER` — `openai`, `anthropic` (também aceita `claude`) ou `compatible` (padrão legado).
+- `ATLAS_AI_API_KEY` — chave do provedor; nos modos nativos também aceita `OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`, respectivamente.
+- `ATLAS_AI_API_URL` — opcional, endpoint completo para sobrescrever o endereço padrão do provedor selecionado. Sem seleção, mantém o endpoint legado do DeepSeek.
+- `ATLAS_AI_MODEL` — modelo do provedor: padrão `gpt-5.4-mini` no modo OpenAI, `claude-sonnet-4-6` no Anthropic e `deepseek-flash` no compatível. É necessário ter acesso ao modelo escolhido.
+- `ATLAS_AI_MAX_OUTPUT_TOKENS` — limite de saída por chamada (padrão `8192`).
+- `ATLAS_AI_ANTHROPIC_WORKSPACE_ID` — opcional, para chaves Anthropic que exigem identificar o workspace.
+- Valores comerciais (preços, pacotes, créditos grátis, validade e custo por mensagem): variáveis `ATLAS_CREDITS_*`, descritas em [Créditos](#créditos). Não há valor padrão no código.
+
+O consumo é registrado em `ai_builder_usage`, por usuário, modelo e quantidade de tokens. A assinatura é registrada em `ai_builder_subscriptions`. Assinatura e pacotes extras geram faturas `ATLAS-CREDITS-<id>` (`type: "subscription"`, mas não são plano; `metadata.aiBuilder` ou `metadata.aiBuilderTopup` diz qual é). A entrega fica em `fulfillAtlasCreditsInvoice` (`src/lib/site-builder/ai/fulfill.ts`), chamada por `fulfillSitePublishInvoice`, ou seja, por todos os caminhos de pagamento (webhook, Pix, boleto e cartão). Ela é idempotente: ativa a assinatura e concede o lote do mês, ou o pacote extra. A carteira usa lotes (`ai_builder_credit_lots`) e histórico (`ai_builder_credit_ledger`).
+
+## Créditos
+
+### Configuração dos provedores
+
+OpenAI (API Chat Completions nativa):
+
+```env
+ATLAS_AI_PROVIDER=openai
+OPENAI_API_KEY=sua-chave-openai
+ATLAS_AI_MODEL=gpt-5.4-mini
+```
+
+Anthropic (API Messages nativa):
+
+```env
+ATLAS_AI_PROVIDER=anthropic
+ANTHROPIC_API_KEY=sua-chave-anthropic
+ATLAS_AI_MODEL=claude-sonnet-4-6
+```
+
+Não precisa definir `ATLAS_AI_API_URL` nos modos nativos. Se já estava configurada para outro provedor, remova-a ou atualize para o endpoint completo correto: `https://api.openai.com/v1/chat/completions` ou `https://api.anthropic.com/v1/messages`. A chave genérica `ATLAS_AI_API_KEY`, quando definida, tem precedência sobre as específicas; remova-a ao mudar para uma chave específica. Reinicie/reimplante o frontend após alterar o ambiente.
+
+O histórico de ferramentas do Claude usa `tool_use`/`tool_result`, mantendo conteúdo nativo entre chamadas; resultados paralelos são agrupados. Na OpenAI, IDs de `tool_calls` e `tool_call_id` são preservados. Contagem de entrada do Claude inclui tokens novos, criação e leitura de cache; na OpenAI `prompt_tokens` já inclui cache. Não há fallback automático entre provedores. Testes simulam as APIs sem usar chaves reais nem gastar tokens.
+
+Todos os valores vêm do ambiente (Komodo). Sem uma delas, ou com valor inválido, a página mostra "indisponível", a rota do chat responde 503 e o log diz qual variável corrigir.
+
+| Variável | Formato | O que controla |
+| --- | --- | --- |
+| `ATLAS_CREDITS_PRO_<n>_CREDITS`, `_MONTHLY`, `_ANNUAL` (idem `ATLAS_CREDITS_BUSINESS_<n>_…`) | números | Uma faixa por `<n>`: créditos por mês, preço mensal e **total** cobrado no anual (BRL). `<n>` só ordena (não precisa ser sequencial); a menor é a pré-selecionada. Para incluir uma faixa, crie as três variáveis com um `<n>` novo. |
+| `ATLAS_CREDITS_TOPUP_<n>_CREDITS`, `_PRICE` | números | Um pacote de créditos extras por `<n>` (botões `+N` no chat): quantidade e preço (BRL). Mesma regra de `<n>` dos planos. |
+| `ATLAS_CREDITS_FREE_DAILY` | número | Créditos grátis por dia de uso (expiram à meia-noite de Fortaleza). |
+| `ATLAS_CREDITS_FREE_MONTHLY_MAX` | número | Teto mensal dos créditos grátis. |
+| `ATLAS_CREDITS_PLAN_VALIDITY_MONTHS` | inteiro | Validade de cada lote mensal do plano. |
+| `ATLAS_CREDITS_TOPUP_VALIDITY_MONTHS` | inteiro | Validade dos pacotes extras. |
+| `ATLAS_CREDITS_FREE_GLOBAL_DAILY_TOKENS` | inteiro | Freio de custo do Free: teto de tokens (entrada + saída) por dia, somando todos os usuários do plano gratuito. Passou dele, o Free para até a meia-noite de Fortaleza (HTTP 429 com convite para assinar); planos pagos seguem normalmente. |
+| `ATLAS_CREDITS_RENEWAL_LEAD_DAYS` | inteiro | Quantos dias antes do vencimento a fatura de renovação é criada e o cliente avisado. |
+| `ATLAS_CREDITS_COST_MIN`, `_MAX`, `_INPUT_TOKENS_PER_CREDIT`, `_OUTPUT_TOKENS_PER_CREDIT`, `_PER_TOOL_CALL` | números | Custo por mensagem: piso (também a base), teto, tokens de entrada e de saída por crédito, custo por ferramenta executada. |
+| `ATLAS_CREDITS_COST_ESTIMATE_MAX`, `_ESTIMATE_CHARS_PER_CREDIT`, `_ESTIMATE_INTEGRATION` | números | Estimativa feita antes de chamar o provedor: teto, caracteres do pedido por crédito e acréscimo quando o pedido fala em login, pagamento, API etc. |
+
+Custo final = `min(COST_MAX, max(COST_MIN, COST_MIN + entrada/COST_INPUT_TOKENS_PER_CREDIT + saída/COST_OUTPUT_TOKENS_PER_CREDIT + ferramentas × COST_PER_TOOL_CALL))`. Os planos anuais cobram o total de uma vez; os créditos continuam mensais, concedidos de forma idempotente ao acessar ou usar a IA. A tabela pode ser reaberta em `/criador-de-sites/novo/ia?planos=1`. Recursos como SSO, SCIM e limites por colaborador não são anunciados porque ainda não foram implementados.
+
+O saldo é consumido pelos lotes que vencem primeiro, com os lotes travados (`FOR UPDATE`) durante o débito. Cada mensagem **reserva** a estimativa antes de chamar o provedor (sem saldo para ela, a chamada nem sai; HTTP 402) e acerta no fim: devolve a sobra como lote `refund` (mesmo vencimento do último lote usado) ou cobra a diferença até o saldo disponível. Falha do provedor sem nenhuma alteração devolve a reserva inteira; falha depois de alterar mantém as alterações e cobra o que foi usado. Assim, dois pedidos simultâneos não gastam o mesmo saldo.
+
+## Chat
+
+`POST /api/site-builder/ai/create` responde em NDJSON (uma linha por evento): `status` (o que a IA está fazendo), `change` (alteração aplicada, com o site atualizado para a prévia), `ping` a cada 15 s para proxies não derrubarem a conexão, e `done` (mensagem final, site, saldo, créditos cobrados, `failed`). Erros antes de começar (permissão, configuração, saldo, teto do Free) voltam como JSON comum com status HTTP. Cada pedido tem até 12 rodadas com o provedor e 8 minutos; ao esgotar, a IA responde pedindo para o usuário dizer "continue". O site é salvo pelo navegador ao receber `done` com alterações. No celular, chat e prévia ficam em abas.
+
+Cada pedido grava em `ai_builder_usage` os tokens, e em `metadata` o plano, os créditos cobrados, a quantidade de ferramentas e se falhou. Gasto por plano no dia:
+
+```sql
+select metadata->>'plan' as plano, count(*) as pedidos,
+       sum(input_tokens) as entrada, sum(output_tokens) as saida
+from ai_builder_usage
+where created_at >= now() - interval '1 day'
+group by 1;
+```
+
+## Renovação
+
+O agendador interno chama `/api/internal/atlas-credits` a cada 15 minutos (`runAtlasCreditsRenewals`, `src/lib/site-builder/ai/renewal.ts`). `ATLAS_CREDITS_RENEWAL_LEAD_DAYS` antes do vencimento, cria a fatura do próximo período (uma por período, chave `metadata.aiBuilder.periodStart`, com o preço atual da tabela) e avisa no sino e por e-mail; na véspera, avisa de novo se não pagou. Paga, a entrega estende o período a partir do fim do anterior (`greatest`, então reentregar uma fatura antiga nunca encurta); os créditos do novo período saem quando ele começa. Sem pagamento, o acesso pago termina no vencimento e os créditos ainda válidos continuam no saldo. Não há cobrança automática no cartão: o cliente paga a fatura de renovação como as demais.
+
+Se uma faixa sair da tabela do ambiente, as assinaturas nela não renovam (log `faixa … não existe mais na tabela`). Créditos não são dinheiro, não podem ser convertidos em saldo e devem aparecer no histórico para suporte e reconciliação.
+
+## Benchmark de custo e adequação
+
+Valores de referência em 07/12/2026, em USD por 1 milhão de tokens. O custo estimado usa 10 mil tokens de entrada e 3 mil de saída por turno.
+
+| Modelo | Entrada | Saída | Custo/turno | Adequação |
+| --- | ---: | ---: | ---: | --- |
+| DeepSeek V4.1 Flash | US$ 0,15 off-peak / 0,30 peak | US$ 0,60 / 1,20 | US$ 0,0033–0,0066 | Melhor custo; bom para ferramentas e JSON, deve ter fallback |
+| Gemini 2.5 Flash-Lite | US$ 0,10 | US$ 0,40 | US$ 0,0022 | Melhor custo previsível; bom para alto volume e multimodal |
+| GPT-5 mini | US$ 0,25 | US$ 2,00 | US$ 0,0085 | Referência de qualidade e estabilidade |
+| Claude Haiku 4.5 | US$ 1,00 | US$ 5,00 | US$ 0,0160 | Forte em instruções, mas caro para o produto inicial |
+
+Os preços vêm das páginas oficiais da [Google](https://ai.google.dev/gemini-api/docs/pricing), [OpenAI](https://developers.openai.com/api/docs/pricing) e [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/). Para performance, o [LiveBench Coding](https://livebench.github.io/) coloca os modelos Flash atuais competitivos em tarefas de código; a decisão final deve ser validada com um conjunto Atlas de 30 prompts reais (landing page, portal, catálogo, blog e ajustes de responsividade), medindo sucesso de schema, número de turnos, latência e custo.
+
+Recomendação operacional: iniciar com `deepseek-flash` para reduzir custo, manter `ATLAS_AI_API_URL`/`ATLAS_AI_MODEL` como chave de troca e promover Gemini ou GPT-5 mini como fallback quando houver erro de ferramenta, baixa qualidade ou indisponibilidade.

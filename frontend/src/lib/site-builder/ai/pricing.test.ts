@@ -1,0 +1,23 @@
+import { expect, test } from "bun:test";
+import { type AiPlan, type AiPlansConfig, aiQuote } from "./pricing";
+
+const plans: AiPlansConfig = {
+  business: [{ annual: 2590, credits: 100, monthly: 259 }],
+  pro: [{ annual: 259, credits: 20, monthly: 25 }],
+};
+
+test("usa o mensal e o total anual da tabela", () => {
+  expect(aiQuote(plans, "pro", 20, "monthly")?.amount).toBe(25);
+  expect(aiQuote(plans, "pro", 20, "annual")?.amount).toBe(259);
+  expect(
+    aiQuote(plans, "pro", 20, "annual")?.monthlyEquivalent.toFixed(2)
+  ).toBe("21.58");
+  expect(aiQuote(plans, "business", 100, "annual")?.amount).toBe(2590);
+});
+
+test("não aceita faixas, ciclos e planos manipulados pelo cliente", () => {
+  expect(aiQuote(plans, "pro", 21, "monthly")).toBeNull();
+  expect(aiQuote(plans, "business", -100, "annual")).toBeNull();
+  expect(aiQuote(plans, "toString" as AiPlan, 20, "monthly")).toBeNull();
+  expect(aiQuote(plans, "pro", 20, "weekly" as "monthly")).toBeNull();
+});

@@ -1,0 +1,314 @@
+import {
+  AI_TOOLS,
+  buildAiSystemPrompt,
+  runAiTool,
+  type Site,
+  siteSchema,
+} from "@repo/site-builder";
+import { db } from "@/lib/db";
+import { pgAiBuilderUsage } from "@/lib/db/schema";
+import { activeAiSubscription } from "@/lib/site-builder/ai/access";
+import { atlasCreditsConfigOrNull } from "@/lib/site-builder/ai/config";
+import {
+  actualCreditCost,
+  addMonths,
+  consumeCredits,
+  creditBalance,
+  estimateCreditCost,
+  refundCredits,
+} from "@/lib/site-builder/ai/credits";
+import { getAiBuilderUser } from "@/lib/site-builder/ai/gate";
+import {
+  aiModel,
+  type ProviderMessage,
+  runProviderTurn,
+} from "@/lib/site-builder/ai/provider";
+import { freeTokensUsedToday } from "@/lib/site-builder/ai/usage";
+
+export const dynamic = "force-dynamic";
+
+interface Message {
+  content: string;
+  role: "assistant" | "user";
+}
+
+/** Rodadas com o provedor por pedido; passou disso, a IA para e pede para o usuário continuar. */
+const MAX_STEPS = 12;
+/** Tempo total de um pedido; mesma ideia do limite de rodadas. */
+const MAX_DURATION_MS = 8 * 60_000;
+/** Sinal de vida no fluxo, para proxies não derrubarem a conexão enquanto o provedor pensa. */
+const HEARTBEAT_MS = 15_000;
+
+/**
+ * Eventos do fluxo (NDJSON, uma linha por evento):
+ * - `{ type: "ping" }`: só mantém a conexão viva;
+ * - `{ type: "status", text }`: o que a IA está fazendo agora;
+ * - `{ type: "change", text, site }`: uma alteração aplicada (a prévia já pode mostrar);
+ * - `{ type: "done", message, site, credits, chargedCredits, changes, failed }`: fim do pedido.
+ * Erros antes de começar (sem permissão, sem saldo, configuração) voltam como JSON comum com status HTTP.
+ */
+export async function POST(request: Request) {
+  const user = await getAiBuilderUser();
+  if (!user) return Response.json({ error: "Sem permissão." }, { status: 403 });
+  const config = atlasCreditsConfigOrNull();
+  if (!config)
+    return Response.json(
+      { error: "O Criador com IA está indisponível no momento." },
+      { status: 503 }
+    );
+  const subscription = await activeAiSubscription(user.id);
+  if (!subscription) {
+    return Response.json(
+      { error: "Assine o Criador IA para continuar." },
+      { status: 402 }
+    );
+  }
+  const body = (await request.json().catch(() => null)) as {
+    context?: { currentTitle?: string };
+    messages?: unknown;
+    site?: unknown;
+  } | null;
+  const parsed = siteSchema.safeParse(body?.site);
+  const messages = Array.isArray(body?.messages)
+    ? body.messages
+        .filter((m): m is Message =>
+          Boolean(
+            m &&
+              typeof m === "object" &&
+              ((m as Message).role === "user" ||
+                (m as Message).role === "assistant") &&
+              typeof (m as Message).content === "string" &&
+              (m as Message).content.trim()
+          )
+        )
+        .slice(-20)
+    : [];
+  if (!parsed.success || !messages.length || messages.at(-1)?.role !== "user")
+    return Response.json({ error: "Pedido inválido." }, { status: 400 });
+
+  const plan = subscription.plan;
+  if (
+    plan === "free" &&
+    (await freeTokensUsedToday()) >= config.freeGlobalDailyTokens
+  ) {
+    return Response.json(
+      {
+        error:
+          "O limite diário do plano gratuito foi atingido. Tente amanhã ou assine um plano para continuar agora.",
+        plans: true,
+      },
+      { status: 429 }
+    );
+  }
+
+  // Reserva a estimativa antes de chamar o provedor: dois pedidos ao mesmo tempo não usam o mesmo saldo.
+  const requestId = crypto.randomUUID();
+  const estimatedCost = estimateCreditCost(messages.at(-1)?.content ?? "");
+  const reservation = await consumeCredits({
+    credits: estimatedCost,
+    metadata: { estimate: true },
+    reason: "ai_builder_reserve",
+    requestId: `${requestId}:reserve`,
+    userId: user.id,
+  });
+  if (!reservation.ok) {
+    return Response.json(
+      {
+        credits: reservation.balance,
+        error: `Você precisa de aproximadamente ${estimatedCost.toFixed(2)} créditos, mas tem ${reservation.balance.toFixed(2)}.`,
+        topup: true,
+      },
+      { status: 402 }
+    );
+  }
+  const reserved = reservation.charged;
+  const refundExpiry =
+    reservation.latestExpiry ??
+    addMonths(new Date(), config.planValidityMonths);
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let open = true;
+      const emit = (event: Record<string, unknown>) => {
+        if (!open) return;
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        } catch {
+          open = false; // o navegador fechou a conexão
+        }
+      };
+      const heartbeat = setInterval(() => emit({ type: "ping" }), HEARTBEAT_MS);
+
+      let site: Site = parsed.data;
+      const providerMessages: ProviderMessage[] = messages.map(m => ({
+        content: m.content.slice(0, 6000),
+        role: m.role,
+      }));
+      const changes: string[] = [];
+      let inputTokens = 0;
+      let outputTokens = 0;
+      let toolCallsCount = 0;
+      let message = "";
+      let failure: string | undefined;
+      const startedAt = Date.now();
+
+      try {
+        for (let step = 0; ; step++) {
+          if (step >= MAX_STEPS || Date.now() - startedAt > MAX_DURATION_MS) {
+            message =
+              "Fiz várias alterações e parei aqui para não demorar demais. Se quiser que eu siga, é só pedir “continue”.";
+            break;
+          }
+          emit({
+            text: step === 0 ? "Pensando…" : "Continuando…",
+            type: "status",
+          });
+          const turn = await runProviderTurn({
+            messages: providerMessages,
+            signal: request.signal,
+            system: `${buildAiSystemPrompt({ currentTitle: body?.context?.currentTitle, siteName: site.name })}\n\nVocê está no modo Criar com IA. O usuário quer construir um site conversando. Antes de alterar, consulte o site e os tipos de bloco. Faça alterações concretas com as ferramentas disponíveis. Não invente URLs de imagens; prefira os blocos e textos já disponíveis. Responda em português, de forma objetiva.`,
+            tools: AI_TOOLS,
+          });
+          inputTokens += turn.usage.inputTokens;
+          outputTokens += turn.usage.outputTokens;
+          if (!turn.toolCalls.length) {
+            message =
+              (turn.message ?? "").trim() ||
+              (changes.length
+                ? "Pronto. O site foi atualizado."
+                : "Não encontrei o que alterar. Pode detalhar o pedido?");
+            break;
+          }
+          providerMessages.push(turn.assistantMessage);
+          for (const call of turn.toolCalls) {
+            toolCallsCount += 1;
+            let result: unknown;
+            try {
+              const outcome = runAiTool(site, call.name, call.arguments);
+              site = outcome.site;
+              result = outcome.result;
+              if (outcome.change) {
+                changes.push(outcome.change);
+                emit({ site, text: outcome.change, type: "change" });
+              }
+            } catch (error) {
+              result = {
+                error:
+                  error instanceof Error
+                    ? error.message
+                    : "Não foi possível executar a ferramenta.",
+              };
+            }
+            providerMessages.push({
+              content: JSON.stringify(result).slice(0, 20_000),
+              role: "tool",
+              tool_call_id: call.id,
+            });
+          }
+        }
+      } catch (error) {
+        failure = request.signal.aborted
+          ? "Pedido cancelado."
+          : error instanceof Error && error.name === "TimeoutError"
+            ? "A IA demorou demais para responder."
+            : error instanceof Error
+              ? error.message
+              : "Falha ao falar com a IA.";
+        console.error("[ATLAS-IA] falha no pedido", requestId, error);
+        message = changes.length
+          ? `${failure} As alterações feitas até aqui foram mantidas; peça para continuar.`
+          : `${failure} Nenhum crédito foi cobrado. Tente novamente em instantes.`;
+      } finally {
+        clearInterval(heartbeat);
+      }
+
+      // Acerto da reserva: sem nenhuma alteração por falha, devolve tudo; senão cobra o custo real.
+      let charged = 0;
+      try {
+        if (failure && !changes.length) {
+          await refundCredits({
+            credits: reserved,
+            expiresAt: refundExpiry,
+            requestId,
+            userId: user.id,
+          });
+        } else {
+          const cost = actualCreditCost(
+            inputTokens,
+            outputTokens,
+            toolCallsCount
+          );
+          charged = reserved;
+          if (cost > reserved) {
+            const extra = await consumeCredits({
+              credits: cost - reserved,
+              metadata: {
+                inputTokens,
+                outputTokens,
+                toolCalls: toolCallsCount,
+              },
+              partial: true,
+              reason: "ai_builder_message",
+              requestId: `${requestId}:extra`,
+              userId: user.id,
+            });
+            if (extra.ok) charged += extra.charged;
+          } else if (cost < reserved) {
+            await refundCredits({
+              credits: reserved - cost,
+              expiresAt: refundExpiry,
+              requestId,
+              userId: user.id,
+            });
+            charged = cost;
+          }
+        }
+        await db.insert(pgAiBuilderUsage).values({
+          inputTokens,
+          metadata: {
+            charged,
+            failed: Boolean(failure),
+            plan,
+            requestId,
+            toolCalls: toolCallsCount,
+          },
+          model: aiModel(),
+          outputTokens,
+          userId: user.id,
+        });
+      } catch (error) {
+        console.error(
+          "[ATLAS-IA] falha no acerto de créditos",
+          requestId,
+          error
+        );
+      }
+
+      emit({
+        changes,
+        chargedCredits: charged,
+        credits: await creditBalance(user.id).catch(() => null),
+        failed: Boolean(failure),
+        message,
+        site,
+        type: "done",
+      });
+      if (open)
+        try {
+          controller.close();
+        } catch {
+          // já fechado pelo navegador
+        }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "cache-control": "no-store, no-transform",
+      "content-type": "application/x-ndjson; charset=utf-8",
+      // nginx: entrega cada linha na hora, sem segurar em buffer.
+      "x-accel-buffering": "no",
+    },
+  });
+}

@@ -27,6 +27,7 @@ import {
 } from "@/lib/server/dom/signature-cancellation";
 import { registerDomainsFromPaidInvoice } from "@/lib/server/domains/registerFromPaidInvoice";
 import { AppLogger } from "@/lib/server/logs";
+import { isAtlasCreditsInvoice } from "@/lib/site-builder/ai/shared";
 import { fulfillSitePublishInvoice } from "@/lib/site-builder/fulfillPublish";
 import { isExclusivityInvoice } from "@/lib/template-exclusivity/shared";
 
@@ -216,9 +217,14 @@ async function onInvoicePaid(data: PayloadWebhook["data"]): Promise<void> {
     return;
   }
 
-  // Exclusividade de template (`EXCL-…`) e e-mail profissional (`EMAIL-…`) são faturas `subscription` que não são
-  // plano. Marca como paga e entrega (idempotente: o pagamento pelo app e o webhook podem chegar os dois).
-  if (isExclusivityInvoice(invoice) || isEmailProInvoice(invoice)) {
+  // Exclusividade de template (`EXCL-…`), e-mail profissional (`EMAIL-…`) e Atlas Créditos (`ATLAS-CREDITS-…`) são
+  // faturas `subscription` que não são plano. Marca como paga e entrega (idempotente: o pagamento pelo app e o
+  // webhook podem chegar os dois).
+  if (
+    isExclusivityInvoice(invoice) ||
+    isEmailProInvoice(invoice) ||
+    isAtlasCreditsInvoice(invoice)
+  ) {
     await db
       .update(pgInvoice)
       .set({ status: "paid", updatedAt: new Date() })

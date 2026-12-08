@@ -15,6 +15,7 @@ import {
   applySiteHostingRenewal,
   type SiteHostingRenewalMetadata,
 } from "@/lib/server/site-hosting/renewal";
+import { isAtlasCreditsInvoice } from "@/lib/site-builder/ai/shared";
 import { isExclusivityInvoice } from "@/lib/template-exclusivity/shared";
 import { publishLogger } from "./publishLog";
 import { runPublish } from "./runPublish";
@@ -64,6 +65,14 @@ export async function fulfillSitePublishInvoice(
   if (isEmailProInvoice(invoice)) {
     const { fulfillEmailProInvoice } = await import("@/lib/email-pro/service");
     return fulfillEmailProInvoice(invoice.id);
+  }
+
+  // Atlas Créditos (assinatura do Criador com IA ou pacote extra): mesmo ponto de entrega.
+  if (isAtlasCreditsInvoice(invoice)) {
+    const { fulfillAtlasCreditsInvoice } = await import(
+      "@/lib/site-builder/ai/fulfill"
+    );
+    return fulfillAtlasCreditsInvoice(invoice.id);
   }
 
   // Renovação mensal da hospedagem: avança o ciclo e, se estava suspenso, volta ao ar.

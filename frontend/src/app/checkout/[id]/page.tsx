@@ -17,6 +17,7 @@ import {
 import { db } from "@/lib/db";
 import { type Invoice, pgInvoice, pgPlan } from "@/lib/db/schema";
 import { isEmailProInvoice } from "@/lib/email-pro/shared";
+import { isAtlasCreditsInvoice } from "@/lib/site-builder/ai/shared";
 import { isExclusivityInvoice } from "@/lib/template-exclusivity/shared";
 import CheckoutClient from "./checkout-client";
 
@@ -92,6 +93,7 @@ export default async function CheckoutPage({
   }
 
   let reference = invoice.reference;
+  const isAtlasCredits = isAtlasCreditsInvoice(invoice);
 
   if (isEmailProInvoice(invoice)) {
     // E-mail profissional também é `subscription` sem plano: a referência é `EMAIL-<id>`.
@@ -100,6 +102,9 @@ export default async function CheckoutPage({
     // Exclusividade de template também é fatura `subscription`, mas a referência é `EXCL-<id>`, não um plano:
     // buscar plano por ela derruba a página (plans.id é uuid). Mostra a descrição da fatura.
     reference = invoice.description || "Exclusividade de template";
+  } else if (isAtlasCredits) {
+    // Atlas Créditos (`ATLAS-CREDITS-…`) também não é plano: mostra a descrição da fatura.
+    reference = invoice.description || "Atlas Créditos";
   } else if (invoice.type === "subscription") {
     const plan = await db.query.pgPlan.findFirst({
       where: eq(pgPlan.id, reference),
@@ -156,7 +161,11 @@ export default async function CheckoutPage({
       initialStep={initialStep}
       invoice={invoice as Invoice}
       isAnnualVps={isAnnualVps}
-      pixEnabled={isExclusivityInvoice(invoice) || isEmailProInvoice(invoice)}
+      pixEnabled={
+        isAtlasCredits ||
+        isExclusivityInvoice(invoice) ||
+        isEmailProInvoice(invoice)
+      }
       reference={reference}
       user={user ? { id: user.id, organization: user.organization } : null}
     />

@@ -15,6 +15,7 @@ import {
   canUseWordpressTemplates,
   requireBuilderUser,
 } from "@/lib/site-builder/access";
+import { canUseAiBuilder } from "@/lib/site-builder/ai/gate";
 import { isSubaccount } from "@/lib/site-builder/members";
 import { templateThumb } from "@/lib/site-builder/template-thumbs";
 import {
@@ -109,7 +110,11 @@ export default async function NewSitePage() {
       step={1}
     >
       <div className="flex-1 overflow-auto px-5 pt-9 pb-20 md:px-10">
-        <TemplateGallery devAvailable={devAvailable} templates={templates} />
+        <TemplateGallery
+          aiAvailable={canUseAiBuilder(user)}
+          devAvailable={devAvailable}
+          templates={templates}
+        />
       </div>
     </Frame>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
-import { Crown, Eye, Lock, Search } from "lucide-react";
+import { Bot, Crown, Eye, Lock, Search } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { formatBrl } from "@/lib/template-exclusivity/rules";
@@ -55,9 +55,12 @@ function cardFrame(state?: ExclusivityView): string {
 const DEV_KEY = "sb-dev-mode";
 
 export default function TemplateGallery({
+  aiAvailable = false,
   devAvailable = false,
   templates: allTemplates,
 }: {
+  /** Criador com IA, em teste: só o admin master vê o botão. */
+  aiAvailable?: boolean;
   /** Admin master e quem ele liberou: mostra a chave do modo Dev (editar os templates de demonstração). */
   devAvailable?: boolean;
   templates: GalleryTemplate[];
@@ -184,6 +187,15 @@ export default function TemplateGallery({
           </Link>
           .
         </p>
+        {aiAvailable && (
+          <Link
+            className="mt-2 inline-flex w-fit items-center gap-2 rounded-full bg-[#1d1c1a] px-4 py-2.5 font-medium text-[#d6f34a] text-[13px] transition-opacity hover:opacity-85"
+            href="/criador-de-sites/novo/ia"
+          >
+            <Bot className="size-4" />
+            Criar conversando com a IA
+          </Link>
+        )}
       </div>
 
       {hasWordpress ? (

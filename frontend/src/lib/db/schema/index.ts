@@ -1,4 +1,5 @@
 export * from "./tables/affiliate";
+export * from "./tables/ai-builder";
 export * from "./tables/authjs";
 export * from "./tables/cache";
 export * from "./tables/card";
