@@ -180,6 +180,20 @@ export const postSlotId = (key: "postInline" | "postSide") => `posts|@${key}`;
 export const slotPlace = (slotId: string) =>
   slotId.slice(0, Math.max(0, slotId.indexOf("|")));
 
+/** As laterais de uma coluna: `…:side2`, `…:side3`, `…:side4`… (a 1ª é `…:side`). */
+const SIDE_SPOT = /^(.+):side(\d+)$/;
+
+/**
+ * Tipo de um espaço extra da coluna lateral (2º, 3º, 4º… anúncio) que não está em tipo nenhum: o da 1ª lateral da
+ * mesma coluna. A coluna do feed de notícias completa a altura com mais espaços conforme a página; eles mostram os
+ * anúncios do 1º (cada um começando num diferente), sem precisar pôr cada espaço novo num tipo.
+ */
+function columnType(m: AdManager, slotId: string): AdType | null {
+  const hit = SIDE_SPOT.exec(slotId);
+  if (!hit || Number(hit[2]) < 2) return null;
+  return typeOfSlot(m, `${hit[1]}:side`) ?? null;
+}
+
 /** Quantos anúncios usam o tipo (anúncio "grupo" que aparece nos espaços dele). */
 export const adsOfType = (m: AdManager, typeId: string) =>
   m.ads.filter(a => a.typeId === typeId).length;
@@ -232,7 +246,7 @@ export function slotAds(
   const fixed =
     [...ads].reverse().find(a => a.mode === "avulso" && a.slotId === slotId) ??
     null;
-  const type = typeOfSlot(m, slotId) ?? null;
+  const type = typeOfSlot(m, slotId) ?? columnType(m, slotId);
   const place = slotPlace(slotId);
   const rotation =
     fixed || !type

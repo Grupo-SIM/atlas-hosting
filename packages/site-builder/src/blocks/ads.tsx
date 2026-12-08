@@ -206,6 +206,29 @@ export const sideAdCount = (
   return raw === "3" ? 3 : raw === "2" ? 2 : 1;
 };
 
+/**
+ * Até quantos anúncios a coluna lateral do feed de notícias desenha para completar a altura ao lado das notícias (os
+ * que não cabem ficam fora da vista). Do 4º em diante, o espaço usa os anúncios do 1º da mesma coluna.
+ */
+export const SIDE_FIT_MAX = 6;
+
+/**
+ * Chave e nome do espaço de cada anúncio da coluna lateral, na ordem: `side`, `side2`, `side3` e, depois, espaços
+ * `side4`, `side5`… (chave `side3`, que só serve para a mídia antiga; o id do espaço vem do nome).
+ */
+export const sideAdKeys = (
+  count: number
+): { slot: "side" | "side2" | "side3"; spot?: string }[] =>
+  Array.from({ length: count }, (_, n) =>
+    n === 0
+      ? { slot: "side" as const }
+      : n === 1
+        ? { slot: "side2" as const }
+        : n === 2
+          ? { slot: "side3" as const }
+          : { slot: "side3" as const, spot: `side${n + 1}` }
+  );
+
 export const SIDE_COUNT_OPTIONS = [
   { label: "1 anúncio na lateral direita", value: "1" },
   { label: "2 anúncios na lateral direita", value: "2" },

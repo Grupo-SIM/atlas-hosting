@@ -125,6 +125,10 @@ export function slotPlaces(site: Site): SlotPlace[] {
 
 const SIDE_ORDER: Record<string, number> = { side: 1, side2: 2, side3: 3 };
 
+/** Posição na coluna da direita: pelo nome do espaço (`…:side4` = 4ª, a coluna do feed completa a altura) ou a chave. */
+const sidePosition = (id: string, key: string): number =>
+  Number(/:side(\d+)$/.exec(id)?.[1] ?? 0) || SIDE_ORDER[key] || 0;
+
 /** Espaço de dentro do texto dos posts (o mesmo em todos os posts), com a regra de agora em "onde fica". */
 function postSlot(site: Site, key: "postInline" | "postSide"): AdSlot {
   const rule = postAdsRule(site, undefined, layoutPostAds(site));
@@ -208,8 +212,8 @@ export function scanSlots(
           : next?.dataset.blockType
             ? `antes de “${labelOf(next.dataset.blockType)}”`
             : "no fim da página";
-      } else if (format === "lateral" && SIDE_ORDER[key]) {
-        where = `coluna da direita, ${SIDE_ORDER[key]}ª posição`;
+      } else if (format === "lateral" && sidePosition(id, key)) {
+        where = `coluna da direita, ${sidePosition(id, key)}ª posição`;
       } else {
         where = type ? labelOf(type) : "";
       }

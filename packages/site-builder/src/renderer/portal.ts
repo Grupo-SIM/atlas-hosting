@@ -20,6 +20,13 @@ const S = ".sb.sb-pt";
 const SEARCH_ICON =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E\")";
 
+/**
+ * Coluna lateral do feed embaixo das notícias (tela estreita): sem completar a altura, só os anúncios escolhidos, um
+ * embaixo do outro. Na tela larga, a coluna mostra quantos anúncios cabem ao lado das notícias (`data-fit`).
+ */
+const sideStacked = (scope: string) =>
+  `${scope} .sb-news-sidecol[data-fit]{align-self:auto}${scope} .sb-news-sideads{flex:none;position:static}${scope} .sb-news-sideads-in{position:static;flex-wrap:nowrap;overflow:visible}${scope} .sb-news-sideads-in::before{display:none}${scope} .sb-news-sidead[data-extra]{display:none}`;
+
 const mobile = (scope: string) => `
 ${scope} .sb-news-front,${scope} .sb-news-feedwrap{grid-template-columns:1fr}
 ${scope} .sb-news-sidecol[data-flow]{height:auto}
@@ -180,6 +187,14 @@ ${S} .sb-shorts-ad>.sb-ad{padding-top:32px}
 @media (max-width:1000px){${S} .sb-shorts-ad{grid-template-columns:minmax(0,1fr)}${S} .sb-shorts-ad>.sb-ad{padding-top:16px;max-width:347px;margin-inline:auto}${S} .sb-news-feedwrap>.sb-news-sidecol{max-width:347px;margin-inline:auto}}
 ${S} .sb-news-sidecol[data-flow]{position:relative;z-index:2;height:0;overflow:visible}
 @media (max-width:1000px){${S} .sb-news-sidecol[data-flow]{height:auto}}
+${S} .sb-news-sidecol[data-fit]{align-self:stretch}
+${S} .sb-news-sideads{flex:1 1 0;min-height:0;position:relative}
+${S} .sb-news-sideads-in{position:absolute;inset:0;flex-wrap:wrap;align-content:flex-start;column-gap:64px;overflow:hidden}
+${S} .sb-news-sideads-in::before{content:"";width:100%;height:0;margin-bottom:-16px}
+${S} .sb-news-sidead{width:100%;flex:none}
+${S} .sb-news-sidead[data-extra]{display:block}
+@media (max-width:1000px){${sideStacked(S)}}
+${sideStacked(`${S}.sb-narrow`)}
 ${S} .sb-shorts-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
 ${S} .sb-shorts h2{margin:0;font-size:clamp(1.7rem,2.6vw,2.25rem);font-weight:300;letter-spacing:-.01em}
 ${S} .sb-shorts-nav{display:flex;gap:22px}

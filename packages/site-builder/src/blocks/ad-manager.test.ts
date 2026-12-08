@@ -401,3 +401,46 @@ describe("excluir tipo de espaço", () => {
     expect(removeAdType(m, "nao-existe")).toBeNull();
   });
 });
+
+describe("coluna lateral do feed completa a altura com anúncios", () => {
+  test("espaços extras (4º, 5º…) usam o tipo da 1ª lateral da coluna; os além da escolha ficam marcados", () => {
+    const { home, site } = portal();
+    const page = site.pages.find(p => p.id === home);
+    if (!page) throw new Error("home");
+    page.blocks = [
+      { id: "nf", props: { limit: 8, skip: 0 }, type: "newsFeed" },
+    ];
+    const s = (spot: string) => `page:${home}|nf:${spot}`;
+    const m: AdManager = {
+      ads: [
+        ad({ format: "lateral", id: "L1", src: "https://img/lat-um.png" }),
+        ad({ format: "lateral", id: "L2", src: "https://img/lat-dois.png" }),
+      ],
+      types: [
+        { format: "lateral", id: "T1", name: "Tipo 1", slots: [s("side")] },
+      ],
+    };
+    site.theme = {
+      ...site.theme,
+      adManager: serializeAdManager(m),
+      adsSide: "2",
+    };
+    // fora da coluna (sem tipo, sem coluna) continua vazio; o 4º e o 2º herdam o tipo da 1ª
+    expect(slotAds(m, s("side4")).rotation.map(a => a.id)).toEqual([
+      "L1",
+      "L2",
+    ]);
+    expect(slotAds(m, s("side2")).type?.id).toBe("T1");
+    expect(slotAds(m, `page:${home}|outro:banner`).type).toBeNull();
+
+    const html = renderToStaticMarkup(
+      createElement(SiteRenderer, { path: "/", site })
+    );
+    const boxes = html.split('class="sb-news-sidead"').length - 1;
+    expect(boxes).toBe(6);
+    // escolhidos: 2; os outros 4 só aparecem se couberem ao lado das notícias
+    expect(html.match(/class="sb-news-sidead" data-extra=""/g)?.length).toBe(4);
+    const fourth = html.slice(html.indexOf(`data-ad-slot="${s("side4")}"`));
+    expect(fourth.slice(0, 2000)).toContain("lat-");
+  });
+});

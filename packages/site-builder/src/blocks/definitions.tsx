@@ -10,7 +10,9 @@ import {
   adsEnabled,
   postAdHasMedia,
   postAdsRule,
+  SIDE_FIT_MAX,
   sideAdCount,
+  sideAdKeys,
 } from "./ads.js";
 import { areaflixBlocks } from "./areaflix.js";
 import { atlasBlocks } from "./atlas.js";
@@ -2281,6 +2283,9 @@ const newsFeed = defineBlock(
       const popularCat =
         p.fromCategory === "yes" ? ctx.current.category?.id : undefined;
       const sideCount = sideAdCount(ctx.site.theme, p.sideAds);
+      // A coluna completa sozinha com anúncios conforme a altura das notícias (com ela "continuando" sobre os blocos
+      // de baixo, não há altura para medir: ficam só os escolhidos).
+      const fit = adsEnabled(ctx) && p.sideFlow !== "yes";
       // No editor, clicar num número do ranking abre os campos de cor, tamanho e fonte dos números.
       const rankField =
         ctx.mode === "edit"
@@ -2325,6 +2330,7 @@ const newsFeed = defineBlock(
             <div
               className="sb-news-sidecol"
               data-ads={String(sideCount)}
+              data-fit={fit ? "" : undefined}
               data-flow={p.sideFlow === "yes" ? "" : undefined}
             >
               <aside
@@ -2368,27 +2374,47 @@ const newsFeed = defineBlock(
                   </template>
                 </ol>
               </aside>
-              {(["side", "side2", "side3"] as const)
-                .slice(0, sideCount)
-                .map((slot, n) => (
+              {fit ? (
+                // Os anúncios ocupam só a altura que sobra ao lado das notícias: cabem mais numa página com muitas
+                // notícias, menos (ou nenhum) numa com poucas — nunca deixam buraco do lado das notícias. Os que não
+                // cabem ficam fora da vista (CSS, `.sb-news-sideads`); no celular, só os escolhidos.
+                <div className="sb-news-sideads">
+                  <div className="sb-news-sideads-in">
+                    {sideAdKeys(SIDE_FIT_MAX).map((ad, n) => (
+                      <div
+                        className="sb-news-sidead"
+                        data-extra={n >= sideCount ? "" : undefined}
+                        key={ad.spot ?? ad.slot}
+                      >
+                        <AdBox
+                          ctx={ctx}
+                          items={n === 0 ? p.adItems : []}
+                          label="Publicidade"
+                          link={n === 0 ? p.adLink : ""}
+                          offset={n}
+                          seconds={p.adSeconds}
+                          size="side"
+                          slot={ad.slot}
+                          spot={ad.spot}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                sideAdKeys(sideCount).map((ad, n) => (
                   <AdBox
                     ctx={ctx}
                     items={n === 0 ? p.adItems : []}
-                    key={slot}
+                    key={ad.slot}
                     label="Publicidade"
                     link={n === 0 ? p.adLink : ""}
                     seconds={p.adSeconds}
                     size="side"
-                    slot={slot}
+                    slot={ad.slot}
                   />
-                ))}
-              {ctx.mode === "edit" && adsEnabled(ctx) && sideCount < 3 ? (
-                <div className="sb-ad-more">
-                  ＋ Quer mais anúncios nesta coluna? Clique em um anúncio acima
-                  e escolha quantos (até 3). Vale para todas as páginas. Este
-                  aviso só aparece no editor.
-                </div>
-              ) : null}
+                ))
+              )}
             </div>
           ) : null}
           {p.showSide === "no" && p.sideAd !== "none" && adsEnabled(ctx) ? (

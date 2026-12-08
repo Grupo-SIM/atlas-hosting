@@ -104,6 +104,8 @@ export const siteCss = `
 .sb-news-sidecol[data-ads="2"] .sb-ad-side .sb-ad-box{aspect-ratio:1}
 .sb-news-sidecol[data-ads="3"] .sb-ad-side .sb-ad-box{aspect-ratio:300/250}
 .sb-news-sidecol .sb-ad{padding-block:0}
+.sb-news-sideads-in{display:flex;flex-direction:column;gap:16px}
+.sb-news-sidead[data-extra]{display:none}
 .sb-colpage-head{display:flex;align-items:center;gap:24px;margin-bottom:40px}
 .sb-colpage-photo{width:112px;height:112px;flex:none;border-radius:50%;object-fit:cover;overflow:hidden;min-height:0}
 .sb-colpage-name{margin:0 0 8px;font-size:clamp(1.6rem,3vw,2.2rem);line-height:1.1}
