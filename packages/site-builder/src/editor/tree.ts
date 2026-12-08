@@ -755,12 +755,17 @@ export function clearElementOrders(site: Site, blockId: string): Site {
 export function setElementOrders(
   site: Site,
   blockId: string,
-  orders: { order: number; path: string }[],
+  orders: {
+    order: number;
+    path: string;
+    /** Estilo junto da ordem (ex.: a largura de antes, quando o pai vira coluna flex). */
+    patch?: Record<string, string | number | undefined>;
+  }[],
   parent?: { patch: Record<string, string | number | undefined>; path: string }
 ): Site {
   let next = site;
-  for (const { order, path } of orders)
-    next = updateElementStyle(next, blockId, path, { order });
+  for (const { order, patch, path } of orders)
+    next = updateElementStyle(next, blockId, path, { ...patch, order });
   if (parent) {
     next = parent.path
       ? updateElementStyle(next, blockId, parent.path, parent.patch)

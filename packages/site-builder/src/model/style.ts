@@ -1,6 +1,8 @@
 /** Estilo por bloco, editado no painel de propriedades. Só estas propriedades CSS são aceitas. */
 export const BLOCK_STYLE_KEYS = [
   "alignItems",
+  // Alinhamento de um item na coluna flex que as setinhas criam (mantém o botão do tamanho e no lado de antes).
+  "alignSelf",
   "animation",
   "aspectRatio",
   "background",

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Block, Site } from "../model/index.js";
 import { stepOrder } from "./move-step.js";
-import { stepBlock } from "./tree.js";
+import { setElementOrders, stepBlock } from "./tree.js";
 
 describe("stepOrder", () => {
   test("troca com o vizinho de cima ou de baixo", () => {
@@ -82,5 +82,40 @@ describe("stepBlock (setinhas do bloco)", () => {
     expect(
       stepBlock(s, "x", 1).pages[0]?.blocks[1]?.children?.map(b => b.id)
     ).toEqual(["y", "x"]);
+  });
+});
+
+describe("setElementOrders", () => {
+  test("grava a ordem com o estilo que mantém o item como era, e o pai vira coluna flex", () => {
+    const s = {
+      categories: [],
+      categoryLayout: [],
+      footer: [],
+      header: [],
+      pages: [
+        {
+          blocks: [{ id: "m", props: {}, type: "text" }],
+          id: "home",
+          slug: "",
+          title: "Início",
+        },
+      ],
+      postLayout: [],
+      posts: [],
+      theme: {},
+    } as unknown as Site;
+    const next = setElementOrders(
+      s,
+      "m",
+      [
+        { order: 0, patch: { width: "100%" }, path: "1.2" },
+        { order: 1, path: "1.1" },
+      ],
+      { patch: { display: "flex", flexDirection: "column" }, path: "1" }
+    );
+    const st = next.pages[0]?.blocks[0]?.elStyles ?? {};
+    expect(st["1.2"]).toMatchObject({ order: 0, width: "100%" });
+    expect(st["1.1"]).toMatchObject({ order: 1 });
+    expect(st["1"]).toMatchObject({ display: "flex", flexDirection: "column" });
   });
 });

@@ -340,7 +340,13 @@ sem `hidden`, sem `place` e com caixa no canvas — trocar com um oculto ou vazi
 um contêiner, sai dele (antes/depois do contêiner). Só no começo/fim da raiz (página, layout) avisa. O Subir/Descer do
 painel usa o mesmo caminho. "Aparece" é `hasSize` (largura e altura > 1px), também para os irmãos do item: uma caixa
 vazia de altura zero ao lado da grade do `categoryGrid` (`.sb-align-center`) virava vizinha e a seta trocava com ela
-sem mudar nada. Escrita no canvas aberta (`inlineEdit`) esconde as setas; trocar a seleção para outro bloco sem tirar o
+sem mudar nada. Irmão do item só conta se está no fluxo (`inFlow`: sem `position: absolute/fixed` — as bolinhas de
+um carrossel ou um enfeite por cima não mudam de lugar com o `order`) e com conteúdo (`neighbor`: texto, mídia, ícone,
+campo ou imagem de fundo — bolinhas de slider e espaçadores vazios não contam). "Lado a lado" (sem setas) exige que o
+irmão esteja na mesma altura **e** ao lado; um título com margem negativa encostando na grade não conta. Quando o pai é comum e vira coluna flex,
+`keepInColumn` mede os filhos já em coluna e grava junto da ordem o que mantém cada um como era: `width: 100%` (ou
+`calc(100% - padding)`) para o que encolheu (largura automática com `margin: auto` — o mapa ficava estreito) e
+`alignSelf` (na lista de `BLOCK_STYLE_KEYS`) para o que esticou (botão em linha). Escrita no canvas aberta (`inlineEdit`) esconde as setas; trocar a seleção para outro bloco sem tirar o
 foco do texto (Camadas, teclado) termina a escrita, e o fim dela redesenha a seleção. Teste no navegador:
 `[data-layer-id]` nas linhas das Camadas seleciona um bloco.
 

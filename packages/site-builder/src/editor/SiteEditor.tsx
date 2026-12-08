@@ -561,6 +561,84 @@ const hasSize = (x: HTMLElement) => {
   return r.width > 1 && r.height > 1;
 };
 
+/**
+ * Vizinho de verdade para as setinhas: ocupa espaço e está no fluxo. Um item posicionado por cima (`absolute`/`fixed`:
+ * as bolinhas de um carrossel, um desenho de enfeite) não muda de lugar com o `order`, então trocar com ele não fazia nada.
+ */
+const inFlow = (x: HTMLElement) =>
+  hasSize(x) && !/^(absolute|fixed)$/.test(getComputedStyle(x).position);
+
+const CONTENT = "img,video,iframe,svg,picture,canvas,input,textarea,select";
+/**
+ * Vizinho que a pessoa reconhece: tem texto, mídia, ícone, campo ou imagem de fundo. Uma peça vazia (as bolinhas de um
+ * slider, um divisor) ao lado do item não conta: trocar com ela só fazia as bolinhas pularem para o outro lado.
+ */
+const neighbor = (x: HTMLElement) =>
+  inFlow(x) &&
+  (Boolean(x.textContent?.trim()) ||
+    x.matches(CONTENT) ||
+    x.querySelector(CONTENT) !== null ||
+    getComputedStyle(x).backgroundImage !== "none");
+
+/**
+ * O pai comum (não flex/grid) vai virar uma coluna flex para o CSS `order` valer. Numa coluna flex, filho centralizado
+ * com margem automática encolhe até o conteúdo (um mapa ficava estreito) e filho em linha (botão) estica: mede cada
+ * filho com o pai já em coluna e devolve o estilo que mantém a largura e o alinhamento de antes.
+ */
+function keepInColumn(
+  parent: HTMLElement,
+  kids: HTMLElement[]
+): Map<HTMLElement, Record<string, string>> {
+  const box = parent.getBoundingClientRect();
+  const ps = getComputedStyle(parent);
+  const left =
+    box.left +
+    Number.parseFloat(ps.paddingLeft) +
+    Number.parseFloat(ps.borderLeftWidth);
+  const right =
+    box.right -
+    Number.parseFloat(ps.paddingRight) -
+    Number.parseFloat(ps.borderRightWidth);
+  const before = kids.map(k => k.getBoundingClientRect());
+  const old = parent.getAttribute("style");
+  parent.style.setProperty("display", "flex", "important");
+  parent.style.setProperty("flex-direction", "column", "important");
+  const after = kids.map(k => k.getBoundingClientRect().width);
+  if (old === null) parent.removeAttribute("style");
+  else parent.setAttribute("style", old);
+  const out = new Map<HTMLElement, Record<string, string>>();
+  kids.forEach((k, i) => {
+    const was = before[i];
+    const now = after[i];
+    if (!was || now === undefined || Math.abs(now - was.width) <= 1) return;
+    if (now > was.width) {
+      // Esticou (era em linha ou do tamanho do conteúdo): fica do tamanho de antes, no mesmo lado.
+      const gapL = was.left - left;
+      const gapR = right - was.right;
+      out.set(k, {
+        alignSelf:
+          Math.abs(gapL - gapR) <= 2
+            ? "center"
+            : gapL < gapR
+              ? "flex-start"
+              : "flex-end",
+      });
+      return;
+    }
+    // Encolheu (largura automática com margem automática): volta a ocupar a linha, até o `max-width` dele.
+    const cs = getComputedStyle(k);
+    const pad =
+      cs.boxSizing === "border-box"
+        ? 0
+        : Number.parseFloat(cs.paddingLeft) +
+          Number.parseFloat(cs.paddingRight) +
+          Number.parseFloat(cs.borderLeftWidth) +
+          Number.parseFloat(cs.borderRightWidth);
+    out.set(k, { width: pad ? `calc(100% - ${pad}px)` : "100%" });
+  });
+  return out;
+}
+
 interface InlineEdit {
   el: HTMLElement;
   finish: (commit: boolean) => void;
@@ -1734,7 +1812,7 @@ export function SiteEditor({
       Array.from(x.parentElement?.children ?? []).filter(
         c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
       ) as HTMLElement[];
-    const shown = hasSize;
+    const shown = neighbor;
     while (
       el !== node &&
       siblingsOf(el).filter(shown).length < 2 &&
@@ -1743,11 +1821,16 @@ export function SiteEditor({
       el = el.parentElement;
     if (el === node) return { kind: "block" };
     const r = el.getBoundingClientRect();
-    // Vizinho lado a lado (colunas, grade): a ordem mexeria nas colunas, não em cima/embaixo — sem setas.
+    // Vizinho lado a lado (colunas, grade): a ordem mexeria nas colunas, não em cima/embaixo — sem setas. Lado a lado
+    // = na mesma altura e um ao lado do outro; um título com margem negativa que encosta na grade de cima não conta.
     const sideBySide = siblingsOf(el).some(x => {
       if (x === el || !shown(x)) return false;
       const b = x.getBoundingClientRect();
-      return b.top < r.bottom - 1 && r.top < b.bottom - 1;
+      return (
+        b.top < r.bottom - 1 &&
+        r.top < b.bottom - 1 &&
+        (b.left >= r.right - 1 || b.right <= r.left + 1)
+      );
     });
     if (sideBySide) return null;
     // Ordem visual de hoje (CSS `order` salvo, senão a do DOM), igual ao arrasto.
@@ -1803,7 +1886,7 @@ export function SiteEditor({
       return;
     }
     const { el, items, node } = scope;
-    const order = stepOrder(items, el, dir, hasSize);
+    const order = stepOrder(items, el, dir, neighbor);
     if (!order) {
       stepSelectedBlock(dir, true);
       return;
@@ -1812,11 +1895,16 @@ export function SiteEditor({
     if (!parent) return;
     // A ordem (CSS `order`) só vale em flex ou grid: num pai comum, ele vira uma coluna flex (como no arrasto).
     const convert = !/flex|grid/.test(getComputedStyle(parent).display);
+    const keep = convert ? keepInColumn(parent, items.filter(inFlow)) : null;
     edit(
       setElementOrders(
         site,
         selected.id,
-        order.map((x, k) => ({ order: k, path: pathWithin(x, node) })),
+        order.map((x, k) => ({
+          order: k,
+          patch: keep?.get(x),
+          path: pathWithin(x, node),
+        })),
         convert
           ? {
               patch: { display: "flex", flexDirection: "column" },
