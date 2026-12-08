@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { defineBlock } from "./define.js";
-import { href, Img, newTab, SocialIcon, safeUrl } from "./helpers.js";
+import {
+  DropCaret,
+  DropMenu,
+  href,
+  Img,
+  menuSubs,
+  newTab,
+  SocialIcon,
+  safeUrl,
+} from "./helpers.js";
 import {
   albumOf,
   anchorHref,
@@ -72,16 +81,30 @@ const vvNav = defineBlock(
               {p.logo ? <Img alt="" src={p.logo} /> : null}
             </a>
             <ul className="vv-menu">
-              {items.map(m => (
-                <li key={m.href + m.label}>
-                  <a
-                    aria-current={isCurrent(ctx, m.href) ? "page" : undefined}
-                    href={anchorHref(ctx, m.href)}
+              {items.map(m => {
+                const subs = menuSubs(ctx.site, m);
+                return (
+                  <li
+                    className={subs.length ? "sb-dd" : undefined}
+                    key={m.href + m.label}
                   >
-                    {m.label}
-                  </a>
-                </li>
-              ))}
+                    <a
+                      aria-current={isCurrent(ctx, m.href) ? "page" : undefined}
+                      href={anchorHref(ctx, m.href)}
+                    >
+                      {m.label}
+                      {subs.length ? <DropCaret /> : null}
+                    </a>
+                    {subs.length ? (
+                      <DropMenu
+                        ctx={ctx}
+                        items={subs}
+                        to={url => anchorHref(ctx, url)}
+                      />
+                    ) : null}
+                  </li>
+                );
+              })}
               <li>
                 <a className="vv-menu-cta" href={reserve} {...newTab(reserve)}>
                   {p.reserveLabel}
@@ -110,11 +133,24 @@ const vvNav = defineBlock(
               <VvIcon name="close" />
             </label>
             <ul>
-              {items.map(m => (
-                <li key={m.href + m.label}>
-                  <a href={anchorHref(ctx, m.href)}>{m.label}</a>
-                </li>
-              ))}
+              {items.map(m => {
+                const subs = menuSubs(ctx.site, m);
+                return (
+                  <li
+                    className={subs.length ? "sb-dd" : undefined}
+                    key={m.href + m.label}
+                  >
+                    <a href={anchorHref(ctx, m.href)}>{m.label}</a>
+                    {subs.length ? (
+                      <DropMenu
+                        ctx={ctx}
+                        items={subs}
+                        to={url => anchorHref(ctx, url)}
+                      />
+                    ) : null}
+                  </li>
+                );
+              })}
               <li>
                 <a
                   className="vv-btn vv-btn-blue"

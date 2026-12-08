@@ -1,7 +1,16 @@
 import type { CSSProperties } from "react";
 import { z } from "zod";
 import { defineBlock } from "./define.js";
-import { href, Img, newTab, SocialIcon, safeUrl } from "./helpers.js";
+import {
+  DropCaret,
+  DropMenu,
+  href,
+  Img,
+  menuSubs,
+  newTab,
+  SocialIcon,
+  safeUrl,
+} from "./helpers.js";
 import { SiCar } from "./sim-lib.js";
 import {
   anchorHref,
@@ -115,21 +124,35 @@ const frHeader = defineBlock(
     label: "Cabeçalho (Frescor)",
     render: (p, ctx) => {
       const items = ctx.site.menu.filter(m => !m.dynamic);
-      const pill = (m: { href: string; label: string }) => (
-        <li key={m.href + m.label}>
-          <a
-            aria-current={isCurrent(ctx, m.href) ? "page" : undefined}
-            className={
-              m.label === p.highlight && p.highlight
-                ? "fr-pill is-cta"
-                : "fr-pill"
-            }
-            href={anchorHref(ctx, m.href)}
+      const pill = (m: (typeof items)[number]) => {
+        const subs = menuSubs(ctx.site, m);
+        return (
+          <li
+            className={subs.length ? "sb-dd" : undefined}
+            key={m.href + m.label}
           >
-            {m.label}
-          </a>
-        </li>
-      );
+            <a
+              aria-current={isCurrent(ctx, m.href) ? "page" : undefined}
+              className={
+                m.label === p.highlight && p.highlight
+                  ? "fr-pill is-cta"
+                  : "fr-pill"
+              }
+              href={anchorHref(ctx, m.href)}
+            >
+              {m.label}
+              {subs.length ? <DropCaret /> : null}
+            </a>
+            {subs.length ? (
+              <DropMenu
+                ctx={ctx}
+                items={subs}
+                to={url => anchorHref(ctx, url)}
+              />
+            ) : null}
+          </li>
+        );
+      };
       return (
         <div className="fr-head">
           {/* biome-ignore lint/correctness/useUniqueElementIds: o botão e o fundo do menu usam label for=id; há um menu por página */}

@@ -331,7 +331,11 @@ const site: Site = {
   header: [
     block("mrHeader", { logo: IMG.logo, logoAlt: BRAND.name, logoUrl: "/" }),
   ],
-  menu: MENU.map(m => ({ href: m.href, label: m.label })),
+  menu: MENU.map(m => ({
+    ...(m.children ? { children: m.children.map(c => ({ ...c })) } : {}),
+    href: m.href,
+    label: m.label,
+  })),
   name: BRAND.name,
   pages: [
     home,

@@ -738,6 +738,21 @@ export function ContentPanel({
   );
 }
 
+/** Subitens do menu do site (submenu do cabeçalho); o item automático "Categorias" usa as categorias. */
+const MENU_SUBS: SubLinks<Site["menu"][number]> = {
+  from: l => ({ href: l.url, label: l.label }),
+  get: m =>
+    m.dynamic
+      ? null
+      : (m.children ?? []).map(c => ({ label: c.label, url: c.href })),
+  set: (m, kids) => {
+    const { children: _, ...rest } = m;
+    return kids.length
+      ? { ...rest, children: kids.map(k => ({ href: k.url, label: k.label })) }
+      : rest;
+  },
+};
+
 /**
  * Aba Menu: as listas que o cabeçalho e o rodapé mostram de verdade (`menuPlaces`). Com os dois no menu do site,
  * uma lista só; quando um deles tem lista própria (faixa do topo em "Lista própria", rodapé personalizado), uma por
@@ -788,6 +803,7 @@ function MenuSection({
                 }
                 set={(m, v) => ({ ...m, href: v.url, label: v.label })}
                 site={site}
+                subs={MENU_SUBS}
               />
             </section>
           );
@@ -913,6 +929,15 @@ function LinkField({
   );
 }
 
+/** Como ler e gravar os subitens de um item da lista (só o menu do site tem submenu). */
+interface SubLinks<T> {
+  /** Subitem que vira item principal. */
+  from: (link: OwnLink) => T;
+  /** Subitens do item; `null` = automáticos (o item "Categorias" mostra as categorias do site). */
+  get: (item: T) => OwnLink[] | null;
+  set: (item: T, kids: OwnLink[]) => T;
+}
+
 /** Lista de links editável (texto, link, ordem, remover, adicionar), para o menu do site e para as listas próprias. */
 function LinkListEditor<T>({
   addLabel,
@@ -923,6 +948,7 @@ function LinkListEditor<T>({
   onChange,
   set,
   site,
+  subs,
 }: {
   addLabel: string;
   get: (item: T) => OwnLink;
@@ -934,6 +960,8 @@ function LinkListEditor<T>({
   onChange: (next: T[], meta: EditMeta, base?: Site) => void;
   set: (item: T, value: OwnLink) => T;
   site: Site;
+  /** Com isto cada item ganha a lista de subitens (submenu) e os botões de virar subitem / item principal. */
+  subs?: SubLinks<T>;
 }) {
   const move = (i: number, by: -1 | 1) => {
     const copy = [...items];
@@ -1009,6 +1037,19 @@ function LinkListEditor<T>({
                 Remover
               </button>
             </div>
+            {subs ? (
+              <SubLinkList
+                index={i}
+                item={item}
+                items={items}
+                name={name}
+                onChange={onChange}
+                site={site}
+                subs={subs}
+                value={v}
+                view={get}
+              />
+            ) : null}
           </div>
         );
       })}
@@ -1025,6 +1066,164 @@ function LinkListEditor<T>({
         {addLabel}
       </button>
     </>
+  );
+}
+
+/**
+ * Subitens de um item do menu (o submenu que abre no cabeçalho): texto, link, ordem, remover, "+ Subitem" e
+ * "← Virar item principal". Num item sem subitens que não é o primeiro, "→ Virar subitem de “anterior”" o põe
+ * dentro do item de cima (como arrastar para a direita no menu do WordPress). Um nível só.
+ */
+function SubLinkList<T>({
+  index,
+  item,
+  items,
+  name,
+  onChange,
+  site,
+  subs,
+  value,
+  view,
+}: {
+  index: number;
+  item: T;
+  items: T[];
+  name: string;
+  onChange: (next: T[], meta: EditMeta, base?: Site) => void;
+  site: Site;
+  subs: SubLinks<T>;
+  value: OwnLink;
+  view: (item: T) => OwnLink;
+}) {
+  const kids = subs.get(item);
+  if (kids === null)
+    return (
+      <p className="sbe-hint">
+        Subitens: as categorias do site (entram sozinhas no submenu).
+      </p>
+    );
+  const prev = index > 0 ? items[index - 1] : undefined;
+  const prevKids = prev === undefined ? null : subs.get(prev);
+  const withKids = (next: OwnLink[]) =>
+    items.map((m, j) => (j === index ? subs.set(m, next) : m));
+  const moveKid = (k: number, by: -1 | 1) => {
+    const copy = [...kids];
+    const [moved] = copy.splice(k, 1);
+    if (moved !== undefined) copy.splice(k + by, 0, moved);
+    onChange(withKids(copy), { label: `${name} · ${value.label} · ordem` });
+  };
+  return (
+    <div className="sbe-subitems">
+      {kids.length ? (
+        <span className="sbe-subitems-h">Subitens (submenu)</span>
+      ) : null}
+      {kids.map((k, ki) => {
+        const patch = (next: OwnLink) =>
+          withKids(kids.map((x, j) => (j === ki ? next : x)));
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: subitens não têm id
+          <div className="sbe-box sbe-subbox" key={ki}>
+            <FieldInput
+              field={{ key: "label", kind: "text", label: "Texto" }}
+              onChange={x =>
+                onChange(patch({ ...k, label: String(x) }), {
+                  key: `${name}-sl-${index}-${ki}`,
+                  label: `${name} · ${value.label} › ${k.label}`,
+                })
+              }
+              value={k.label}
+            />
+            <LinkField
+              label={k.label}
+              onChange={url =>
+                onChange(patch({ ...k, url }), {
+                  key: `${name}-su-${index}-${ki}`,
+                  label: `${name} · ${value.label} › ${k.label}`,
+                })
+              }
+              site={site}
+              value={k.url}
+            />
+            <div className="sbe-list-row">
+              <button
+                disabled={ki === 0}
+                onClick={() => moveKid(ki, -1)}
+                type="button"
+              >
+                ↑
+              </button>
+              <button
+                disabled={ki === kids.length - 1}
+                onClick={() => moveKid(ki, 1)}
+                type="button"
+              >
+                ↓
+              </button>
+              <button
+                className="sbe-btn"
+                onClick={() => {
+                  const next = withKids(kids.filter((_, j) => j !== ki));
+                  next.splice(index + 1, 0, subs.from(k));
+                  onChange(next, {
+                    label: `${name} · “${k.label}” virou item principal`,
+                  });
+                }}
+                title="Sai do submenu e vira um item do menu, logo depois deste"
+                type="button"
+              >
+                ← Item principal
+              </button>
+              <button
+                className="sbe-btn danger"
+                onClick={() =>
+                  onChange(withKids(kids.filter((_, j) => j !== ki)), {
+                    kind: "Removido",
+                    label: `${name} · ${value.label} › ${k.label}`,
+                  })
+                }
+                type="button"
+              >
+                Remover
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      <div className="sbe-list-row">
+        <button
+          className="sbe-btn"
+          onClick={() =>
+            onChange(withKids([...kids, { label: "Novo subitem", url: "/" }]), {
+              kind: "Novo",
+              label: `${name} · ${value.label} › novo subitem`,
+            })
+          }
+          title={`Abre um submenu em “${value.label}” no cabeçalho`}
+          type="button"
+        >
+          + Subitem
+        </button>
+        {prev !== undefined && prevKids !== null && kids.length === 0 ? (
+          <button
+            className="sbe-btn"
+            onClick={() => {
+              const next = items
+                .map((m, j) =>
+                  j === index - 1 ? subs.set(m, [...prevKids, value]) : m
+                )
+                .filter((_, j) => j !== index);
+              onChange(next, {
+                label: `${name} · “${value.label}” virou subitem de “${view(prev).label}”`,
+              });
+            }}
+            title={`Vai para dentro do submenu de “${view(prev).label}” (o item de cima)`}
+            type="button"
+          >
+            → Subitem de “{view(prev).label}”
+          </button>
+        ) : null}
+      </div>
+    </div>
   );
 }
 

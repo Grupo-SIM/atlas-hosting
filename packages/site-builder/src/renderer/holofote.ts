@@ -1,3 +1,4 @@
+import { ddStacked } from "./dropdown.js";
 /**
  * Variante "holofote" (`theme.variant = "holofote"`): portal de famosos e entretenimento, branco/preto/cinza,
  * medido no layout do hugogloss.uol.com.br (tema próprio com Bootstrap 4, sem Elementor); marca e notícias são
@@ -173,8 +174,12 @@ ${S} .hf-smobile-x{display:flex;align-items:center;justify-content:center;width:
 ${S} .hf-menu{height:35px;background:var(--hf-bar)}
 ${S} .hf-menu ul,${S} .hf-drawer ul{display:flex;height:100%;margin:0;padding:0;list-style:none}
 ${S} .hf-menu li{width:100%}
+${ddStacked(`${S} .hf-drawer`)}
 ${S} .hf-menu a{display:flex;align-items:center;justify-content:center;height:100%;color:var(--hf-gray);font-size:.65em;text-transform:uppercase;transition:background .2s}
 ${S} ${SQ}{content:"";display:inline-block;flex:none;width:12px;height:12px;margin-right:5px;border:1px solid var(--hf-gray)}
+${S} .hf-menu .sb-dd-menu a::before,${S} .hf-drawer .sb-dd-menu a::before{display:none}
+${S} .hf-menu .sb-dd-menu a{justify-content:flex-start;height:auto;padding:11px 18px}
+${S} .hf-drawer .sb-dd-menu a{padding:7px 15px 7px 32px;font-size:.9em}
 ${S} .hf-menu a[aria-current=page]::before,${S} .hf-drawer a[aria-current=page]::before{background:radial-gradient(circle,var(--hf-gray) 0 2px,transparent 2.5px)}
 ${S} .hf-menu a:hover,${S} .hf-drawer a:hover{background:var(--hf-hover)}
 ${S} .hf-veil{position:fixed;inset:0;z-index:1050;display:none;background:rgba(0,0,0,.4);opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}

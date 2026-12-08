@@ -1,3 +1,4 @@
+import { ddStacked } from "./dropdown.js";
 /**
  * Variante "seguidores" (`theme.variant = "seguidores"`): blog de marketing claro com roxo `#6F4CCE`, marca-texto
  * amarelo-limão e cabeçalho que some ao rolar, medida no seguidoresemalta.com (WordPress + Elementor). Tudo fica sob
@@ -42,6 +43,7 @@ ${x} .sg-nav{display:none;position:absolute;top:100%;left:0;right:0;flex-directi
 ${x} .sg-nav a{display:block;padding:12px 0;font-size:15px;text-align:center}
 ${x} .sg-nav a:hover{background:#fff}
 ${x} .sg-head>.sb-burger-input:checked~.sg-head-in .sg-nav{display:flex}
+${ddStacked(`${x} .sg-nav`)}
 ${x} .sg-hero-in{flex-direction:column;padding:100px 30px 0}
 ${x} .sg-hero-copy{width:100%;padding-bottom:70px;align-items:center;text-align:center}
 ${x} .sg-hero h1{font-size:50px}

@@ -3,8 +3,11 @@ import { defineBlock } from "./define.js";
 import {
   categoryOf,
   categoryPath,
+  DropCaret,
+  DropMenu,
   href,
   Img,
+  menuSubs,
   postPath,
   SocialIcon,
 } from "./helpers.js";
@@ -85,13 +88,21 @@ const hfHeader = defineBlock(
         url.replace(/\/$/, "") === (ctx.path ?? "").replace(/\/$/, "")
           ? ("page" as const)
           : undefined;
-      const items = ctx.site.menu.map(item => (
-        <li key={item.href + item.label}>
-          <a aria-current={current(item.href)} href={href(ctx, item.href)}>
-            {item.label}
-          </a>
-        </li>
-      ));
+      const items = ctx.site.menu.map(item => {
+        const subs = menuSubs(ctx.site, item);
+        return (
+          <li
+            className={subs.length ? "sb-dd" : undefined}
+            key={item.href + item.label}
+          >
+            <a aria-current={current(item.href)} href={href(ctx, item.href)}>
+              {item.label}
+              {subs.length ? <DropCaret /> : null}
+            </a>
+            {subs.length ? <DropMenu ctx={ctx} items={subs} /> : null}
+          </li>
+        );
+      });
       return (
         <div
           className={dark ? "hf-header hf-dark" : "hf-header"}

@@ -1,3 +1,4 @@
+import { ddStacked } from "./dropdown.js";
 /**
  * Variante "zyrion" (`theme.variant = "zyrion"`): portal de notícias claro e preto, medido no
  * zyrionbrazil.com (Elementor). Cabeçalho em duas faixas (data + redes / barra sticky com busca em tela
@@ -45,12 +46,13 @@ ${x} .zy-right{flex:0 0 47%;justify-content:flex-end}
 ${x} .zy-nav-toggle{display:flex;order:1;width:36px;height:36px;padding:6px;box-sizing:border-box}
 ${x} .zy-search-btn{order:2}
 ${x} .zy-nav{position:absolute;top:79px;left:0;right:0;display:block;max-height:0;overflow:hidden;background:#fff;border:0 solid #fff;box-shadow:0 0 20px rgba(12,8,40,.1);transform:scaleY(0);transform-origin:top;transition:max-height .3s ease,transform .3s ease}
-${x} .zy-nav-input:checked~.zy-nav{max-height:600px;transform:scaleY(1);border-width:8px}
+${x} .zy-nav-input:checked~.zy-nav{max-height:1200px;transform:scaleY(1);border-width:8px}
 ${x} .zy-nav a{display:block;margin:0;padding:10px 32px}
 ${x} .zy-nav-input:checked~.zy-nav-toggle i:nth-child(1){transform:translateY(7px) rotate(45deg)}
 ${x} .zy-nav-input:checked~.zy-nav-toggle i:nth-child(2){opacity:0}
 ${x} .zy-nav-input:checked~.zy-nav-toggle i:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
 ${x} .zy-nav a:hover,${x} .zy-nav a[aria-current=page]{background:var(--zy-soft)}
+${ddStacked(`${x} .zy-nav`)}
 ${x} .zy-pl{grid-template-columns:repeat(var(--zy-cols-t,var(--zy-cols,1)),minmax(0,1fr))}
 ${x} .zy-pl-item>a{flex-basis:var(--zy-thumb-t,var(--zy-thumb,24%))}
 ${x} .zy-foot-cols{flex-wrap:wrap;gap:48px 60px;padding:0 40px}

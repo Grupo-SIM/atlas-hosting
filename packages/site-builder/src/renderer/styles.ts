@@ -1,3 +1,4 @@
+import { DD_CSS } from "./dropdown.js";
 import { ebookCss } from "./ebook.js";
 import { KIT_CSS } from "./kit.js";
 
@@ -541,6 +542,7 @@ ${mobileRules(".sb-narrow")}
 .sb .si-car[data-fade] .si-slide{grid-area:1/1;opacity:0;visibility:hidden;transition:opacity var(--si-speed,.5s) ease,visibility 0s linear var(--si-speed,.5s)}
 .sb .si-car[data-fade] .si-slide.on{opacity:1;visibility:visible;transition:opacity var(--si-speed,.5s) ease}
 @media (prefers-reduced-motion:reduce){.sb .si-car[data-fade] .si-slide{transition:none}}
+${DD_CSS}
 ${ebookCss}
 ${KIT_CSS}
 `;

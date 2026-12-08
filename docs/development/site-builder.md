@@ -324,6 +324,15 @@ A aba Páginas → **Menu** mostra as listas que o site usa de verdade (`editor/
 quando cabeçalho e rodapé seguem o menu; com `topBar: "own"` no cabeçalho ou `menuLinks` no rodapé, um grupo por lugar
 (editando `topLinks`/`menuLinks` do bloco) com "Usar o menu do site aqui". Só olha os blocos genéricos `header` e `footer`.
 
+**Submenu**: `MenuItem.children` (um nível; `dynamic: "categories"` = as categorias). No painel, `LinkListEditor` com
+`subs={MENU_SUBS}` mostra `SubLinkList` em cada item: "+ Subitem", "→ Subitem de “anterior”" (o item entra no fim dos
+`children` do item de cima; só sem subitens próprios) e, em cada subitem, ↑ ↓, "← Item principal" (volta logo depois do pai)
+e Remover. Nos cabeçalhos dos templates que leem `site.menu` (Raiz, Seguidores, Zyrion, Semente Viva, Holofote, Vereda Viva,
+Frescor; Comunidade Viva só na gaveta) o item com subitens vira `.sb-dd` com `DropCaret` + `DropMenu` (`blocks/helpers.tsx`,
+subitens por `menuSubs`); o CSS base é `DD_CSS` (`renderer/dropdown.ts`, dentro do `siteCss`: abre no `:hover`/`:focus-within`)
+e cada variante chama `ddStacked(escopo)` na regra do menu do celular/gaveta (lista aberta, sem caixa). Sem subitens o HTML do
+menu é o de antes. O genérico (`.sb-nav-sub`) e o Diário (`.dd-sub`) já tinham os seus. Teste: `blocks/submenu.test.ts`.
+
 **Botão "Link" da barra em qualquer item**: o `SiteEditor` procura, nesta ordem, (1) o campo de link que o `matchItem`
 acha; (2) pela posição, um `<a>` no meio de outros `<a>` (ícones sociais) ↔ a única lista do bloco com campo `url` e o mesmo
 número de itens; (3) o link próprio do item, `Block.links` (caminho `nth-child` → endereço, `setElementLink`). O renderer põe

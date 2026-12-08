@@ -1,3 +1,4 @@
+import { ddStacked } from "./dropdown.js";
 /**
  * Variante "pousada" (`theme.variant = "pousada"`, escopo `.sb-vv`): landing de uma página de pousada e camping no
  * Cerrado, verde e azul, com menu fixo e gaveta, hero em carrossel, linha do tempo, quartos com modal de fotos,
@@ -202,6 +203,12 @@ ${S} .vv-burger-btn svg{width:24px;height:24px;fill:none;stroke:currentColor;str
 ${S} .vv-veil,${S} .vv-drawer{display:none}
 ${S} .vv-veil{position:fixed;inset:0;z-index:11;background:rgba(0,0,0,.55);opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
 ${S} .vv-drawer{position:fixed;top:0;right:0;bottom:0;z-index:12;width:60%;max-width:380px;padding:96px 28px 24px;overflow-y:auto;background:var(--vv-nav);transform:translateX(100%);visibility:hidden;transition:transform .25s ease,visibility 0s .25s}
+${ddStacked(`${S} .vv-drawer`)}
+${S} .vv-drawer .sb-dd{text-align:right}
+${S} .vv-drawer .sb-dd-menu{align-items:flex-end}
+${S} .vv-drawer .sb-dd-menu a:not(.vv-btn){padding:10px 0;font-size:17px}
+${S} .vv-menu .sb-dd-menu a{height:auto;padding:12px 20px;color:#1c1c1c;font-size:16px}
+${S} .vv-menu .sb-dd-menu a:hover{background:rgba(0,0,0,.06)}
 ${S} .vv-drawer-x{position:absolute;top:0;right:0;display:flex;align-items:center;justify-content:center;width:80px;height:80px;background:var(--vv-green);color:#fff;cursor:pointer}
 ${S} .vv-drawer-x svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 ${S} .vv-drawer ul{display:flex;flex-direction:column;align-items:flex-end;gap:clamp(8px,2vh,24px)}

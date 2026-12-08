@@ -17,7 +17,16 @@ import {
   str,
   telHref,
 } from "./fundacao-lib.js";
-import { formatDate, href, newTab, postPath, visiblePosts } from "./helpers.js";
+import {
+  DropCaret,
+  DropMenu,
+  formatDate,
+  href,
+  menuSubs,
+  newTab,
+  postPath,
+  visiblePosts,
+} from "./helpers.js";
 import { SiCar } from "./sim-lib.js";
 import type { BlockDefinition, FieldDef } from "./types.js";
 import { popupVideoEmbed } from "./youtube.js";
@@ -143,16 +152,30 @@ const svHeader = defineBlock(
     render: (p, ctx) => {
       const o = org(ctx);
       const items = ctx.site.menu.filter(m => !m.dynamic);
-      const link = (m: { href: string; label: string }) => (
-        <li key={m.href + m.label}>
-          <a
-            aria-current={isCurrent(ctx, m.href) ? "page" : undefined}
-            href={anchorHref(ctx, m.href)}
+      const link = (m: (typeof items)[number]) => {
+        const subs = menuSubs(ctx.site, m);
+        return (
+          <li
+            className={subs.length ? "sb-dd" : undefined}
+            key={m.href + m.label}
           >
-            {m.label}
-          </a>
-        </li>
-      );
+            <a
+              aria-current={isCurrent(ctx, m.href) ? "page" : undefined}
+              href={anchorHref(ctx, m.href)}
+            >
+              {m.label}
+              {subs.length ? <DropCaret /> : null}
+            </a>
+            {subs.length ? (
+              <DropMenu
+                ctx={ctx}
+                items={subs}
+                to={url => anchorHref(ctx, url)}
+              />
+            ) : null}
+          </li>
+        );
+      };
       const logo = p.logo ? <Pic alt="" eager src={p.logo} /> : null;
       return (
         <div className="sv-head" data-sv-head="1">

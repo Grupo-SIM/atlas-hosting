@@ -34,17 +34,26 @@ export const BRAND = {
   tagline: "A verdade sobre como vender na internet",
 } as const;
 
-/** Menu do original (os externos abrem em nova aba). */
-export const MENU = [
+/** Menu do original: "Blogs" abre um submenu com os 5 blogs do grupo (os externos abrem em nova aba). */
+export const MENU: {
+  children?: { href: string; label: string }[];
+  href: string;
+  label: string;
+}[] = [
   { href: "/categorias/", label: "Categorias" },
-  { href: "/blogs/", label: "Blogs" },
-  { href: "https://centraldomarketing.com", label: "Central do Marketing" },
-  { href: "https://007spyhacker.com", label: "007SpyHacker" },
-  { href: "https://seguidoresemalta.com/", label: "Seguidores em alta" },
-  { href: "https://renovada12.com.br/blog", label: "Renovada" },
-  { href: "https://zyrionbrazil.com/", label: "Zyrion Brazil" },
+  {
+    children: [
+      { href: "https://centraldomarketing.com", label: "Central do Marketing" },
+      { href: "https://007spyhacker.com", label: "007SpyHacker" },
+      { href: "https://seguidoresemalta.com/", label: "Seguidores em alta" },
+      { href: "https://renovada12.com.br/blog", label: "Renovada" },
+      { href: "https://zyrionbrazil.com/", label: "Zyrion Brazil" },
+    ],
+    href: "/blogs/",
+    label: "Blogs",
+  },
   { href: "https://marketplace.centraldomarketing.com", label: "Marketplace" },
-] as const;
+];
 
 export const SOCIALS =
   "Instagram | https://www.instagram.com/mktraiz.br/\nThreads | https://www.threads.com/@mktraiz.br\nYoutube | https://www.youtube.com/@marketingraiz\nX | https://x.com/mktraiz\nTiktok | https://www.tiktok.com/@mktraiz.br\nVideo | https://www.kwai.com/@mktraizbr\nFacebook | https://www.facebook.com/mktraizbr/";

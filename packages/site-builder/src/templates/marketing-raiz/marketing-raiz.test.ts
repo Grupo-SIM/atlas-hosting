@@ -94,12 +94,15 @@ describe("template marketing-raiz", () => {
     expect(site.menu.map(m => m.label)).toEqual([
       "Categorias",
       "Blogs",
+      "Marketplace",
+    ]);
+    // "Blogs" abre o submenu com os blogs do grupo, como no menu do WordPress do original.
+    expect(site.menu[1]?.children?.map(c => c.label)).toEqual([
       "Central do Marketing",
       "007SpyHacker",
       "Seguidores em alta",
       "Renovada",
       "Zyrion Brazil",
-      "Marketplace",
     ]);
     expect(site.theme.variant).toBe("raiz");
     for (const p of site.pages.filter(pg => FUNNEL.includes(pg.slug)))

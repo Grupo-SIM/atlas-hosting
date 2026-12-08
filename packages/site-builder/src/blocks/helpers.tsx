@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Block, Category, Post, Site } from "../model/index.js";
+import type { Block, Category, MenuItem, Post, Site } from "../model/index.js";
 import { findNetwork, type SocialNetwork } from "./social-networks.js";
 import type { RenderContext } from "./types.js";
 import { parseMediaSource } from "./youtube.js";
@@ -20,6 +20,49 @@ export const newTab = (url: string) =>
 export function href(ctx: RenderContext, url: string): string {
   if (!url || EXTERNAL.test(url)) return safeUrl(url) || "#";
   return `${ctx.basePath}${url.startsWith("/") ? url : `/${url}`}`;
+}
+
+/** Subitens de um item do menu do site: os `children` ou, no item automático "Categorias", as categorias. */
+export function menuSubs(
+  site: Site,
+  item: MenuItem
+): { href: string; label: string }[] {
+  if (item.dynamic === "categories")
+    return site.categories.map(c => ({
+      href: `/category/${c.slug}/`,
+      label: c.name,
+    }));
+  return (item.children ?? []).filter(c => c.label.trim());
+}
+
+/** Setinha do item do menu que abre um submenu (`.sb-dd`, CSS em `renderer/styles.ts`). */
+export const DropCaret = () => <i aria-hidden="true" className="sb-dd-caret" />;
+
+/**
+ * Lista suspensa dos subitens de um item do menu dos cabeçalhos dos templates: o item vira `.sb-dd` (o `<li>` ou
+ * um `<div>` em volta do link) com `<DropCaret />` no link e esta lista logo depois. No computador abre ao passar
+ * o mouse (ou com o foco do teclado); no menu do celular cada template a mostra aberta, recuada
+ * (`ddStacked` em `renderer/styles.ts`).
+ */
+export function DropMenu({
+  ctx,
+  items,
+  to = url => href(ctx, url),
+}: {
+  ctx: RenderContext;
+  items: { href: string; label: string }[];
+  /** Monta o endereço (os templates de página única usam o deles, que resolve as âncoras `#secao`). */
+  to?: (url: string) => string;
+}) {
+  return (
+    <div className="sb-dd-menu">
+      {items.map(s => (
+        <a href={to(s.href)} key={s.href + s.label} {...newTab(s.href)}>
+          {s.label}
+        </a>
+      ))}
+    </div>
+  );
 }
 
 export const postPath = (post: Post) => `/${post.slug}/`;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineBlock } from "./define.js";
-import { newTab, safeUrl } from "./helpers.js";
+import { DropMenu, menuSubs, newTab, safeUrl } from "./helpers.js";
 import {
   churchName,
   flag,
@@ -159,16 +159,29 @@ const cvNav = defineBlock(
               ×
             </label>
             <ul>
-              {items.map(m => (
-                <li key={m.href + m.label}>
-                  <a
-                    aria-current={isCurrent(ctx, m.href) ? "page" : undefined}
-                    href={href(ctx, m.href)}
+              {items.map(m => {
+                const subs = menuSubs(ctx.site, m);
+                return (
+                  <li
+                    className={subs.length ? "sb-dd" : undefined}
+                    key={m.href + m.label}
                   >
-                    {m.label}
-                  </a>
-                </li>
-              ))}
+                    <a
+                      aria-current={isCurrent(ctx, m.href) ? "page" : undefined}
+                      href={href(ctx, m.href)}
+                    >
+                      {m.label}
+                    </a>
+                    {subs.length ? (
+                      <DropMenu
+                        ctx={ctx}
+                        items={subs}
+                        to={url => href(ctx, url)}
+                      />
+                    ) : null}
+                  </li>
+                );
+              })}
               {socials.length ? (
                 <li>
                   <span className="cv-d-title">{p.socialsLabel}</span>

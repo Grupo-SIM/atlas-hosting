@@ -1,3 +1,4 @@
+import { ddStacked } from "./dropdown.js";
 /**
  * Variante "sorveteria" (`theme.variant = "sorveteria"`, escopo `.sb-fr`): sorveteria, açaí e pizzaria em azul e
  * amarelo — cabeçalho fixo com logo maior que a barra, hero em slides coloridos (produto flutuando em 3D, fumaça na
@@ -197,6 +198,9 @@ ${S} .fr-full-logo{display:block;width:140px}
 ${S} .fr-full-logo img{display:block;width:100%;height:auto}
 ${S} .fr-full ul{display:flex;flex-direction:column;align-items:center;gap:24px}
 ${S} .fr-full .fr-pill{padding:16px 40px;background:#fff;font-size:19px}
+${ddStacked(`${S} .fr-full`)}
+${S} .fr-full .sb-dd-menu{align-items:center;gap:8px;margin-top:8px}
+${S} .fr-full .sb-dd-menu a{color:#fff}
 ${S} .fr-full .fr-pill[aria-current=page]{background:var(--fr-yellow);color:var(--fr-blue)}
 ${S} .fr-full .fr-pill.is-cta{background:var(--fr-yellow)}
 ${S} #sb-burger:checked~.fr-full{opacity:1;visibility:visible;transition:opacity .4s ease}

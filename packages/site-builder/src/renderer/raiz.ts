@@ -1,3 +1,4 @@
+import { ddStacked } from "./dropdown.js";
 import { seguidoresCss } from "./seguidores.js";
 
 /**
@@ -55,6 +56,7 @@ ${x} .mr-nav{display:none;position:absolute;top:100%;left:0;right:0;justify-self
 ${x} .mr-nav a{display:block;padding:12px 0;text-align:center}
 ${x} .mr-nav a:hover,${x} .mr-nav a:focus,${x} .mr-nav a[aria-current=page]{background:var(--mr-active);color:#fff}
 ${x} .mr-head>.sb-burger-input:checked~.mr-head-in .mr-nav{display:flex}
+${ddStacked(`${x} .mr-nav`)}
 ${x} .mr-hero{background-position:-167px 0}
 ${x} .mr-hero-in{padding:150px 20px 100px}
 ${x} .mr-hero-copy{width:55%}

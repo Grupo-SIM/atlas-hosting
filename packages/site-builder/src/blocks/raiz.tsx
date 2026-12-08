@@ -7,8 +7,11 @@ import { frameProps } from "./frame.js";
 import {
   categoryOf,
   categoryPath,
+  DropCaret,
+  DropMenu,
   href,
   Img,
+  menuSubs,
   newTab,
   postPath,
   SocialIcon,
@@ -223,18 +226,30 @@ const mrHeader = defineBlock(
             <i />
           </label>
           <nav className="mr-nav">
-            {ctx.site.menu.map(item => (
-              <a
-                aria-current={
-                  samePath(item.href, ctx.path) ? "page" : undefined
-                }
-                href={href(ctx, item.href)}
-                key={item.href + item.label}
-                {...newTab(item.href)}
-              >
-                {item.label}
-              </a>
-            ))}
+            {ctx.site.menu.map(item => {
+              const subs = menuSubs(ctx.site, item);
+              const link = (
+                <a
+                  aria-current={
+                    samePath(item.href, ctx.path) ? "page" : undefined
+                  }
+                  href={href(ctx, item.href)}
+                  key={item.href + item.label}
+                  {...newTab(item.href)}
+                >
+                  {item.label}
+                  {subs.length ? <DropCaret /> : null}
+                </a>
+              );
+              return subs.length ? (
+                <div className="sb-dd" key={item.href + item.label}>
+                  {link}
+                  <DropMenu ctx={ctx} items={subs} />
+                </div>
+              ) : (
+                link
+              );
+            })}
           </nav>
         </div>
       </header>

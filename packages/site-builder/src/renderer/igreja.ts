@@ -1,3 +1,4 @@
+import { ddStacked } from "./dropdown.js";
 /**
  * Variante `igreja` (`theme.variant = "igreja"`, escopo `.sb-cv`): site de igreja em cinza claro com azul-petróleo e roxo
  * (WordPress + Elementor): topo com hambúrguer + gaveta, hero com a foto da liderança em recorte diagonal, vídeo de
@@ -107,6 +108,8 @@ ${S} .cv-burger-input:checked ~ .cv-veil{display:block}
 ${S} .cv-drawer{position:absolute;top:84px;left:calc(max(0px,(100% - 1440px)/2) + 60px);z-index:50;display:none;width:165px;background:#fff;box-shadow:0 10px 30px #0000002e}
 ${S} .cv-burger-input:checked ~ .cv-drawer{display:block}
 ${S} .cv-drawer ul{margin:0;padding:0;list-style:none}
+${ddStacked(`${S} .cv-drawer`)}
+${S} .cv-drawer .sb-dd-menu a{padding-left:28px}
 ${S} .cv-drawer li a,${S} .cv-d-title{display:block;padding:14px 25px;color:#000;font:500 14px/1.3 'Poppins',sans-serif;text-transform:uppercase;border-bottom:1px solid #EEE}
 ${S} .cv-d-title{color:var(--cv-text);cursor:default}
 ${S} .cv-d-soc a{padding:12px 25px 12px 35px;font-weight:400;text-transform:none}

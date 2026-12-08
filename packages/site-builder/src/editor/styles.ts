@@ -293,6 +293,10 @@ export const editorCss = `
 
 .sbe-pad{padding:12px;display:flex;flex-direction:column;gap:10px}
 .sbe-menu-place{display:flex;flex-direction:column;gap:10px}
+.sbe-subitems{display:flex;flex-direction:column;gap:8px;margin-left:6px;padding-left:12px;border-left:2px solid var(--line)}
+.sbe-subitems-h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.6}
+.sbe-subbox{padding:8px;background:#fafafa}
+.sbe-subitems .sbe-list-row{flex-wrap:wrap}
 .sbe-menu-place+.sbe-menu-place{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
 .sbe-h{font-size:11px;font-weight:500;color:var(--mute);letter-spacing:.06em;text-transform:uppercase;margin:0}
 .sbe-hint{color:var(--mute);font-size:12px;margin:0;line-height:1.5}

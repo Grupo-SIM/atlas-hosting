@@ -1,7 +1,15 @@
 import type { CSSProperties } from "react";
 import { z } from "zod";
 import { defineBlock } from "./define.js";
-import { categoryPath, href, Img, postPath } from "./helpers.js";
+import {
+  categoryPath,
+  DropCaret,
+  DropMenu,
+  href,
+  Img,
+  menuSubs,
+  postPath,
+} from "./helpers.js";
 import type { BlockDefinition } from "./types.js";
 
 import {
@@ -71,20 +79,33 @@ const zyHeader = defineBlock(
                 type="checkbox"
               />
               <nav className="zy-nav">
-                {ctx.site.menu.map(item => (
-                  <a
-                    aria-current={
-                      item.href.replace(/\/$/, "") ===
-                        (ctx.path ?? "").replace(/\/$/, "") && item.href !== "#"
-                        ? "page"
-                        : undefined
-                    }
-                    href={href(ctx, item.href)}
-                    key={item.href + item.label}
-                  >
-                    {item.label}
-                  </a>
-                ))}
+                {ctx.site.menu.map(item => {
+                  const subs = menuSubs(ctx.site, item);
+                  const link = (
+                    <a
+                      aria-current={
+                        item.href.replace(/\/$/, "") ===
+                          (ctx.path ?? "").replace(/\/$/, "") &&
+                        item.href !== "#"
+                          ? "page"
+                          : undefined
+                      }
+                      href={href(ctx, item.href)}
+                      key={item.href + item.label}
+                    >
+                      {item.label}
+                      {subs.length ? <DropCaret /> : null}
+                    </a>
+                  );
+                  return subs.length ? (
+                    <div className="sb-dd" key={item.href + item.label}>
+                      {link}
+                      <DropMenu ctx={ctx} items={subs} />
+                    </div>
+                  ) : (
+                    link
+                  );
+                })}
               </nav>
               {/* biome-ignore lint/correctness/useUniqueElementIds: a busca em tela cheia usa label for=id */}
               <input

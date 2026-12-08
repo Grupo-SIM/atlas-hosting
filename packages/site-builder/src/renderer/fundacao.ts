@@ -1,5 +1,6 @@
 import { BLOB_MASK, blobUri } from "../blocks/fundacao-shapes.js";
 import { coverflowCss } from "./coverflow.js";
+import { ddStacked } from "./dropdown.js";
 
 /**
  * Variante "fundacao" (`theme.variant = "fundacao"`, escopo `.sb-sv`): fundação / ONG em branco e verde — barra verde no
@@ -271,6 +272,11 @@ ${S} .sv-drawer-x svg{width:20px;height:20px}
 ${S} .sv-drawer-logo img{display:block;width:150px;height:74px;object-fit:contain}
 ${S} .sv-drawer-menu a{display:block;padding:13px 0;border-bottom:1px solid #E6EBF2;font:700 17px/1.2 ${HD};text-transform:uppercase;color:var(--sv-ink)}
 ${S} .sv-drawer-menu a[aria-current=page]{color:var(--sv-green)}
+${ddStacked(`${S} .sv-drawer-menu`)}
+${S} .sv-drawer-menu .sb-dd-menu a{padding-left:16px}
+${S} .sv-menu .sb-dd-menu a{height:auto;padding:12px 20px;font-size:15px;line-height:1.3;color:var(--sv-ink)}
+${S} .sv-menu .sb-dd-menu a::after{display:none}
+${S} .sv-menu .sb-dd-menu a:hover{color:var(--sv-green)}
 ${S} .sv-drawer .sv-socs{margin-left:0}
 
 /* ───── hero ───── */
