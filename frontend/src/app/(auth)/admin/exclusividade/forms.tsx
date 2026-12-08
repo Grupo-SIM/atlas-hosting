@@ -1,10 +1,21 @@
 "use client";
 
-import { Loader, Search } from "lucide-react";
+import { Loader, Search, UserX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/MoneyInput";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +25,11 @@ import {
   formatBrl,
   sellerNet,
 } from "@/lib/template-exclusivity/rules";
-import { saveResaleSettings, saveTemplateExclusivities } from "./actions";
+import {
+  revokeTemplateExclusivity,
+  saveResaleSettings,
+  saveTemplateExclusivities,
+} from "./actions";
 
 /* ------------------------------------------------------------------ Revenda */
 
@@ -460,6 +475,12 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
                             {row.owner.sub}
                           </div>
                         </div>
+                        <RevokeButton
+                          name={row.name}
+                          owner={row.owner.name || row.owner.email}
+                          reserved={row.owner.status === "reserved"}
+                          templateId={row.id}
+                        />
                       </div>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 text-[13px] text-teal-600 dark:text-teal-300">
@@ -492,8 +513,9 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
           </div>
         )}
         <div className="px-5 py-3 text-muted-foreground text-xs">
-          Templates com dono não podem ter a exclusividade desligada; o preço
-          novo vale para a próxima compra e para as próximas renovações.
+          Templates com dono não podem ter a exclusividade desligada: retire a
+          exclusividade do dono primeiro. O preço novo vale para a próxima
+          compra e para as próximas renovações.
         </div>
       </div>
 
@@ -525,5 +547,75 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
         </div>
       )}
     </>
+  );
+}
+
+/** Retira a exclusividade (ou a reserva de checkout) do dono atual. */
+function RevokeButton(props: {
+  name: string;
+  owner: string;
+  reserved: boolean;
+  templateId: string;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  const revoke = async () => {
+    setBusy(true);
+    const result = await revokeTemplateExclusivity(props.templateId);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(
+      props.reserved ? "Reserva cancelada." : "Exclusividade retirada."
+    );
+    router.refresh();
+  };
+
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          className="ml-auto size-7 shrink-0 text-muted-foreground hover:text-red-600"
+          disabled={busy}
+          size="icon"
+          title={props.reserved ? "Cancelar reserva" : "Retirar exclusividade"}
+          variant="ghost"
+        >
+          {busy ? (
+            <Loader className="size-4 animate-spin" />
+          ) : (
+            <UserX className="size-4" />
+          )}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {props.reserved
+              ? "Cancelar a reserva deste template?"
+              : "Retirar a exclusividade deste template?"}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {props.reserved
+              ? `O checkout de ${props.owner} para "${props.name}" deixa de valer e a fatura pendente expira.`
+              : `${props.owner} deixa de ser dono de "${props.name}". O site dele continua no ar, mas qualquer pessoa volta a poder usar o template. Faturas pendentes expiram e as negociações abertas são canceladas.`}{" "}
+            O valor já pago não é estornado automaticamente. O usuário recebe um
+            aviso.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-red-600 text-white hover:bg-red-600/90"
+            onClick={revoke}
+          >
+            {props.reserved ? "Cancelar reserva" : "Retirar exclusividade"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

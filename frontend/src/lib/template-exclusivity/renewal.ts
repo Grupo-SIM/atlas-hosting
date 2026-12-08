@@ -335,6 +335,68 @@ export async function expireExclusivity(
   );
 }
 
+/**
+ * O admin retira a exclusividade (ou a reserva de checkout) do dono atual: o
+ * template volta a ser público. Vira `expired`, então um pagamento que chegar
+ * depois cai em "pago sem entrega" e o admin é avisado para estornar. O site do
+ * ex-dono continua no ar. Devolve `false` se não havia exclusividade viva.
+ */
+export async function revokeExclusivity(templateId: string): Promise<boolean> {
+  const now = new Date();
+  const [revoked] = await db
+    .update(pgTemplateExclusivity)
+    .set({
+      graceUntil: null,
+      reservedUntil: null,
+      status: "expired",
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(pgTemplateExclusivity.templateId, templateId),
+        inArray(pgTemplateExclusivity.status, [
+          "reserved",
+          "active",
+          "past_due",
+        ])
+      )
+    )
+    .returning();
+  if (!revoked) return false;
+
+  // Compra, renovação ou revenda ainda não paga desta exclusividade.
+  await db
+    .update(pgInvoice)
+    .set({ status: "expired", updatedAt: now })
+    .where(
+      and(
+        sql`${pgInvoice.metadata}->'templateExclusivity'->>'exclusivityId' = ${revoked.id}`,
+        inArray(pgInvoice.status, ["pending", "failed"])
+      )
+    );
+  await cancelOpenProposals(
+    revoked.id,
+    "a exclusividade do template foi retirada pela administração."
+  );
+  await releaseBlockedSites(templateId);
+
+  const name = templateName(templateId);
+  await notifyUser(revoked.ownerUserId, {
+    body:
+      revoked.status === "reserved"
+        ? `A reserva do template "${name}" foi cancelada pela administração. A fatura pendente não vale mais.`
+        : `A exclusividade do template "${name}" foi retirada pela administração. Seu site continua no ar, mas outras pessoas voltam a poder usar o template.`,
+    email: { severity: "warning" },
+    href: RENEWAL_HREF,
+    kind: "template_exclusivity_expired",
+    title: "Exclusividade retirada",
+  }).catch(() => {});
+  console.log(
+    `${LOG_PREFIX} Exclusividade ${revoked.id} (${templateId}) retirada pelo admin.`
+  );
+  return true;
+}
+
 /** Garante que a fatura de renovação ainda possa ser paga até `until`. */
 async function keepInvoicePayableUntil(
   invoice: Invoice,

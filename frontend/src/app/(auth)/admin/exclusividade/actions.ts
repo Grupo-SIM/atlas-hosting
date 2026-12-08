@@ -12,6 +12,7 @@ import {
 } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
 import { savePaymentSettings } from "@/lib/server/payment-settings";
+import { revokeExclusivity } from "@/lib/template-exclusivity/renewal";
 import { round2 } from "@/lib/template-exclusivity/rules";
 
 type Result = { ok: true } | { error: string; ok: false };
@@ -111,6 +112,27 @@ export async function saveTemplateExclusivities(
     }
   });
 
+  revalidatePath(PATH);
+  revalidatePath("/criador-de-sites/novo");
+  return { ok: true };
+}
+
+/**
+ * Retira a exclusividade (ou a reserva de checkout) do dono atual. O template
+ * continua aceitando exclusividade, agora sem dono, e pode ser desligado depois.
+ */
+export async function revokeTemplateExclusivity(
+  templateId: string
+): Promise<Result> {
+  if (!(await assertAdmin())) {
+    return { error: "Acesso restrito a administradores.", ok: false };
+  }
+  if (!getTemplate(String(templateId ?? ""))) {
+    return { error: "Template não encontrado.", ok: false };
+  }
+  if (!(await revokeExclusivity(templateId))) {
+    return { error: "Este template não tem dono no momento.", ok: false };
+  }
   revalidatePath(PATH);
   revalidatePath("/criador-de-sites/novo");
   return { ok: true };
