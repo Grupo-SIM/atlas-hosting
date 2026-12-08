@@ -3,7 +3,7 @@
 import type { Site } from "@repo/site-builder";
 import { SiteEditor } from "@repo/site-builder/editor";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -36,6 +36,9 @@ import {
   discardTemplateDraft,
   publishTemplateDraft,
 } from "../../../template-actions";
+
+/** Guarda se a faixa do modo Dev está recolhida. */
+const DEVBAR_KEY = "atlas:devbar-collapsed";
 
 /**
  * Editor do template (modo Dev). Tudo o que se edita vai para um **rascunho** (salvo sozinho) que só quem edita vê;
@@ -71,6 +74,23 @@ export default function TemplateEditorClient({
   const [hasPublished, setHasPublished] = useState(initialPublished);
   const [confirm, setConfirm] = useState<"discard" | "publish" | null>(null);
   const [pending, startTransition] = useTransition();
+  // Faixa do modo Dev recolhida (só "</> MODO DEV"): a escolha fica guardada neste navegador.
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(DEVBAR_KEY) === "1");
+    } catch {
+      // sem armazenamento (janela privada): começa aberta.
+    }
+  }, []);
+  const toggleBar = (next: boolean) => {
+    setCollapsed(next);
+    try {
+      localStorage.setItem(DEVBAR_KEY, next ? "1" : "0");
+    } catch {
+      // sem armazenamento: vale só nesta visita.
+    }
+  };
 
   const publish = () =>
     startTransition(async () => {
@@ -100,55 +120,100 @@ export default function TemplateEditorClient({
       }
     });
 
-  const status = hasDraft
-    ? "Rascunho salvo, mas NÃO publicado: os clientes ainda veem a versão anterior"
+  // Curto na faixa; a frase inteira aparece ao passar o mouse.
+  const [status, statusFull] = hasDraft
+    ? [
+        "Rascunho não publicado",
+        "Rascunho salvo, mas NÃO publicado: os clientes ainda veem a versão anterior",
+      ]
     : hasPublished
-      ? "Sem alterações novas — a versão publicada é a que os clientes recebem"
-      : "Sem alterações — vale o template original";
+      ? [
+          "Sem alterações novas",
+          "Sem alterações novas — a versão publicada é a que os clientes recebem",
+        ]
+      : ["Sem alterações", "Sem alterações — vale o template original"];
+  const about =
+    "As alterações ficam em rascunho (só quem edita vê). Publicar no template as torna fixas: quem usar o template recebe esta versão. Sites já criados não mudam.";
 
   return (
     <>
       <SiteEditor
         ai={aiConfig}
         banner={
-          <div className="sbe-devbar">
-            <div>
-              <code>{"</>"}</code>
-              <b>MODO DEV</b> · Editando o template <b>“{templateName}”</b>, uma{" "}
-              <b>demonstração</b>. As alterações ficam em <b>rascunho</b> (só
-              quem edita vê). Clique em <b>Publicar no template</b> para
-              torná-las fixas: depois disso, quem usar o template recebe esta
-              versão. Sites já criados não mudam.
-              <span className="sbe-devstatus">{status}</span>
-            </div>
-            <div className="sbe-devactions">
-              <a
-                className="sbe-btn"
-                href={`/criador-de-sites/preview/${templateId}`}
-                rel="noreferrer"
-                target="_blank"
-                title="Abre a prévia do rascunho em outra aba"
-              >
-                Pré-visualizar rascunho
-              </a>
+          collapsed ? (
+            <div className="sbe-devbar" data-collapsed="">
               <button
-                className="sbe-lime"
-                disabled={!hasDraft || pending}
-                onClick={() => setConfirm("publish")}
+                aria-expanded={false}
+                className="sbe-devchip"
+                onClick={() => toggleBar(false)}
+                title={`Modo Dev · ${statusFull}. Clique para abrir a faixa.`}
                 type="button"
               >
-                Publicar no template
-              </button>
-              <button
-                className="sbe-btn"
-                disabled={!hasDraft || pending}
-                onClick={() => setConfirm("discard")}
-                type="button"
-              >
-                Descartar rascunho
+                <code>{"</>"}</code>
+                <b>MODO DEV</b>
               </button>
             </div>
-          </div>
+          ) : (
+            <div className="sbe-devbar">
+              <div className="sbe-devtext" title={about}>
+                <code>{"</>"}</code>
+                <b>MODO DEV</b>
+                <span className="sbe-devname">“{templateName}”</span>
+                <span className="sbe-devstatus" title={statusFull}>
+                  {status}
+                </span>
+              </div>
+              <div className="sbe-devactions">
+                <a
+                  className="sbe-btn"
+                  href={`/criador-de-sites/preview/${templateId}`}
+                  rel="noreferrer"
+                  target="_blank"
+                  title="Abre a prévia do rascunho em outra aba"
+                >
+                  Pré-visualizar rascunho
+                </a>
+                <button
+                  className="sbe-lime"
+                  disabled={!hasDraft || pending}
+                  onClick={() => setConfirm("publish")}
+                  type="button"
+                >
+                  Publicar no template
+                </button>
+                <button
+                  className="sbe-btn"
+                  disabled={!hasDraft || pending}
+                  onClick={() => setConfirm("discard")}
+                  type="button"
+                >
+                  Descartar rascunho
+                </button>
+                <button
+                  aria-expanded
+                  aria-label="Recolher a faixa do modo Dev"
+                  className="sbe-devtoggle"
+                  onClick={() => toggleBar(true)}
+                  title="Recolher (fica só </> MODO DEV)"
+                  type="button"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <path d="m18 15-6-6-6 6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          )
         }
         basePath={`/criador-de-sites/templates/${templateId}`}
         elementLibrary={elements}
