@@ -358,7 +358,6 @@ const svHero = defineBlock(
             />
           ))}
           p={carProps(p.seconds, p.fadeMs)}
-          pause={false}
           transition="fade"
         />
         <div className="sv-hero-in">

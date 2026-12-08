@@ -5,9 +5,9 @@
  * Mesmo esquema do `FX_RUNTIME`: inline no HTML publicado e injetado pelo `FxRuntime` na prévia.
  */
 export const NAV_RUNTIME = `(function(){
-if(window.__sbNav===8)return;
+if(window.__sbNav===9)return;
 if(window.__sbNavOff)window.__sbNavOff();
-window.__sbNav=8;
+window.__sbNav=9;
 var off=null,shown=location.pathname+location.search;
 function rebind(){
 if(window.__sbWidgets)window.__sbWidgets();
@@ -241,8 +241,11 @@ var box=arrow.closest(".sb-shorts,.sb-cslider"),track=box&&box.querySelector(".s
 if(track){
 var dir=Array.prototype.indexOf.call(arrow.parentNode.children,arrow)===0?-1:1;
 var max=track.scrollWidth-track.clientWidth,loop=box.classList.contains("sb-cslider");
+/* carrossel de depoimentos dos templates: a seta passa um cartão por vez (o do Portal e os shorts andam ~uma tela) */
+var kids=track.children,one=loop&&box.matches(".sb-af-car,.sb-rv-car,.sg-car")&&kids.length>1,gap=one?kids[1].offsetLeft-kids[0].offsetLeft:0;
 if(loop&&dir>0&&track.scrollLeft>=max-4)track.scrollTo({left:0,behavior:"smooth"});
 else if(loop&&dir<0&&track.scrollLeft<=4)track.scrollTo({left:max,behavior:"smooth"});
+else if(one&&gap>0)track.scrollTo({left:Math.min(max,Math.max(0,(Math.round(track.scrollLeft/gap)+dir)*gap)),behavior:"smooth"});
 else track.scrollBy({left:dir*track.clientWidth*0.8,behavior:"smooth"});
 }
 return;

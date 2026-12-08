@@ -209,7 +209,7 @@ const slideItem = z.object({
   word: str(),
 });
 
-/** Fade de 800 ms; o autoplay não para ao interagir (`pause={false}`). */
+/** Fade de 800 ms; congela com o mouse em cima e volta a passar ao sair. */
 const carDefaults = {
   gap: 0,
   perView: 1,
@@ -331,7 +331,6 @@ const frHero = defineBlock(
             </div>
           ))}
           p={{ ...carDefaults, delay: p.seconds * 1000 }}
-          pause={false}
           transition="fade"
         />
         <Wave fill={hex(p.waveFill, "")} />

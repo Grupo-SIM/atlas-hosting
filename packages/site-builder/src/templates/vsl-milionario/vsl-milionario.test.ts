@@ -97,7 +97,7 @@ describe("template vsl-milionario", () => {
     expect(html).not.toContain("Bloco desconhecido");
   }, 60_000);
 
-  test("animações: pulse no botão de compra e o carrossel avança de 3 em 3", async () => {
+  test("animações: pulse no botão de compra e o carrossel avança de 1 em 1", async () => {
     const offer = blocks.find(b => b.type === "ebookOffer");
     expect(offer?.anchor).toBe("oferta");
     expect(offer?.fx?.["1.1.7"]?.enter).toBe("pulse");
@@ -106,7 +106,9 @@ describe("template vsl-milionario", () => {
     expect(html).toContain(
       `[data-block-id=\\"${offer?.id}\\"]>:nth-child(1)>:nth-child(1)>:nth-child(7).sb-in{animation:sb-fx-pulse`
     );
-    expect(html).toContain('data-adv=\\"page\\"');
+    // um depoimento por vez (sem `data-adv="page"`)
+    expect(html).toContain('data-si-car=\\"1\\"');
+    expect(html).not.toContain("data-adv=");
     expect(html).toContain('data-delay=\\"5000\\"');
   }, 60_000);
 

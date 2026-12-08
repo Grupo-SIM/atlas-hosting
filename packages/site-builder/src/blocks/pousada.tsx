@@ -203,7 +203,6 @@ const vvHero = defineBlock(
             ...carDefaults,
             delay: p.seconds * 1000,
           }}
-          pause={false}
           transition="fade"
         />
         <div className="vv-hero-in">

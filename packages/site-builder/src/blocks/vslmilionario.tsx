@@ -871,7 +871,6 @@ const vmTestimonials = defineBlock(
         <div className="vm-in">
           <Head eyebrow={p.eyebrow} title={p.title} />
           <SiCar
-            advance="page"
             arrows="outside"
             className="vm-tcar"
             items={p.items.map((it, i) => (

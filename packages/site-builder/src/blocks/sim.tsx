@@ -530,7 +530,6 @@ const siLogos = defineBlock(
               <Img alt={l.alt} key={`${l.image}-${i}`} src={l.image} />
             ))}
             p={p}
-            pause={false}
           />
         </div>
       </section>
@@ -817,6 +816,7 @@ const siTestimonials = defineBlock(
     image: str(),
     items: z.array(testi).default([]).catch([]),
     layout: z.enum(["grid", "cards", "slider"]).default("grid").catch("grid"),
+    seconds: int(2, 60, 5),
     text: str(),
     title: str(),
     titleFont: z.enum(["anek", "poppins"]).default("anek").catch("anek"),
@@ -866,6 +866,11 @@ const siTestimonials = defineBlock(
         kind: "list",
         label: "Depoimentos / cartões",
       },
+      {
+        key: "seconds",
+        kind: "number",
+        label: "Segundos entre os depoimentos (carrossel)",
+      },
       ...textureFields,
     ],
     group: "content",
@@ -908,7 +913,7 @@ const siTestimonials = defineBlock(
                   <Testi key={`${t.name}-${i}`} t={t} />
                 ))}
                 p={{
-                  delay: 5000,
+                  delay: p.seconds * 1000,
                   gap: 0,
                   perView: 1,
                   perViewMobile: 1,

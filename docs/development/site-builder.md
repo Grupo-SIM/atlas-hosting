@@ -228,6 +228,21 @@ todas entram no `<ul data-sb-follow>`, com `data-off` nas que não estão entre 
 `data-off`). Sem JS, a foto da 1ª e as 3 seguintes. Padrão `photo`: igual a antes (`leadCount` posts na foto, 3 links
 parados).
 
+**Sliders e carrosséis (todos os templates, exceto o Portal)**: passam **um item por vez** (sozinhos e nas setas),
+o tempo vem de um campo do bloco e **congelam com o mouse em cima** (voltam ao sair). Cada runtime guarda um `hov` e
+o `play()` não religa o timer enquanto o mouse está em cima — clicar numa seta ou bolinha troca o slide e continua
+congelado. Implementações (`renderer/fx-runtime.ts`, salvo indicado):
+- `.sb-af-car`/`.sb-rv-car`/`.sg-car` (depoimentos `.sb-cslider` de ÁreaFlix, Resolvit, Seguidores, SEO Pack, Raiz,
+  Motorista; tempo em `data-sec`): a seta fica no `nav-runtime.ts` e anda **um cartão** (`children[1].offsetLeft -
+  children[0].offsetLeft`, arredondado à posição); o autoplay é um `setTimeout` que se refaz a cada seta/bolinha. As
+  bolinhas são **uma por posição** (`round(max / passo) + 1`; as que sobram ganham `display:none`). O `.sb-cslider` do
+  Portal (sem essas classes) continua andando ~80% da tela.
+- `[data-sb-slider]` (Motorista e Patrimonial), `[data-si-car]` (`SiCar`, slide e fade; `data-delay` + `data-speed`),
+  `[data-zy-slider]`/`[data-zy-car]` (Zyrion: `sliderSeconds`/`seconds` viram `data-delay`) e `[data-mr-media]` (Raiz).
+- `SiCar` não usa mais `pause={false}` nem `advance="page"` em nenhum template; Corte e Gatilhos mantêm a opção
+  "Pausar ao passar o mouse" (padrão sim).
+Ao mexer num runtime, suba `FX_VERSION` / `__sbNav` (o editor reinjeta o script pela versão).
+
 **Uma seção por bloco**: cada faixa visual da página é um bloco (no editor, clicar numa não pode selecionar a de baixo junto).
 Bloco antigo que juntava duas seções empilhadas é separado em `editor/split-sections.ts` (`SPLITS`: tipo e props de cada
 parte e o filho da raiz que inicia a segunda, para renumerar `elStyles`/`fx`/`groups`). O `SiteEditor` aplica

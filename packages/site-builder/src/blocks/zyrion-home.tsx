@@ -42,6 +42,7 @@ const zyHero = defineBlock(
     categorySlug: str(),
     listCount: int(1, 12, 6),
     sliderCount: int(1, 12, 6),
+    sliderSeconds: int(2, 60, 5),
     tickerCount: int(1, 20, 10),
     tickerLabel: str("ÚLTIMAS NOTÍCIAS"),
     tickerSeconds: int(10, 300, 80),
@@ -50,6 +51,11 @@ const zyHero = defineBlock(
     fields: [
       CAT,
       { key: "sliderCount", kind: "number", label: "Slides do destaque" },
+      {
+        key: "sliderSeconds",
+        kind: "number",
+        label: "Segundos entre os slides",
+      },
       { key: "tickerLabel", kind: "text", label: "Texto do letreiro" },
       { key: "tickerCount", kind: "number", label: "Notícias no letreiro" },
       {
@@ -77,7 +83,7 @@ const zyHero = defineBlock(
             <div className="zy-hero-l">
               <div
                 className="zy-slider"
-                data-delay="5000"
+                data-delay={p.sliderSeconds * 1000}
                 data-speed="800"
                 data-zy-slider
               >
@@ -568,17 +574,24 @@ const zyCarousel = defineBlock(
     categorySlug: str(),
     limit: int(2, 24, 9),
     offset: int(0, 200, 0),
+    seconds: int(2, 60, 5),
   }),
   {
     fields: [
       CAT,
       { key: "limit", kind: "number", label: "Quantidade de posts" },
       { key: "offset", kind: "number", label: "Pular os primeiros N posts" },
+      { key: "seconds", kind: "number", label: "Segundos entre os cartões" },
     ],
     group: "blog",
     label: "Carrossel de cartões escuros",
     render: (p, ctx) => (
-      <section className="zy-sec zy-car" data-zy="carousel" data-zy-car>
+      <section
+        className="zy-sec zy-car"
+        data-delay={p.seconds * 1000}
+        data-zy="carousel"
+        data-zy-car
+      >
         <div className="zy-car-vp">
           <div className="zy-car-track">
             {zyPosts(ctx, p.categorySlug, p.offset, p.limit, true).map(post => (
