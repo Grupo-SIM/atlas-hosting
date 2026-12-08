@@ -1,5 +1,6 @@
 "use client";
 
+import { isGradient } from "../model/style.js";
 import { ColorPickerButton } from "./ColorPicker.js";
 import {
   ANIMATIONS,
@@ -58,11 +59,32 @@ const BORDER_STYLES = [
   { label: "Pontilhada", value: "dotted" },
 ];
 
+/**
+ * Cor da borda escolhida. Borda em degradê num item sem fundo próprio escolhido, mas que mostra uma cor de fundo
+ * (`liveBg`, a do template — ex.: um botão): o fundo vai junto, para a borda em degradê manter os cantos arredondados
+ * (o renderer pinta borda e fundo em camadas; sem fundo, a borda em degradê fica com os cantos retos).
+ */
+export function borderColorPatch(
+  color: string,
+  style: Style,
+  liveBg?: string
+): Record<string, string | number | undefined> {
+  return {
+    borderColor: color,
+    ...(isGradient(color) && !style.background && liveBg
+      ? { background: liveBg }
+      : {}),
+  };
+}
+
 /** Borda (espessura, estilo e cor) e cantos arredondados do elemento. */
 export function BorderControls({
+  liveBg,
   onStyle,
   style,
 }: {
+  /** Fundo que o item mostra no canvas (só o dele mesmo): ver `borderColorPatch`. */
+  liveBg?: string;
   onStyle: OnStyle;
   style: Style;
 }) {
@@ -115,7 +137,15 @@ export function BorderControls({
             ))}
           </div>
           <ColorPickerButton
-            onPick={c => onStyle({ borderColor: c }, "Cor da borda")}
+            gradient
+            onPick={c =>
+              onStyle(borderColorPatch(c, style, liveBg), "Cor da borda")
+            }
+            raw={
+              typeof style.borderColor === "string"
+                ? style.borderColor
+                : undefined
+            }
             value={color}
           />
         </div>

@@ -51,6 +51,7 @@ import { ColorPickerButton } from "./ColorPicker.js";
 import {
   AnimationControl,
   BorderControls,
+  borderColorPatch,
   ShadowControls,
 } from "./EffectsControls.js";
 import { FieldInput, type ResolveChannel, Tip } from "./fields.js";
@@ -117,19 +118,24 @@ function Swatches({
   active,
   big,
   colors,
+  gradient = false,
   onPick,
   resolve,
 }: {
   active?: string;
   big?: boolean;
   colors: readonly string[];
+  /** O "+" abre o seletor com a aba "Gradiente". */
+  gradient?: boolean;
   onPick: (value: string) => void;
   resolve: (value: string) => string;
 }) {
   return (
     <div className={big ? "sbe-sw big" : "sbe-sw"}>
       <ColorPickerButton
+        gradient={gradient}
         onPick={onPick}
+        raw={active}
         value={active ? resolve(active) : undefined}
         variant="add"
       />
@@ -343,7 +349,7 @@ function ColorRow({
   resolve,
 }: {
   colors: readonly string[];
-  /** Fundo: o seletor ganha a aba "Gradiente" (degradê de duas cores). */
+  /** O seletor ganha a aba "Gradiente" (degradê com quantas cores quiser, linear ou radial). */
   gradient?: boolean;
   label: string;
   live?: string;
@@ -392,6 +398,7 @@ function ColorRow({
       <Swatches
         active={override ?? live}
         colors={live && !colors.includes(live) ? [live, ...colors] : colors}
+        gradient={gradient}
         onPick={onChange}
         resolve={resolve}
       />
@@ -1499,6 +1506,7 @@ export function Inspector({
             />
             <ColorRow
               colors={TEXT_PALETTE}
+              gradient
               label="Letras de todas as páginas"
               onChange={v => onTheme({ allText: v }, "Letras do site inteiro")}
               override={site.theme.allText || undefined}
@@ -1530,6 +1538,7 @@ export function Inspector({
               />
               <ColorRow
                 colors={TEXT_PALETTE}
+                gradient
                 label="Letras desta página"
                 onChange={v =>
                   onPage(
@@ -1688,6 +1697,11 @@ export function Inspector({
   };
   const fx: Fx = selected.fx?.[elPath ?? ""] ?? {};
   const textPick = (c: string) => set("color", "Cor do texto")(c);
+  // Fundo que o próprio item mostra no canvas: a borda em degradê o copia para manter os cantos arredondados.
+  const liveBg =
+    live?.backgroundFrom === "self" && !live.backgroundImage
+      ? live.background
+      : undefined;
 
   const renderMenuItem = (item: MenuItem, i: number) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: itens do menu não têm id
@@ -2152,6 +2166,7 @@ export function Inspector({
           ) : null}
           <ColorRow
             colors={TEXT_PALETTE}
+            gradient
             label="Texto"
             live={live?.color}
             onChange={set("color", "Cor do texto")}
@@ -2385,6 +2400,7 @@ export function Inspector({
               <Swatches
                 active={st.color as string | undefined}
                 colors={TEXT_PALETTE}
+                gradient
                 onPick={textPick}
                 resolve={resolve}
               />
@@ -2706,6 +2722,7 @@ export function Inspector({
             <Swatches
               active={st.background as string | undefined}
               colors={BOX_PALETTE}
+              gradient
               onPick={c => set("background", "Fundo")(c)}
               resolve={resolve}
             />
@@ -2733,6 +2750,7 @@ export function Inspector({
               <Swatches
                 active={st[key] as string | undefined}
                 colors={colors}
+                gradient
                 onPick={c => set(key, label)(c)}
                 resolve={resolve}
               />
@@ -2800,10 +2818,11 @@ export function Inspector({
           <Swatches
             active={st.borderColor as string | undefined}
             colors={BOX_PALETTE}
+            gradient
             onPick={c =>
               onStyle(
                 {
-                  borderColor: c,
+                  ...borderColorPatch(c, st, liveBg),
                   borderStyle: "solid",
                   borderWidth: st.borderWidth || 1,
                 },
@@ -2837,7 +2856,7 @@ export function Inspector({
         </Section>
 
         <Section scope={elPath ? "el" : "block"} title="Borda e sombra">
-          <BorderControls onStyle={onStyle} style={st} />
+          <BorderControls liveBg={liveBg} onStyle={onStyle} style={st} />
           <ShadowControls onStyle={onStyle} style={st} />
           <ShadowControls onStyle={onStyle} style={st} text />
           <AnimationControl onStyle={onStyle} style={st} />

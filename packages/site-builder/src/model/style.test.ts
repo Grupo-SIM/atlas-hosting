@@ -5,6 +5,7 @@ import {
   contrastText,
   ELEMENT_PATH,
   elementStylesCss,
+  gradientPaintCss,
   hoverCss,
   inheritedCss,
   STYLE_PATH,
@@ -17,10 +18,10 @@ describe("cores ao passar o mouse", () => {
       "1.2": { color: "#fff", hoverBackground: "#ff0000", hoverColor: "#000" },
     });
     expect(css).toContain(
-      '[data-block-id="b1"]>:nth-child(1)>:nth-child(2){color:#fff!important}'
+      '[data-block-id="b1"]>:nth-child(1)>:nth-child(2){color:#fff!important;--sb-tfill:#fff!important}'
     );
     expect(css).toContain(
-      '[data-block-id="b1"]>:nth-child(1)>:nth-child(2):hover{background:#ff0000!important;color:#000!important}'
+      '[data-block-id="b1"]>:nth-child(1)>:nth-child(2):hover{background:#ff0000!important;color:#000!important;--sb-tfill:#000!important}'
     );
   });
 
@@ -35,7 +36,7 @@ describe("cor e fonte do bloco valem para tudo dentro dele", () => {
 
   test("cor do texto e fonte vão para os filhos, com o peso baixo do :where", () => {
     expect(inheritedCss(root, { color: "#fff", fontFamily: "Inter" })).toBe(
-      `${root} :where(*){font-family:Inter!important;color:#fff!important}`
+      `${root} :where(*){font-family:Inter!important;color:#fff!important;--sb-tfill:#fff!important}`
     );
   });
 
@@ -57,10 +58,10 @@ describe("cor e fonte do bloco valem para tudo dentro dele", () => {
   test("item com cor própria vence a do bloco (seletor por caminho, mais específico)", () => {
     const item = elementStylesCss("b", { "1.2": { color: "#000" } });
     expect(item).toContain(
-      `${root}>:nth-child(1)>:nth-child(2){color:#000!important}`
+      `${root}>:nth-child(1)>:nth-child(2){color:#000!important;--sb-tfill:#000!important}`
     );
     expect(item).toContain(
-      `${root}>:nth-child(1)>:nth-child(2) :where(*){color:#000!important}`
+      `${root}>:nth-child(1)>:nth-child(2) :where(*){color:#000!important;--sb-tfill:#000!important}`
     );
   });
 });
@@ -108,7 +109,9 @@ describe("itens novos do menu pegam a cor dos irmãos", () => {
 describe("cor de tudo no site e desta página", () => {
   test("letras para tudo e fundo da raiz e das seções dos blocos", () => {
     const css = colorsCss(".sb", { bg: "#101820", text: "#fafafa" });
-    expect(css).toContain(".sb :where(*){color:#fafafa!important}");
+    expect(css).toContain(
+      ".sb :where(*){color:#fafafa!important;--sb-tfill:#fafafa!important}"
+    );
     expect(css).toContain(".sb{background:#101820!important}");
     expect(css).toContain(
       ".sb [data-block-id]>:where(:not(style,script,.sb-free)){background-color:#101820!important}"
@@ -128,7 +131,7 @@ describe("estilo de item de lista repetida (cards de posts) com `*`", () => {
   test("`*` vira todos os itens da lista no CSS", () => {
     const css = elementStylesCss("f", { "1.1.*.2": { color: "#c00" } });
     expect(css).toContain(
-      '[data-block-id="f"]>:nth-child(1)>:nth-child(1)>*>:nth-child(2){color:#c00!important}'
+      '[data-block-id="f"]>:nth-child(1)>:nth-child(1)>*>:nth-child(2){color:#c00!important;--sb-tfill:#c00!important}'
     );
   });
 
@@ -137,5 +140,116 @@ describe("estilo de item de lista repetida (cards de posts) com `*`", () => {
     expect(STYLE_PATH.test("1.2")).toBe(true);
     expect(STYLE_PATH.test("1.**")).toBe(false);
     expect(ELEMENT_PATH.test("1.1.*.2")).toBe(false);
+  });
+});
+
+describe("degradê no texto e na borda", () => {
+  const G = "linear-gradient(90deg, #ff0000 0%, #0000ff 100%)";
+  const sel = '[data-block-id="g"]>:nth-child(1)';
+
+  test("texto em degradê: recortado nas letras, sem apagar o fundo do elemento", () => {
+    const css = elementStylesCss("g", { "1": { color: G } });
+    // nunca `color: linear-gradient(…)` (inválido)
+    expect(css).not.toContain(`color:${G}`);
+    expect(css).toContain(
+      `${sel}{background-image:${G},linear-gradient(transparent,transparent)!important`
+    );
+    expect(css).toContain("background-clip:text,border-box!important");
+    expect(css).toContain(
+      "-webkit-text-fill-color:var(--sb-tfill,transparent)!important"
+    );
+    expect(css).toContain("color:var(--sb-tfill,#ff0000)!important");
+    // as tags de texto de dentro também (cada uma recorta o degradê nas próprias letras)
+    expect(css).toContain(`${sel} :where(h1,h2,h3`);
+    // a cor lisa que viria de fora não vale aqui dentro
+    expect(css).toContain(
+      `${sel},${sel} :where(*){--sb-tfill:initial!important}`
+    );
+  });
+
+  test("texto em degradê com fundo escolhido: o fundo vira camada de baixo", () => {
+    const css = elementStylesCss("g", {
+      "1": { background: "#111111", color: G },
+    });
+    expect(css).toContain(
+      `background-image:${G},linear-gradient(#111111,#111111)!important`
+    );
+    expect(css).not.toContain("background:#111111");
+  });
+
+  test("borda em degradê com fundo: camadas (cantos arredondados continuam)", () => {
+    const css = elementStylesCss("g", {
+      "1": { background: "#ffffff", borderColor: G, borderRadius: 12 },
+    });
+    expect(css).toContain(
+      `background-image:linear-gradient(#ffffff,#ffffff),${G}!important`
+    );
+    expect(css).toContain("background-clip:padding-box,border-box!important");
+    expect(css).toContain("border-color:transparent!important");
+    expect(css).toContain("border-radius:12px!important");
+    expect(css).not.toContain("border-image");
+  });
+
+  test("borda em degradê sem fundo: border-image", () => {
+    const css = elementStylesCss("g", { "1": { borderColor: G } });
+    expect(css).toContain(`border-image:${G} 1!important`);
+    expect(css).not.toContain(`border-color:${G}`);
+  });
+
+  test("cor lisa não mexe no preenchimento do texto (o degradê dos templates fica)", () => {
+    const css = elementStylesCss("g", { "1": { color: "#123456" } });
+    expect(css).not.toContain("text-fill-color");
+  });
+
+  test("hover: cor lisa sobre texto em degradê vale também para o que está dentro", () => {
+    const css = hoverCss(sel, { hoverColor: "#00ff00" }, { color: G });
+    expect(css).toContain(
+      `${sel}:hover :where(*){color:#00ff00!important;--sb-tfill:#00ff00!important}`
+    );
+  });
+
+  test("hover em degradê sobre cor lisa: refaz as camadas no :hover", () => {
+    const css = hoverCss(sel, { hoverColor: G }, { color: "#000000" });
+    expect(css).toContain(`${sel}:hover{background-image:${G}`);
+    expect(css).toContain(
+      `${sel}:hover,${sel}:hover :where(*){--sb-tfill:initial`
+    );
+    expect(css).not.toContain(`color:${G}`);
+  });
+
+  test("hover de fundo com borda em degradê: o fundo novo entra na camada", () => {
+    const css = hoverCss(
+      sel,
+      { hoverBackground: "#eeeeee" },
+      { background: "#ffffff", borderColor: G }
+    );
+    expect(css).toContain(
+      `${sel}:hover{background-image:linear-gradient(#eeeeee,#eeeeee),${G}`
+    );
+  });
+
+  test("bloco: o degradê do texto vai só para as tags de dentro", () => {
+    const css = gradientPaintCss('[data-block-id="b"]', { color: G }, true);
+    expect(css).not.toContain('[data-block-id="b"]{background-image');
+    expect(css).toContain('[data-block-id="b"] :where(h1');
+  });
+
+  test("letras do site em degradê", () => {
+    const css = colorsCss(".sb", { text: G });
+    expect(css).toContain(".sb :where(*){color:#ff0000!important}");
+    expect(css).toContain(".sb :where(h1,h2");
+    expect(css).toContain(
+      `background-image:${G},linear-gradient(transparent,transparent)!important`
+    );
+  });
+
+  test("irmãos sem cor pegam o degradê que mais aparece", () => {
+    const css = siblingColorCss("h", {
+      "1.1": { color: G },
+      "1.2": { color: G },
+    });
+    expect(css).toContain(
+      `[data-block-id="h"]>:nth-child(1)>*{background-image:${G}`
+    );
   });
 });

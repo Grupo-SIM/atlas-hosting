@@ -10,10 +10,15 @@ import {
 } from "react";
 import { type Hsv, hexToHsv, hsvToHex, normalizeHex } from "./color-math.js";
 import {
+  colorAt,
   DEFAULT_GRADIENT,
+  GRADIENT_PRESETS,
   type Gradient,
+  type GradientStop,
   gradientCss,
   parseGradient,
+  reverseGradient,
+  stopColor,
 } from "./gradient.js";
 import { Icon } from "./icons.js";
 
@@ -187,7 +192,7 @@ export function ColorPickerButton({
   value,
   variant = "square",
 }: {
-  /** Mostra as abas "Cor sólida" e "Gradiente" (só em fundos: texto e borda não aceitam degradê). */
+  /** Mostra as abas "Cor sólida" e "Gradiente" (fundo, texto e borda; não em sombra nem nas cores do tema). */
   gradient?: boolean;
   /** Recebe a cor (hex) ou, na aba Gradiente, o `linear-gradient(…)`. */
   onPick: (value: string) => void;
@@ -206,8 +211,8 @@ export function ColorPickerButton({
   useLayoutEffect(() => {
     if (!(open && button.current)) return;
     const r = button.current.getBoundingClientRect();
-    const w = 232;
-    const h = gradient ? 390 : 250;
+    const w = gradient ? 262 : 232;
+    const h = gradient ? Math.min(window.innerHeight - 16, 700) : 250;
     setPos({
       left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)),
       top:
@@ -246,7 +251,10 @@ export function ColorPickerButton({
         {variant === "add" ? <Icon name="plus" size={13} /> : null}
       </button>
       {open && pos ? (
-        <div className="sbp-pop" style={{ left: pos.left, top: pos.top }}>
+        <div
+          className={gradient ? "sbp-pop sbp-pop-grad" : "sbp-pop"}
+          style={{ left: pos.left, top: pos.top }}
+        >
           {gradient ? (
             <PickerTabs onPick={onPick} raw={raw} value={current} />
           ) : (
@@ -259,8 +267,8 @@ export function ColorPickerButton({
 }
 
 /**
- * Abas "Cor sólida" e "Gradiente" (como no Canva). No Gradiente: as duas cores (clique numa para editá-la no mesmo
- * quadrado de intensidade), o ângulo e a prévia; cada mudança devolve o `linear-gradient(…)`.
+ * Abas "Cor sólida" e "Gradiente" (como no Canva). Trocar para o Gradiente já aplica o degradê; voltar para a sólida
+ * aplica a cor do quadrado.
  */
 function PickerTabs({
   onPick,
@@ -276,13 +284,15 @@ function PickerTabs({
     initial ? "gradient" : "solid"
   );
   const [g, setG] = useState<Gradient>(
-    initial ?? { ...DEFAULT_GRADIENT, from: value }
+    () =>
+      initial ?? {
+        ...DEFAULT_GRADIENT,
+        stops: [
+          { alpha: 1, color: value, pos: 0 },
+          ...DEFAULT_GRADIENT.stops.slice(1),
+        ],
+      }
   );
-  const [stop, setStop] = useState<"from" | "to">("from");
-  const change = (next: Gradient) => {
-    setG(next);
-    onPick(gradientCss(next));
-  };
   return (
     <div className="sbp sbp-tabbed">
       <div className="sbp-tabs" role="tablist">
@@ -298,7 +308,6 @@ function PickerTabs({
             key={id}
             onClick={() => {
               setTab(id);
-              // Trocar para o Gradiente já aplica o degradê; voltar para a sólida aplica a cor do quadrado.
               if (id === "gradient") onPick(gradientCss(g));
               else onPick(value);
             }}
@@ -312,41 +321,283 @@ function PickerTabs({
       {tab === "solid" ? (
         <ColorPicker onChange={onPick} value={value} />
       ) : (
-        <>
-          <div
-            className="sbp-grad-preview"
-            style={{ background: gradientCss(g) }}
+        <GradientEditor
+          onChange={next => {
+            setG(next);
+            onPick(gradientCss(next));
+          }}
+          value={g}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Direções rápidas do degradê linear (o ângulo exato fica no controle deslizante). */
+const DIRECTIONS: { angle: number; label: string; arrow: string }[] = [
+  { angle: 315, arrow: "↖", label: "Para cima e à esquerda" },
+  { angle: 0, arrow: "↑", label: "Para cima" },
+  { angle: 45, arrow: "↗", label: "Para cima e à direita" },
+  { angle: 270, arrow: "←", label: "Para a esquerda" },
+  { angle: 90, arrow: "→", label: "Para a direita" },
+  { angle: 225, arrow: "↙", label: "Para baixo e à esquerda" },
+  { angle: 180, arrow: "↓", label: "Para baixo" },
+  { angle: 135, arrow: "↘", label: "Para baixo e à direita" },
+];
+
+/** Centros do degradê radial (grade 3×3). */
+const CENTERS = [0, 50, 100].flatMap(y => [0, 50, 100].map(x => ({ x, y })));
+
+/**
+ * Editor do degradê, totalmente customizável: prontos, tipo (linear ou radial), a barra com as cores (clique na
+ * barra = nova cor ali; arraste as alças para mudar a posição; duas vezes numa alça = tira a cor), a cor e a
+ * opacidade da cor escolhida, ângulo/direção ou forma/centro, inverter e o código CSS (colar um degradê também vale).
+ */
+function GradientEditor({
+  onChange,
+  value,
+}: {
+  onChange: (g: Gradient) => void;
+  value: Gradient;
+}) {
+  const [sel, setSel] = useState(0);
+  const [code, setCode] = useState(gradientCss(value));
+  const typing = useRef(false);
+  const bar = useRef<HTMLDivElement>(null);
+  const drag = useRef<number | null>(null);
+  const emit = useFrameThrottle<Gradient>(onChange);
+  const g = value;
+  const stop = g.stops[Math.min(sel, g.stops.length - 1)] as GradientStop;
+  const at = Math.min(sel, g.stops.length - 1);
+
+  useEffect(() => {
+    if (!typing.current) setCode(gradientCss(value));
+  }, [value]);
+
+  const set = (next: Gradient, flush = true) => emit(next, flush);
+  const patchStop = (patch: Partial<GradientStop>, flush = true) =>
+    set(
+      {
+        ...g,
+        stops: g.stops.map((s, i) => (i === at ? { ...s, ...patch } : s)),
+      },
+      flush
+    );
+  const posOf = (clientX: number) => {
+    const r = bar.current?.getBoundingClientRect();
+    if (!r) return 0;
+    return Math.round(
+      Math.min(100, Math.max(0, ((clientX - r.left) / (r.width || 1)) * 100))
+    );
+  };
+  const barCss = `linear-gradient(90deg, ${[...g.stops]
+    .sort((a, b) => a.pos - b.pos)
+    .map(s => `${stopColor(s)} ${s.pos}%`)
+    .join(", ")})`;
+
+  return (
+    <div className="sbp-grad">
+      <div className="sbp-presets" title="Degradês prontos">
+        {GRADIENT_PRESETS.map(p => (
+          <button
+            aria-label={p.label}
+            key={p.label}
+            onClick={() => {
+              setSel(0);
+              set({
+                ...p.value,
+                angle: g.type === "linear" ? p.value.angle : g.angle,
+                shape: g.shape,
+                type: g.type,
+                x: g.x,
+                y: g.y,
+              });
+            }}
+            style={{ background: gradientCss(p.value) }}
+            title={p.label}
+            type="button"
           />
-          <div className="sbp-stops">
-            {(
-              [
-                ["from", "Cor 1"],
-                ["to", "Cor 2"],
-              ] as const
-            ).map(([id, label]) => (
+        ))}
+      </div>
+
+      <div className="sbp-seg">
+        {(
+          [
+            ["linear", "Linear"],
+            ["radial", "Radial"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            className={g.type === id ? "on" : ""}
+            key={id}
+            onClick={() => set({ ...g, type: id })}
+            type="button"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="sbp-grad-preview sbp-checker">
+        <i style={{ background: gradientCss(g) }} />
+      </div>
+
+      <div
+        className="sbp-gbar sbp-checker"
+        onPointerDown={e => {
+          if (e.button !== 0 || e.target !== e.currentTarget) return;
+          // Clique na barra (fora das alças): uma cor nova ali, com a cor que o degradê já tem nesse ponto.
+          const pos = posOf(e.clientX);
+          const next = { ...g, stops: [...g.stops, colorAt(g, pos)] };
+          setSel(next.stops.length - 1);
+          set(next);
+        }}
+        ref={bar}
+        title="Clique na barra para pôr mais uma cor"
+      >
+        <i style={{ background: barCss }} />
+        {g.stops.map((s, i) => (
+          <button
+            aria-label={`Cor ${i + 1} (${s.pos}%)`}
+            className={i === at ? "sbp-gstop on" : "sbp-gstop"}
+            // biome-ignore lint/suspicious/noArrayIndexKey: a parada é identificada pela posição na lista
+            key={i}
+            onDoubleClick={() => {
+              if (g.stops.length <= 2) return;
+              setSel(0);
+              set({ ...g, stops: g.stops.filter((_, j) => j !== i) });
+            }}
+            onPointerDown={e => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              e.currentTarget.setPointerCapture(e.pointerId);
+              drag.current = i;
+              setSel(i);
+            }}
+            onPointerMove={e => {
+              if (drag.current !== i) return;
+              const pos = posOf(e.clientX);
+              emit(
+                {
+                  ...g,
+                  stops: g.stops.map((x, j) => (j === i ? { ...x, pos } : x)),
+                },
+                false
+              );
+            }}
+            onPointerUp={() => {
+              drag.current = null;
+            }}
+            style={{ left: `${s.pos}%` }}
+            title="Arraste para mudar a posição · duas vezes para tirar esta cor"
+            type="button"
+          >
+            <i style={{ background: stopColor(s) }} />
+          </button>
+        ))}
+      </div>
+
+      <div className="sbp-grad-row">
+        <span>
+          Cor {at + 1} de {g.stops.length}
+        </span>
+        <button
+          className="sbp-mini"
+          onClick={() => {
+            const pos = Math.round(
+              ((g.stops[at]?.pos ?? 0) +
+                ([...g.stops]
+                  .map(s => s.pos)
+                  .filter(p => p > (g.stops[at]?.pos ?? 0))
+                  .sort((a, b) => a - b)[0] ?? 100)) /
+                2
+            );
+            const next = { ...g, stops: [...g.stops, colorAt(g, pos)] };
+            setSel(next.stops.length - 1);
+            set(next);
+          }}
+          title="Mais uma cor no degradê"
+          type="button"
+        >
+          + Cor
+        </button>
+        <button
+          className="sbp-mini"
+          disabled={g.stops.length <= 2}
+          onClick={() => {
+            setSel(0);
+            set({ ...g, stops: g.stops.filter((_, j) => j !== at) });
+          }}
+          title="Tirar esta cor (o degradê precisa de pelo menos duas)"
+          type="button"
+        >
+          Tirar
+        </button>
+      </div>
+
+      <ColorPicker
+        key={`${at}-${g.stops.length}`}
+        onChange={hex => patchStop({ color: hex }, false)}
+        value={stop.color}
+      />
+
+      <label className="sbp-angle">
+        <span>Opacidade</span>
+        <input
+          max={100}
+          min={0}
+          onChange={e => patchStop({ alpha: Number(e.target.value) / 100 })}
+          step={1}
+          type="range"
+          value={Math.round(stop.alpha * 100)}
+        />
+        <b>{Math.round(stop.alpha * 100)}%</b>
+      </label>
+      <label className="sbp-angle">
+        <span>Posição</span>
+        <input
+          max={100}
+          min={0}
+          onChange={e => patchStop({ pos: Number(e.target.value) })}
+          step={1}
+          type="range"
+          value={stop.pos}
+        />
+        <b>{stop.pos}%</b>
+      </label>
+
+      {g.type === "linear" ? (
+        <>
+          <div className="sbp-dirs">
+            {DIRECTIONS.map(d => (
               <button
-                aria-pressed={stop === id}
-                className={stop === id ? "on" : ""}
-                key={id}
-                onClick={() => setStop(id)}
+                aria-label={d.label}
+                className={g.angle === d.angle ? "on" : ""}
+                key={d.angle}
+                onClick={() => set({ ...g, angle: d.angle })}
+                title={d.label}
                 type="button"
               >
-                <i style={{ background: g[id] }} />
-                {label}
+                {d.arrow}
               </button>
             ))}
+            <button
+              aria-label="Inverter as cores"
+              onClick={() => set(reverseGradient(g))}
+              title="Inverter as cores"
+              type="button"
+            >
+              ⇄
+            </button>
           </div>
-          <ColorPicker
-            key={stop}
-            onChange={hex => change({ ...g, [stop]: hex })}
-            value={g[stop]}
-          />
           <label className="sbp-angle">
             <span>Ângulo</span>
             <input
               max={359}
               min={0}
-              onChange={e => change({ ...g, angle: Number(e.target.value) })}
+              onChange={e =>
+                set({ ...g, angle: Number(e.target.value) }, false)
+              }
               step={1}
               type="range"
               value={g.angle}
@@ -354,7 +605,72 @@ function PickerTabs({
             <b>{g.angle}°</b>
           </label>
         </>
+      ) : (
+        <>
+          <div className="sbp-seg">
+            {(
+              [
+                ["circle", "Círculo"],
+                ["ellipse", "Elipse"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                className={g.shape === id ? "on" : ""}
+                key={id}
+                onClick={() => set({ ...g, shape: id })}
+                type="button"
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              onClick={() => set(reverseGradient(g))}
+              title="Inverter as cores (o centro vira a borda)"
+              type="button"
+            >
+              ⇄
+            </button>
+          </div>
+          <div className="sbp-center">
+            <span>Centro</span>
+            <div>
+              {CENTERS.map(c => (
+                <button
+                  aria-label={`Centro em ${c.x}% ${c.y}%`}
+                  className={g.x === c.x && g.y === c.y ? "on" : ""}
+                  key={`${c.x}-${c.y}`}
+                  onClick={() => set({ ...g, x: c.x, y: c.y })}
+                  type="button"
+                />
+              ))}
+            </div>
+          </div>
+        </>
       )}
+
+      <label className="sbp-code">
+        <span>Código CSS (dá para colar um degradê)</span>
+        <input
+          onBlur={() => {
+            typing.current = false;
+            setCode(gradientCss(g));
+          }}
+          onChange={e => {
+            setCode(e.target.value);
+            const parsed = parseGradient(e.target.value);
+            if (parsed) {
+              setSel(0);
+              set(parsed);
+            }
+          }}
+          onFocus={() => {
+            typing.current = true;
+          }}
+          spellCheck={false}
+          type="text"
+          value={code}
+        />
+      </label>
     </div>
   );
 }

@@ -98,6 +98,162 @@ const UNITLESS = new Set([
   "zIndex",
 ]);
 
+/** O valor é um degradê CSS (`linear-gradient(…)`, `radial-gradient(…)`…). */
+export const isGradient = (v: unknown): v is string =>
+  typeof v === "string" && /gradient\(/i.test(v);
+
+/** Primeira cor de um degradê: a `color` de reserva do texto em degradê (sublinhado, cursor, navegador antigo). */
+export function gradientFirstColor(g: string): string {
+  return (
+    /(#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|transparent)/i.exec(g)?.[1] ??
+    "currentColor"
+  );
+}
+
+/**
+ * Tags de texto que recebem o degradê do texto de um bloco ou item (cada uma recorta o degradê nas próprias letras e
+ * mantém a cor de fundo que já tinha — um botão continua com o fundo dele). `div` e `section` ficam de fora: costumam
+ * ter imagem de fundo, que o degradê apagaria.
+ */
+const TEXT_TAGS =
+  "h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,span,strong,em,b,i,u,small,label,a,button,td,th,dt,dd,cite,q,mark,time,summary,caption,legend";
+
+/** Fundo como camada de `background-image` (cor lisa vira um degradê de uma cor só). */
+const asLayer = (v: string) =>
+  /gradient\(|url\(/i.test(v) ? v : `linear-gradient(${v},${v})`;
+
+/** Fundo que dá para usar como camada: uma cor, um degradê ou uma imagem (não o atalho `background` com várias partes). */
+const layerable = (v: string) =>
+  /^(?:[a-z-]+-gradient\(.*\)|url\(.*\)|#[0-9a-f]{3,8}|rgba?\([^)]*\)|hsla?\([^)]*\)|[a-z]+|var\(--[\w-]+\))$/i.test(
+    v.trim()
+  );
+
+/**
+ * Letras do texto em degradê. O preenchimento é `var(--sb-tfill, transparent)`: transparente deixa ver o degradê
+ * recortado nas letras; uma cor lisa escolhida mais perto (num item de dentro, no hover) põe `--sb-tfill` e vence.
+ * Assim a cor lisa não precisa mexer no `-webkit-text-fill-color` — o texto em degradê dos próprios templates fica
+ * como está.
+ */
+const fillDecls = (g: string) => [
+  "-webkit-text-fill-color:var(--sb-tfill,transparent)",
+  `color:var(--sb-tfill,${gradientFirstColor(g)})`,
+];
+
+/** Texto em degradê nas letras e mantendo a cor de fundo do elemento (a última camada, transparente, segura o fundo). */
+const textLayerDecls = (g: string) => [
+  `background-image:${g},linear-gradient(transparent,transparent)`,
+  "-webkit-background-clip:text,border-box",
+  "background-clip:text,border-box",
+  "background-origin:padding-box,border-box",
+  "background-size:100% 100%",
+  "background-repeat:no-repeat",
+  ...fillDecls(g),
+];
+
+/** Começo de um escopo de texto em degradê: tira a cor lisa (`--sb-tfill`) que viria de fora. */
+const tfillReset = (root: string) =>
+  `${root},${root} :where(*){--sb-tfill:initial!important}`;
+
+/**
+ * Fundo, texto e borda quando o texto ou a borda são um degradê: viram camadas de `background-image` (de cima para
+ * baixo: o degradê do texto recortado nas letras, o fundo escolhido, o degradê da borda), sem perder a cor de fundo
+ * do template. A borda em degradê com fundo escolhido mantém os cantos arredondados; sem fundo escolhido ela vai por
+ * `border-image` (cantos retos) — no editor, escolher a borda em degradê já copia para o fundo a cor que o item mostra.
+ * `text: false` (o invólucro de um bloco): o texto não é pintado na raiz, só nas tags de texto de dentro.
+ * `null` quando nem o texto nem a borda são degradê: aí vale o CSS de sempre.
+ */
+export function paintDecls(
+  style: { background?: unknown; borderColor?: unknown; color?: unknown },
+  text = true
+): string[] | null {
+  const tg = text && isGradient(style.color) ? style.color : undefined;
+  const border = isGradient(style.borderColor) ? style.borderColor : undefined;
+  if (!(tg || border)) return null;
+  const rawBg =
+    style.background !== undefined ? String(style.background).trim() : "";
+  const bg = rawBg && layerable(rawBg) ? rawBg : undefined;
+  const ring = border && bg;
+  if (tg && !ring && !bg) {
+    const out = textLayerDecls(tg);
+    if (border) out.push(`border-image:${border} 1`);
+    return out;
+  }
+  const imgs: string[] = [];
+  const clips: string[] = [];
+  const origins: string[] = [];
+  if (tg) {
+    imgs.push(tg);
+    clips.push("text");
+    origins.push("padding-box");
+  }
+  if (bg) {
+    imgs.push(asLayer(bg));
+    clips.push(ring ? "padding-box" : "border-box");
+    origins.push(ring ? "padding-box" : "border-box");
+  }
+  if (ring) {
+    imgs.push(border);
+    clips.push("border-box");
+    origins.push("border-box");
+  }
+  const out = imgs.length
+    ? [
+        `background-image:${imgs.join(",")}`,
+        `-webkit-background-clip:${clips.join(",")}`,
+        `background-clip:${clips.join(",")}`,
+        `background-origin:${origins.join(",")}`,
+        "background-size:100% 100%",
+        "background-repeat:no-repeat",
+      ]
+    : [];
+  if (tg) out.push(...fillDecls(tg));
+  if (ring) out.push("border-color:transparent");
+  else if (border) out.push(`border-image:${border} 1`);
+  return out;
+}
+
+/**
+ * CSS do degradê de um bloco ou item (`root`): a raiz com `paintDecls` e, com texto em degradê, as tags de texto de
+ * dentro com o degradê nas próprias letras. Vazio quando não há texto nem borda em degradê.
+ */
+export function gradientPaintCss(
+  root: string,
+  style: { background?: unknown; borderColor?: unknown; color?: unknown },
+  block = false
+): string {
+  const decls = paintDecls(style, !block);
+  let css = decls?.length
+    ? `${root}{${decls.map(d => `${d}!important`).join(";")}}`
+    : "";
+  if (isGradient(style.color))
+    css += `${tfillReset(root)}${root} :where(${TEXT_TAGS}){${textLayerDecls(
+      style.color
+    )
+      .map(d => `${d}!important`)
+      .join(";")}}`;
+  return css;
+}
+
+/** Chaves que o `paintDecls` já pinta (não saem de novo como declaração comum). */
+export function layeredKeys(
+  style: { background?: unknown; borderColor?: unknown; color?: unknown },
+  /** `false` = invólucro de bloco (o texto em degradê vai só para as tags de dentro). */
+  text = true
+): Set<string> {
+  const out = new Set<string>();
+  // `color: linear-gradient(…)` nunca vale como declaração comum.
+  if (isGradient(style.color)) out.add("color");
+  if (!paintDecls(style, text)) return out;
+  if (isGradient(style.borderColor)) out.add("borderColor");
+  const bg = style.background !== undefined ? String(style.background) : "";
+  if (bg.trim() && layerable(bg)) out.add("background");
+  return out;
+}
+
+/** Cor lisa do texto; o `--sb-tfill` faz ela vencer também um texto em degradê de fora (ver `fillDecls`). */
+const solidText = (c: string | number) =>
+  `color:${c}!important;--sb-tfill:${c}!important`;
+
 /** Cores "ao passar o mouse": viram uma regra `:hover`, nunca estilo inline. */
 export const HOVER_STYLE_PROPS = {
   hoverBackground: "background",
@@ -111,23 +267,62 @@ const isHoverKey = (k: string): k is keyof typeof HOVER_STYLE_PROPS =>
 /** Regra `:hover` com as cores de hover do estilo (vazio se não houver nenhuma). */
 export function hoverCss(
   selector: string,
-  style: Record<string, string | number> | undefined
+  style: Record<string, string | number> | undefined,
+  /** Estilo sem hover do mesmo elemento: com degradê no texto ou na borda, o `:hover` refaz as camadas juntando os dois. */
+  base?: Record<string, string | number>,
+  /** Invólucro de bloco: o texto em degradê vai só para as tags de texto de dentro (ver `gradientPaintCss`). */
+  block = false
 ): string {
   if (!style) return "";
+  const set = (v: unknown) =>
+    v !== undefined && v !== null && String(v).trim() !== "";
+  const hover = {
+    background: set(style.hoverBackground) ? style.hoverBackground : undefined,
+    borderColor: set(style.hoverBorderColor)
+      ? style.hoverBorderColor
+      : undefined,
+    color: set(style.hoverColor) ? style.hoverColor : undefined,
+  };
+  if (!(hover.background || hover.borderColor || hover.color)) return "";
+  const merged = {
+    background: hover.background ?? base?.background,
+    borderColor: hover.borderColor ?? base?.borderColor,
+    color: hover.color ?? base?.color,
+  };
+  // Texto em degradê no elemento e cor lisa no hover: o que está dentro (que tem o degradê) também troca.
+  const solidOverGradient =
+    hover.color && !isGradient(hover.color) && isGradient(base?.color)
+      ? `${selector}:hover :where(*){${solidText(hover.color)}}`
+      : "";
+  if (paintDecls(merged, !block) || isGradient(merged.color)) {
+    // Degradê no texto ou na borda (no hover ou já no elemento): refaz as camadas com o que muda no hover.
+    const skip = layeredKeys(merged, !block);
+    const plain = [
+      hover.background && !skip.has("background")
+        ? `background:${hover.background}!important`
+        : "",
+      hover.color && !skip.has("color") ? solidText(hover.color) : "",
+      hover.borderColor && !skip.has("borderColor")
+        ? `border-color:${hover.borderColor}!important`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(";");
+    return (
+      (plain ? `${selector}:hover{${plain}}` : "") +
+      gradientPaintCss(`${selector}:hover`, merged, block) +
+      solidOverGradient
+    );
+  }
   const decls = Object.entries(style)
-    .filter(
-      ([k, v]) =>
-        isHoverKey(k) &&
-        v !== undefined &&
-        v !== null &&
-        String(v).trim() !== ""
-    )
-    .map(
-      ([k, v]) =>
-        `${HOVER_STYLE_PROPS[k as keyof typeof HOVER_STYLE_PROPS]}:${v}!important`
+    .filter(([k, v]) => isHoverKey(k) && set(v))
+    .map(([k, v]) =>
+      k === "hoverColor"
+        ? solidText(v)
+        : `${HOVER_STYLE_PROPS[k as keyof typeof HOVER_STYLE_PROPS]}:${v}!important`
     )
     .join(";");
-  return decls ? `${selector}:hover{${decls}}` : "";
+  return (decls ? `${selector}:hover{${decls}}` : "") + solidOverGradient;
 }
 
 /** CSS (com `!important`, para vencer estilos inline do bloco) dos estilos por elemento de um bloco. */
@@ -148,9 +343,13 @@ export function elementStylesCss(
       .split(".")
       .map(n => (n === "*" ? ">*" : `>:nth-child(${Number(n)})`))
       .join("");
+    // Texto ou borda em degradê: o degradê (e o fundo, que vira camada) saem pelo `gradientPaintCss`.
+    const skip = layeredKeys(style);
     const decls = Object.entries(style)
       .filter(([k]) => k !== "translate" && k !== "frame" && !isHoverKey(k))
+      .filter(([k]) => !skip.has(k))
       .map(([k, v]) => {
+        if (k === "color") return solidText(v);
         const prop = k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
         const value =
           typeof v === "number" && !UNITLESS.has(k) && v !== 0 ? `${v}px` : v;
@@ -161,7 +360,8 @@ export function elementStylesCss(
       })
       .join(";");
     if (decls) css += `[data-block-id="${id}"]${selector}{${decls}}`;
-    css += hoverCss(`[data-block-id="${id}"]${selector}`, style);
+    css += gradientPaintCss(`[data-block-id="${id}"]${selector}`, style);
+    css += hoverCss(`[data-block-id="${id}"]${selector}`, style, style);
     css += translateCss(`[data-block-id="${id}"]${selector}`, style.translate);
     css += frameCss(
       `[data-block-id="${id}"]${selector}`,
@@ -187,7 +387,13 @@ export function colorsCss(
   const text = colors?.text?.trim();
   const bg = colors?.bg?.trim();
   if (text && isStyleEntry("color", text))
-    css += `${root} :where(*){color:${text}!important}`;
+    css += isGradient(text)
+      ? `${root} :where(*){color:${gradientFirstColor(text)}!important}${tfillReset(root)}${root} :where(${TEXT_TAGS}){${textLayerDecls(
+          text
+        )
+          .map(d => `${d}!important`)
+          .join(";")}}`
+      : `${root} :where(*){${solidText(text)}}`;
   if (bg && isStyleEntry("background", bg)) {
     const prop = /gradient|url\(/i.test(bg) ? "background" : "background-color";
     css += `${root}{background:${bg}!important}${root} [data-block-id]>:where(:not(style,script,.sb-free)){${prop}:${bg}!important}`;
@@ -249,7 +455,12 @@ export function siblingColorCss(
       .split(".")
       .map(n => `>:nth-child(${Number(n)})`)
       .join("");
-    css += `[data-block-id="${id}"]${selector}>*{color:${pick}!important}`;
+    // Degradê (ex.: os links do menu com texto em degradê): os irmãos sem cor própria ganham o mesmo degradê.
+    css += isGradient(pick)
+      ? gradientPaintCss(`[data-block-id="${id}"]${selector}>*`, {
+          color: pick,
+        })
+      : `[data-block-id="${id}"]${selector}>*{color:${pick}!important}`;
   }
   return css;
 }
@@ -269,7 +480,8 @@ export function inheritedCss(
   if (!style) return "";
   const decls = [
     style.fontFamily ? `font-family:${style.fontFamily}!important` : "",
-    style.color ? `color:${style.color}!important` : "",
+    // Texto em degradê: vai pelo `gradientPaintCss` (tags de texto de dentro), não pela `color` de todos.
+    style.color && !isGradient(style.color) ? solidText(style.color) : "",
   ]
     .filter(Boolean)
     .join(";");

@@ -9,8 +9,10 @@ import {
   cleanStyle,
   colorsCss,
   elementStylesCss,
+  gradientPaintCss,
   hoverCss,
   inheritedCss,
+  layeredKeys,
   translateCss,
 } from "../model/style.js";
 import { areaflixCss, areaflixVars, isAreaflix } from "./areaflix.js";
@@ -517,8 +519,18 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
       { hoverBackground, hoverBorderColor, hoverColor } as Record<
         string,
         string | number
-      >
+      >,
+      blockStyle as Record<string, string | number>,
+      true
     );
+    // Texto ou borda em degradê: saem do estilo inline (lá não valem) e vão pelo CSS em camadas.
+    const blockPaint = gradientPaintCss(
+      `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
+      blockStyle,
+      true
+    );
+    for (const k of layeredKeys(blockStyle, false))
+      delete (blockStyle as Record<string, unknown>)[k];
     // Altura do bloco é mínima: se um elemento de dentro crescer, o bloco cresce junto e empurra os
     // de baixo, em vez de o conteúdo vazar por cima do bloco seguinte.
     if (blockHeight !== undefined) {
@@ -577,6 +589,7 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         ) : null}
         {fxStyles ? <style>{css(fxStyles)}</style> : null}
         {blockHover ? <style>{blockHover}</style> : null}
+        {blockPaint ? <style>{css(blockPaint)}</style> : null}
         {blockShift ? (
           <style>
             {css(

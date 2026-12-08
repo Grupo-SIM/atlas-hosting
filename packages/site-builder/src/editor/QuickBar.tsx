@@ -208,6 +208,7 @@ function usePopover(startOpen = false) {
 /** Botão de cor com a lista: últimas cores, cores do site e uma cor qualquer (seletor ou código). */
 function ColorMenu({
   allowNone,
+  gradient = false,
   label,
   onPick,
   resolve,
@@ -215,12 +216,14 @@ function ColorMenu({
   value,
 }: {
   allowNone?: boolean;
+  /** Os seletores ganham a aba "Gradiente" (degradê). */
+  gradient?: boolean;
   label: string;
   onPick: (color: string) => void;
   resolve: (color: string) => string;
   /** Dica do botão; sem ela, o próprio rótulo. */
   title?: string;
-  /** Cor que o elemento mostra agora (hex), para o quadradinho e o seletor. */
+  /** Cor que o elemento mostra agora (hex ou o degradê escolhido), para o quadradinho e o seletor. */
   value?: string;
 }) {
   const { open, ref, setOpen } = usePopover();
@@ -276,10 +279,12 @@ function ColorMenu({
           <b>Cores do site</b>
           <div className="sbq-sw">
             <ColorPickerButton
+              gradient={gradient}
               onPick={c => {
                 setHex(c);
                 pick(c);
               }}
+              raw={value}
               value={value}
               variant="add"
             />
@@ -304,10 +309,12 @@ function ColorMenu({
           <b>Escolher outra cor</b>
           <div className="sbq-custom">
             <ColorPickerButton
+              gradient={gradient}
               onPick={c => {
                 setHex(c);
                 pick(c);
               }}
+              raw={value}
               value={HEX.test(hex) ? hex : value}
             />
             <input
@@ -1141,6 +1148,7 @@ export function QuickBar({
           ) : null}
           {hasText ? (
             <ColorMenu
+              gradient
               label="Texto"
               onPick={c => onStyle({ color: c }, "Cor do texto")}
               resolve={resolve}
@@ -1236,6 +1244,7 @@ export function QuickBar({
           ) : null}
           <ColorMenu
             allowNone
+            gradient
             label="Fundo"
             onPick={c => onStyle({ background: c }, "Cor de fundo")}
             resolve={resolve}

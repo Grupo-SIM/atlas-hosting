@@ -151,7 +151,7 @@ export const AI_TOOLS: AiToolDef[] = [
     name: "editar_bloco",
   },
   {
-    description: `Estilo CSS de um bloco ou de um elemento dentro dele. Chaves aceitas: ${REGISTERED_STYLE_KEYS}. Valor null apaga a chave. Números viram px (exceto opacity, fontWeight, order). Com \`caminho\` (ex.: "1.2" = nth-child) o estilo vale só para aquele elemento interno.`,
+    description: `Estilo CSS de um bloco ou de um elemento dentro dele. Chaves aceitas: ${REGISTERED_STYLE_KEYS}. Valor null apaga a chave. Números viram px (exceto opacity, fontWeight, order). Com \`caminho\` (ex.: "1.2" = nth-child) o estilo vale só para aquele elemento interno. Degradê: \`color\`, \`background\`, \`borderColor\`, \`hoverColor\`, \`hoverBackground\` e \`hoverBorderColor\` aceitam \`linear-gradient(…)\`/\`radial-gradient(…)\` (texto em degradê fica recortado nas letras; borda em degradê mantém os cantos arredondados quando há \`background\`).`,
     inputSchema: obj(
       "",
       {
