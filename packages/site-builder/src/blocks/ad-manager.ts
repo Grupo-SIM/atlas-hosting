@@ -180,6 +180,20 @@ export const postSlotId = (key: "postInline" | "postSide") => `posts|@${key}`;
 export const slotPlace = (slotId: string) =>
   slotId.slice(0, Math.max(0, slotId.indexOf("|")));
 
+/** Quantos anúncios usam o tipo (anúncio "grupo" que aparece nos espaços dele). */
+export const adsOfType = (m: AdManager, typeId: string) =>
+  m.ads.filter(a => a.typeId === typeId).length;
+
+/**
+ * Exclui um tipo de espaço que nenhum anúncio usa (os espaços dele ficam sem tipo, prontos para outro). Com anúncio
+ * usando, devolve `null`: primeiro o anúncio muda de tipo ou é excluído, para nunca sumir do site sem a pessoa ver.
+ */
+export function removeAdType(m: AdManager, typeId: string): AdManager | null {
+  if (!m.types.some(t => t.id === typeId) || adsOfType(m, typeId) > 0)
+    return null;
+  return { ...m, types: m.types.filter(t => t.id !== typeId) };
+}
+
 /** O tipo de que o espaço faz parte (no máximo um). */
 export const typeOfSlot = (m: AdManager, slotId: string) =>
   m.types.find(t => t.slots.includes(slotId));

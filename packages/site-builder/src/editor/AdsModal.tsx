@@ -18,8 +18,10 @@ import {
   type AdSlide,
   adManagerOf,
   adSlides,
+  adsOfType,
   MAX_AD_SLIDES,
   type ManagedAd,
+  removeAdType,
   serializeAdManager,
   slotAds,
   slotPlace,
@@ -443,6 +445,8 @@ export function AdsModal({
   const [draft, setDraftState] = useState<Draft>(emptyDraft);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [te, setTe] = useState<TypeDraft | null>(null);
+  /** Tipo com a confirmação de excluir aberta (só tipo sem anúncio). */
+  const [delType, setDelType] = useState<string | null>(null);
   const [teReturn, setTeReturn] = useState<"types" | "wizard">("types");
   const [lastDone, setLastDone] = useState<
     (ManagedAd & { edited: boolean }) | null
@@ -680,6 +684,16 @@ export function AdsModal({
           }
     );
     setView("typeEdit");
+  };
+  /** Exclui um tipo sem anúncio (os espaços dele ficam sem tipo). */
+  const deleteType = (id: string) => {
+    const t = m.types.find(x => x.id === id);
+    const next = removeAdType(m, id);
+    setDelType(null);
+    if (!(t && next)) return;
+    save(next, `Excluiu · ${t.name}`, `ads-type:${id}`);
+    if (d.typeId === id)
+      setDraft({ pages: [], pagesMode: "all", typeId: null });
   };
   const saveType = () => {
     if (!(te?.name.trim() && te.format && te.slotIds.length)) return;
@@ -1999,49 +2013,122 @@ export function AdsModal({
                           .filter(t => t.format === d.format)
                           .map(t => {
                             const ids = typeSlots(t.id);
+                            // Tipo sem anúncio pode sair (com anúncio, o anúncio muda de tipo antes).
+                            const free = adsOfType(m, t.id) === 0;
                             return (
-                              <button
-                                key={t.id}
-                                onClick={() => {
-                                  setDraft({
-                                    pages: [],
-                                    pagesMode: "all",
-                                    typeId: t.id,
-                                  });
-                                  setPvPage(null);
-                                }}
-                                style={card(d.typeId === t.id)}
-                                type="button"
-                              >
-                                <span style={radio(d.typeId === t.id)} />
-                                <div style={{ flex: 1, minWidth: 0 }}>
+                              <div key={t.id} style={{ position: "relative" }}>
+                                <button
+                                  onClick={() => {
+                                    setDraft({
+                                      pages: [],
+                                      pagesMode: "all",
+                                      typeId: t.id,
+                                    });
+                                    setPvPage(null);
+                                  }}
+                                  style={{
+                                    ...card(d.typeId === t.id),
+                                    ...(free ? { paddingRight: 52 } : {}),
+                                    width: "100%",
+                                  }}
+                                  type="button"
+                                >
+                                  <span style={radio(d.typeId === t.id)} />
+                                  <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div
+                                      style={{
+                                        alignItems: "baseline",
+                                        display: "flex",
+                                        flexWrap: "wrap",
+                                        gap: 8,
+                                      }}
+                                    >
+                                      <span
+                                        style={{
+                                          fontSize: 16,
+                                          fontWeight: 500,
+                                        }}
+                                      >
+                                        {t.name}
+                                      </span>
+                                      <span
+                                        style={{ color: MUT, fontSize: 13 }}
+                                      >
+                                        {plural(ids.length, "espaço")}
+                                      </span>
+                                    </div>
+                                    <Chips
+                                      items={ids.map(id => {
+                                        const z = slot(id);
+                                        return z
+                                          ? `${placeLabel(z.place)} · ${z.name}`
+                                          : id;
+                                      })}
+                                    />
+                                  </div>
+                                </button>
+                                {free ? (
+                                  <button
+                                    aria-label={`Excluir ${t.name}`}
+                                    onClick={() => setDelType(t.id)}
+                                    style={{
+                                      ...smallBtn,
+                                      height: 30,
+                                      padding: 0,
+                                      position: "absolute",
+                                      right: 12,
+                                      top: 12,
+                                      width: 30,
+                                    }}
+                                    title={`Excluir o ${t.name} (nenhum anúncio usa)`}
+                                    type="button"
+                                  >
+                                    ×
+                                  </button>
+                                ) : null}
+                                {delType === t.id ? (
                                   <div
                                     style={{
-                                      alignItems: "baseline",
+                                      alignItems: "center",
+                                      background: "#fff4f2",
+                                      border: "1px solid #f3c9c1",
+                                      borderRadius: 10,
                                       display: "flex",
                                       flexWrap: "wrap",
+                                      fontSize: 13,
                                       gap: 8,
+                                      marginTop: 6,
+                                      padding: "8px 12px",
                                     }}
                                   >
-                                    <span
-                                      style={{ fontSize: 16, fontWeight: 500 }}
+                                    <span style={{ flex: 1, minWidth: 180 }}>
+                                      Excluir o <b>{t.name}</b>? Nenhum anúncio
+                                      usa este tipo; os espaços dele ficam sem
+                                      tipo.
+                                    </span>
+                                    <button
+                                      onClick={() => setDelType(null)}
+                                      style={{ ...smallBtn, height: 30 }}
+                                      type="button"
                                     >
-                                      {t.name}
-                                    </span>
-                                    <span style={{ color: MUT, fontSize: 13 }}>
-                                      {plural(ids.length, "espaço")}
-                                    </span>
+                                      Cancelar
+                                    </button>
+                                    <button
+                                      onClick={() => deleteType(t.id)}
+                                      style={{
+                                        ...smallBtn,
+                                        background: "#c0392b",
+                                        borderColor: "#c0392b",
+                                        color: "#fff",
+                                        height: 30,
+                                      }}
+                                      type="button"
+                                    >
+                                      Excluir tipo
+                                    </button>
                                   </div>
-                                  <Chips
-                                    items={ids.map(id => {
-                                      const z = slot(id);
-                                      return z
-                                        ? `${placeLabel(z.place)} · ${z.name}`
-                                        : id;
-                                    })}
-                                  />
-                                </div>
-                              </button>
+                                ) : null}
+                              </div>
                             );
                           })}
                         <button

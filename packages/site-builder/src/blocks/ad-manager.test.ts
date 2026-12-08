@@ -9,9 +9,11 @@ import {
   type AdManager,
   adManagerOf,
   adSlides,
+  adsOfType,
   MAX_AD_SLIDES,
   type ManagedAd,
   postSlotId,
+  removeAdType,
   serializeAdManager,
   slotAds,
   slotMedia,
@@ -357,5 +359,45 @@ describe("anúncio com várias imagens (slide)", () => {
     expect(zero).toMatch(
       /<div class="sb-ad-item sb-ad-a"[^>]*><img[^>]*sem\.png/
     );
+  });
+});
+
+describe("excluir tipo de espaço", () => {
+  const m: AdManager = {
+    ads: [
+      {
+        id: "a1",
+        link: "",
+        mode: "grupo",
+        name: "CDL",
+        pages: [],
+        pagesMode: "all",
+        slotId: null,
+        src: "/x.png",
+        typeId: "t6",
+      },
+    ],
+    types: [
+      {
+        format: "texto",
+        id: "t6",
+        name: "Tipo 6",
+        slots: [postSlotId("postInline")],
+      },
+      { format: "texto", id: "t7", name: "Tipo 7", slots: [] },
+    ],
+  } as unknown as AdManager;
+
+  test("tipo sem anúncio sai; os outros ficam iguais", () => {
+    expect(adsOfType(m, "t7")).toBe(0);
+    const out = removeAdType(m, "t7");
+    expect(out?.types.map(t => t.id)).toEqual(["t6"]);
+    expect(out?.ads).toBe(m.ads);
+  });
+
+  test("tipo com anúncio (ou que não existe) não sai", () => {
+    expect(adsOfType(m, "t6")).toBe(1);
+    expect(removeAdType(m, "t6")).toBeNull();
+    expect(removeAdType(m, "nao-existe")).toBeNull();
   });
 });
