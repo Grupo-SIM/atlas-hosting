@@ -445,6 +445,23 @@ export function AdsModal({
   const [draft, setDraftState] = useState<Draft>(emptyDraft);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [te, setTe] = useState<TypeDraft | null>(null);
+  /** "Meus anúncios": anúncios com as imagens do slide abertas (`all` = todos). */
+  const [slidesOpen, setSlidesOpen] = useState<Set<string> | "all">(
+    () => new Set()
+  );
+  const slidesShown = (id: string) =>
+    slidesOpen === "all" || slidesOpen.has(id);
+  const toggleSlides = (id: string) =>
+    setSlidesOpen(cur => {
+      const next = new Set(
+        cur === "all"
+          ? m.ads.filter(a => adSlides(a).length > 1).map(a => a.id)
+          : cur
+      );
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   /** Tipo com a confirmação de excluir aberta (só tipo sem anúncio). */
   const [delType, setDelType] = useState<string | null>(null);
   const [teReturn, setTeReturn] = useState<"types" | "wizard">("types");
@@ -574,9 +591,10 @@ export function AdsModal({
     setSel(0);
   };
   /** Abre um anúncio que já existe na revisão (cada linha tem "Alterar"). */
-  const openEdit = (a: ManagedAd) => {
+  /** Abre o anúncio para editar: na revisão, ou já na imagem `slide` (passo "Imagem e link"). */
+  const openEdit = (a: ManagedAd, slide?: number) => {
     setView("wizard");
-    setStep(5);
+    setStep(slide === undefined ? 5 : 2);
     setEditingId(a.id);
     setPvPage(null);
     setUploadError("");
@@ -593,7 +611,7 @@ export function AdsModal({
       slotId: a.slotId,
       typeId: a.typeId,
     });
-    setSel(0);
+    setSel(slide ?? 0);
   };
   /**
    * "+ Adicionar anúncio neste espaço": no tipo do espaço (se alterna com os outros, só nesta página) ou, sem tipo ou
@@ -2622,7 +2640,29 @@ export function AdsModal({
                   padding: "24px 28px",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <div
+                  style={{
+                    alignItems: "center",
+                    display: "flex",
+                    gap: 10,
+                    justifyContent: "flex-end",
+                  }}
+                >
+                  {m.ads.some(a => adSlides(a).length > 1) ? (
+                    <button
+                      onClick={() =>
+                        setSlidesOpen(cur =>
+                          cur === "all" ? new Set() : "all"
+                        )
+                      }
+                      style={{ ...ghostBtn, fontSize: 13, height: 40 }}
+                      type="button"
+                    >
+                      {slidesOpen === "all"
+                        ? "Esconder as imagens dos slides"
+                        : "Mostrar as imagens de todos os slides"}
+                    </button>
+                  ) : null}
                   <button
                     onClick={() => goCreate()}
                     style={{ ...darkBtn, height: 40, padding: "0 16px" }}
@@ -2758,6 +2798,11 @@ export function AdsModal({
                               >
                                 {pagesText(a)}
                               </div>
+                              <SlideStrip
+                                ad={a}
+                                onToggle={() => toggleSlides(a.id)}
+                                open={slidesShown(a.id)}
+                              />
                             </div>
                             <button
                               onClick={() =>
@@ -2853,6 +2898,9 @@ export function AdsModal({
                             >
                               ✕
                             </button>
+                            {slidesShown(a.id) ? (
+                              <SlideList ad={a} onEdit={i => openEdit(a, i)} />
+                            ) : null}
                           </div>
                         ))}
                       </div>
@@ -3291,6 +3339,154 @@ const smallBtn: CSSProperties = {
   height: 34,
   padding: "0 14px",
 };
+
+/**
+ * Fileira com as miniaturas de todas as imagens de um anúncio que é slide (a lista mostrava só a primeira, e as outras
+ * ficavam escondidas). Clicar abre (ou fecha) o detalhe de cada uma (`SlideList`).
+ */
+function SlideStrip({
+  ad,
+  onToggle,
+  open,
+}: {
+  ad: ManagedAd;
+  onToggle: () => void;
+  open: boolean;
+}) {
+  const slides = adSlides(ad);
+  if (slides.length < 2) return null;
+  return (
+    <button
+      aria-expanded={open}
+      onClick={onToggle}
+      style={{
+        alignItems: "center",
+        background: "none",
+        border: 0,
+        cursor: "pointer",
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 6,
+        marginTop: 8,
+        padding: 0,
+      }}
+      title={open ? "Esconder as imagens" : "Ver cada imagem do slide"}
+      type="button"
+    >
+      {slides.map((x, i) => (
+        <span
+          key={`${x.src}-${i}`}
+          style={{
+            background: "#f1efea",
+            border: `1px solid ${LINE}`,
+            borderRadius: 5,
+            display: "inline-block",
+            height: 26,
+            overflow: "hidden",
+            position: "relative",
+            width: 52,
+          }}
+        >
+          <Media frame={x.frame} src={x.src} />
+          <span
+            style={{
+              background: "rgba(28,27,25,.72)",
+              borderRadius: 4,
+              color: "#fff",
+              fontSize: 10,
+              left: 2,
+              lineHeight: "13px",
+              padding: "0 4px",
+              position: "absolute",
+              top: 2,
+            }}
+          >
+            {i + 1}
+          </span>
+        </span>
+      ))}
+      <span style={{ color: VIOLET, fontSize: 13, fontWeight: 500 }}>
+        {open
+          ? "Esconder as imagens"
+          : `Ver as ${slides.length} imagens deste slide`}
+      </span>
+    </button>
+  );
+}
+
+/** Cada imagem do slide: miniatura, nome, link e o atalho para editar exatamente aquela imagem. */
+function SlideList({
+  ad,
+  onEdit,
+}: {
+  ad: ManagedAd;
+  onEdit: (index: number) => void;
+}) {
+  const slides = adSlides(ad);
+  if (slides.length < 2) return null;
+  return (
+    <div
+      style={{
+        borderTop: `1px solid ${LINE}`,
+        display: "grid",
+        flexBasis: "100%",
+        gap: 10,
+        gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))",
+        paddingTop: 10,
+      }}
+    >
+      {slides.map((x, i) => (
+        <div
+          key={`${x.src}-${i}`}
+          style={{
+            background: "#faf9f6",
+            border: `1px solid ${LINE}`,
+            borderRadius: 10,
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+            minWidth: 0,
+            padding: 8,
+          }}
+        >
+          <div
+            style={{
+              background: "#f1efea",
+              borderRadius: 6,
+              height: 80,
+              overflow: "hidden",
+            }}
+          >
+            <Media frame={x.frame} src={x.src} />
+          </div>
+          <div style={{ fontSize: 13, fontWeight: 500 }}>
+            Imagem {i + 1} de {slides.length}
+            {x.name ? ` · ${x.name}` : ""}
+          </div>
+          <div
+            style={{
+              color: "#8a867f",
+              fontSize: 12,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+            title={x.link || "Sem link"}
+          >
+            {x.link || "Sem link"}
+          </div>
+          <button
+            onClick={() => onEdit(i)}
+            style={{ ...smallBtn, alignSelf: "flex-start", height: 30 }}
+            type="button"
+          >
+            Editar esta imagem
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function H({ children }: { children: ReactNode }) {
   return <div style={{ fontSize: 20, fontWeight: 500 }}>{children}</div>;
