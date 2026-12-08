@@ -1026,7 +1026,17 @@ export function QuickBar({
         <span className="sbq-note">
           {arrange.grouped ? "Grupo" : "Selecionados"}: {arrange.count} itens
         </span>
-        {arrange.grouped ? null : (
+        {arrange.grouped ? (
+          <button
+            className="sbq-btn"
+            onClick={arrange.onUngroup}
+            title="Desagrupar (Ctrl+Shift+G): cada item volta a se mover sozinho"
+            type="button"
+          >
+            <Icon name="ungroup" size={13} />
+            Desagrupar
+          </button>
+        ) : (
           <button
             className="sbq-btn"
             onClick={arrange.onGroup}

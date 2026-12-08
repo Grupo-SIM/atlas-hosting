@@ -99,12 +99,11 @@ import {
   type AlignScope,
   type AlignTo,
   alignDelta,
-  groupAt,
+  groupOfMember,
   makeGroup,
   memberAt,
   normalizeMembers,
   toggleMember,
-  ungroupAt,
   unionBox,
 } from "./groups.js";
 import { type FocusHint, Inspector, matchItem } from "./Inspector.js";
@@ -472,6 +471,21 @@ function outerBox(el: HTMLElement, block: HTMLElement): HTMLElement {
     cur = p as HTMLElement;
   }
   return cur;
+}
+
+/**
+ * O arrasto leva o item já selecionado (e não o que está sob o ponteiro)? Só quando o ponteiro está nele mesmo: no
+ * fundo dele, ou num link/card em volta (que o clique trataria como ele). Agarrar algo de DENTRO do selecionado —
+ * o título de uma caixa, o ícone de um cartão — leva só esse item, como o clique: com a caixa selecionada, arrastar o
+ * título não pode trazer a caixa inteira com tudo o que tem dentro.
+ */
+function dragsSelected(
+  selected: HTMLElement | null | undefined,
+  picked: HTMLElement,
+  target: HTMLElement
+): boolean {
+  if (!selected?.contains(target)) return false;
+  return picked === selected || !selected.contains(picked);
 }
 
 function pickElement(
@@ -3808,13 +3822,17 @@ export function SiteEditor({
   /** Ctrl+Shift+G: desfaz o grupo do item selecionado (os itens ficam onde estão). */
   const ungroupSelection = () => {
     const group =
-      selected && elPath ? groupAt(selected.groups, elPath) : undefined;
+      selected && elPath ? groupOfMember(selected.groups, elPath) : undefined;
     if (!(selected && group)) {
       flash("Este item não está em um grupo.");
       return;
     }
     edit(
-      setBlockGroups(site, selected.id, ungroupAt(selected.groups, elPath)),
+      setBlockGroups(
+        site,
+        selected.id,
+        (selected.groups ?? []).filter(g => g !== group)
+      ),
       {
         id: selected.id,
         kind: "Editado",
@@ -4555,10 +4573,12 @@ export function SiteEditor({
     }
 
     select(blockId);
-    // Item de um grupo: o primeiro clique pega o grupo todo; com algo do grupo já selecionado, entra no item.
-    const group = path
-      ? groupAt(findBlock(siteRef.current, blockId ?? "")?.groups, path)
-      : undefined;
+    // Membro de um grupo: o primeiro clique pega o grupo todo; com algo do grupo já selecionado, entra no item. O que
+    // está dentro de um membro (o título de um cartão agrupado) é um item independente: o clique pega só ele.
+    const group = groupOfMember(
+      findBlock(siteRef.current, blockId ?? "")?.groups,
+      path
+    );
     const inside =
       group &&
       blockId === selectedId &&
@@ -4760,9 +4780,10 @@ export function SiteEditor({
   };
 
   /**
-   * Mover qualquer item livremente: segure e arraste. Dentro do item já selecionado arrasta ele;
-   * senão, o item sob o ponteiro. Encaixa nas bordas/centros vizinhos (Alt desliga), Shift trava
-   * o eixo. O deslocamento aparece ao vivo no DOM e só vai para o site quando solta.
+   * Mover qualquer item livremente: segure e arraste. Leva o item sob o ponteiro — o mesmo que o clique selecionaria
+   * (`dragsSelected`): um item nunca arrasta junto o que está em volta dele nem os vizinhos. Encaixa nas
+   * bordas/centros vizinhos (Alt desliga), Shift trava o eixo. O deslocamento aparece ao vivo no DOM e só vai para o
+   * site quando solta.
    */
   const startFreeMove = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || device !== "desktop" || e.ctrlKey || e.metaKey)
@@ -4778,18 +4799,20 @@ export function SiteEditor({
     const pickedBlock = picked?.closest<HTMLElement>("[data-block-id]");
     if (!(picked && pickedBlock)) return;
 
-    // Itens que vão juntos: a seleção múltipla (agarrando qualquer um deles) ou o grupo do item agarrado. Com um
-    // item de dentro do grupo já selecionado sozinho, o arrasto leva só ele.
+    // Itens que vão juntos: a seleção múltipla ou o grupo, agarrando um dos próprios itens (o fundo do cartão). O
+    // que está DENTRO de um deles (o título, o ícone) é independente e vai sozinho, como o clique faria. Com um item
+    // do grupo já selecionado sozinho, o arrasto leva só ele.
     const pickedId = pickedBlock.dataset.blockId ?? "";
     const pickedPath = pathWithin(picked, pickedBlock);
-    if (multiPaths && pickedId === selectedId) {
-      const hit = memberAt(multiPaths, pickedPath);
-      if (hit) {
-        startGroupMove(e, pickedBlock, multiPaths, hit);
-        return;
-      }
+    if (
+      multiPaths &&
+      pickedId === selectedId &&
+      multiPaths.includes(pickedPath)
+    ) {
+      startGroupMove(e, pickedBlock, multiPaths, pickedPath);
+      return;
     }
-    const group = groupAt(
+    const group = groupOfMember(
       findBlock(siteRef.current, pickedId)?.groups,
       pickedPath
     );
@@ -4809,7 +4832,7 @@ export function SiteEditor({
         ? elementAt(selBlock, elPath)
         : selBlock
       : null;
-    const useSel = Boolean(selBlock && selEl?.contains(target));
+    const useSel = Boolean(selBlock && dragsSelected(selEl, picked, target));
     const node = useSel && selBlock ? selBlock : pickedBlock;
     const el = useSel && selEl ? selEl : picked;
     const blockId = node.dataset.blockId;
@@ -5042,7 +5065,7 @@ export function SiteEditor({
         ? elementAt(selBlock, elPath)
         : selBlock
       : null;
-    const useSel = Boolean(selBlock && selEl?.contains(target));
+    const useSel = Boolean(selBlock && dragsSelected(selEl, picked, target));
     const node = useSel && selBlock ? selBlock : pickedBlock;
     let el: HTMLElement = useSel && selEl ? selEl : picked;
     const blockId = node.dataset.blockId;
@@ -6463,7 +6486,7 @@ export function SiteEditor({
   // Barra de edição junto do que foi clicado: o que ela mostra depende do elemento (texto, caixa, imagem ou vídeo).
   // Agrupar e alinhar: o que a barra rápida mostra para a seleção atual.
   const savedGroup =
-    selected && elPath ? groupAt(selected.groups, elPath) : undefined;
+    selected && elPath ? groupOfMember(selected.groups, elPath) : undefined;
   const arrange: Arrange = {
     canMove: device === "desktop",
     count: multiPaths?.length ?? 1,

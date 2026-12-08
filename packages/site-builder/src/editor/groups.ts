@@ -47,6 +47,19 @@ export function groupAt(
   return groups?.find(g => g.some(m => pathContains(m, path)));
 }
 
+/**
+ * Grupo de que o item é membro — o próprio item, não algo de dentro dele. É o que o clique e o arrasto no canvas
+ * usam: o título, o ícone ou o botão de dentro de um cartão agrupado continuam itens independentes (agarrar um deles
+ * leva só ele); o grupo vem junto só quando se agarra o membro (o fundo do cartão).
+ */
+export function groupOfMember(
+  groups: string[][] | undefined,
+  path: string
+): string[] | undefined {
+  if (!path) return undefined;
+  return groups?.find(g => g.includes(path));
+}
+
 /** O membro do grupo que contém o caminho clicado. */
 export const memberAt = (members: string[], path: string): string | undefined =>
   members.find(m => pathContains(m, path));

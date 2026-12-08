@@ -3,6 +3,7 @@ import {
   alignDelta,
   cleanGroups,
   groupAt,
+  groupOfMember,
   makeGroup,
   memberAt,
   normalizeMembers,
@@ -61,6 +62,19 @@ describe("grupos de elementos", () => {
     expect(groupAt(groups, "2")).toBeUndefined();
     expect(groupAt(groups, "")).toBeUndefined();
     expect(memberAt(["1", "2.3"], "2.3.1")).toBe("2.3");
+  });
+
+  test("groupOfMember: só o próprio membro puxa o grupo; o que está dentro dele é independente", () => {
+    const groups = [
+      ["1", "2.3"],
+      ["4", "5"],
+    ];
+    expect(groupOfMember(groups, "2.3")).toEqual(["1", "2.3"]);
+    expect(groupOfMember(groups, "5")).toEqual(["4", "5"]);
+    expect(groupOfMember(groups, "2.3.1")).toBeUndefined();
+    expect(groupOfMember(groups, "1.2")).toBeUndefined();
+    expect(groupOfMember(groups, "")).toBeUndefined();
+    expect(groupOfMember(undefined, "1")).toBeUndefined();
   });
 
   test("ungroupAt desfaz só o grupo do item", () => {
