@@ -853,6 +853,28 @@ function EffectsMenu({
   );
 }
 
+/** Alinhamento dos itens de uma fileira (`justify-content`), como os ícones das redes sociais. */
+const ROW_ALIGNS = [
+  {
+    css: "flex-start",
+    icon: "align-start-vertical",
+    label: "Itens à esquerda",
+    value: "left",
+  },
+  {
+    css: "center",
+    icon: "align-center-vertical",
+    label: "Itens no centro",
+    value: "center",
+  },
+  {
+    css: "flex-end",
+    icon: "align-end-vertical",
+    label: "Itens à direita",
+    value: "right",
+  },
+] as const;
+
 const TEXT_ALIGNS = [
   { icon: "align-left", label: "Alinhar à esquerda", value: "left" },
   { icon: "align-center", label: "Centralizar", value: "center" },
@@ -915,6 +937,7 @@ export function QuickBar({
   onStyle,
   posts,
   resolve,
+  row,
   social,
   style,
 }: {
@@ -952,6 +975,8 @@ export function QuickBar({
   /** Ícone de rede social clicado: trocar a rede, a cor ou excluir. */
   social?: QuickSocial;
   resolve: (color: string) => string;
+  /** O item é uma fileira de itens (ex.: os ícones das redes sociais): aparece o alinhamento dos itens. */
+  row?: { align?: "center" | "left" | "right" };
   style: Record<string, string | number | undefined>;
 }) {
   const isMedia = kind === "image" || kind === "video";
@@ -1122,7 +1147,32 @@ export function QuickBar({
               value={textColor}
             />
           ) : null}
-          {hasText ? (
+          {row ? (
+            <fieldset aria-label="Alinhamento dos itens" className="sbq-align">
+              {ROW_ALIGNS.map(a => (
+                <Toggle
+                  key={a.value}
+                  on={row.align === a.value}
+                  onClick={() =>
+                    // Clicar no que já está marcado volta ao padrão do bloco (sem alinhamento próprio).
+                    onStyle(
+                      {
+                        justifyContent:
+                          row.align === a.value && style.justifyContent
+                            ? undefined
+                            : a.css,
+                      },
+                      "Alinhamento dos itens"
+                    )
+                  }
+                  title={a.label}
+                >
+                  <Icon name={a.icon} size={18} strokeWidth={2.2} />
+                </Toggle>
+              ))}
+            </fieldset>
+          ) : null}
+          {hasText && !row ? (
             <fieldset aria-label="Alinhamento do texto" className="sbq-align">
               {TEXT_ALIGNS.map(a => (
                 <Toggle

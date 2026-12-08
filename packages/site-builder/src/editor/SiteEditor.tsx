@@ -639,6 +639,16 @@ function keepInColumn(
   return out;
 }
 
+/** Alinhamento de uma fileira pelo `justify-content` calculado (espaçado entre/em volta = nenhum dos três). */
+function rowAlign(justify: string): "center" | "left" | "right" | undefined {
+  if (justify === "center") return "center";
+  // O navegador pode devolver `flex-end` como `flow-end` (e `flex-start` como `flow-start`).
+  if (/^(flex-end|flow-end|end|right)$/.test(justify)) return "right";
+  if (/^(normal|flex-start|flow-start|start|left)$/.test(justify))
+    return "left";
+  return undefined;
+}
+
 interface InlineEdit {
   el: HTMLElement;
   finish: (commit: boolean) => void;
@@ -6861,6 +6871,17 @@ export function SiteEditor({
         },
       };
     }
+    // Fileira de itens (caixa flex em linha, como os ícones das redes sociais): a barra alinha os itens.
+    const rowKids = Array.from(el.children).filter(
+      c => c instanceof HTMLElement && hasSize(c)
+    );
+    const row =
+      kind === "box" &&
+      /flex/.test(cs.display) &&
+      cs.flexDirection === "row" &&
+      rowKids.length >= 2
+        ? { align: rowAlign(cs.justifyContent) }
+        : undefined;
     return {
       blockColors,
       effectPath,
@@ -6876,6 +6897,7 @@ export function SiteEditor({
       liveText: live,
       media,
       resolve,
+      row,
       social,
       style,
     };
@@ -7767,6 +7789,7 @@ export function SiteEditor({
               return src ? { ...src, site } : undefined;
             })()}
             resolve={quick.resolve}
+            row={quick.row}
             social={quick.social}
             style={quick.style}
           />

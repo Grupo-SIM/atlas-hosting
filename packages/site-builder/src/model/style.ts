@@ -24,6 +24,8 @@ export const BLOCK_STYLE_KEYS = [
   "hoverBackground",
   "hoverBorderColor",
   "hoverColor",
+  // Alinhamento dos itens de uma fileira (ex.: os ícones das redes sociais): esquerda, centro ou direita.
+  "justifyContent",
   "margin",
   "maxWidth",
   "minHeight",
