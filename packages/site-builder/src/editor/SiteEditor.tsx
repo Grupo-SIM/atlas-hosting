@@ -170,7 +170,6 @@ import {
   findBlock,
   insertBlockAt,
   insertBlockCopyAt,
-  moveBlock,
   moveBlockTo,
   pinToBlock,
   removeBlock,
@@ -189,6 +188,7 @@ import {
   sharedNote,
   sharedParts,
   shiftElements,
+  stepBlock,
   updateBlockFx,
   updateBlockProps,
   updateBlockStyle,
@@ -555,6 +555,12 @@ function textLeaf(target: HTMLElement, block: HTMLElement): HTMLElement | null {
 const squash = (v: string) => v.replace(/[\s\u00a0]+/g, " ").trim();
 
 /** Edição de texto em andamento no canvas. */
+/** Ocupa espaço na tela? (uma caixa vazia, de altura zero, não conta como vizinha para as setinhas) */
+const hasSize = (x: HTMLElement) => {
+  const r = x.getBoundingClientRect();
+  return r.width > 1 && r.height > 1;
+};
+
 interface InlineEdit {
   el: HTMLElement;
   finish: (commit: boolean) => void;
@@ -934,6 +940,8 @@ export function SiteEditor({
   const inlineEdit = useRef<InlineEdit | null>(null);
   // Troca a chave do site no canvas para o React refazer o DOM quando a edição de texto o bagunçou.
   const [frameKey, setFrameKey] = useState(0);
+  // Fim da escrita no canvas sem outra mudança de estado: redesenha a seleção (as setinhas voltam).
+  const [, setEditEnded] = useState(0);
   /** Como arrastar no canvas: trocar de lugar (item ou bloco) ou deslocar livremente. */
   // Modo de arrastar fixo em "free" (movimento livre). O seletor Item | Bloco | Livre da barra está comentado mais
   // abaixo; para trazê-lo de volta, troque esta linha por `const [dragMode, setDragMode] = useState(...)` e descomente.
@@ -1726,7 +1734,7 @@ export function SiteEditor({
       Array.from(x.parentElement?.children ?? []).filter(
         c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
       ) as HTMLElement[];
-    const shown = (x: HTMLElement) => x.getClientRects().length > 0;
+    const shown = hasSize;
     while (
       el !== node &&
       siblingsOf(el).filter(shown).length < 2 &&
@@ -1752,36 +1760,52 @@ export function SiteEditor({
     return { el, items, kind: "item", node };
   };
 
-  /** Setinhas da seleção (e Alt+↑/↓): leva o bloco ou o item um lugar para antes (−1) ou para depois (1). */
+  /** O bloco aparece no canvas? (oculto, item solto ou bloco que não desenha nada não conta como vizinho) */
+  const blockShown = (b: Block) =>
+    !(b.hidden || b.place) &&
+    Boolean(blockEl(b.id) && hasSize(blockEl(b.id) as HTMLElement));
+
+  /**
+   * Leva o bloco selecionado para a seção vizinha da página (pula os que não aparecem; no começo ou no fim de um
+   * contêiner, sai dele). `fromItem`: o item de dentro já estava na ponta do bloco e o bloco foi junto.
+   */
+  const stepSelectedBlock = (dir: -1 | 1, fromItem: boolean) => {
+    if (!selected) return;
+    const name = labelOf(selected.type);
+    const next = stepBlock(site, selected.id, dir, blockShown);
+    if (next === site) {
+      flash(
+        dir < 0 ? "Já está no começo da página." : "Já está no fim da página."
+      );
+      return;
+    }
+    edit(next, {
+      id: selected.id,
+      label: `${dir < 0 ? "Moveu para cima" : "Moveu para baixo"} · ${name}`,
+    });
+    if (fromItem)
+      flash(
+        `O item já estava na ponta do bloco: o bloco “${name}” inteiro foi para ${dir < 0 ? "cima" : "baixo"}.`
+      );
+    setTimeout(() => revealInCanvas(selected.id, elPath), 60);
+  };
+
+  /**
+   * Setinhas da seleção (e Alt+↑/↓): leva o bloco ou o item um lugar para antes (−1) ou para depois (1). Item na
+   * ponta do bloco: o bloco inteiro passa para a seção vizinha (as setas sempre andam pela página).
+   */
   const moveSelected = (dir: -1 | 1) => {
     const scope = moveScope();
     if (!(scope && selected)) return;
     const name = labelOf(selected.type);
     if (scope.kind === "block") {
-      const next = moveBlock(site, selected.id, dir);
-      if (next === site) {
-        flash(
-          dir < 0
-            ? "Este bloco já é o primeiro aqui."
-            : "Este bloco já é o último aqui."
-        );
-        return;
-      }
-      edit(next, {
-        id: selected.id,
-        label: `${dir < 0 ? "Moveu para cima" : "Moveu para baixo"} · ${name}`,
-      });
-      setTimeout(() => revealInCanvas(selected.id, elPath), 60);
+      stepSelectedBlock(dir, false);
       return;
     }
     const { el, items, node } = scope;
-    const order = stepOrder(items, el, dir, x => x.getClientRects().length > 0);
+    const order = stepOrder(items, el, dir, hasSize);
     if (!order) {
-      flash(
-        dir < 0
-          ? "Este item já é o primeiro aqui."
-          : "Este item já é o último aqui."
-      );
+      stepSelectedBlock(dir, true);
       return;
     }
     const parent = el.parentElement;
@@ -1839,6 +1863,21 @@ export function SiteEditor({
     if (forward) forward.title = `Mover ${what} para baixo (Alt+↓)`;
   };
   useEffect(paintSelection);
+  // Selecionou outro bloco sem tirar o foco do texto (pela lista de camadas, pelo teclado): termina a escrita no
+  // canvas e grava o que foi digitado; senão as setinhas e as alças ficavam escondidas como se ainda escrevesse.
+  useEffect(() => {
+    const typing = inlineEdit.current;
+    if (!typing) return;
+    // O texto está no bloco selecionado (ou num bloco dentro dele)? Continua escrevendo.
+    for (
+      let b = typing.el.closest<HTMLElement>("[data-block-id]");
+      b;
+      b = b.parentElement?.closest<HTMLElement>("[data-block-id]") ?? null
+    )
+      if (b.dataset.blockId === selectedId) return;
+    typing.finish(true);
+    typing.el.blur();
+  });
 
   /**
    * Arrastar uma alça da mídia do post. Quina: muda a largura (em % do espaço do post) e a mídia continua
@@ -3853,10 +3892,8 @@ export function SiteEditor({
     } else if (action === "hide") {
       toggleHidden(selected.id);
     } else {
-      edit(moveBlock(site, selected.id, action === "up" ? -1 : 1), {
-        id: selected.id,
-        label: `${action === "up" ? "Moveu para cima" : "Moveu para baixo"} · ${name}`,
-      });
+      // Subir/descer do painel: como as setinhas, pula os blocos que não aparecem e sai do contêiner na ponta.
+      stepSelectedBlock(action === "up" ? -1 : 1, false);
     }
   };
 
@@ -5322,6 +5359,7 @@ export function SiteEditor({
       el.removeAttribute("contenteditable");
       el.removeAttribute("data-sbe-editing");
       inlineEdit.current = null;
+      setEditEnded(n => n + 1);
       // O React ainda guarda o nó de texto original: devolve o texto de antes para ele atualizar do jeito dele.
       // Se a digitação trocou o nó (apagou tudo, colou HTML), o jeito seguro é refazer o canvas.
       if (el.childNodes.length === 1 && el.firstChild === node) {

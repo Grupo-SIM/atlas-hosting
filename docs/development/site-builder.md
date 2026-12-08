@@ -329,11 +329,20 @@ elemento; se for transparente, o do filho que o cobre (até 4 níveis) ou o do e
 chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** limpa e volta a valer a do modelo.
 
 **Setinhas da seleção** (`.sbe-movebar`, fora do canvas para o clique não virar arrasto): `moveScope` decide o que andam —
-o bloco (`moveBlock`) ou um elemento **grande** (pelo menos 80% da largura do bloco) com os irmãos (sobe até um nível com
+o bloco (`stepBlock`) ou um elemento **grande** (pelo menos 80% da largura do bloco) com os irmãos (sobe até um nível com
 irmãos, como o arrasto). Item menor ou com vizinho lado a lado (colunas, grade) fica sem setas: trocar o CSS `order` ali
 embaralhava a montagem do bloco (ex.: o "Mostrar mais" do feed trocando de lugar com a coluna lateral). No item,
 `stepOrder` (`editor/move-step.ts`, pula ocultos) dá a ordem nova e `setElementOrders` grava o `order`, virando o pai uma
 coluna flex quando ele não é flex/grid. Alt+setas fazem o mesmo. `paintMoveBar` roda no `paintSelection`.
+As setas sempre andam pela página: item na ponta do bloco (sem vizinho para trocar) leva o **bloco inteiro** para a
+seção vizinha. `stepBlock` (`editor/tree.ts`) passa o bloco para depois do próximo vizinho que **aparece** (`blockShown`:
+sem `hidden`, sem `place` e com caixa no canvas — trocar com um oculto ou vazio não mudava nada na tela) e, na ponta de
+um contêiner, sai dele (antes/depois do contêiner). Só no começo/fim da raiz (página, layout) avisa. O Subir/Descer do
+painel usa o mesmo caminho. "Aparece" é `hasSize` (largura e altura > 1px), também para os irmãos do item: uma caixa
+vazia de altura zero ao lado da grade do `categoryGrid` (`.sb-align-center`) virava vizinha e a seta trocava com ela
+sem mudar nada. Escrita no canvas aberta (`inlineEdit`) esconde as setas; trocar a seleção para outro bloco sem tirar o
+foco do texto (Camadas, teclado) termina a escrita, e o fim dela redesenha a seleção. Teste no navegador:
+`[data-layer-id]` nas linhas das Camadas seleciona um bloco.
 
 **Clique no vazio tira a seleção**, também fora do canvas (barras laterais, barra do Atlas): ouvinte de `pointerdown` no
 `document` no `SiteEditor`, com a regra em `editor/empty-click.ts` (`isEmptyClick`): nunca em controles, textos, mídia, áreas

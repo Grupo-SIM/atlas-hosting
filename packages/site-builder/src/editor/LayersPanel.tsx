@@ -196,6 +196,7 @@ export function LayersPanel({
               drag?.id === b.id ? "dragging" : "",
               over?.key === b.id ? `drop-${over.place}` : "",
             ].join(" ")}
+            data-layer-id={b.id}
             draggable
             onClick={() => onSelect(b.id)}
             onDragEnd={endDrag}

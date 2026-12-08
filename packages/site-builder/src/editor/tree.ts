@@ -487,6 +487,62 @@ export function moveBlock(site: Site, id: string, delta: -1 | 1): Site {
   return next;
 }
 
+/** O bloco contêiner que tem `id` entre os filhos (`undefined` = está direto na página, no cabeçalho ou no rodapé). */
+function parentOf(site: Site, id: string): Block | undefined {
+  const find = (list: Block[]): Block | undefined => {
+    for (const b of list) {
+      if (b.children?.some(c => c.id === id)) return b;
+      const inner = b.children ? find(b.children) : undefined;
+      if (inner) return inner;
+    }
+    return undefined;
+  };
+  for (const [, blocks] of allRoots(site)) {
+    const found = find(blocks);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * Setinhas da seleção: leva o bloco para depois do próximo vizinho **que aparece** (`shown`; pula os ocultos, os
+ * itens soltos e os que não desenham nada — trocar com eles não mudava nada na tela). No começo ou no fim de um
+ * contêiner, sai dele e fica antes ou depois do contêiner (vai para a seção vizinha). Sem para onde ir, devolve o
+ * mesmo `site`.
+ */
+export function stepBlock(
+  site: Site,
+  id: string,
+  dir: -1 | 1,
+  shown: (block: Block) => boolean = b => !(b.hidden || b.place)
+): Site {
+  const at = locate(site, id);
+  if (!at) return site;
+  let to = at.index + dir;
+  while (to >= 0 && to < at.list.length) {
+    const b = at.list[to];
+    if (b && shown(b)) break;
+    to += dir;
+  }
+  if (to >= 0 && to < at.list.length) {
+    const next = clone(site);
+    const here = locate(next, id);
+    if (!here) return site;
+    const [moved] = here.list.splice(here.index, 1);
+    // Subindo: entra no lugar do vizinho (ele desce). Descendo: a retirada já puxou o vizinho uma casa; `to` fica
+    // logo depois dele.
+    if (moved) here.list.splice(to, 0, moved);
+    return next;
+  }
+  const parent = parentOf(site, id);
+  return parent
+    ? moveBlockTo(site, id, {
+        id: parent.id,
+        place: dir < 0 ? "before" : "after",
+      })
+    : site;
+}
+
 /** Cópia do bloco (e dos filhos) com ids novos. */
 export function withNewIds(block: Block): Block {
   const copy = createBlock(block.type);
