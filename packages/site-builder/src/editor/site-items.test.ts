@@ -90,4 +90,23 @@ describe("resolveSiteItem", () => {
       ).post?.id
     ).toBe("b");
   });
+
+  test("capa do post aberto acha o post mesmo com campo do bloco no item (byValue falso)", () => {
+    const s = {
+      categories: [],
+      posts: [{ ...post("a"), coverImage: "https://x/capa.jpg" }, post("b")],
+    } as unknown as Site;
+    expect(
+      resolveSiteItem(
+        s,
+        { value: "https://x/capa.jpg?w=1200" },
+        false,
+        s.posts[0]
+      ).post?.id
+    ).toBe("a");
+    // outra imagem do layout (não é a capa): nada
+    expect(
+      resolveSiteItem(s, { value: "https://x/logo.png" }, false, s.posts[0])
+    ).toEqual({});
+  });
 });

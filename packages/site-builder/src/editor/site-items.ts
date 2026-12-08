@@ -57,6 +57,15 @@ export function resolveSiteItem(
   // Último recurso (sem link ao redor): o texto é o nome da categoria, o título (ou o começo dele, quando
   // o bloco corta com "…"), a capa ou a data do post aberto.
   const text = hint.value?.replace(/\s+/g, " ").trim().toLowerCase();
+  const base = (u: string) => u.split("?")[0]?.trim().toLowerCase() ?? "";
+  // Capa do post aberto: vale mesmo quando o bloco tem campo para o item (o "Imagem de capa no topo do post" do
+  // layout); senão, ao tocar na foto, o painel só mostrava a opção do layout e não deixava trocar a foto do post.
+  if (
+    text &&
+    currentPost?.coverImage &&
+    base(currentPost.coverImage) === base(text)
+  )
+    return { post: currentPost };
   if (byValue && text) {
     const cat = site.categories.filter(
       c => c.name.trim().toLowerCase() === text
@@ -71,10 +80,6 @@ export function resolveSiteItem(
       );
     });
     if (post.length === 1) return { post: post[0] };
-    // Imagem de capa do post aberto (o cabeçalho do post não tem link para ele mesmo).
-    const base = (u: string) => u.split("?")[0]?.trim().toLowerCase() ?? "";
-    if (currentPost?.coverImage && base(currentPost.coverImage) === base(text))
-      return { post: currentPost };
     const cover = site.posts.filter(
       p => p.coverImage && base(p.coverImage) === base(text)
     );
