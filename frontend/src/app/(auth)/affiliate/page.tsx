@@ -1,19 +1,22 @@
-import { and, eq, ne, sum } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import {
-  pgAffiliateCommission,
-  pgUser,
-  pgWithdrawalRequests,
-} from "@/lib/db/schema";
-import { getAffiliateBalance } from "./actions";
+import { pgUser, pgWithdrawalRequests } from "@/lib/db/schema";
+import { getWalletSnapshot } from "@/lib/wallet/balance";
 import type { CommissionRow, WithdrawalRow } from "./components/AffiliateTabs";
 import { AffiliateTabs } from "./components/AffiliateTabs";
 
 export const metadata: Metadata = {
   description: "Gerencie suas indicações, comissões e solicite saques",
   title: "Afiliado - Atlas Hosting",
+};
+
+/** Estado da comissão na Simpay → rótulo do Atlas. */
+const RECEIPT_STATUS: Record<string, string> = {
+  AVAILABLE: "available",
+  LOCKED: "pending",
+  REVERSED: "cancelled",
 };
 
 export default async function AffiliatePage() {
@@ -25,19 +28,10 @@ export default async function AffiliatePage() {
   const minWithdrawal = Number(process.env.AFFILIATE_MIN_WITHDRAWAL) || 100;
   const fee = Number(process.env.AFFILIATE_WITHDRAWAL_FEE) || 2;
 
-  const { available, pendingWithdrawals } = await getAffiliateBalance(user.id);
-
-  // Comissão cancelada (venda não entregue) não conta como ganho.
-  const [allTimeRow] = await db
-    .select({ total: sum(pgAffiliateCommission.commissionAmount) })
-    .from(pgAffiliateCommission)
-    .where(
-      and(
-        eq(pgAffiliateCommission.affiliateUserId, user.id),
-        ne(pgAffiliateCommission.status, "cancelled")
-      )
-    );
-  const totalEarnedAllTime = Number(allTimeRow?.total ?? 0);
+  // Comissões e saldo vêm da carteira Simpay da própria pessoa (nome e CPF dela).
+  const wallet = await getWalletSnapshot(user.id);
+  const { available, pendingWithdrawals } = wallet;
+  const totalEarnedAllTime = wallet.commissions;
 
   const referredUsers = await db.query.pgUser.findMany({
     columns: { createdAt: true, email: true, id: true },
@@ -45,17 +39,12 @@ export default async function AffiliatePage() {
     where: eq(pgUser.referrerId, user.id),
   });
 
-  const rawCommissions = await db.query.pgAffiliateCommission.findMany({
-    orderBy: (t, { desc }) => [desc(t.createdAt)],
-    where: eq(pgAffiliateCommission.affiliateUserId, user.id),
-  });
-  const commissions: CommissionRow[] = rawCommissions.map(c => ({
-    commissionAmount: c.commissionAmount,
-    commissionRate: c.commissionRate,
-    createdAt: c.createdAt,
-    grossAmount: c.grossAmount,
-    id: c.id,
-    status: c.status,
+  const commissions: CommissionRow[] = wallet.commissionRows.map(c => ({
+    commissionAmount: c.amount,
+    createdAt: new Date(c.createdAt),
+    description: c.description ?? (c.isRenewal ? "Renovação" : "Venda"),
+    id: c.transactionId,
+    status: RECEIPT_STATUS[c.state] ?? "pending",
   }));
 
   const rawWithdrawals = await db.query.pgWithdrawalRequests.findMany({

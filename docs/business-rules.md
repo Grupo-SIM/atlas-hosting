@@ -77,3 +77,13 @@ Procedimentos do cliente e limites reais ficam em `knowledge-base-n8n.txt`; conf
 
 - Lista de usuários oferece composição de email individual com assunto/mensagem editáveis e modelo para recadastro de cartão. Envio exige administrador real fora de impersonação; destinatário é resolvido no servidor, e texto é escapado antes de renderizar HTML.
 - Botão do email abre Configurações → Pagamentos. Modelo esclarece que salvar cartão não associa assinatura nem comprova pagamento. Falha SMTP não é sucesso; envio confirmado registra administrador, destinatário e assunto no histórico.
+
+## Carteira e afiliados
+
+- Atlas não guarda saldo. Cada afiliado (e cada vendedor de exclusividade de template) tem carteira própria na SimIntPay, em conta com nome, CPF e e-mail dele; o Atlas só exibe e pede saque. Nada se acumula em nome da Atlas Hosting.
+- Comissão é do sistema nativo de afiliados da SimIntPay (plataforma Atlas): o pagamento da fatura vai com `tracking.aff` (código do afiliado na SimIntPay, obtido por `PUT /internal/atlas/finance/affiliates`) e a SimIntPay credita direto na carteira do afiliado, sem passar pela carteira da Atlas. A atribuição (cookie `?ref`, 30 dias, último clique) continua no Atlas.
+- Percentual (`AFFILIATE_COMMISSION_RATE` ou `referrerCommission`) incide sobre o líquido após taxas da venda, não sobre o valor bruto da fatura como antes. Renovação, exclusividade de template e compra do próprio afiliado não comissionam (o Atlas não manda `aff`).
+- Afiliado sem CPF nos dados de faturamento não gera comissão (a conta SimIntPay exige documento); a fatura é paga normalmente e o motivo vai para o log.
+- Falha ao consultar ou cadastrar o afiliado na SimIntPay nunca bloqueia o pagamento do cliente.
+- Venda de exclusividade de template: o Atlas registra o crédito em `wallet_entries` (auditoria) e repassa à carteira SimIntPay do vendedor por `POST /internal/atlas/finance/wallet-credit`, idempotente pela referência da proposta; repetir a confirmação reenvia um repasse que tenha falhado.
+- `affiliate_commissions` e `wallet_entries` são histórico: não definem mais saldo. Saldo antigo é migrado uma vez com `scripts/export-affiliate-balances.mjs` (somente leitura) + o script de migração da SimIntPay.

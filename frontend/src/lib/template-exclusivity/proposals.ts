@@ -395,7 +395,7 @@ export async function respondToProposal(
         title: "Proposta aceita",
       }).catch(() => {});
       await notifyUser(proposal.sellerUserId, {
-        body: `Negócio fechado: ${formatBrl(proposal.amountBrl)} pelo template "${name}". Assim que o comprador pagar, ${formatBrl(sellerNet(proposal.amountBrl, proposal.feePercent ?? 0))} caem na sua carteira do Atlas (já descontada a taxa do Atlas de ${proposal.feePercent ?? 0}%).`,
+        body: `Negócio fechado: ${formatBrl(proposal.amountBrl)} pelo template "${name}". Assim que o comprador pagar, ${formatBrl(sellerNet(proposal.amountBrl, proposal.feePercent ?? 0))} caem na sua carteira SimIntPay (já descontada a taxa do Atlas de ${proposal.feePercent ?? 0}%).`,
         email: { actionText: "Ver negociação", severity: "success" },
         href,
         kind: "template_proposal_accepted",
