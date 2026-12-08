@@ -467,7 +467,8 @@ export function siblingColorCss(
 
 /**
  * O que se escolhe para um bloco ou item vale para tudo dentro dele, que costuma ter `font-family` e `color` próprios
- * do template: a fonte e a cor do texto vão para todos os filhos; com `block`, a cor de fundo vai também para as caixas
+ * do template: a fonte, a cor do texto e o negrito, itálico e sublinhado ligados vão para todos os filhos (num
+ * cartão-link o título é um `<strong>`/`<h3>` com peso próprio, que não herdaria); com `block`, a cor de fundo vai também para as caixas
  * de cima do conteúdo (a seção do bloco cobre o fundo do invólucro). Os seletores dos filhos ficam em `:where()`, com
  * o peso de um atributo só: um item que tem cor própria (`elementStylesCss`, seletor por caminho) continua com a dele.
  * `root` é o seletor do próprio bloco ou item.
@@ -482,6 +483,15 @@ export function inheritedCss(
     style.fontFamily ? `font-family:${style.fontFamily}!important` : "",
     // Texto em degradê: vai pelo `gradientPaintCss` (tags de texto de dentro), não pela `color` de todos.
     style.color && !isGradient(style.color) ? solidText(style.color) : "",
+    // Só o que liga o destaque desce para os filhos: tirar (400, normal, none) vale para o próprio item e deixa os de
+    // dentro como o modelo e o texto fazem (o **negrito** no meio de um parágrafo continua negrito).
+    Number(style.fontWeight) >= 600
+      ? `font-weight:${Number(style.fontWeight)}!important`
+      : "",
+    style.fontStyle === "italic" ? "font-style:italic!important" : "",
+    String(style.textDecoration ?? "").includes("underline")
+      ? "text-decoration:underline!important"
+      : "",
   ]
     .filter(Boolean)
     .join(";");

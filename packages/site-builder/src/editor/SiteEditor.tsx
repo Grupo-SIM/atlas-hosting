@@ -488,6 +488,14 @@ function dragsSelected(
   return picked === selected || !selected.contains(picked);
 }
 
+/** O primeiro elemento com texto próprio dentro de `el` (ou o próprio `el`, se não houver). */
+function firstTextElement(el: HTMLElement): HTMLElement {
+  const walk = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode())
+    if ((n.textContent ?? "").trim() && n.parentElement) return n.parentElement;
+  return el;
+}
+
 function pickElement(
   target: HTMLElement,
   selected?: HTMLElement | null,
@@ -1063,6 +1071,15 @@ export function SiteEditor({
   const [spaceHeld, setSpaceHeld] = useState(false);
   const handActive = tool === "hand" || spaceHeld;
   const inlineEdit = useRef<InlineEdit | null>(null);
+  /**
+   * Botão da barra de edição com o texto sendo escrito no canvas: o texto continua em edição (sem `blur`). Se a
+   * edição terminasse no `mousedown`, o canvas se redesenharia e a barra pularia de lugar antes do `mouseup` — o
+   * clique caía fora do botão e o primeiro Negrito/Itálico/cor não fazia nada.
+   */
+  const keepInlineEdit = useRef((e: globalThis.MouseEvent) => {
+    if (inlineEdit.current && (e.target as Element | null)?.closest("button"))
+      e.preventDefault();
+  }).current;
   // Troca a chave do site no canvas para o React refazer o DOM quando a edição de texto o bagunçou.
   const [frameKey, setFrameKey] = useState(0);
   // Fim da escrita no canvas sem outra mudança de estado: redesenha a seleção (as setinhas voltam).
@@ -6536,13 +6553,24 @@ export function SiteEditor({
             ? "text"
             : "box";
     const cs = getComputedStyle(el);
-    const live: LiveText = {
-      align: cs.textAlign,
-      bold: Number.parseInt(cs.fontWeight, 10) >= 600,
-      italic: cs.fontStyle === "italic",
-      size: Number.parseFloat(cs.fontSize) || 16,
-      underline: cs.textDecorationLine.includes("underline"),
+    // Caixa com texto dentro (cartão-link): o estado dos botões vem do primeiro texto dela, que é o que a pessoa vê.
+    const textOf = (e: HTMLElement) => (own ? e : firstTextElement(e));
+    const selId = selected.id;
+    const selPath = elPath;
+    const readText = () => {
+      // Na hora do clique o canvas pode já ter sido redesenhado: procura o elemento de novo (o antigo não tem estilo).
+      const fresh = blockEl(selId);
+      const now = fresh ? (selPath ? elementAt(fresh, selPath) : fresh) : null;
+      const t = getComputedStyle(textOf(now?.isConnected ? now : el));
+      return {
+        align: cs.textAlign,
+        bold: Number.parseInt(t.fontWeight, 10) >= 600,
+        italic: t.fontStyle === "italic",
+        size: Number.parseFloat(t.fontSize) || 16,
+        underline: t.textDecorationLine.includes("underline"),
+      };
     };
+    const live: LiveText = { ...readText(), read: readText };
     let media: QuickMedia | undefined;
     if (def && (kind === "image" || kind === "video")) {
       const target = mediaTarget({
@@ -7778,7 +7806,12 @@ export function SiteEditor({
           <QuickBar
             arrange={arrange}
             barRef={el => {
+              quickRef.current?.removeEventListener(
+                "mousedown",
+                keepInlineEdit
+              );
               quickRef.current = el;
+              el?.addEventListener("mousedown", keepInlineEdit);
             }}
             blockColors={quick.blockColors}
             customFonts={customFonts(site.theme)}

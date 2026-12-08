@@ -730,6 +730,14 @@ Chrome headless em 390/820/1280/1440 px.
   volta (`dragsSelected`); agarrar algo de dentro dele leva só esse item. Grupos (`block.groups`) e seleção múltipla só se
   movem juntos agarrando um membro exato (`groupOfMember` em `editor/groups.ts`, e `multiPaths.includes`); o que está
   dentro de um membro é independente no clique e no arrasto. A barra do grupo (`QuickBar`) mostra **Desagrupar**.
+- Negrito/itálico/sublinhado da `QuickBar`: aparecem no texto (`kind === "text"`) e também na caixa com texto dentro
+  (cartão-link), junto com a Fonte (`textTools`). O estado do botão é lido na hora do clique (`LiveText.read`, que procura o
+  elemento de novo: o canvas pode ter sido redesenhado, e o `:hover` de link enganaria a leitura feita ao selecionar).
+  `inheritedCss` leva para os filhos só o que **liga** o destaque (peso ≥ 600, `italic`, `underline`), senão o título
+  `<strong>`/`<h3>` do cartão não mudaria; desligar (400/normal/none) vale só para o próprio item, e o `**negrito**`
+  de dentro de um parágrafo continua. Com edição de texto no canvas aberta, `mousedown` em botão da barra faz
+  `preventDefault` (`keepInlineEdit`): sem isso o `blur` encerrava a edição, a barra pulava de lugar antes do `mouseup` e
+  o primeiro clique se perdia.
 - Mover livre (`editor/free-move.ts`): no canvas, segurar e arrastar qualquer item muda `translate: Xpx Ypx` no estilo do bloco (`style`) ou do elemento (`elStyles`), sem mexer no fluxo. Encaixa nas bordas/centros vizinhos (guias rosa; Alt desliga), Shift trava o eixo, setas empurram 1 px (Shift 10 px); o painel "Posição" tem X/Y e "Voltar ao lugar original". Só vale em tela larga (`translateCss`: `@media (min-width:861px)`; `.sb-narrow` zera). Texto em linha ganha `display:inline-block` junto, senão o `translate` não vale. Desktop apenas: o arrasto fica desligado no preview de tablet/celular.
 - Coluna lateral do `newsFeed` (portal, anúncios ligados, sem `sideFlow`): desenha até `SIDE_FIT_MAX` (6) laterais
   (`sideAdKeys`: `side`, `side2`, `side3`, depois espaços `side4`…) dentro de `.sb-news-sideads`, que ocupa só a altura que

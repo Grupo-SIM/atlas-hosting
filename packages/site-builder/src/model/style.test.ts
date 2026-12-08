@@ -40,6 +40,28 @@ describe("cor e fonte do bloco valem para tudo dentro dele", () => {
     );
   });
 
+  test("negrito, itálico e sublinhado ligados num cartão chegam ao título de dentro", () => {
+    expect(
+      inheritedCss(root, {
+        fontStyle: "italic",
+        fontWeight: 700,
+        textDecoration: "underline",
+      })
+    ).toBe(
+      `${root} :where(*){font-weight:700!important;font-style:italic!important;text-decoration:underline!important}`
+    );
+  });
+
+  test("tirar o destaque vale só para o item (o **negrito** de dentro do texto continua)", () => {
+    expect(
+      inheritedCss(root, {
+        fontStyle: "normal",
+        fontWeight: 400,
+        textDecoration: "none",
+      })
+    ).toBe("");
+  });
+
   test("fundo do bloco pinta a caixa de cima do conteúdo, sem apagar imagem", () => {
     const css = inheritedCss(root, { background: "#123456" }, true);
     expect(css).toContain(

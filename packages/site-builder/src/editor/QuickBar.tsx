@@ -360,6 +360,11 @@ export interface LiveText {
   italic: boolean;
   size: number;
   underline: boolean;
+  /**
+   * Lê de novo na hora do clique. Ao selecionar, o ponteiro ainda está em cima do item e o `:hover` do modelo (link
+   * que sublinha ao passar o mouse) enganaria o botão, que gravaria o contrário do que a pessoa vê.
+   */
+  read?: () => Omit<LiveText, "read">;
 }
 
 export interface QuickMedia {
@@ -997,6 +1002,24 @@ export function QuickBar({
   const underline = style.textDecoration
     ? String(style.textDecoration).includes("underline")
     : (liveText?.underline ?? false);
+  /** Estado de negrito/itálico/sublinhado no momento do clique (o guardado vale; sem ele, o que a tela mostra). */
+  const textNow = () => {
+    const l = liveText?.read?.() ?? liveText;
+    return {
+      bold: style.fontWeight
+        ? Number(style.fontWeight) >= 600
+        : (l?.bold ?? false),
+      italic: style.fontStyle
+        ? style.fontStyle === "italic"
+        : (l?.italic ?? false),
+      underline: style.textDecoration
+        ? String(style.textDecoration).includes("underline")
+        : (l?.underline ?? false),
+    };
+  };
+  // Caixa com texto dentro (cartão-link, item de lista): fonte, negrito, itálico e sublinhado valem para todo o texto
+  // dela. O tamanho fica só no texto em si (cada parte do cartão tem o seu).
+  const textTools = kind === "text" || (hasText && kind === "box");
   const align = normalizeAlign(
     typeof style.textAlign === "string" ? style.textAlign : liveText?.align
   );
@@ -1099,62 +1122,62 @@ export function QuickBar({
         )
       ) : (
         <>
-          {kind === "text" ? (
-            <>
-              <select
-                aria-label="Fonte"
-                className="sbq-font"
-                onChange={e => onStyle({ fontFamily: e.target.value }, "Fonte")}
-                value={String(style.fontFamily ?? "")}
-              >
-                <option value="">Fonte do tema</option>
-                {customFonts.length ? (
-                  <optgroup label="Minhas fontes">
-                    {customFonts.map(c => (
-                      <option key={c.name} value={fontStack(c.name)}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                <optgroup label="Google Fonts">
-                  {SITE_FONTS.map(f => (
-                    <option key={f} value={fontStack(f)}>
-                      {f}
+          {textTools ? (
+            <select
+              aria-label="Fonte"
+              className="sbq-font"
+              onChange={e => onStyle({ fontFamily: e.target.value }, "Fonte")}
+              value={String(style.fontFamily ?? "")}
+            >
+              <option value="">Fonte do tema</option>
+              {customFonts.length ? (
+                <optgroup label="Minhas fontes">
+                  {customFonts.map(c => (
+                    <option key={c.name} value={fontStack(c.name)}>
+                      {c.name}
                     </option>
                   ))}
                 </optgroup>
-              </select>
-              <div className="sbq-size" title="Tamanho da letra">
-                <button
-                  onClick={() =>
-                    onStyle({ fontSize: Math.max(8, size - 1) }, "Tamanho")
-                  }
-                  type="button"
-                >
-                  −
-                </button>
-                <input
-                  aria-label="Tamanho da letra"
-                  max={160}
-                  min={8}
-                  onChange={e => {
-                    const n = Number(e.target.value);
-                    if (n >= 8 && n <= 160) onStyle({ fontSize: n }, "Tamanho");
-                  }}
-                  type="number"
-                  value={size}
-                />
-                <button
-                  onClick={() =>
-                    onStyle({ fontSize: Math.min(160, size + 1) }, "Tamanho")
-                  }
-                  type="button"
-                >
-                  +
-                </button>
-              </div>
-            </>
+              ) : null}
+              <optgroup label="Google Fonts">
+                {SITE_FONTS.map(f => (
+                  <option key={f} value={fontStack(f)}>
+                    {f}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          ) : null}
+          {kind === "text" ? (
+            <div className="sbq-size" title="Tamanho da letra">
+              <button
+                onClick={() =>
+                  onStyle({ fontSize: Math.max(8, size - 1) }, "Tamanho")
+                }
+                type="button"
+              >
+                −
+              </button>
+              <input
+                aria-label="Tamanho da letra"
+                max={160}
+                min={8}
+                onChange={e => {
+                  const n = Number(e.target.value);
+                  if (n >= 8 && n <= 160) onStyle({ fontSize: n }, "Tamanho");
+                }}
+                type="number"
+                value={size}
+              />
+              <button
+                onClick={() =>
+                  onStyle({ fontSize: Math.min(160, size + 1) }, "Tamanho")
+                }
+                type="button"
+              >
+                +
+              </button>
+            </div>
           ) : null}
           {hasText ? (
             <ColorMenu
@@ -1215,12 +1238,12 @@ export function QuickBar({
               ))}
             </fieldset>
           ) : null}
-          {kind === "text" ? (
+          {textTools ? (
             <>
               <Toggle
                 on={bold}
                 onClick={() =>
-                  onStyle({ fontWeight: bold ? 400 : 700 }, "Negrito")
+                  onStyle({ fontWeight: textNow().bold ? 400 : 700 }, "Negrito")
                 }
                 title="Negrito"
               >
@@ -1230,7 +1253,7 @@ export function QuickBar({
                 on={italic}
                 onClick={() =>
                   onStyle(
-                    { fontStyle: italic ? "normal" : "italic" },
+                    { fontStyle: textNow().italic ? "normal" : "italic" },
                     "Itálico"
                   )
                 }
@@ -1242,7 +1265,11 @@ export function QuickBar({
                 on={underline}
                 onClick={() =>
                   onStyle(
-                    { textDecoration: underline ? "none" : "underline" },
+                    {
+                      textDecoration: textNow().underline
+                        ? "none"
+                        : "underline",
+                    },
                     "Sublinhado"
                   )
                 }

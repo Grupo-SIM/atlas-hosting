@@ -602,7 +602,10 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         ) : null}
         {block.style?.fontFamily ||
         block.style?.color ||
-        block.style?.background ? (
+        block.style?.background ||
+        Number(block.style?.fontWeight) >= 600 ||
+        block.style?.fontStyle === "italic" ||
+        String(block.style?.textDecoration ?? "").includes("underline") ? (
           <style>
             {css(
               inheritedCss(
