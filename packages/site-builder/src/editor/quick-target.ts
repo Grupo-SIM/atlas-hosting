@@ -57,8 +57,12 @@ export function mediaTarget(input: {
   hint: FocusHint;
   props: Record<string, unknown>;
   site: Site;
+  /** O item é um vídeo: o campo de link (YouTube, Vimeo) também guarda a mídia. */
+  video?: boolean;
 }): MediaTarget | null {
-  const { currentPost, defaults, fields, hint, props, site } = input;
+  const { currentPost, defaults, fields, hint, props, site, video } = input;
+  const holds = (f: FieldDef) =>
+    isMediaField(f) || (Boolean(video) && f.kind === "url");
   const want = norm(hint.value);
   // Sem mídia ainda, só dá para achar o campo quando o bloco diz qual é (`data-sb-field`).
   if (!(want || hint.field)) return null;
@@ -67,7 +71,7 @@ export function mediaTarget(input: {
   for (const m of matchItem(fields, props, defaults, hint)) {
     if (m.kind === "field") {
       const v = stored(m.field.key);
-      if (isMediaField(m.field) && sameMedia(v, want))
+      if (holds(m.field) && sameMedia(v, want))
         hits.push({
           field: m.field,
           key: m.field.key,
@@ -81,7 +85,7 @@ export function mediaTarget(input: {
       ? (items[m.index] as Record<string, unknown> | undefined)
       : undefined;
     const sub = (m.field.itemFields ?? []).find(
-      f => isMediaField(f) && sameMedia(item?.[f.key], want)
+      f => holds(f) && sameMedia(item?.[f.key], want)
     );
     if (item && sub)
       hits.push({

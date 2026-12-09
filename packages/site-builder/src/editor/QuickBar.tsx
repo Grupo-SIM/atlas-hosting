@@ -644,6 +644,8 @@ function LayersMenu({
 export interface QuickLink {
   onChange: (value: string) => void;
   value: string;
+  /** O item é um vídeo de link (YouTube, Vimeo): o endereço é o do vídeo. */
+  video?: boolean;
 }
 
 /** Botão "Link" da barra: para onde vai quem clicar no item. Outro site abre em nova aba. */
@@ -664,14 +666,49 @@ function LinkMenu({ link }: { link: QuickLink }) {
         aria-expanded={open}
         className={open ? "sbq-btn on" : "sbq-btn"}
         onClick={() => setOpen(o => !o)}
-        title="Para onde vai quem clicar aqui"
+        title={
+          link.video
+            ? "Link do vídeo (YouTube ou Vimeo)"
+            : "Para onde vai quem clicar aqui"
+        }
         type="button"
       >
         <Icon name="link" size={13} />
         Link
         <Icon name="chevron-down" size={12} />
       </button>
-      {open ? (
+      {open && link.video ? (
+        <div className="sbq-pop sbq-link">
+          <b>Link do vídeo</b>
+          <input
+            // biome-ignore lint/a11y/noAutofocus: o menu abre para trocar o link
+            autoFocus
+            inputMode="url"
+            onChange={e => setDraft(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === "Enter") apply();
+            }}
+            placeholder="https://www.youtube.com/watch?v=…"
+            type="text"
+            value={draft}
+          />
+          <Tip
+            items={[
+              "Este é o link do vídeo que aparece aqui.",
+              "Para trocar, cole o link de outro vídeo do YouTube ou do Vimeo.",
+            ]}
+          />
+          <div className="sbq-ops">
+            <button
+              disabled={Boolean(problem) || draft.trim() === link.value}
+              onClick={apply}
+              type="button"
+            >
+              Trocar vídeo
+            </button>
+          </div>
+        </div>
+      ) : open ? (
         <div className="sbq-pop sbq-link">
           <b>Ao clicar, vai para</b>
           <LinkInput
@@ -1142,7 +1179,7 @@ export function QuickBar({
       {isMedia ? (
         media ? (
           <MediaMenu key={media.value} media={media} />
-        ) : (
+        ) : link?.video ? null : (
           <span className="sbq-note">
             {onOpenPanel ? (
               <button className="sbq-btn" onClick={onOpenPanel} type="button">

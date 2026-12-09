@@ -276,6 +276,9 @@ export const editorCss = `
 .sbe-media-item.sending{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px;cursor:default;font-size:11px;color:var(--mute)}
 .sbe-media-item.sending b{font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbq-arrange{width:270px}
+.sbe-other-items{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:14px 0 8px;padding-top:12px;border-top:1px dashed var(--line)}
+.sbe-other-items>span{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.sbe-other-items .sbe-tip{align-self:stretch}
 .sbq-link{width:300px}
 .sbq-link b{font-size:11px;font-weight:500;color:var(--mute)}
 .sbq-link input{width:100%}

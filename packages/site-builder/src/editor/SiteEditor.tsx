@@ -87,7 +87,13 @@ import {
 } from "./canvas-zoom.js";
 import { readClip, writeClip } from "./clipboard.js";
 import { deleteTargetFor, duplicateItemsPatch } from "./delete-target.js";
-import { elementTree } from "./dom-tree.js";
+import {
+  elementTree,
+  isBox,
+  ownText,
+  visualKids,
+  wrappedVideo,
+} from "./dom-tree.js";
 import {
   clearDraft,
   readDraft,
@@ -415,15 +421,18 @@ const ITEM_NAMES: Record<string, string> = {
   H2: "título",
   H3: "título",
   H4: "título",
+  IFRAME: "vídeo",
   IMG: "imagem",
   P: "texto",
   SPAN: "texto",
   SVG: "ícone",
+  VIDEO: "vídeo",
 };
 const itemName = (el: HTMLElement) =>
   el.classList.contains("sb-post-media")
     ? "mídia"
-    : (ITEM_NAMES[el.tagName.toUpperCase()] ?? "área");
+    : (ITEM_NAMES[el.tagName.toUpperCase()] ??
+      (wrappedVideo(el) ? "vídeo" : "área"));
 
 /** Imagem, vídeo ou player dentro da moldura da mídia de um post. */
 const MEDIA_IN_FRAME = "img,video,iframe";
@@ -455,9 +464,6 @@ function layoutParent(el: HTMLElement): HTMLElement | null {
  * imagem e do texto) é pego inteiro no 1º clique. Com o card (ou algo de dentro dele) já selecionado (`selected`), o
  * clique pega o que está dentro: o texto, a caixa do texto; no fundo do próprio card, continua o card.
  */
-/** Tags que são conteúdo (texto, link, mídia, campo): nunca são "só uma caixa". */
-const CONTENT_TAGS =
-  "a,button,img,video,iframe,svg,picture,canvas,input,textarea,select,label,h1,h2,h3,h4,h5,h6,p,li,figure";
 
 /**
  * Caixa que só embrulha outra caixa (um filho só, nenhum texto próprio) é a mesma coisa que ela na tela — ex.: a
@@ -465,17 +471,6 @@ const CONTENT_TAGS =
  * do bloco: clicar em qualquer ponto da faixa pega o mesmo item, e excluir não some com "dois". Conteúdo (texto,
  * link, mídia) continua sendo pego sozinho.
  */
-/** O elemento tem texto próprio (não só dentro dos filhos)? */
-const ownText = (x: Element) =>
-  Array.from(x.childNodes).some(
-    n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
-  );
-
-/** Filhos que contam na tela (sem `<style>`, `<script>` e `<link>`). */
-const visualKids = (x: Element) =>
-  Array.from(x.children).filter(
-    c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
-  ) as HTMLElement[];
 
 /**
  * Caixa (ou link) com um elemento só dentro, sem texto, cujo conteúdo é desenhado em outro lugar da tela — ex.: o logo
@@ -503,8 +498,6 @@ function throughEmpty(el: HTMLElement): HTMLElement {
 }
 
 function outerBox(el: HTMLElement, block: HTMLElement): HTMLElement {
-  const isBox = (x: Element) =>
-    !(x.matches(CONTENT_TAGS) || ownText(x) || x.hasAttribute("data-block-id"));
   if (!isBox(el)) return el;
   let cur = el;
   for (let p = cur.parentElement; p && p !== block; p = cur.parentElement) {
@@ -521,14 +514,19 @@ function outerBox(el: HTMLElement, block: HTMLElement): HTMLElement {
  * fundo dele, ou num link/card em volta (que o clique trataria como ele). Agarrar algo de DENTRO do selecionado —
  * o título de uma caixa, o ícone de um cartão — leva só esse item, como o clique: com a caixa selecionada, arrastar o
  * título não pode trazer a caixa inteira com tudo o que tem dentro.
+ *
+ * O que, num clique sem nada selecionado, já daria o próprio selecionado também o leva: o texto ou o ícone de um
+ * link ou botão, o resumo de um card que é link, o vídeo da coluna que só o embrulha. É nele que a pessoa clicou para
+ * selecionar; agarrar no mesmo ponto não pode levar só o de dentro (o texto saía do botão, a moldura ficava para trás).
  */
 function dragsSelected(
   selected: HTMLElement | null | undefined,
   picked: HTMLElement,
-  target: HTMLElement
+  start: HTMLElement
 ): boolean {
-  if (!selected?.contains(target)) return false;
-  return picked === selected || !selected.contains(picked);
+  if (!selected?.contains(start)) return false;
+  if (picked === selected || !selected.contains(picked)) return true;
+  return pickElement(start, null) === selected;
 }
 
 /** O primeiro elemento com texto próprio dentro de `el` (ou o próprio `el`, se não houver). */
@@ -584,6 +582,20 @@ function pickElement(
   if (frame && block.contains(frame)) return frame;
   // Imagem dentro de link continua sendo a imagem (para poder redimensionar).
   if (target instanceof HTMLImageElement) return target;
+  // Vídeo (iframe ou <video>) e as caixas que só o embrulham (a moldura, a coluna) são um item só: o clique, o passar
+  // do mouse e o arrasto pegam a caixa de fora. Senão eram dois itens no mesmo lugar, e mover o vídeo deixava a
+  // moldura para trás.
+  if (collapse && target.matches("iframe,video")) {
+    const up = target.parentElement;
+    return up &&
+      up !== block &&
+      block.contains(up) &&
+      visualKids(up).length === 1 &&
+      isBox(up) &&
+      !up.classList.contains("sb-free")
+      ? outerBox(up, block)
+      : target;
+  }
   const wrap = target.closest<HTMLElement>("a,button,.sb-header-search");
   if (!(wrap && block.contains(wrap)))
     return collapse ? throughEmpty(outerBox(target, block)) : target;
@@ -776,11 +788,17 @@ interface InlineEdit {
  * achar o campo do link mesmo quando o texto é só para leitor de tela (o play do vídeo, ícones).
  */
 export function hintOf(
-  el: Element | null | undefined,
+  clicked: Element | null | undefined,
   basePath: string,
   point?: { x: number; y: number }
 ): Omit<FocusHint, "n"> {
-  if (!el) return { value: "" };
+  if (!clicked) return { value: "" };
+  // Caixa que só embrulha um vídeo (o item "vídeo" do canvas): o campo se acha pelo vídeo.
+  const el =
+    (clicked instanceof HTMLElement &&
+      !clicked.matches("a,button") &&
+      wrappedVideo(clicked)) ||
+    clicked;
   const levels = linkLevels(el, basePath);
   const under = mediaUnder(el, point);
   const repeat = isRepeated(el) || undefined;
@@ -1166,6 +1184,8 @@ export function SiteEditor({
   /** Linhas tracejadas da borda de conteúdo do template, enquanto algo é movido ou redimensionado. */
   const boundsRef = useRef<HTMLDivElement | null>(null);
   const justDragged = useRef(false);
+  /** O último aperto do mouse começou dentro do texto que está sendo editado (marcar texto arrastando). */
+  const pressInEdit = useRef(false);
   // Ferramentas como no Figma: seta (V) seleciona e edita; mãozinha (H, ou Espaço segurado) só movimenta a tela.
   const [tool, setTool] = useState<"hand" | "select">("select");
   /**
@@ -4836,6 +4856,13 @@ export function SiteEditor({
       if ((e.target as HTMLElement).closest("a")) e.preventDefault();
       return;
     }
+    // Arrastou para marcar parte do texto e soltou fora dele: o navegador manda o clique para a caixa em volta, mas
+    // não foi um clique nela — a seleção fica no texto (senão o próximo arrasto levava a caixa inteira).
+    if (pressInEdit.current) {
+      pressInEdit.current = false;
+      e.preventDefault();
+      return;
+    }
     // Alças da mídia: o clique nelas não troca a seleção.
     if ((e.target as HTMLElement).closest(".sbe-mediabox")) return;
     lastPoint.current = { x: e.clientX, y: e.clientY };
@@ -5150,7 +5177,8 @@ export function SiteEditor({
     }
     // Na moldura do selecionado, mas no fundo atrás dele (o canto da moldura de uma seta girada): leva o selecionado.
     const framed = inSelectedFrame(target, e.clientX, e.clientY);
-    const picked = framed ?? pickElement(target, selectedItemEl());
+    const start = frameAt(target, e.clientX, e.clientY) ?? target;
+    const picked = framed ?? pickElement(start, selectedItemEl());
     const pickedBlock = picked?.closest<HTMLElement>("[data-block-id]");
     if (!(picked && pickedBlock)) return;
 
@@ -5188,7 +5216,7 @@ export function SiteEditor({
         : selBlock
       : null;
     const useSel = Boolean(
-      selBlock && (framed || dragsSelected(selEl, picked, target))
+      selBlock && (framed || dragsSelected(selEl, picked, start))
     );
     const node = useSel && selBlock ? selBlock : pickedBlock;
     const el = useSel && selEl ? selEl : picked;
@@ -5421,7 +5449,8 @@ export function SiteEditor({
     if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
     const target = e.target as HTMLElement;
     if (target.closest(".sb-header .sb-logo, .sb-header .sb-logo-img")) return;
-    const picked = pickElement(target, selectedItemEl());
+    const start = frameAt(target, e.clientX, e.clientY) ?? target;
+    const picked = pickElement(start, selectedItemEl());
     const pickedBlock = picked?.closest<HTMLElement>("[data-block-id]");
     if (!(picked && pickedBlock)) return;
 
@@ -5431,7 +5460,7 @@ export function SiteEditor({
         ? elementAt(selBlock, elPath)
         : selBlock
       : null;
-    const useSel = Boolean(selBlock && dragsSelected(selEl, picked, target));
+    const useSel = Boolean(selBlock && dragsSelected(selEl, picked, start));
     const node = useSel && selBlock ? selBlock : pickedBlock;
     let el: HTMLElement = useSel && selEl ? selEl : picked;
     const blockId = node.dataset.blockId;
@@ -6518,7 +6547,7 @@ export function SiteEditor({
       inlineEdit.current ||
       inSelectedFrame(t, e.clientX, e.clientY)
         ? null
-        : pickElement(t, selectedItemEl());
+        : pickElement(frameAt(t, e.clientX, e.clientY) ?? t, selectedItemEl());
     if (el === hoverRef.current) return;
     hoverRef.current = el;
     paintHover();
@@ -6896,9 +6925,10 @@ export function SiteEditor({
       n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
     );
     // Moldura da mídia do post: a barra mostra o que ela guarda (imagem ou vídeo).
+    // Caixa que só embrulha um vídeo: é o vídeo.
     const inner = el.classList.contains("sb-post-media")
       ? el.querySelector(MEDIA_IN_FRAME)
-      : null;
+      : wrappedVideo(el);
     const mediaEl = inner ?? el;
     const kind: QuickKind =
       mediaEl instanceof HTMLImageElement || isEmptyImage(mediaEl)
@@ -6937,6 +6967,7 @@ export function SiteEditor({
         hint: focusHint,
         props: selected.props,
         site,
+        video: kind === "video",
       });
       if (target) {
         const mode = mediaMode(target.value);
@@ -7072,6 +7103,16 @@ export function SiteEditor({
           }),
         value: own ?? (shown === "#" ? "" : shown),
       };
+    }
+    // Vídeo de link (YouTube, Vimeo): o "Link" da barra é o endereço do vídeo, já preenchido (clicar num vídeo toca o
+    // vídeo, não leva a outra página). Trocar o link troca o vídeo.
+    if (kind === "video" && media?.mode === "link") {
+      link = {
+        onChange: media.onChange,
+        value: media.value,
+        video: true,
+      };
+      media = undefined;
     }
     // Tudo o que está empilhado no ponto do último clique, de cima para baixo.
     const layers: {
@@ -8019,6 +8060,9 @@ export function SiteEditor({
             onCanvasDrop(e);
           }}
           onPointerDownCapture={e => {
+            pressInEdit.current = Boolean(
+              inlineEdit.current?.el.contains(e.target as Node)
+            );
             if (lockedForPosts(e.target) && e.button === 0 && !handActive) {
               e.stopPropagation();
               return;

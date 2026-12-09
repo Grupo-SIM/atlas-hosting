@@ -13,6 +13,7 @@ const NAMES: Record<string, string> = {
   H4: "título",
   H5: "título",
   H6: "título",
+  IFRAME: "vídeo",
   IMG: "imagem",
   INPUT: "campo",
   LABEL: "texto",
@@ -22,6 +23,7 @@ const NAMES: Record<string, string> = {
   SVG: "ícone",
   TEXTAREA: "campo",
   UL: "lista",
+  VIDEO: "vídeo",
 };
 
 /** Elementos que valem como um item só, sem descer ao que há dentro. */
@@ -34,16 +36,54 @@ const ATOMIC = new Set([
   "H4",
   "H5",
   "H6",
+  "IFRAME",
   "IMG",
   "INPUT",
   "LABEL",
   "P",
   "SVG",
   "TEXTAREA",
+  "VIDEO",
 ]);
 
+/** Tags que são conteúdo (texto, link, mídia, campo): nunca são "só uma caixa". */
+export const CONTENT_TAGS =
+  "a,button,img,video,iframe,svg,picture,canvas,input,textarea,select,label,h1,h2,h3,h4,h5,h6,p,li,figure";
+
+/** O elemento tem texto próprio (não só dentro dos filhos)? */
+export const ownText = (x: Element) =>
+  Array.from(x.childNodes).some(
+    n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
+  );
+
+/** Filhos que contam na tela (sem `<style>`, `<script>` e `<link>`). */
+export const visualKids = (x: Element) =>
+  Array.from(x.children).filter(
+    c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
+  ) as HTMLElement[];
+
+/** Caixa sem significado próprio (sem texto, não é conteúdo nem bloco), que pode só embrulhar outra coisa. */
+export const isBox = (x: Element) =>
+  !(x.matches(CONTENT_TAGS) || ownText(x) || x.hasAttribute("data-block-id"));
+
+/**
+ * O vídeo (iframe ou `<video>`) que o elemento é, ou que ele só embrulha (caixas de um filho só, sem texto: a moldura,
+ * a coluna do vídeo). Na tela é um item só, chamado "vídeo".
+ */
+export function wrappedVideo(el: Element): HTMLElement | null {
+  let cur: Element = el;
+  for (let i = 0; i < 8; i++) {
+    if (cur.matches("iframe,video")) return cur as HTMLElement;
+    const kids = visualKids(cur);
+    const kid = kids[0];
+    if (kids.length !== 1 || !kid || !isBox(cur)) return null;
+    cur = kid;
+  }
+  return null;
+}
+
 export const elementName = (el: Element) =>
-  NAMES[el.tagName.toUpperCase()] ?? "área";
+  NAMES[el.tagName.toUpperCase()] ?? (wrappedVideo(el) ? "vídeo" : "área");
 
 export function elementLabel(el: Element): string {
   const text = (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
@@ -72,6 +112,20 @@ export function elementTree(block: HTMLElement): ElementNode[] {
         return;
       }
       const kids = walk(el, at);
+      // Caixa que só embrulha um vídeo (a moldura, a coluna): no canvas o clique pega a caixa de fora (o vídeo e ela
+      // são um item só), então a camada aponta para ela.
+      const only = kids.length === 1 ? kids[0] : undefined;
+      if (
+        only &&
+        only.children.length === 0 &&
+        visualKids(el).length === 1 &&
+        isBox(el) &&
+        !el.classList.contains("sb-free") &&
+        wrappedVideo(el)
+      ) {
+        out.push({ ...only, path });
+        return;
+      }
       if (kids.length > 1) {
         out.push({ children: kids, label: elementName(el), path });
       } else {

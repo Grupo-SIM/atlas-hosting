@@ -1,6 +1,13 @@
 "use client";
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AD_KEYS,
   type AdKey,
@@ -463,9 +470,10 @@ function Fold({
 }
 
 /** Campo (ou item de lista) do bloco que mostra o texto/imagem do elemento clicado. */
+/** `other`: campo de outro item no mesmo ponto (a imagem de fundo atrás do item clicado), não do item em si. */
 export type FieldMatch =
-  | { field: FieldDef; kind: "field" }
-  | { field: FieldDef; index: number; kind: "item" };
+  | { field: FieldDef; kind: "field"; other?: boolean }
+  | { field: FieldDef; index: number; kind: "item"; other?: boolean };
 
 const norm = (v: unknown) =>
   String(v ?? "")
@@ -601,7 +609,9 @@ export function matchItem(
   if (out.length === 0 && hint?.parentText)
     out = matchFields(fields, props, defaults, hint.parentText);
   // Imagens e fundos empilhados no ponto clicado (seção com imagem de fundo, véu, imagem coberta): o campo
-  // delas vale junto com o texto do item. Só entra o que bate exatamente com o valor guardado.
+  // delas vale junto com o texto do item. Só entra o que bate exatamente com o valor guardado. Com o item já
+  // achado (o vídeo, o título), são de outro item (`other`): o painel os mostra separados.
+  const own = out.length;
   if (hint?.under) {
     const have = new Set(
       out.map(m =>
@@ -613,7 +623,7 @@ export function matchItem(
         const k = m.kind === "item" ? `${m.field.key}#${m.index}` : m.field.key;
         if (!have.has(k)) {
           have.add(k);
-          out.push(m);
+          out.push(own ? { ...m, other: true } : m);
         }
       }
     }
@@ -648,7 +658,11 @@ function withRelated(
     for (const f of extra) seen.add(f.key);
     return [m.field, ...extra]
       .sort((a, b) => order(a) - order(b))
-      .map(field => ({ field, kind: "field" as const }));
+      .map(field => ({
+        field,
+        kind: "field" as const,
+        ...(m.other ? { other: true } : {}),
+      }));
   });
 }
 
@@ -1967,33 +1981,52 @@ export function Inspector({
               </div>
             ) : null}
             {itemMatches.length > 0 && def && !postBlockHit ? (
-              itemMatches.map(m =>
-                m.kind === "field" ? (
-                  <FieldInput
-                    adSpec={adSpecFor(m.field)}
-                    field={m.field}
-                    key={m.field.key}
-                    onChange={v => onProp(m.field.key, v)}
-                    onResolveChannel={onResolveChannel}
-                    onUpload={onUploadImage}
-                    value={
-                      selected.props[m.field.key] ?? def.defaults[m.field.key]
-                    }
-                  />
-                ) : (
-                  <ItemFields
-                    index={m.index}
-                    key={`${m.field.key}-${m.index}`}
-                    list={m.field}
-                    onChange={v => onProp(m.field.key, v)}
-                    onResolveChannel={onResolveChannel}
-                    onUpload={onUploadImage}
-                    value={
-                      selected.props[m.field.key] ?? def.defaults[m.field.key]
-                    }
-                  />
-                )
-              )
+              itemMatches.map((m, i) => (
+                <Fragment
+                  key={
+                    m.kind === "item"
+                      ? `${m.field.key}-${m.index}`
+                      : m.field.key
+                  }
+                >
+                  {m.other && !itemMatches[i - 1]?.other ? (
+                    <div className="sbe-other-items">
+                      <span>Outros itens neste ponto</span>
+                      <Tip
+                        items={[
+                          "Não fazem parte do item clicado: estão atrás ou em volta dele (ex.: a imagem de fundo do bloco).",
+                          "Mudar aqui muda esse outro item, não o clicado.",
+                        ]}
+                      />
+                    </div>
+                  ) : null}
+                  {m.kind === "field" ? (
+                    <FieldInput
+                      adSpec={adSpecFor(m.field)}
+                      field={m.field}
+                      key={m.field.key}
+                      onChange={v => onProp(m.field.key, v)}
+                      onResolveChannel={onResolveChannel}
+                      onUpload={onUploadImage}
+                      value={
+                        selected.props[m.field.key] ?? def.defaults[m.field.key]
+                      }
+                    />
+                  ) : (
+                    <ItemFields
+                      index={m.index}
+                      key={`${m.field.key}-${m.index}`}
+                      list={m.field}
+                      onChange={v => onProp(m.field.key, v)}
+                      onResolveChannel={onResolveChannel}
+                      onUpload={onUploadImage}
+                      value={
+                        selected.props[m.field.key] ?? def.defaults[m.field.key]
+                      }
+                    />
+                  )}
+                </Fragment>
+              ))
             ) : repeatCount ||
               siteItem.post ||
               siteItem.category ||
@@ -2363,7 +2396,7 @@ export function Inspector({
             })()}
           </Section>
         ) : null}
-        {elLabel === "imagem" ? null : (
+        {elLabel === "imagem" || elLabel === "vídeo" ? null : (
           <Section scope={elPath ? "el" : "block"} title="Tipografia">
             <FontPicker
               custom={customFonts(site.theme)}

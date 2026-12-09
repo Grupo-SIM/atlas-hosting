@@ -795,9 +795,20 @@ Chrome headless em 390/820/1280/1440 px.
 - Arrastar no canvas tem 3 modos no código, mas o seletor "Item | Bloco | Livre" da barra está **comentado** em `SiteEditor.tsx` e `dragMode` fica fixo em **Livre** (em tablet/celular, onde o livre não existe, o arrasto reordena como Item; Shift ainda inverte Item/Bloco): **Item** e **Bloco** reordenam ao vivo (`editor/sort-drag.ts`): ao passar sobre um irmão, os dois trocam de lugar com animação FLIP. A ordem é CSS `order` (inline no arrasto; depois `elStyles[...].order` via `setElementOrders`, com `display:flex` no pai se ele era bloco). Bloco grava a ordem na árvore (`moveBlockTo`). Item sobe até um nível com irmãos. Rola sozinho perto da borda. **Livre** desloca sem trocar (abaixo).
 - **Item independente no arrasto** (`startFreeMove`/`startSortMove` em `SiteEditor.tsx`): o arrasto leva o item que o
   clique selecionaria (`pickElement`). O selecionado só vai quando o ponteiro está nele mesmo — no fundo, ou num link/card em
-  volta (`dragsSelected`); agarrar algo de dentro dele leva só esse item. Grupos (`block.groups`) e seleção múltipla só se
+  volta (`dragsSelected`); agarrar algo de dentro dele leva só esse item — menos quando um clique ali, sem nada
+  selecionado, já daria o próprio selecionado (`pickElement(start, null) === selected`): o texto/ícone de um link ou
+  botão, o resumo de um card-link, o vídeo da coluna que só o embrulha. O ponto de partida do arrasto e do clique é o
+  mesmo (`frameAt` acha o iframe, que no editor não recebe o mouse). Texto em edição (o clique já liga o
+  `contenteditable`): arrastar marca o texto, e o `click` que o navegador manda para a caixa em volta ao soltar fora é
+  ignorado (`pressInEdit`). Grupos (`block.groups`) e seleção múltipla só se
   movem juntos agarrando um membro exato (`groupOfMember` em `editor/groups.ts`, e `multiPaths.includes`); o que está
   dentro de um membro é independente no clique e no arrasto. A barra do grupo (`QuickBar`) mostra **Desagrupar**.
+- **Vídeo é um item só** (`wrappedVideo` em `editor/dom-tree.ts`): iframe/`<video>` mais as caixas de um filho só em
+  volta dele viram um item — `pickElement` sobe do vídeo até a caixa de fora (`outerBox`), a árvore de Camadas mostra
+  "vídeo" no caminho da caixa de fora, e `hintOf`/`itemName` descem até o vídeo para achar o campo e o nome. Na
+  `QuickBar`, o campo de vídeo (URL) é tratado como link (`QuickLink.video`): o menu Link abre com a URL atual e
+  "Trocar vídeo". No Inspector, os campos que só batem por estarem atrás do item (`matchItem` → `under`) ganham
+  `other: true` e vêm depois da divisória "Outros itens neste ponto" (`.sbe-other-items`).
 - Negrito/itálico/sublinhado da `QuickBar`: aparecem no texto (`kind === "text"`) e também na caixa com texto dentro
   (cartão-link), junto com a Fonte (`textTools`). O estado do botão é lido na hora do clique (`LiveText.read`, que procura o
   elemento de novo: o canvas pode ter sido redesenhado, e o `:hover` de link enganaria a leitura feita ao selecionar).
