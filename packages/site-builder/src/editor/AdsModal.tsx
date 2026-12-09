@@ -31,7 +31,6 @@ import {
   adEmbedThumb,
   adFrameStyle,
   isVideoUrl,
-  sideAdCount,
 } from "../blocks/ads.js";
 import type { Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
@@ -903,7 +902,9 @@ export function AdsModal({
     borderRadius: 10,
     overflow: "hidden",
     position: "relative",
-    width: tall ? "min(220px,100%)" : "100%",
+    // Vazio ou com imagem, o quadro tem o mesmo tamanho. Quadrado: metade da largura (inteiro ficava enorme perto do
+    // tamanho real, 300 × 250).
+    width: tall ? "min(220px,100%)" : d.format === "quadrado" ? "50%" : "100%",
   };
   const uploadEmptyStyle: CSSProperties = {
     ...uploadBoxStyle,
@@ -1379,10 +1380,15 @@ export function AdsModal({
                           return (
                             <button
                               key={x.id}
-                              onClick={() =>
+                              onClick={() => {
+                                if (d.format === x.id) return;
+                                // Trocar o formato aqui não perde a imagem enviada; o espaço já escolhido continua
+                                // quando aceita o formato novo (a coluna da direita aceita lateral e quadrado). O tipo
+                                // não: cada tipo é de um formato.
+                                const keep = slot(d.slotId);
                                 setDraft(
-                                  d.format === x.id
-                                    ? {}
+                                  keep && slotAccepts(keep, x.id)
+                                    ? { format: x.id, typeId: null }
                                     : {
                                         avPage: null,
                                         format: x.id,
@@ -1391,8 +1397,8 @@ export function AdsModal({
                                         slotId: null,
                                         typeId: null,
                                       }
-                                )
-                              }
+                                );
+                              }}
                               style={{
                                 ...card(d.format === x.id),
                                 flexDirection: "column",
@@ -1491,52 +1497,6 @@ export function AdsModal({
                       <Sub>
                         {f?.name}: {spec ? formatSizeText(spec) : ""}
                       </Sub>
-                      {d.format === "quadrado" || d.format === "lateral" ? (
-                        <ShapeSwitch
-                          current={
-                            d.format === "quadrado" ||
-                            (site.theme.variant === "portal" &&
-                              sideAdCount(site.theme, 1) === 3)
-                              ? "quadrado"
-                              : site.theme.variant === "portal" &&
-                                  sideAdCount(site.theme, 1) === 2
-                                ? "dois"
-                                : "retangulo"
-                          }
-                          onPick={pick => {
-                            const format =
-                              pick === "quadrado" ? "quadrado" : "lateral";
-                            // O espaço já escolhido continua quando aceita o formato novo (a coluna da direita
-                            // aceita retângulo e quadrado); o tipo, não (cada tipo é de um formato).
-                            const keep = slot(d.slotId);
-                            if (format !== d.format)
-                              setDraft(
-                                keep && slotAccepts(keep, format)
-                                  ? { format, typeId: null }
-                                  : {
-                                      avPage: null,
-                                      format,
-                                      pages: [],
-                                      pagesMode: "all",
-                                      slotId: null,
-                                      typeId: null,
-                                    }
-                              );
-                            const n = pick === "dois" ? "2" : "1";
-                            if (
-                              format === "lateral" &&
-                              site.theme.variant === "portal" &&
-                              String(sideAdCount(site.theme, 1)) !== n
-                            )
-                              onSite(
-                                setTheme(siteRef.current, { adsSide: n }),
-                                "Anúncios da lateral",
-                                "ads-side"
-                              );
-                          }}
-                          portal={site.theme.variant === "portal"}
-                        />
-                      ) : null}
                       <input
                         accept="image/*,video/mp4,video/webm"
                         disabled={Boolean(uploading)}
@@ -1593,10 +1553,6 @@ export function AdsModal({
                             boxStyle={{
                               ...uploadBoxStyle,
                               marginTop: 20,
-                              // Quadrado: metade da largura (inteiro ficava enorme perto do tamanho real, 300 × 250).
-                              ...(d.format === "quadrado"
-                                ? { width: "50%" }
-                                : {}),
                             }}
                             dropProps={dragProps}
                             frame={d.slides[curSlide]?.frame}
@@ -3659,136 +3615,6 @@ function Desc({ children }: { children: ReactNode }) {
   return (
     <div style={{ color: MUT, fontSize: 14, marginTop: 4, textWrap: "pretty" }}>
       {children}
-    </div>
-  );
-}
-
-type Shape = "quadrado" | "retangulo" | "dois";
-
-/**
- * Troca entre o quadrado e a coluna lateral, desenhada: o retângulo alto (300 × 600) ocupa o lugar de dois quadrados
- * (300 × 300). No portal, "Retângulo" e "2 quadrados" mudam a forma dos anúncios da coluna da direita (`adsSide`,
- * todas as páginas; a quantidade se ajusta à altura de cada página); nos outros temas a coluna é a do bloco, e só
- * aparece o retângulo. Com a coluna em 300 × 250 (`adsSide` 3), o "Quadrado" fica marcado: é o mesmo tamanho.
- */
-function ShapeSwitch({
-  current,
-  onPick,
-  portal,
-}: {
-  current: Shape;
-  onPick: (s: Shape) => void;
-  portal: boolean;
-}) {
-  const cell = (h: number): CSSProperties => ({
-    background: "currentColor",
-    borderRadius: 2,
-    height: h,
-    opacity: 0.85,
-    width: 16,
-  });
-  const opts: { draw: ReactNode; id: Shape; label: string; size: string }[] = [
-    {
-      draw: <span style={cell(13)} />,
-      id: "quadrado",
-      label: "Quadrado",
-      size: "300 × 250",
-    },
-    {
-      draw: <span style={cell(32)} />,
-      id: "retangulo",
-      label: "Retângulo",
-      size: "300 × 600",
-    },
-    ...(portal
-      ? [
-          {
-            draw: (
-              <span style={{ display: "grid", gap: 2 }}>
-                <span style={cell(15)} />
-                <span style={cell(15)} />
-              </span>
-            ),
-            id: "dois" as const,
-            label: "2 quadrados",
-            size: "300 × 300",
-          },
-        ]
-      : []),
-  ];
-  return (
-    <div style={{ marginTop: 14 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {opts.map(o => {
-          const on = o.id === current;
-          return (
-            <button
-              aria-pressed={on}
-              key={o.id}
-              onClick={() => {
-                if (!on) onPick(o.id);
-              }}
-              style={{
-                alignItems: "center",
-                background: on ? INK : "#fff",
-                border: `1px solid ${on ? INK : "#dcd8d1"}`,
-                borderRadius: 10,
-                color: on ? "#fff" : INK,
-                cursor: on ? "default" : "pointer",
-                display: "flex",
-                gap: 10,
-                height: 48,
-                padding: "0 14px 0 10px",
-              }}
-              type="button"
-            >
-              <span
-                style={{
-                  alignItems: "center",
-                  display: "flex",
-                  height: 34,
-                  justifyContent: "center",
-                  width: 22,
-                }}
-              >
-                {o.draw}
-              </span>
-              <span style={{ textAlign: "left" }}>
-                <span style={{ display: "block", fontSize: 13 }}>
-                  {o.label}
-                </span>
-                <span
-                  style={{
-                    display: "block",
-                    fontFamily: mono,
-                    fontSize: 11,
-                    opacity: 0.7,
-                  }}
-                >
-                  {o.size}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div style={{ marginTop: 6 }}>
-        <Tip
-          items={[
-            "Quadrado: cabe em mais lugares — colunas da direita, ao lado dos vídeos curtos, na vitrine e dentro dos posts.",
-            "Retângulo: só nas colunas da direita, um anúncio alto no lugar de dois quadrados.",
-            ...(portal
-              ? [
-                  "2 quadrados: a coluna da direita mostra anúncios menores no lugar do retângulo.",
-                  "Retângulo e 2 quadrados valem para a coluna da direita de todas as páginas.",
-                  "A quantidade se ajusta à página: numa longa aparecem mais anúncios; numa curta, menos.",
-                ]
-              : []),
-            "A imagem já enviada continua; só o enquadramento muda.",
-          ]}
-          label="Trocar formato"
-        />
-      </div>
     </div>
   );
 }
