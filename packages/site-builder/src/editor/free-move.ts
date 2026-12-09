@@ -196,3 +196,103 @@ export function snapSize(
   }
   return pick ? { guide: pick.guide, size: pick.size } : { size };
 }
+
+/** Converte um arrasto na tela (px) no quanto somar ao `translate` do item. */
+export type ToTranslate = (dx: number, dy: number) => Offset;
+
+/** Quanto o item é empurrado em cada eixo para medir a conversão. */
+const PROBE = 100;
+
+/**
+ * O `translate` vale no espaço do pai: dentro de algo girado ou escalado (a seta girada de um card, o desenho de um
+ * SVG) 1 px de translate não é 1 px na tela, nem na mesma direção — o item fugia do cursor. Com o centro do item
+ * parado (`c0`), empurrado `PROBE` px em x (`cx`) e em y (`cy`), devolve a conversão inversa: o item anda junto com o
+ * ponteiro. Medida degenerada (item sem tamanho, escala zero): só divide pelo zoom, como sem giro.
+ */
+export function translateBasis(
+  c0: Offset,
+  cx: Offset,
+  cy: Offset,
+  zoom: number
+): ToTranslate {
+  const z = zoom || 1;
+  const a = (cx.x - c0.x) / PROBE;
+  const c = (cx.y - c0.y) / PROBE;
+  const b = (cy.x - c0.x) / PROBE;
+  const d = (cy.y - c0.y) / PROBE;
+  const det = a * d - b * c;
+  if (!Number.isFinite(det) || Math.abs(det) < 0.01 * z * z)
+    return (dx, dy) => ({ x: dx / z, y: dy / z });
+  return (dx, dy) => ({
+    x: (d * dx - b * dy) / det,
+    y: (a * dy - c * dx) / det,
+  });
+}
+
+/** Mede no DOM a conversão de `translateBasis` para `el` (que está em `base`), e devolve o estilo como estava. */
+export function measureTranslateBasis(
+  el: HTMLElement,
+  base: Offset,
+  zoom: number
+): ToTranslate {
+  const s = el.style;
+  const keep = ["translate", "transition"].map(
+    p => [p, s.getPropertyValue(p), s.getPropertyPriority(p)] as const
+  );
+  // Sem transição: senão o item ainda estaria no lugar antigo na hora de medir.
+  s.setProperty("transition", "none", "important");
+  const at = (o: Offset): Offset => {
+    s.setProperty("translate", `${o.x}px ${o.y}px`, "important");
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+  const c0 = at(base);
+  const cx = at({ x: base.x + PROBE, y: base.y });
+  const cy = at({ x: base.x, y: base.y + PROBE });
+  for (const [p, v, pri] of keep)
+    if (v) s.setProperty(p, v, pri);
+    else s.removeProperty(p);
+  return translateBasis(c0, cx, cy, zoom);
+}
+
+/** Cor (como o navegador devolve em `getComputedStyle`) totalmente transparente? */
+export function isClearColor(color: string): boolean {
+  const c = color.trim().toLowerCase();
+  if (!c || c === "transparent") return true;
+  // rgb(0 0 0 / 0) · color(srgb 0 0 0 / 0) · oklch(0 0 0 / 0%)
+  const slash = /\/\s*([\d.]+)%?\s*\)$/.exec(c);
+  if (slash) return Number(slash[1]) === 0;
+  // rgba(0, 0, 0, 0): só o 4º número é o alfa (em rgb(28, 20, 0) o 0 é o azul).
+  const parts = /^(?:rgba?|hsla?)\(([^)]*)\)$/.exec(c)?.[1]?.split(",");
+  return parts?.length === 4 && Number.parseFloat(parts[3] ?? "") === 0;
+}
+
+/** Estilo calculado mínimo para saber se uma caixa aparece na tela por conta própria. */
+export interface PaintStyle {
+  backgroundColor: string;
+  backgroundImage: string;
+  borderBottomColor: string;
+  borderBottomStyle: string;
+  borderBottomWidth: string;
+  borderLeftColor: string;
+  borderLeftStyle: string;
+  borderLeftWidth: string;
+  borderRightColor: string;
+  borderRightStyle: string;
+  borderRightWidth: string;
+  borderTopColor: string;
+  borderTopStyle: string;
+  borderTopWidth: string;
+}
+
+/** A caixa pinta algo próprio (cor ou imagem de fundo, borda visível)? Então é uma forma na tela, não espaço vazio. */
+export function paintsOwnBox(cs: PaintStyle): boolean {
+  if (cs.backgroundImage && cs.backgroundImage !== "none") return true;
+  if (!isClearColor(cs.backgroundColor)) return true;
+  return (["Top", "Right", "Bottom", "Left"] as const).some(
+    side =>
+      Number.parseFloat(cs[`border${side}Width`]) > 0 &&
+      !["none", "hidden"].includes(cs[`border${side}Style`]) &&
+      !isClearColor(cs[`border${side}Color`])
+  );
+}

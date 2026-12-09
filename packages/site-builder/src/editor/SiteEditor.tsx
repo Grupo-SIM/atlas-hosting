@@ -90,6 +90,8 @@ import {
   contentBounds,
   formatTranslate,
   type MovingEdge,
+  measureTranslateBasis,
+  paintsOwnBox,
   parseTranslate,
   type SnapLines,
   snap,
@@ -376,11 +378,12 @@ const ITEM_NAMES: Record<string, string> = {
   IMG: "imagem",
   P: "texto",
   SPAN: "texto",
+  SVG: "ícone",
 };
 const itemName = (el: HTMLElement) =>
   el.classList.contains("sb-post-media")
     ? "mídia"
-    : (ITEM_NAMES[el.tagName] ?? "área");
+    : (ITEM_NAMES[el.tagName.toUpperCase()] ?? "área");
 
 /** Imagem, vídeo ou player dentro da moldura da mídia de um post. */
 const MEDIA_IN_FRAME = "img,video,iframe";
@@ -496,12 +499,43 @@ function firstTextElement(el: HTMLElement): HTMLElement {
   return el;
 }
 
+/**
+ * Traço ou grupo de dentro de um desenho SVG (a seta de um card) é o desenho inteiro: o `<svg>` de fora, o mesmo
+ * "ícone" da árvore de Camadas. Senão o clique pegava só o traço — a área de pegar era a linha fina da seta, e mover
+ * deslocava o traço dentro do desenho (girado e escalado junto com ele), longe do cursor.
+ */
+function svgRoot(target: HTMLElement): HTMLElement {
+  let svg = target.closest("svg");
+  for (
+    let up = svg?.parentElement?.closest("svg");
+    up;
+    up = up.parentElement?.closest("svg")
+  )
+    svg = up;
+  return (svg as unknown as HTMLElement | null) ?? target;
+}
+
+/**
+ * Caixa com fundo ou borda próprios dentro do bloco (o card roxo ao lado da foto): na tela é uma forma, e arrastar
+ * nela move — como no Canva. O fundo do bloco, ou de uma caixa que ocupa quase o bloco todo, continua sendo espaço
+ * vazio (dali o arrasto seleciona por área).
+ */
+function paintedShape(el: HTMLElement): boolean {
+  const block = el.closest<HTMLElement>("[data-block-id]");
+  if (!block || el === block || !paintsOwnBox(getComputedStyle(el)))
+    return false;
+  const a = el.getBoundingClientRect();
+  const b = block.getBoundingClientRect();
+  return a.width * a.height < 0.8 * b.width * b.height;
+}
+
 function pickElement(
-  target: HTMLElement,
+  start: HTMLElement,
   selected?: HTMLElement | null,
   /** `false`: a caixa exata (para saber se o clique foi no fundo vazio), sem juntar as caixas que só embrulham. */
   collapse = true
 ): HTMLElement | null {
+  const target = svgRoot(start);
   const block = target.closest<HTMLElement>("[data-block-id]");
   if (!block) return null;
   // A mídia do post e a moldura dela são um item só: mover, redimensionar e dar borda ou sombra valem para a
@@ -4475,6 +4509,26 @@ export function SiteEditor({
   };
 
   /**
+   * O ponto apertado está na moldura do item selecionado, mas num fundo em volta dele? Ex.: o canto da moldura de uma
+   * seta girada, onde quem está embaixo do ponteiro é o card de trás. Ali o arrasto leva o item selecionado, como no
+   * Canva. Só vale para o que está atrás dele (um contêiner em volta): um item por cima continua sendo pego sozinho.
+   */
+  const inSelectedFrame = (
+    target: HTMLElement,
+    x: number,
+    y: number
+  ): HTMLElement | null => {
+    if (!(selectedId && elPath) || multiPaths) return null;
+    const sel = selectedItemEl();
+    if (!sel || sel === target || !target.contains(sel)) return null;
+    // Um retângulo por linha (texto em linha que quebra não cobre o resto do parágrafo); item girado: a moldura dele.
+    const hit = Array.from(sel.getClientRects()).some(
+      r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+    );
+    return hit ? sel : null;
+  };
+
+  /**
    * Subconta "só posts": o item clicado é de fora de um post (cabeçalho, página)? Então nada acontece. O layout do
    * post fica clicável com um post aberto: é ele que mostra o título e a capa, e a edição ali grava no post (`edit`
    * recusa o que mexer no layout em si).
@@ -4545,6 +4599,8 @@ export function SiteEditor({
         }
       }
     }
+    // Na moldura do selecionado, no fundo atrás dele (o canto da moldura de uma seta girada): continua selecionado.
+    if (!e.shiftKey && inSelectedFrame(target, e.clientX, e.clientY)) return;
     const block = target.closest<HTMLElement>("[data-block-id]");
     const blockId = block?.dataset.blockId ?? null;
     // Signo da grade do Horóscopo: como no site, o clique mostra a previsão dele (grava o signo do bloco, e os dados
@@ -4812,7 +4868,9 @@ export function SiteEditor({
       startPlaceMove(e, freeWrap);
       return;
     }
-    const picked = pickElement(target, selectedItemEl());
+    // Na moldura do selecionado, mas no fundo atrás dele (o canto da moldura de uma seta girada): leva o selecionado.
+    const framed = inSelectedFrame(target, e.clientX, e.clientY);
+    const picked = framed ?? pickElement(target, selectedItemEl());
     const pickedBlock = picked?.closest<HTMLElement>("[data-block-id]");
     if (!(picked && pickedBlock)) return;
 
@@ -4849,7 +4907,9 @@ export function SiteEditor({
         ? elementAt(selBlock, elPath)
         : selBlock
       : null;
-    const useSel = Boolean(selBlock && dragsSelected(selEl, picked, target));
+    const useSel = Boolean(
+      selBlock && (framed || dragsSelected(selEl, picked, target))
+    );
     const node = useSel && selBlock ? selBlock : pickedBlock;
     const el = useSel && selEl ? selEl : picked;
     const blockId = node.dataset.blockId;
@@ -4869,6 +4929,8 @@ export function SiteEditor({
     let rect: DOMRect | null = null;
     let lines: SnapLines | null = null;
     let off = { ...base };
+    // Tela → translate (medido ao começar): dentro de algo girado ou escalado o item continua seguindo o ponteiro.
+    let toTranslate = (x: number, y: number) => ({ x: x / zoom, y: y / zoom });
 
     const move = (ev: globalThis.PointerEvent) => {
       let dx = ev.clientX - startX;
@@ -4881,6 +4943,7 @@ export function SiteEditor({
         inline = getComputedStyle(el).display === "inline";
         if (inline)
           el.style.setProperty("display", "inline-block", "important");
+        toTranslate = measureTranslateBasis(el, base, zoom);
         document.body.style.cursor = "grabbing";
         document.body.style.userSelect = "none";
         setSelectedId(blockId);
@@ -4902,7 +4965,8 @@ export function SiteEditor({
         gx = s.gx;
         gy = s.gy;
       }
-      off = { x: base.x + dx / zoom, y: base.y + dy / zoom };
+      const t = toTranslate(dx, dy);
+      off = { x: base.x + t.x, y: base.y + t.y };
       el.style.setProperty("translate", formatTranslate(off), "important");
       showGuides(gx, gy);
       paintSelection();
@@ -4974,6 +5038,7 @@ export function SiteEditor({
     let rect: ReturnType<typeof memberRect> = null;
     let lines: SnapLines | null = null;
     let delta = { x: 0, y: 0 };
+    let toTranslate = (x: number, y: number) => ({ x: x / zoom, y: y / zoom });
 
     const move = (ev: globalThis.PointerEvent) => {
       let dx = ev.clientX - startX;
@@ -4994,6 +5059,10 @@ export function SiteEditor({
           if (i.inline)
             i.el.style.setProperty("display", "inline-block", "important");
         }
+        // Os itens são do mesmo bloco (em geral irmãos): a conversão do primeiro vale para todos.
+        const first = items[0];
+        if (first)
+          toTranslate = measureTranslateBasis(first.el, first.base, zoom);
         document.body.style.cursor = "grabbing";
         document.body.style.userSelect = "none";
         selectMany(node, paths, primary);
@@ -5011,7 +5080,7 @@ export function SiteEditor({
         gx = sn.gx;
         gy = sn.gy;
       }
-      delta = { x: dx / zoom, y: dy / zoom };
+      delta = toTranslate(dx, dy);
       for (const i of items)
         i.el.style.setProperty(
           "translate",
@@ -5646,7 +5715,7 @@ export function SiteEditor({
     if (
       e.button === 0 &&
       !(e.ctrlKey || e.metaKey) &&
-      pressOnBackground(e.target as HTMLElement)
+      pressOnBackground(e.target as HTMLElement, e.clientX, e.clientY)
     ) {
       startMarquee(e);
       return;
@@ -5657,11 +5726,15 @@ export function SiteEditor({
   };
 
   /**
-   * O ponto apertado é "fundo"? Fora da página, ou um contêiner sem texto próprio (o espaço vazio de um card ou de
-   * uma seção). Texto, imagem, link, botão, forma e item solto não são fundo: arrastar neles move. O que já está
-   * selecionado também move (para arrastar um card inteiro: clique nele e arraste).
+   * O ponto apertado é "fundo"? Fora da página, ou um contêiner sem texto próprio nem fundo/borda (o espaço vazio de
+   * uma seção ou de um card transparente). Texto, imagem, link, botão, forma, caixa pintada (`paintedShape`) e item
+   * solto não são fundo: arrastar neles move. O que já está selecionado (e a moldura dele) também move.
    */
-  const pressOnBackground = (target: HTMLElement): boolean => {
+  const pressOnBackground = (
+    target: HTMLElement,
+    x: number,
+    y: number
+  ): boolean => {
     const canvas = canvasRef.current;
     if (!canvas?.contains(target) || target.closest(".sbe-mediabox, .sbq-bar"))
       return false;
@@ -5673,7 +5746,7 @@ export function SiteEditor({
       return false;
     const block = selectedId ? blockEl(selectedId) : null;
     const sel = block && elPath ? elementAt(block, elPath) : block;
-    if (sel?.contains(target)) return false;
+    if (sel?.contains(target) || inSelectedFrame(target, x, y)) return false;
     if (
       multiPaths &&
       block &&
@@ -5681,6 +5754,7 @@ export function SiteEditor({
     )
       return false;
     if (pickElement(target, null, false) !== target) return false;
+    if (paintedShape(target)) return false;
     if (
       target.matches(
         "img,video,iframe,svg,svg *,input,textarea,select,button,a,canvas,.sb-fig"
@@ -6158,10 +6232,13 @@ export function SiteEditor({
     if (label) label.textContent = `${type ?? ""} › ${itemName(el)}`;
   };
   const onCanvasOver = (e: MouseEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
     const el =
-      handActive || inlineEdit.current
+      handActive ||
+      inlineEdit.current ||
+      inSelectedFrame(t, e.clientX, e.clientY)
         ? null
-        : pickElement(e.target as HTMLElement, selectedItemEl());
+        : pickElement(t, selectedItemEl());
     if (el === hoverRef.current) return;
     hoverRef.current = el;
     paintHover();

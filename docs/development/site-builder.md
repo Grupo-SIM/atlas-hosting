@@ -409,6 +409,20 @@ dentro de botão continua o botão.
 é um `<a>` em volta da imagem e do texto); com ele, ou algo de dentro dele, selecionado (`selectedItemEl`), o clique, o
 hover e o arrasto pegam o elemento sob o ponteiro. Seleção por área e `pressOnBackground` continuam vendo o card.
 
+**Forma, ícone e item girado no arrasto** (`SiteEditor` + `editor/free-move.ts`):
+
+- `paintedShape`: contêiner com fundo ou borda próprios (`paintsOwnBox`, que lê o estilo calculado; `isClearColor` entende
+  `rgba(…, 0)` e `/ 0`) e menor que 80% do bloco é uma forma — `pressOnBackground` não começa a seleção por área nele, e
+  arrastar move (o card roxo do `pgSplit`). O fundo do bloco e as caixas transparentes continuam sendo espaço vazio.
+- `svgRoot`: traço ou grupo de dentro de um SVG vira o `<svg>` de fora (o "ícone" das Camadas) no clique, no hover e no
+  arrasto. A área de pegar é o desenho inteiro, não a linha fina.
+- `measureTranslateBasis` / `translateBasis`: o `translate` vale no espaço do pai. Ao começar o arrasto (o de grupo mede
+  no 1º item), empurra o item 100 px em x e em y, mede o centro e usa a conversão inversa — dentro de um pai girado (a
+  seta do `pgSplit`, com `rotate(320deg)`) ou escalado o item segue o ponteiro 1:1. Medida degenerada cai em `÷ zoom`.
+- `inSelectedFrame`: com um item selecionado, apertar dentro da moldura dele num contêiner que está atrás (o canto da
+  moldura de um item girado) arrasta o selecionado, e o clique ali não troca a seleção nem acende o hover. Item por
+  cima continua sendo pego sozinho.
+
 **Cor e fonte valem para o bloco inteiro** (`inheritedCss` em `model/style.ts`): a cor do texto e a fonte de um bloco ou
 item vão para todos os filhos (`… :where(*)`), e o fundo do bloco também para as caixas de cima do conteúdo
 (`>:where(:not(style,script,.sb-free))`, `background-color` para cor lisa). O `:where` deixa a regra com o peso de um
