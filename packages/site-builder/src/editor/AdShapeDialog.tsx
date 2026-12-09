@@ -42,7 +42,10 @@ function Shape({ shape }: { shape: SpotShape }) {
 export function AdShapeDialog({
   ask,
   keepSuffix = "",
+  lead = "",
+  notes,
   onClose,
+  scope = "Vale só para este espaço: os outros da coluna continuam como estão.",
   onKeep,
   onSwitch,
   theme,
@@ -50,9 +53,15 @@ export function AdShapeDialog({
   ask: AdShapeAsk;
   /** Completa o botão de continuar ("e mudar a publicidade"). */
   keepSuffix?: string;
+  /** Frase antes da explicação ("“Lateral 2º” é um quadrado."), quando o aviso vem da escolha de um espaço. */
+  lead?: string;
+  /** No lugar do aviso da publicidade de agora (`hasAd`): o que vale para o anúncio que está sendo criado. */
+  notes?: string[];
   onClose: () => void;
   onKeep: () => void;
   onSwitch: () => void;
+  /** Onde a troca vale (1º tópico do "Como funciona"). */
+  scope?: string;
   theme: Record<string, string>;
 }) {
   const to: SpotShape = ask.shape === "quadrado" ? "retangulo" : "quadrado";
@@ -72,6 +81,7 @@ export function AdShapeDialog({
             <div>
               <h3>{title}</h3>
               <p>
+                {lead ? `${lead} ` : ""}
                 {to === "retangulo"
                   ? `O retângulo (${size("retangulo")}) ocupa o espaço de dois quadrados.`
                   : `O quadrado (${size("quadrado")}) ocupa metade do retângulo.`}
@@ -86,15 +96,16 @@ export function AdShapeDialog({
           <div className="sbe-adshape-tip">
             <Tip
               items={[
-                "Vale só para este espaço: os outros da coluna continuam como estão.",
+                scope,
                 to === "retangulo"
                   ? "Os espaços de baixo descem; os que não couberem ao lado das notícias não aparecem."
                   : "Os espaços de baixo sobem, e cabe mais um anúncio na coluna.",
-                ...(ask.hasAd
-                  ? [
-                      `A publicidade de agora foi pensada para o ${NAMES[ask.shape]}: no ${NAMES[to]} ela pode aparecer cortada. O tamanho ideal é ${size(to)} px.`,
-                    ]
-                  : []),
+                ...(notes ??
+                  (ask.hasAd
+                    ? [
+                        `A publicidade de agora foi pensada para o ${NAMES[ask.shape]}: no ${NAMES[to]} ela pode aparecer cortada. O tamanho ideal é ${size(to)} px.`,
+                      ]
+                    : [])),
               ]}
             />
           </div>

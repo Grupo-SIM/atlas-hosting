@@ -110,6 +110,15 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
 - **Conversão** (`migrateAds`): enquanto o site não tem `adManager`, o modal mostra os anúncios antigos convertidos e a
   primeira gravação salva a conversão — um tipo por (formato, chave antiga), cada mídia do rodízio vira anúncio `grupo`
   (com as páginas dela), e anúncio fixo / mídia própria do espaço / mídia do bloco (fora do portal) viram `avulso`.
+- **Retângulo × quadrado na coluna**: a Lateral é sempre o retângulo grande (`formatSpec` → 300 × 600, qualquer
+  `adsSide`) e `formatShape(format)` dá a forma que o formato pede (`retangulo`/`quadrado`). No passo 4 do avulso, os
+  espaços com `shape` da outra forma ficam num grupo à parte ("Quadrados · viram retângulo") e `chooseSlot` abre o
+  `AdShapeDialog` (com `lead`/`notes`/`scope`) antes de escolher; "Trocar" grava a troca no rascunho
+  (`Draft.shapes`), não no site. `pendingShapes(d)` filtra as que valem (o espaço do avulso ou `grupoSlots` do tipo,
+  só para a forma do formato): a prévia usa `pvSite` com elas e `publish` grava `theme.adsShapes` junto com o
+  `adManager` (um Ctrl+Z). No grupo, os espaços do tipo com a outra forma ganham o aviso com "Trocar para …".
+  `presetForSlot` num espaço da coluna escolhe o formato pela forma dele. Fora disso (passo 3, grupo), clicar num
+  espaço da coluna na prévia troca na hora (`setSpotShape`), como no editor.
 - Prévia dos passos 3 e 4: o `SiteRenderer` com um `adManager` só com o anúncio em edição nos espaços dele; o
   `LivePreview` marca cada `[data-ad-slot]` com `data-axpv` (`mine`/`possible`/`other`) e o CSS desenha contorno,
   tracejado, listras e etiqueta na escala do zoom. No avulso, clicar num espaço tracejado escolhe ele.

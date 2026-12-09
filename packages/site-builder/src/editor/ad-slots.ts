@@ -24,7 +24,6 @@ import {
   postAdMedia,
   postAdsRule,
   type SpotShape,
-  sideAdCount,
 } from "../blocks/ads.js";
 import { categoryPath, postPath } from "../blocks/helpers.js";
 import type { Site } from "../model/index.js";
@@ -56,7 +55,7 @@ export const FORMAT_INFO: AdFormatInfo[] = [
     name: "Faixa larga",
   },
   {
-    desc: "Coluna da direita, ao lado do conteúdo.",
+    desc: "Retângulo grande na coluna da direita, ao lado do conteúdo.",
     icon: { height: "76%", left: "70%", top: "14%", width: "24%" },
     id: "lateral",
     name: "Lateral",
@@ -78,13 +77,24 @@ export const FORMAT_INFO: AdFormatInfo[] = [
 export const formatInfo = (id: AdFormat): AdFormatInfo =>
   FORMAT_INFO.find(f => f.id === id) ?? (FORMAT_INFO[0] as AdFormatInfo);
 
-/** Tamanho ideal da imagem no formato (os mesmos do CSS dos anúncios: ver `adSpec`). */
+/**
+ * Tamanho ideal da imagem no formato (os mesmos do CSS dos anúncios: ver `adSpec`). A Lateral é sempre o retângulo
+ * grande (300 × 600): num espaço da coluna que é quadrado, o modal pergunta antes se ele vira retângulo
+ * (`formatShape`).
+ */
 export function formatSpec(site: Site, id: AdFormat): AdSpec {
-  if (id === "lateral")
-    return adSpec("side", site.theme, sideAdCount(site.theme, 1));
+  if (id === "lateral") return adSpec("side", site.theme, 1);
   if (id === "quadrado") return adSpec("square", site.theme);
   return adSpec("banner", site.theme);
 }
+
+/** A forma que o anúncio do formato pede num espaço da coluna da direita (que troca entre quadrado e retângulo). */
+export const formatShape = (format: AdFormat | null): SpotShape | undefined =>
+  format === "lateral"
+    ? "retangulo"
+    : format === "quadrado"
+      ? "quadrado"
+      : undefined;
 
 export const formatSizeText = (spec: AdSpec) => `${spec.w} × ${spec.h} px`;
 

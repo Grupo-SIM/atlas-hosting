@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { slotNumbers } from "./ad-slots.js";
+import type { Site } from "../model/index.js";
+import { formatShape, formatSpec, slotNumbers } from "./ad-slots.js";
 
 describe("slotNumbers", () => {
   test("numera por formato, na ordem da página", () => {
@@ -27,5 +28,22 @@ describe("slotNumbers", () => {
         { format: "lateral", hidden: true },
       ])
     ).toEqual([2, 1, 3, 1, 2, 3, 4]);
+  });
+});
+
+describe("Lateral é o retângulo grande", () => {
+  test("a Lateral pede o retângulo e o Quadrado, o quadrado; os outros formatos não trocam a forma", () => {
+    expect(formatShape("lateral")).toBe("retangulo");
+    expect(formatShape("quadrado")).toBe("quadrado");
+    expect(formatShape("faixa")).toBeUndefined();
+    expect(formatShape(null)).toBeUndefined();
+  });
+
+  test("o tamanho da Lateral é 300 × 600 com qualquer forma da coluna", () => {
+    for (const adsSide of ["1", "2", "3"]) {
+      const site = { theme: { adsSide } } as unknown as Site;
+      expect(formatSpec(site, "lateral")).toMatchObject({ h: 600, w: 300 });
+      expect(formatSpec(site, "quadrado")).toMatchObject({ h: 250, w: 300 });
+    }
   });
 });

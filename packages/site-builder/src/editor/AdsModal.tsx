@@ -49,6 +49,7 @@ import {
   collectAdSlots,
   FORMAT_INFO,
   formatInfo,
+  formatShape,
   formatSizeText,
   formatSpec,
   migrateAds,
@@ -210,6 +211,11 @@ interface Draft {
   pagesMode: "all" | "some";
   /** Segundos de cada imagem quando há mais de uma (slide). */
   seconds: number;
+  /**
+   * Trocas de forma da coluna da direita que o anúncio pediu (quadrado → retângulo grande, ou o contrário), feitas só
+   * ao publicar: valem as do espaço dele (avulso) ou dos espaços do tipo (grupo) que pedem a forma do formato.
+   */
+  shapes: Record<string, SpotShape>;
   /** As imagens, na ordem do slide (a primeira vira `src`, as outras `extra`), cada uma com o seu link e nome. */
   slides: AdSlide[];
   slotId: string | null;
@@ -225,6 +231,7 @@ const emptyDraft = (): Draft => ({
   pages: [],
   pagesMode: "all",
   seconds: AD_SLIDE_SECONDS,
+  shapes: {},
   slides: [],
   slotId: null,
   typeId: null,
@@ -470,11 +477,12 @@ export function AdsModal({
       return next;
     });
   /**
-   * Espaço da coluna da direita clicado na prévia: o aviso de trocar entre quadrado e retângulo grande. `pick`: o clique
-   * também escolhe o espaço para o anúncio (passo 4, avulso).
+   * O aviso de trocar entre quadrado e retângulo grande. `pick`: na escolha do espaço do avulso (passo 4), de outra forma
+   * que a do anúncio — a troca fica no rascunho e é feita ao publicar. `ids`: os espaços do tipo (grupo) de outra
+   * forma. Sem os dois: clique num espaço da coluna na prévia, que troca na hora (como no editor).
    */
   const [shapeAsk, setShapeAsk] = useState<
-    (AdShapeAsk & { pick: boolean }) | null
+    (AdShapeAsk & { ids?: string[]; pick?: boolean }) | null
   >(null);
   /** Tipo com a confirmação de excluir aberta (só tipo sem anúncio). */
   const [delType, setDelType] = useState<string | null>(null);
@@ -615,11 +623,6 @@ export function AdsModal({
   };
 
   // ------------------------------------------------------------------ ações
-  /** Escolhe o espaço do anúncio avulso (clique num espaço tracejado da prévia). */
-  const pickSlot = (id: string) => {
-    const z = slot(id);
-    if (z) setDraft({ avPage: z.place, slotId: id });
-  };
   /** Troca a forma de um espaço da coluna da direita (vale para o site, como no editor) e lê os espaços de novo. */
   const setSpotShape = (id: string, shape: SpotShape) => {
     onSite(
@@ -661,6 +664,7 @@ export function AdsModal({
       pages: a.pages,
       pagesMode: a.pagesMode,
       seconds: a.seconds ?? AD_SLIDE_SECONDS,
+      shapes: {},
       slides: adSlides(a),
       slotId: a.slotId,
       typeId: a.typeId,
@@ -687,7 +691,12 @@ export function AdsModal({
       };
     return {
       avPage: place,
-      format: sl?.format ?? t?.format ?? "faixa",
+      // Na coluna da direita, o formato da forma do espaço: quadrado pede um Quadrado; retângulo, a Lateral.
+      format: sl?.shape
+        ? sl.shape === "retangulo"
+          ? "lateral"
+          : "quadrado"
+        : (sl?.format ?? t?.format ?? "faixa"),
       mode: "avulso",
       slotId: sid,
     };
@@ -732,12 +741,20 @@ export function AdsModal({
           ? { ...a, active: false }
           : a
       );
+    // As trocas de forma pedidas na escolha do espaço vão junto (um Ctrl+Z desfaz tudo).
+    const shp = pendingShapes(d);
     save(
       { ...m, ads },
       `${old ? "Alterou" : "Criou"} · ${ad.name}`,
       `ads-manager:${ad.id}`,
-      { ads: "on" }
+      {
+        ads: "on",
+        ...(shp.length
+          ? { adsShapes: withShapes(siteRef.current.theme, shp) }
+          : {}),
+      }
     );
+    if (shp.length) setScan(n => n + 1);
     setLastDone({ ...ad, edited: Boolean(old) });
     setView("done");
   };
@@ -936,6 +953,66 @@ export function AdsModal({
   const fSlots = all.filter(
     z => slotAccepts(z, d.format) && (!z.hidden || z.id === d.slotId)
   );
+  /** A forma que o anúncio pede na coluna da direita: Lateral = retângulo grande, Quadrado = quadrado. */
+  const want = formatShape(d.format);
+  const wantName = want === "retangulo" ? "retângulo grande" : "quadrado";
+  /** Espaço da coluna com a outra forma hoje (a lista do avulso separa esses). */
+  const otherShape = (z: AdSlot) =>
+    Boolean(want && z.shape && z.shape !== want);
+  /** A forma do espaço com a troca já pedida neste anúncio. */
+  const shapeNow = (z: AdSlot) => d.shapes[z.id] ?? z.shape;
+  /** As trocas de forma que valem para o anúncio: no espaço dele (avulso) ou nos do tipo (grupo), para a forma dele. */
+  const pendingShapes = (x: Draft): [string, SpotShape][] => {
+    const w = formatShape(x.format);
+    const ids =
+      x.mode === "avulso"
+        ? x.slotId
+          ? [x.slotId]
+          : []
+        : x.mode === "grupo"
+          ? grupoSlots(x)
+          : [];
+    return Object.entries(x.shapes).filter(
+      ([id, sh]) => sh === w && ids.includes(id)
+    );
+  };
+  /** `theme.adsShapes` com as trocas. */
+  const withShapes = (
+    theme: Record<string, string>,
+    list: [string, SpotShape][]
+  ) =>
+    list.reduce(
+      (acc, [id, sh]) => withAdShape({ ...theme, adsShapes: acc }, id, sh),
+      theme.adsShapes ?? ""
+    );
+  const pending = pendingShapes(d);
+  const pendingKey = JSON.stringify(pending);
+  // A prévia já mostra as trocas pedidas (o site só muda ao publicar). `pendingKey` resume `pending`.
+  const pvSite = useMemo(
+    () =>
+      pending.length
+        ? setTheme(site, { adsShapes: withShapes(site.theme, pending) })
+        : site,
+    [site, pendingKey]
+  );
+  /**
+   * Escolhe o espaço do avulso (na lista ou clicando na prévia). Na coluna da direita, o de outra forma que a do anúncio
+   * pergunta antes se troca (o retângulo grande ocupa o espaço de dois quadrados).
+   */
+  const chooseSlot = (id: string) => {
+    const z = slot(id);
+    if (!z) return;
+    const cur = shapeNow(z);
+    if (want && cur && cur !== want) {
+      setShapeAsk({ hasAd: false, pick: true, shape: cur, slotId: id });
+      return;
+    }
+    setDraft({
+      avPage: z.place,
+      shapes: id === d.slotId ? d.shapes : {},
+      slotId: id,
+    });
+  };
   const tall = d.format === "lateral";
   const dragging = drag > 0;
   const uploadBoxStyle: CSSProperties = {
@@ -997,9 +1074,9 @@ export function AdsModal({
   const sl = slot(d.slotId);
   const where =
     d.mode === "grupo" && selType
-      ? `Todos os espaços do ${selType.name} (${plural(gs.length, "espaço")})`
+      ? `Todos os espaços do ${selType.name} (${plural(gs.length, "espaço")})${pending.length ? ` · ${plural(pending.length, "espaço vira", "espaços viram")} ${wantName}` : ""}`
       : d.mode === "avulso" && sl
-        ? `Só em ${placeLabel(sl.place)} › ${sl.name}`
+        ? `Só em ${placeLabel(sl.place)} › ${sl.name}${pending.length ? ` (vira ${wantName})` : ""}`
         : d.mode === "avulso"
           ? "Um espaço só (escolher)"
           : d.mode === "grupo"
@@ -1108,10 +1185,16 @@ export function AdsModal({
     if (step === 4 && d.mode === "avulso") mine = d.slotId === z.id;
     const possible =
       !mine && same && (step === 3 || d.mode === "avulso" || !selType);
+    // Na coluna da direita, a etiqueta diz a forma do espaço (o retângulo grande separado dos quadrados).
+    const cur = want && same ? shapeNow(z) : undefined;
     slotStates.set(z.id, {
       click: canPick && same,
       kind: mine ? "mine" : possible ? "possible" : "other",
-      tag: mine ? "Seu anúncio" : z.name,
+      tag: mine
+        ? "Seu anúncio"
+        : cur
+          ? `${z.name} · ${cur === "retangulo" ? "retângulo" : "quadrado"}`
+          : z.name,
     });
   }
   const previewHint =
@@ -1431,12 +1514,13 @@ export function AdsModal({
                                 const keep = slot(d.slotId);
                                 setDraft(
                                   keep && slotAccepts(keep, x.id)
-                                    ? { format: x.id, typeId: null }
+                                    ? { format: x.id, shapes: {}, typeId: null }
                                     : {
                                         avPage: null,
                                         format: x.id,
                                         pages: [],
                                         pagesMode: "all",
+                                        shapes: {},
                                         slotId: null,
                                         typeId: null,
                                       }
@@ -2378,6 +2462,62 @@ export function AdsModal({
                               })}
                             </div>
                           ) : null}
+                          {(() => {
+                            // Espaços do tipo na coluna da direita com a outra forma: o anúncio apareceria cortado.
+                            const ids = want
+                              ? grupoSlots(d).filter(id => {
+                                  const z = slot(id);
+                                  return Boolean(z && otherShape(z));
+                                })
+                              : [];
+                            if (!ids.length) return null;
+                            const from = slot(ids[0])?.shape ?? "quadrado";
+                            const done = ids.every(id => d.shapes[id] === want);
+                            return (
+                              <div
+                                style={{
+                                  alignItems: "center",
+                                  background: done ? "#efecfb" : "#fbf6ea",
+                                  borderRadius: 10,
+                                  display: "flex",
+                                  flexWrap: "wrap",
+                                  gap: "6px 12px",
+                                  marginTop: 16,
+                                  padding: "10px 14px",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    color: done ? "#3f2fa3" : INK,
+                                    flex: "1 1 220px",
+                                    fontSize: 14,
+                                  }}
+                                >
+                                  {done
+                                    ? `${plural(ids.length, "espaço vira", "espaços viram")} ${wantName} ao publicar`
+                                    : `${plural(ids.length, "espaço")} deste tipo ${ids.length === 1 ? "é" : "são"} ${from === "quadrado" ? (ids.length === 1 ? "quadrado" : "quadrados") : ids.length === 1 ? "retângulo grande" : "retângulos grandes"}`}
+                                </span>
+                                <button
+                                  onClick={() =>
+                                    done
+                                      ? setDraft({ shapes: {} })
+                                      : setShapeAsk({
+                                          hasAd: false,
+                                          ids,
+                                          shape: from,
+                                          slotId: ids[0] ?? "",
+                                        })
+                                  }
+                                  style={{ ...pill(false), flexShrink: 0 }}
+                                  type="button"
+                                >
+                                  {done
+                                    ? "Desfazer troca"
+                                    : `Trocar para ${want === "retangulo" ? "retângulo" : "quadrado"}`}
+                                </button>
+                              </div>
+                            );
+                          })()}
                         </>
                       ) : null}
                     </>
@@ -2434,15 +2574,23 @@ export function AdsModal({
                               marginTop: 16,
                             }}
                           >
-                            {fSlots
-                              .filter(z => z.place === d.avPage)
-                              .map(z => {
+                            {(() => {
+                              // Na coluna da direita, os espaços da forma do anúncio primeiro e, separados, os da
+                              // outra forma (escolher um deles pergunta antes se troca).
+                              const list = fSlots.filter(
+                                z => z.place === d.avPage
+                              );
+                              const other = list.filter(otherShape);
+                              const fit = list.filter(z => !otherShape(z));
+                              const row = (z: AdSlot) => {
                                 const c = current(z.id, editingId);
                                 const sel = d.slotId === z.id;
+                                const turns =
+                                  sel && pending.some(([id]) => id === z.id);
                                 return (
                                   <button
                                     key={z.id}
-                                    onClick={() => setDraft({ slotId: z.id })}
+                                    onClick={() => chooseSlot(z.id)}
                                     style={{
                                       ...card(sel),
                                       alignItems: "center",
@@ -2470,6 +2618,18 @@ export function AdsModal({
                                       >
                                         {z.where}
                                       </div>
+                                      {turns ? (
+                                        <div
+                                          style={{
+                                            color: VIOLET,
+                                            fontSize: 13,
+                                            fontWeight: 500,
+                                            marginTop: 4,
+                                          }}
+                                        >
+                                          Vira {wantName} ao publicar
+                                        </div>
+                                      ) : null}
                                     </div>
                                     <div
                                       style={{
@@ -2493,7 +2653,62 @@ export function AdsModal({
                                     </div>
                                   </button>
                                 );
-                              })}
+                              };
+                              if (!other.length) return fit.map(row);
+                              const label = (text: string, tip?: string[]) => (
+                                <div
+                                  style={{
+                                    alignItems: "baseline",
+                                    color: "#8a867f",
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    fontSize: 12,
+                                    gap: "4px 10px",
+                                    letterSpacing: ".06em",
+                                    marginTop: 6,
+                                  }}
+                                >
+                                  {text.toUpperCase()}
+                                  {tip ? (
+                                    <span style={{ letterSpacing: 0 }}>
+                                      <Tip
+                                        items={tip}
+                                        label="Por que trocar?"
+                                      />
+                                    </span>
+                                  ) : null}
+                                </div>
+                              );
+                              return (
+                                <>
+                                  {fit.length
+                                    ? label(
+                                        want === "retangulo"
+                                          ? "Retângulo grande"
+                                          : "Quadrado"
+                                      )
+                                    : null}
+                                  {fit.map(row)}
+                                  {label(
+                                    want === "retangulo"
+                                      ? "Quadrados · viram retângulo"
+                                      : "Retângulos · viram quadrado",
+                                    want === "retangulo"
+                                      ? [
+                                          "Seu anúncio é um retângulo grande (300 × 600), que ocupa o espaço de dois quadrados.",
+                                          "Ao escolher um quadrado, você confirma a troca: ele e o de baixo viram um retângulo só, e os espaços de baixo descem.",
+                                          "A troca é feita quando você publicar o anúncio.",
+                                        ]
+                                      : [
+                                          "Seu anúncio é um quadrado, que ocupa metade do retângulo grande.",
+                                          "Ao escolher um retângulo, você confirma a troca: ele vira quadrado, e os espaços de baixo sobem.",
+                                          "A troca é feita quando você publicar o anúncio.",
+                                        ]
+                                  )}
+                                  {other.map(row)}
+                                </>
+                              );
+                            })()}
                           </div>
                         </>
                       ) : null}
@@ -2591,22 +2806,26 @@ export function AdsModal({
                       setPvPage(pg);
                       setPvFocus(null);
                     }}
-                    onPick={pickSlot}
-                    onShape={(id, shape, pick) =>
+                    onPick={chooseSlot}
+                    onShape={(id, shape, pick) => {
+                      // Escolhendo o espaço do avulso: o da forma do anúncio é escolhido; o outro pergunta antes.
+                      if (pick) {
+                        chooseSlot(id);
+                        return;
+                      }
                       setShapeAsk({
                         hasAd: (() => {
                           const c = slotAds(m, id, null, acceptsOf(id));
                           return Boolean(c.fixed || c.rotation.length);
                         })(),
-                        pick,
                         shape,
                         slotId: id,
-                      })
-                    }
+                      });
+                    }}
                     place={pvPlace}
                     places={places}
                     shapes={all.some(z => z.place === pv && z.shape)}
-                    site={site}
+                    site={pvSite}
                     states={slotStates}
                   />
                 ) : (
@@ -3487,20 +3706,72 @@ export function AdsModal({
               </button>
             </div>
           ) : null}
-          {shapeAsk ? (
+          {shapeAsk?.pick || shapeAsk?.ids ? (
+            // Escolha de espaço (avulso) ou espaços do tipo (grupo) com a outra forma: a troca vai junto com o anúncio.
+            <AdShapeDialog
+              ask={shapeAsk}
+              lead={
+                shapeAsk.ids
+                  ? `${plural(shapeAsk.ids.length, "espaço")} deste tipo ${
+                      shapeAsk.ids.length === 1
+                        ? `é ${shapeAsk.shape === "quadrado" ? "quadrado" : "retângulo grande"}`
+                        : `são ${shapeAsk.shape === "quadrado" ? "quadrados" : "retângulos grandes"}`
+                    }.`
+                  : `“${slot(shapeAsk.slotId)?.name ?? "Este espaço"}” é ${shapeAsk.shape === "quadrado" ? "um quadrado" : "um retângulo grande"}.`
+              }
+              notes={[
+                `Seu anúncio é ${want === "retangulo" ? "um retângulo grande" : "um quadrado"}: ${shapeAsk.shape === "quadrado" ? "num quadrado" : "no retângulo"} ele aparece cortado.`,
+                ...(shapeAsk.ids
+                  ? [
+                      `Os outros anúncios do tipo também passam a aparecer no ${wantName}.`,
+                    ]
+                  : []),
+                "A troca é feita quando você publicar o anúncio.",
+              ]}
+              onClose={() => setShapeAsk(null)}
+              onKeep={() => {
+                const z = slot(shapeAsk.slotId);
+                if (shapeAsk.pick && z)
+                  setDraft({ avPage: z.place, shapes: {}, slotId: z.id });
+              }}
+              onSwitch={() => {
+                const to: SpotShape =
+                  shapeAsk.shape === "quadrado" ? "retangulo" : "quadrado";
+                if (shapeAsk.ids) {
+                  setDraft({
+                    shapes: Object.fromEntries(
+                      shapeAsk.ids.map(id => [id, to] as const)
+                    ),
+                  });
+                  return;
+                }
+                const z = slot(shapeAsk.slotId);
+                if (z)
+                  setDraft({
+                    avPage: z.place,
+                    shapes: { [z.id]: to },
+                    slotId: z.id,
+                  });
+              }}
+              scope={
+                shapeAsk.ids && shapeAsk.ids.length > 1
+                  ? "Vale para estes espaços do tipo: os outros da coluna continuam como estão."
+                  : undefined
+              }
+              theme={site.theme}
+            />
+          ) : shapeAsk ? (
+            // Clique num espaço da coluna na prévia: troca na hora, como no editor.
             <AdShapeDialog
               ask={shapeAsk}
               onClose={() => setShapeAsk(null)}
-              onKeep={() => {
-                if (shapeAsk.pick) pickSlot(shapeAsk.slotId);
-              }}
-              onSwitch={() => {
+              onKeep={() => {}}
+              onSwitch={() =>
                 setSpotShape(
                   shapeAsk.slotId,
                   shapeAsk.shape === "quadrado" ? "retangulo" : "quadrado"
-                );
-                if (shapeAsk.pick) pickSlot(shapeAsk.slotId);
-              }}
+                )
+              }
               theme={site.theme}
             />
           ) : null}
@@ -4140,7 +4411,10 @@ function LivePreview({
             <div style={{ marginTop: 4 }}>
               <Tip
                 items={[
-                  "Na coluna da direita, clique num espaço para trocar entre quadrado e retângulo grande (300 × 600), que ocupa o espaço de dois quadrados.",
+                  "Na coluna da direita, cada espaço é quadrado ou retângulo grande (300 × 600), que ocupa o espaço de dois quadrados: a etiqueta mostra a forma de cada um.",
+                  canPick
+                    ? "Escolher um espaço da outra forma que a do seu anúncio pede antes a troca, feita quando você publicar o anúncio."
+                    : "Clique num espaço da coluna para trocar a forma dele.",
                   "Onde só cabe o quadrado (ao lado dos vídeos curtos, na vitrine), não há troca.",
                 ]}
                 label="Quadrado ou retângulo?"
