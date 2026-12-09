@@ -61,6 +61,8 @@ O saldo é consumido pelos lotes que vencem primeiro, com os lotes travados (`FO
 
 `POST /api/site-builder/ai/create` responde em NDJSON (uma linha por evento): `status` (o que a IA está fazendo), `change` (alteração aplicada, com o site atualizado para a prévia), `ping` a cada 15 s para proxies não derrubarem a conexão, e `done` (mensagem final, site, saldo, créditos cobrados, `failed`). Erros antes de começar (permissão, configuração, saldo, teto do Free) voltam como JSON comum com status HTTP. Cada pedido tem até 12 rodadas com o provedor e 8 minutos; ao esgotar, a IA responde pedindo para o usuário dizer "continue". O site é salvo pelo navegador ao receber `done` com alterações. No celular, chat e prévia ficam em abas.
 
+Tela (`novo/components/AiSiteCreator.tsx`, tema escuro fixo): barra de cima com voltar, nome do site, saldo, **Recarregar** (pacotes extras e link para os planos), **Pré-visualizar** (recolhe o chat), **Abrir no editor** e **Publicar** (`/criador-de-sites/<id>/publicar`). O chat é um painel flutuante à esquerda, com sugestões de pedido enquanto está vazio. A prévia usa as larguras do editor (Desktop 1280, Tablet 820, Celular 390) com `frameQueries`, então as regras de tela pequena valem como no site publicado. O zoom se ajusta à largura e tem os botões −/+. A entrada na galeria (`/criador-de-sites/novo`) é o cartão "Criar com Atlas IA", que só aparece para quem passa em `canUseAiBuilder` (hoje, o admin master).
+
 Cada pedido grava em `ai_builder_usage` os tokens, e em `metadata` o plano, os créditos cobrados, a quantidade de ferramentas e se falhou. Gasto por plano no dia:
 
 ```sql

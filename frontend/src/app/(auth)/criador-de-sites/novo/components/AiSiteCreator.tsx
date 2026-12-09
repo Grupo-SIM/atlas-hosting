@@ -2,10 +2,32 @@
 
 import type { Site } from "@repo/site-builder";
 import { SiteRenderer } from "@repo/site-builder";
-import { ArrowUp, Loader, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUp,
+  Check,
+  Eye,
+  Loader,
+  Minimize2,
+  Sparkles,
+} from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { AiTopup } from "@/lib/site-builder/ai/pricing";
 import { createAiBuilderTopup, createAiSite } from "../../ai-actions";
 
@@ -50,6 +72,44 @@ async function* readEvents(response: Response): AsyncGenerator<StreamEvent> {
   }
 }
 
+/** Larguras dos aparelhos da prévia: as mesmas do editor de sites. */
+const DEVICES = [
+  { id: "desktop", label: "Desktop", width: 1280 },
+  { id: "tablet", label: "Tablet", width: 820 },
+  { id: "mobile", label: "Celular", width: 390 },
+] as const;
+type Device = (typeof DEVICES)[number]["id"];
+
+const SUGGESTIONS: [string, string][] = [
+  [
+    "Restaurante",
+    "Site para um restaurante com cardápio, fotos do ambiente e reservas pelo WhatsApp",
+  ],
+  [
+    "Portfólio",
+    "Portfólio de fotógrafo com galeria de trabalhos, sobre mim e formulário de contato",
+  ],
+  [
+    "Clínica",
+    "Site para clínica odontológica com serviços, equipe e agendamento",
+  ],
+  ["Blog de viagens", "Blog de viagens com posts por destino e newsletter"],
+];
+
+const PLANS_HREF = "/criador-de-sites/novo/ia?planos=1";
+/** Fundo pontilhado do espaço de criação. */
+const DOTS: CSSProperties = {
+  backgroundImage:
+    "radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px)",
+  backgroundSize: "14px 14px",
+};
+
+const formatCredits = (value: number) =>
+  value.toLocaleString("pt-BR", {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 2,
+  });
+
 export default function AiSiteCreator({
   credits = 0,
   initialSite,
@@ -71,6 +131,31 @@ export default function AiSiteCreator({
   /** No celular, chat e prévia dividem a tela em abas; no desktop ficam lado a lado. */
   const [view, setView] = useState<"chat" | "preview">("chat");
   const [previewUpdated, setPreviewUpdated] = useState(false);
+  /** Chat recolhido: a prévia ocupa o espaço todo (botão "Pré-visualizar"). */
+  const [chatOpen, setChatOpen] = useState(true);
+  const [device, setDevice] = useState<Device>("desktop");
+  /** Zoom escolhido nos botões −/+; sem ele, o site cabe na largura disponível. */
+  const [userZoom, setUserZoom] = useState<number | null>(null);
+  const [availW, setAvailW] = useState(0);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Largura da área da prévia, para o site caber nela.
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => setAvailW(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [site, siteId]);
+
+  // Mensagem nova (ou passo novo da IA): rola o chat até o fim.
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
   const topup = async (amount: number) => {
     setBusy(true);
@@ -98,8 +183,8 @@ export default function AiSiteCreator({
       if (!response.ok) throw new Error();
     });
 
-  const send = async () => {
-    const text = draft.trim();
+  const send = async (prompt = draft) => {
+    const text = prompt.trim();
     if (!text || !site || busy) return;
     const next = [...messages, { content: text, role: "user" as const }];
     /** Atualiza só a resposta em andamento (última mensagem). */
@@ -177,47 +262,77 @@ export default function AiSiteCreator({
 
   if (!site || !siteId) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#111110] p-6 text-white">
-        <div className="w-full max-w-xl space-y-6">
-          <div className="flex items-center gap-3 text-[#d6f34a]">
-            <Sparkles />
-            <span className="font-medium">Criar com Atlas IA</span>
-          </div>
-          <h1 className="font-semibold text-4xl tracking-tight">
-            Que site você quer criar?
-          </h1>
-          <p className="text-white/60">
-            Dê um nome ao projeto. Depois, você conversa com a IA como no GPT e
-            vê o resultado ao lado.
-          </p>
-          <div className="flex gap-2">
-            <input
-              className="h-12 flex-1 rounded-xl border border-white/15 bg-white/10 px-4 outline-none placeholder:text-white/35"
-              onChange={e => setName(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === "Enter") void start();
-              }}
-              placeholder="Ex.: Studio Aurora"
-              value={name}
-            />
-            <button
-              className="rounded-xl bg-[#d6f34a] px-5 font-medium text-[#111110] disabled:opacity-50"
-              disabled={busy || !name.trim()}
-              onClick={() => void start()}
-              type="button"
-            >
-              {busy ? <Loader className="animate-spin" /> : "Começar"}
-            </button>
+      <main
+        className="relative flex h-[calc(100dvh-4rem)] flex-col bg-[#18181a] text-[#ededed]"
+        style={DOTS}
+      >
+        <header className="flex h-11 shrink-0 items-center gap-3 border-[#222225] border-b bg-[#141416] px-3.5">
+          <Link
+            aria-label="Voltar para a galeria de templates"
+            className="flex size-7 items-center justify-center rounded-md text-[#a1a1a7] hover:bg-[#222225]"
+            href="/criador-de-sites/novo"
+          >
+            <ArrowLeft className="size-4" />
+          </Link>
+          <span className="font-medium text-[13.5px]">Criar com Atlas IA</span>
+        </header>
+        <div className="flex flex-1 items-center justify-center p-6">
+          <div className="w-full max-w-lg space-y-5 rounded-2xl border border-[#2a2a2e] bg-[#1e1e21] p-6 sm:p-8">
+            <span className="flex size-11 items-center justify-center rounded-[10px] bg-[#26262a] text-[#d6f34a]">
+              <Sparkles className="size-5" />
+            </span>
+            <div className="space-y-1.5">
+              <h1 className="font-medium text-[26px] tracking-[-0.02em]">
+                Que site você quer criar?
+              </h1>
+              <p className="text-[#8a8a90] text-sm">
+                Dê um nome ao projeto. Depois, descreva o site em uma conversa e
+                veja a prévia atualizar a cada pedido.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <input
+                className="h-11 min-w-0 flex-1 rounded-[10px] border border-[#2c2c30] bg-[#242428] px-3.5 text-sm outline-none placeholder:text-white/40 focus:border-[#3a3a40]"
+                onChange={e => setName(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === "Enter") void start();
+                }}
+                placeholder="Ex.: Studio Aurora"
+                value={name}
+              />
+              <button
+                className="flex h-11 items-center rounded-full bg-[#d6f34a] px-5 font-medium text-[#141416] text-sm disabled:opacity-50"
+                disabled={busy || !name.trim()}
+                onClick={() => void start()}
+                type="button"
+              >
+                {busy ? <Loader className="size-4 animate-spin" /> : "Começar"}
+              </button>
+            </div>
+            <p className="text-[#6c6c72] text-xs">
+              {formatCredits(creditBalance)} créditos disponíveis ·{" "}
+              <Link className="underline underline-offset-2" href={PLANS_HREF}>
+                planos e créditos
+              </Link>
+            </p>
           </div>
         </div>
       </main>
     );
   }
 
+  const devW = DEVICES.find(d => d.id === device)?.width ?? 1280;
+  const fit = availW ? Math.max(0.1, Math.min(1, (availW - 48) / devW)) : 1;
+  const zoom = userZoom ?? fit;
+  const stepZoom = (delta: number) =>
+    setUserZoom(
+      Math.min(2, Math.max(0.1, Math.round((zoom + delta) * 10) / 10))
+    );
+
   const tab = (value: "chat" | "preview", label: string) => (
     <button
       aria-pressed={view === value}
-      className={`relative flex-1 rounded-full py-2 text-sm ${view === value ? "bg-white/15 text-white" : "text-white/55"}`}
+      className={`relative flex-1 rounded-md py-1.5 text-[13px] ${view === value ? "bg-[#2c2c30] text-[#ededed]" : "text-[#8a8a90]"}`}
       onClick={() => {
         setView(value);
         if (value === "preview") setPreviewUpdated(false);
@@ -226,125 +341,303 @@ export default function AiSiteCreator({
     >
       {label}
       {value === "preview" && previewUpdated && view !== "preview" && (
-        <span className="absolute top-2 ml-1 size-2 rounded-full bg-[#d6f34a]" />
+        <span className="absolute top-1.5 ml-1 size-2 rounded-full bg-[#d6f34a]" />
       )}
     </button>
   );
 
   return (
-    <main className="flex min-h-dvh flex-col bg-[#111110] text-white lg:grid lg:grid-cols-[minmax(360px,0.75fr)_minmax(520px,1.25fr)]">
-      <nav className="sticky top-0 z-10 flex gap-1 border-white/10 border-b bg-[#111110] p-2 lg:hidden">
+    <main className="flex h-[calc(100dvh-4rem)] flex-col bg-[#18181a] text-[#ededed]">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-[#222225] border-b bg-[#141416] px-3.5 sm:gap-3">
+        <Link
+          aria-label="Voltar para a galeria de templates"
+          className="flex size-7 shrink-0 items-center justify-center rounded-md text-[#a1a1a7] hover:bg-[#222225]"
+          href="/criador-de-sites/novo"
+        >
+          <ArrowLeft className="size-4" />
+        </Link>
+        <span className="truncate font-medium text-[13.5px]">{site.name}</span>
+        <div className="flex-1" />
+        <span className="hidden whitespace-nowrap text-[#8a8a90] text-xs sm:inline">
+          {formatCredits(creditBalance)} créditos
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className="text-[#a1a1a7] text-xs underline underline-offset-[3px] outline-none hover:text-[#ededed] disabled:opacity-50"
+            disabled={busy}
+          >
+            Recarregar
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-52">
+            {topups.map(pack => (
+              <DropdownMenuItem
+                key={pack.credits}
+                onSelect={() => void topup(pack.credits)}
+              >
+                <span className="flex-1">+{pack.credits} créditos</span>
+                <span className="text-muted-foreground text-xs">
+                  {pack.price.toLocaleString("pt-BR", {
+                    currency: "BRL",
+                    style: "currency",
+                  })}
+                </span>
+              </DropdownMenuItem>
+            ))}
+            {topups.length > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem asChild>
+              <Link href={PLANS_HREF}>Ver planos e créditos</Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <span className="hidden h-4 w-px bg-[#2c2c30] lg:block" />
+        <button
+          aria-pressed={!chatOpen}
+          className="hidden h-7 items-center gap-1.5 rounded-[7px] border border-[#2c2c30] px-3 text-[12.5px] hover:bg-[#222225] lg:flex"
+          onClick={() => setChatOpen(open => !open)}
+          type="button"
+        >
+          <Eye className="size-[13px]" />
+          {chatOpen ? "Pré-visualizar" : "Mostrar chat"}
+        </button>
+        <Link
+          className="hidden h-7 items-center rounded-[7px] px-2.5 text-[#a1a1a7] text-[12.5px] hover:bg-[#222225] hover:text-[#ededed] md:flex"
+          href={`/criador-de-sites/${siteId}`}
+        >
+          Abrir no editor
+        </Link>
+        <Link
+          className="flex h-7 items-center rounded-[7px] bg-[#ededed] px-3 font-medium text-[#141416] text-[12.5px] hover:bg-white"
+          href={`/criador-de-sites/${siteId}/publicar`}
+        >
+          Publicar
+        </Link>
+      </header>
+
+      <nav className="flex shrink-0 gap-0.5 border-[#222225] border-b bg-[#141416] p-1.5 lg:hidden">
         {tab("chat", "Chat")}
         {tab("preview", "Prévia")}
       </nav>
-      <section
-        className={`${view === "chat" ? "flex" : "hidden"} min-h-0 flex-1 flex-col border-white/10 lg:flex lg:min-h-screen lg:border-r`}
-      >
-        <header className="flex flex-wrap items-center gap-3 border-white/10 border-b px-4 py-4 lg:px-6 lg:py-5">
-          <Sparkles className="text-[#d6f34a]" size={18} />
-          <span className="font-medium">Criar com Atlas IA</span>
-          <span className="ml-auto flex flex-wrap items-center gap-3 text-white/45 text-xs">
-            <span>{creditBalance.toFixed(2)} créditos</span>
-            {topups.map(pack => (
+
+      <div className="relative flex min-h-0 flex-1">
+        <div className="pointer-events-none absolute inset-0" style={DOTS} />
+
+        {chatOpen ? (
+          <aside
+            className={`${view === "chat" ? "flex" : "hidden"} relative z-[1] m-2.5 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#2a2a2e] bg-[#1e1e21] lg:flex lg:w-[340px] lg:flex-none`}
+          >
+            <div className="flex items-center justify-between px-3 py-2.5">
+              <span className="flex items-center gap-[7px] text-[#a1a1a7] text-[12.5px]">
+                <Sparkles className="size-[13px] text-[#d6f34a]" />
+                Atlas IA
+              </span>
               <button
-                className="rounded-full border border-[#d6f34a]/50 px-2 py-1 text-[#d6f34a]"
-                disabled={busy}
-                key={pack.credits}
-                onClick={() => void topup(pack.credits)}
-                title={`${pack.credits} créditos por ${pack.price.toLocaleString("pt-BR", { currency: "BRL", style: "currency" })}`}
+                aria-label="Recolher o chat"
+                className="hidden size-6 items-center justify-center rounded-md text-[#6c6c72] hover:bg-[#2a2a2e] hover:text-[#a1a1a7] lg:flex"
+                onClick={() => setChatOpen(false)}
                 type="button"
               >
-                +{pack.credits}
+                <Minimize2 className="size-3.5" />
               </button>
-            ))}
-            <span className="hidden sm:inline">{site.name}</span>
-          </span>
-        </header>
-        <div className="flex-1 space-y-5 overflow-auto p-4 lg:p-6">
-          {messages.length === 0 && (
-            <div className="mt-12 space-y-4">
-              <h1 className="font-semibold text-3xl">
-                Vamos construir seu site.
-              </h1>
-              <p className="text-white/55">
-                Peça uma página, uma seção, cores, textos ou qualquer ajuste. A
-                prévia atualiza a cada alteração.
-              </p>
-              <div className="space-y-2 text-sm text-white/65">
-                <p>“Crie uma landing page para uma clínica de estética.”</p>
-                <p>“Use azul-marinho e dourado, com botão para WhatsApp.”</p>
+            </div>
+            <div
+              className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto px-3 pt-1.5 pb-3.5"
+              ref={listRef}
+            >
+              {messages.length === 0 && (
+                <div className="flex flex-col gap-3 pt-2">
+                  <p className="text-[#d4d4d8] text-[13px] leading-[1.55]">
+                    Descreva o site que você quer. Peça páginas, seções, cores
+                    ou textos: a prévia atualiza a cada alteração.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SUGGESTIONS.map(([label, text]) => (
+                      <button
+                        className="rounded-full border border-[#2c2c30] px-2.5 py-1 text-[#a1a1a7] text-xs hover:border-[#3a3a40] hover:text-[#ededed]"
+                        disabled={busy}
+                        key={label}
+                        onClick={() => setDraft(text)}
+                        title={text}
+                        type="button"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {messages.map((m, i) =>
+                m.role === "user" ? (
+                  <div
+                    className="max-w-[88%] self-end whitespace-pre-wrap rounded-[10px] bg-[#2a2a2e] px-[11px] py-2 text-[13px] leading-normal"
+                    key={`${m.role}-${i}`}
+                  >
+                    {m.content}
+                  </div>
+                ) : (
+                  <div
+                    className="flex flex-col gap-[7px]"
+                    key={`${m.role}-${i}`}
+                  >
+                    {!!m.steps?.length && (
+                      <ul className="flex flex-col gap-1">
+                        {m.steps.map((step, j) => (
+                          <li
+                            className="flex items-start gap-[7px] text-[#8a8a90] text-xs"
+                            key={`${i}-${j}`}
+                          >
+                            <Check
+                              className="mt-0.5 size-[11px] shrink-0"
+                              strokeWidth={3}
+                            />
+                            {step}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {m.status && (
+                      <div className="flex h-7 w-fit items-center gap-2 rounded-[7px] bg-[#242428] px-2.5 text-[#d4d4d8] text-xs">
+                        <span className="flex gap-[3px]">
+                          <span className="size-1 animate-pulse rounded-full bg-[#a1a1a7]" />
+                          <span className="size-1 animate-pulse rounded-full bg-[#6c6c72] [animation-delay:150ms]" />
+                          <span className="size-1 animate-pulse rounded-full bg-[#4a4a50] [animation-delay:300ms]" />
+                        </span>
+                        {m.status}
+                      </div>
+                    )}
+                    {m.content && (
+                      <p className="whitespace-pre-wrap text-[#d4d4d8] text-[13px] leading-[1.55]">
+                        {m.content}
+                      </p>
+                    )}
+                  </div>
+                )
+              )}
+            </div>
+            <div className="p-2.5">
+              <div className="flex flex-col gap-1.5 rounded-[10px] border border-[#2c2c30] bg-[#242428] px-2.5 pt-2.5 pb-2 focus-within:border-[#3a3a40]">
+                <textarea
+                  className="resize-none bg-transparent text-[13px] leading-normal outline-none placeholder:text-white/45"
+                  disabled={busy}
+                  onChange={e => setDraft(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void send();
+                    }
+                  }}
+                  placeholder="O que você quer mudar ou criar?"
+                  rows={2}
+                  value={draft}
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#6c6c72] text-[10.5px]">
+                    Enter envia · Shift + Enter quebra linha
+                  </span>
+                  <button
+                    aria-label="Enviar"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-[#d6f34a] text-[#141416] disabled:opacity-40"
+                    disabled={busy || !draft.trim()}
+                    onClick={() => void send()}
+                    type="button"
+                  >
+                    {busy ? (
+                      <Loader className="size-[15px] animate-spin" />
+                    ) : (
+                      <ArrowUp className="size-[15px]" strokeWidth={2.4} />
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
-          )}
-          {messages.map((m, i) =>
-            m.role === "user" ? (
-              <div
-                className="ml-8 whitespace-pre-wrap rounded-2xl bg-white/10 p-4"
-                key={`${m.role}-${i}`}
-              >
-                {m.content}
-              </div>
-            ) : (
-              <div
-                className="mr-4 space-y-2 rounded-2xl bg-[#1d1c1a] p-4 text-white/80"
-                key={`${m.role}-${i}`}
-              >
-                {!!m.steps?.length && (
-                  <ul className="space-y-1 text-white/55 text-xs">
-                    {m.steps.map((step, j) => (
-                      <li key={`${i}-${j}`}>✓ {step}</li>
-                    ))}
-                  </ul>
-                )}
-                {m.status && (
-                  <p className="flex items-center gap-2 text-sm text-white/60">
-                    <Loader className="size-4 animate-spin" />
-                    {m.status}
-                  </p>
-                )}
-                {m.content && (
-                  <p className="whitespace-pre-wrap">{m.content}</p>
-                )}
-              </div>
-            )
-          )}
-        </div>
-        <div className="border-white/10 border-t p-4">
-          <div className="flex items-end gap-2 rounded-2xl border border-white/15 bg-white/5 p-2">
-            <textarea
-              className="min-h-12 flex-1 resize-none bg-transparent px-2 py-2 outline-none placeholder:text-white/35"
-              disabled={busy}
-              onChange={e => setDraft(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void send();
-                }
-              }}
-              placeholder="Descreva o que você quer mudar…"
-              value={draft}
-            />
+          </aside>
+        ) : (
+          <button
+            className="absolute bottom-3.5 left-3.5 z-[2] hidden h-9 items-center gap-2 rounded-full border border-[#2a2a2e] bg-[#1e1e21] px-3.5 text-[#d4d4d8] text-[12.5px] shadow-lg hover:border-[#3a3a40] lg:flex"
+            onClick={() => setChatOpen(true)}
+            type="button"
+          >
+            <Sparkles className="size-[13px] text-[#d6f34a]" />
+            Atlas IA
+            {busy && <Loader className="size-3 animate-spin" />}
+          </button>
+        )}
+
+        <section
+          className={`${view === "preview" ? "flex" : "hidden"} relative min-w-0 flex-1 flex-col lg:flex`}
+        >
+          <div className="relative z-[1] flex shrink-0 justify-center pt-3.5 pb-2">
+            <div className="flex gap-0.5 rounded-lg border border-[#2a2a2e] bg-[#1e1e21] p-[3px]">
+              {DEVICES.map(d => (
+                <button
+                  aria-pressed={device === d.id}
+                  className={`h-[26px] rounded-md px-3 text-xs ${device === d.id ? "bg-[#2c2c30] text-[#ededed]" : "text-[#8a8a90] hover:text-[#d4d4d8]"}`}
+                  key={d.id}
+                  onClick={() => {
+                    setDevice(d.id);
+                    setUserZoom(null);
+                  }}
+                  type="button"
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div
+            className="relative min-h-0 flex-1 overflow-auto px-6 pb-14"
+            ref={stageRef}
+          >
+            <p
+              className="mx-auto mb-2 truncate text-[#8a8a90] text-xs"
+              style={{ width: Math.min(devW * zoom, availW || devW) }}
+            >
+              {site.name} — Página inicial
+            </p>
+            <div
+              className="mx-auto overflow-clip rounded-lg border border-[#2a2a2e]"
+              style={
+                {
+                  background: site.theme.bg,
+                  contain: "layout",
+                  containerName: "sbf",
+                  containerType: "inline-size",
+                  isolation: "isolate",
+                  width: devW,
+                  zoom,
+                } as CSSProperties
+              }
+            >
+              <SiteRenderer frameQueries path="/" site={site} skipFxRuntime />
+            </div>
+          </div>
+          <div className="absolute right-3.5 bottom-3.5 z-[1] flex h-7 items-center gap-0.5 rounded-[7px] border border-[#2a2a2e] bg-[#1e1e21] px-1 text-[#a1a1a7] text-[11.5px]">
             <button
-              className="flex size-10 items-center justify-center rounded-xl bg-[#d6f34a] text-[#111110] disabled:opacity-40"
-              disabled={busy || !draft.trim()}
-              onClick={() => void send()}
+              aria-label="Diminuir zoom"
+              className="px-1.5 hover:text-[#ededed]"
+              onClick={() => stepZoom(-0.1)}
               type="button"
             >
-              <ArrowUp size={18} />
+              −
+            </button>
+            <button
+              className="min-w-10 px-1 text-[#ededed]"
+              onClick={() => setUserZoom(null)}
+              title="Ajustar à largura"
+              type="button"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              aria-label="Aumentar zoom"
+              className="px-1.5 hover:text-[#ededed]"
+              onClick={() => stepZoom(0.1)}
+              type="button"
+            >
+              +
             </button>
           </div>
-          <p className="mt-2 hidden text-center text-[11px] text-white/30 lg:block">
-            Enter envia · Shift + Enter quebra linha
-          </p>
-        </div>
-      </section>
-      <section
-        className={`${view === "preview" ? "block" : "hidden"} flex-1 overflow-auto bg-white lg:block`}
-      >
-        <div className="mx-auto min-h-full max-w-[1200px] bg-white shadow-2xl">
-          <SiteRenderer path="/" site={site} skipFxRuntime />
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
   );
 }

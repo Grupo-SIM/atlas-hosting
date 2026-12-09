@@ -1,7 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
-import { Bot, Crown, Eye, Lock, Search } from "lucide-react";
+import { ArrowRight, Crown, Eye, Lock, Search, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { formatBrl } from "@/lib/template-exclusivity/rules";
@@ -187,16 +187,29 @@ export default function TemplateGallery({
           </Link>
           .
         </p>
-        {aiAvailable && (
-          <Link
-            className="mt-2 inline-flex w-fit items-center gap-2 rounded-full bg-[#1d1c1a] px-4 py-2.5 font-medium text-[#d6f34a] text-[13px] transition-opacity hover:opacity-85"
-            href="/criador-de-sites/novo/ia"
-          >
-            <Bot className="size-4" />
-            Criar conversando com a IA
-          </Link>
-        )}
       </div>
+
+      {aiAvailable && (
+        <Link
+          className="group flex flex-col gap-4 rounded-[14px] border border-[color:var(--sbx-line-b)] bg-[color:var(--sbx-card)] px-[22px] py-5 transition-colors hover:border-[color:var(--sbx-line-x)] sm:flex-row sm:items-center sm:gap-[18px]"
+          href="/criador-de-sites/novo/ia"
+        >
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-[#1d1c1a] text-[#d6f34a] dark:bg-[color:var(--sbx-fill)]">
+            <Sparkles className="size-5" />
+          </span>
+          <span className="flex flex-1 flex-col gap-1">
+            <span className="font-medium text-base">Criar com Atlas IA</span>
+            <span className="text-[13.5px] text-[color:var(--sbx-mute)]">
+              Descreva o site em uma conversa e veja a prévia atualizar a cada
+              pedido.
+            </span>
+          </span>
+          <span className="inline-flex h-10 w-fit shrink-0 items-center gap-2 rounded-full bg-[#d6f34a] px-[18px] font-medium text-[#141416] text-sm transition-transform group-hover:translate-x-0.5">
+            Criar com IA
+            <ArrowRight className="size-[15px]" />
+          </span>
+        </Link>
+      )}
 
       {hasWordpress ? (
         <div className="flex flex-wrap items-center gap-2.5">

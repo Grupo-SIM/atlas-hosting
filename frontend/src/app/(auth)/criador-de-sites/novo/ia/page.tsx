@@ -1,6 +1,5 @@
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { pgBuilderSite } from "@/lib/db/schema";
@@ -41,33 +40,18 @@ export default async function CreateWithAiPage({
   if (planos === "1") return gate;
   const access = await getAiBuilderAccess();
   if (!access.active) return gate;
-  const plansLink = (
-    <nav className="bg-[#111110] px-6 py-2 text-right text-sm text-white">
-      <Link className="underline" href="/criador-de-sites/novo/ia?planos=1">
-        Ver planos e créditos
-      </Link>
-    </nav>
-  );
   if (!siteId)
-    return (
-      <>
-        {plansLink}
-        <AiSiteCreator credits={access.credits} topups={config.topups} />
-      </>
-    );
+    return <AiSiteCreator credits={access.credits} topups={config.topups} />;
   const site = await db.query.pgBuilderSite.findFirst({
     where: and(eq(pgBuilderSite.id, siteId), eq(pgBuilderSite.userId, user.id)),
   });
   if (!site) notFound();
   return (
-    <>
-      {plansLink}
-      <AiSiteCreator
-        credits={access.credits}
-        initialSite={site.content}
-        siteId={site.id}
-        topups={config.topups}
-      />
-    </>
+    <AiSiteCreator
+      credits={access.credits}
+      initialSite={site.content}
+      siteId={site.id}
+      topups={config.topups}
+    />
   );
 }
