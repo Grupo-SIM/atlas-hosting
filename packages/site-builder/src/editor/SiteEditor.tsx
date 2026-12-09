@@ -48,6 +48,13 @@ import { dropPlace, movePlace, type Place } from "../model/place.js";
 import { type PostsSync, postsSync } from "../model/posts-merge.js";
 import { onlyPostsChanged } from "../model/posts-only.js";
 import {
+  changedPaths,
+  type MergePath,
+  madeBefore,
+  mergeSites,
+  shareWith,
+} from "../model/site-merge.js";
+import {
   FRAME_ZOOM_MAX,
   type Frame,
   formatFrame,
@@ -81,7 +88,12 @@ import {
 import { readClip, writeClip } from "./clipboard.js";
 import { deleteTargetFor, duplicateItemsPatch } from "./delete-target.js";
 import { elementTree } from "./dom-tree.js";
-import { clearDraft, readDraft, saveDraft } from "./draft-backup.js";
+import {
+  clearDraft,
+  readDraft,
+  readDraftBase,
+  saveDraft,
+} from "./draft-backup.js";
 import {
   cutoutBlock,
   duplicateMenuItem,
@@ -267,8 +279,21 @@ export interface SiteEditorProps {
   onPublish?: (site: Site, password?: string) => Promise<SaveResult>;
   /** Confere um canal do YouTube (link, @usuario ou ID). Sem isso, o campo aceita só o ID `UC…`. */
   onResolveChannel?: ResolveChannel;
-  /** `sync`: posts que o editor conhecia e alterou desde o último salvamento; o servidor grava só esses. */
-  onSave: (site: Site, sync: PostsSync) => Promise<SaveResult>;
+  /**
+   * `sync`: posts que o editor conhecia e alterou desde o último salvamento; o servidor grava só esses. `rev`: a versão
+   * do servidor em que o site se baseia (só com `initialRev`); outra pessoa salvou depois → `conflito`, e o editor junta.
+   */
+  onSave: (site: Site, sync: PostsSync, rev?: string) => Promise<SaveResult>;
+  /**
+   * Várias pessoas editando o mesmo site (modo Dev dos templates): a versão do servidor de `initialSite`. Com ela, cada
+   * salvamento diz em qual versão se baseou e o editor junta o que os outros salvaram (`mergeSites`) em vez de apagar.
+   */
+  initialRev?: string;
+  /**
+   * Pergunta ao servidor se há versão mais nova que `rev` (ao abrir, ao voltar para a aba e de tempos em tempos): o
+   * editor junta o site que vier com o que tem, e cada pessoa vê o que as outras fazem.
+   */
+  onPull?: (rev: string) => Promise<{ rev: string; site?: Site } | null>;
   /** Envia o arquivo e devolve a URL pública. Sem isso, imagens aceitam só URL. */
   onUploadImage?: (file: File) => Promise<string>;
   /**
@@ -921,12 +946,14 @@ export function SiteEditor({
   ai,
   basePath = "/site",
   exitHref,
+  initialRev,
   initialSite,
   library,
   maintenance,
   metrics,
   elementLibrary,
   onPublish,
+  onPull,
   onResolveChannel,
   onSave,
   onPreviewImage,
@@ -952,6 +979,26 @@ export function SiteEditor({
   const savedRef = useRef(initialSite);
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
+  // Versão do servidor de `savedRef` (com `initialRev`): os dois mudam sempre juntos.
+  const revRef = useRef(initialRev);
+  /**
+   * Junções com o que outras pessoas salvaram (`rebase`), da mais antiga para a mais nova. `start` = número da
+   * primeira guardada. Servem ao desfazer/refazer (estado do histórico de antes de uma junção a recebe ao voltar,
+   * `catchUp`) e à edição que demorou (`edit`).
+   */
+  const rebaseLog = useRef<{
+    list: {
+      after: Site;
+      at: number;
+      base: Site;
+      before: Site;
+      paths: MergePath[];
+      theirs: Site;
+    }[];
+    start: number;
+  }>({ list: [], start: 0 });
+  /** Junções que um estado do histórico já tem (sem marca: todas as que existiam quando ele entrou no histórico). */
+  const genOf = useRef(new WeakMap<Site, number>());
   const lastEdit = useRef<{ at: number; key: string }>({ at: 0, key: "" });
 
   const [path, setPath] = useState("/");
@@ -1339,6 +1386,16 @@ export function SiteEditor({
     }
     setHistory(h => {
       const now = Date.now();
+      // Edição feita em cima do site de antes de uma junção recente (uma imagem que terminou de subir, um modal aberto
+      // antes): junta de novo, senão ela traria de volta o que a outra pessoa tinha mudado.
+      let n = next;
+      for (const r of rebaseLog.current.list) {
+        if (now - r.at > 180_000 || n === h.present) continue;
+        if (madeBefore(n, r.before, r.after, r.paths)) {
+          n = mergeSites(r.before, n, h.present);
+          break;
+        }
+      }
       // Um turno da IA (`ai:<id>`) é um passo só de desfazer, por mais que demore entre uma ferramenta e outra.
       const merge =
         meta.key !== undefined &&
@@ -1348,7 +1405,7 @@ export function SiteEditor({
       return {
         future: [],
         past: merge ? h.past : [...h.past.slice(-99), h.present],
-        present: next,
+        present: n,
       };
     });
     const { label } = meta;
@@ -1363,110 +1420,197 @@ export function SiteEditor({
     }
   }, []);
 
+  /**
+   * Estado do histórico com as junções que vieram depois que ele saiu da tela: desfazer não traz de volta o que os
+   * outros mudaram. `null`: mais antigo que as junções guardadas (não dá para trazer com segurança).
+   */
+  const catchUp = useCallback((s: Site): Site | null => {
+    const log = rebaseLog.current;
+    const end = log.start + log.list.length;
+    let g = genOf.current.get(s) ?? end;
+    if (g < log.start) return null;
+    let out = s;
+    for (; g < end; g++) {
+      const r = log.list[g - log.start];
+      if (r) out = mergeSites(r.base, out, r.theirs);
+    }
+    return out;
+  }, []);
+
   const undo = useCallback(() => {
     lastEdit.current = { at: 0, key: "" };
     setHistory(h => {
       const prev = h.past[h.past.length - 1];
       if (!prev) return h;
+      const present = catchUp(prev);
+      if (!present) return { ...h, past: [] };
       return {
         future: [h.present, ...h.future],
         past: h.past.slice(0, -1),
-        present: prev,
+        present,
       };
     });
-  }, []);
+  }, [catchUp]);
   const redo = useCallback(() => {
     lastEdit.current = { at: 0, key: "" };
     setHistory(h => {
       const [next, ...rest] = h.future;
       if (!next) return h;
-      return { future: rest, past: [...h.past, h.present], present: next };
+      const present = catchUp(next);
+      if (!present) return { ...h, future: [] };
+      return { future: rest, past: [...h.past, h.present], present };
     });
+  }, [catchUp]);
+
+  /**
+   * Junta ao editor o site que está no servidor agora (`latest`, versão `rev`), que outra pessoa salvou: vale o que
+   * cada um mudou (`mergeSites`). Devolve se algo dos outros entrou.
+   */
+  const rebase = useCallback((latest: Site, rev: string): boolean => {
+    const base = savedRef.current;
+    const theirs = shareWith(base, latest);
+    revRef.current = rev;
+    if (theirs === base) return false;
+    const before = siteRef.current;
+    const after = mergeSites(base, before, theirs);
+    savedRef.current = theirs;
+    siteRef.current = after;
+    const log = rebaseLog.current;
+    const g = log.start + log.list.length;
+    log.list.push({
+      after,
+      at: Date.now(),
+      base,
+      before,
+      paths: changedPaths(base, theirs),
+      theirs,
+    });
+    if (log.list.length > 60) {
+      log.list.shift();
+      log.start++;
+    }
+    setHistory(h => {
+      for (const list of [h.past, h.future])
+        for (const x of list)
+          if (!genOf.current.has(x)) genOf.current.set(x, g);
+      return {
+        ...h,
+        present:
+          h.present === before ? after : mergeSites(base, h.present, theirs),
+      };
+    });
+    return true;
   }, []);
 
-  const save = useCallback(async (): Promise<boolean> => {
-    const current = siteRef.current;
-    if (current === savedRef.current) return true;
-    setSaveState("saving");
-    try {
-      const result = await onSaveRef.current(
-        current,
-        postsSync(savedRef.current, current)
-      );
-      if (result.ok) {
-        const extra = result.mesclar;
-        const removidos = new Set(extra?.removidos ?? []);
-        if (
-          extra &&
-          (extra.posts.length > 0 ||
-            extra.categories.length > 0 ||
-            removidos.size > 0)
-        ) {
-          const deles = new Map(extra.posts.map(p => [p.id, p]));
-          const enviados = new Map(current.posts.map(p => [p.id, p]));
-          // `s` é `current` ou o que o usuário editou durante o salvamento: post que ele mexeu nesse meio fica como está.
-          const junta = (s: Site): Site => {
-            const cats = new Set(s.categories.map(c => c.id));
-            const tem = new Set(s.posts.map(p => p.id));
-            const intocado = (id: string, p: unknown) =>
-              !enviados.has(id) || enviados.get(id) === p;
-            return {
-              ...s,
-              categories: [
-                ...s.categories,
-                ...extra.categories.filter(c => !cats.has(c.id)),
-              ],
-              posts: [
-                ...extra.posts.filter(
-                  p => !tem.has(p.id) && !enviados.has(p.id)
-                ),
-                ...s.posts.flatMap(p => {
-                  if (!intocado(p.id, p)) return [p];
-                  if (removidos.has(p.id)) return [];
-                  return [deles.get(p.id) ?? p];
-                }),
-              ],
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    for (let tries = 0; ; tries++) {
+      const current = siteRef.current;
+      if (current === savedRef.current) return true;
+      setSaveState("saving");
+      try {
+        const result = await onSaveRef.current(
+          current,
+          postsSync(savedRef.current, current),
+          revRef.current
+        );
+        // Outra pessoa salvou antes: junta com o dela e salva de novo (nada foi gravado).
+        if (!result.ok && result.conflito && tries < 5) {
+          if (rebase(result.conflito.site, result.conflito.rev))
+            flash("Juntamos com o que outra pessoa salvou.");
+          continue;
+        }
+        if (result.ok && result.rev !== undefined) revRef.current = result.rev;
+        if (result.ok) {
+          const extra = result.mesclar;
+          const removidos = new Set(extra?.removidos ?? []);
+          if (
+            extra &&
+            (extra.posts.length > 0 ||
+              extra.categories.length > 0 ||
+              removidos.size > 0)
+          ) {
+            const deles = new Map(extra.posts.map(p => [p.id, p]));
+            const enviados = new Map(current.posts.map(p => [p.id, p]));
+            // `s` é `current` ou o que o usuário editou durante o salvamento: post que ele mexeu nesse meio fica como está.
+            const junta = (s: Site): Site => {
+              const cats = new Set(s.categories.map(c => c.id));
+              const tem = new Set(s.posts.map(p => p.id));
+              const intocado = (id: string, p: unknown) =>
+                !enviados.has(id) || enviados.get(id) === p;
+              return {
+                ...s,
+                categories: [
+                  ...s.categories,
+                  ...extra.categories.filter(c => !cats.has(c.id)),
+                ],
+                posts: [
+                  ...extra.posts.filter(
+                    p => !tem.has(p.id) && !enviados.has(p.id)
+                  ),
+                  ...s.posts.flatMap(p => {
+                    if (!intocado(p.id, p)) return [p];
+                    if (removidos.has(p.id)) return [];
+                    return [deles.get(p.id) ?? p];
+                  }),
+                ],
+              };
             };
-          };
-          // O banco já tem `current` mesclado com os posts dos outros; edição feita no meio continua pendente.
-          savedRef.current = junta(current);
-          // Desfazer e refazer também: um estado antigo sem os posts dos outros, salvo de novo, viraria exclusão.
-          setHistory(h => ({
-            future: h.future.map(junta),
-            past: h.past.map(junta),
-            present:
-              h.present === current ? savedRef.current : junta(h.present),
-          }));
-          const novos = extra.posts.filter(p => !enviados.has(p.id)).length;
-          flash(
-            novos === 1
-              ? "Chegou 1 post novo de outra pessoa."
-              : novos > 1
-                ? `Chegaram ${novos} posts novos de outras pessoas.`
-                : "Posts atualizados com o que outras pessoas salvaram."
-          );
+            // O banco já tem `current` mesclado com os posts dos outros; edição feita no meio continua pendente.
+            savedRef.current = junta(current);
+            // Desfazer e refazer também: um estado antigo sem os posts dos outros, salvo de novo, viraria exclusão.
+            setHistory(h => ({
+              future: h.future.map(junta),
+              past: h.past.map(junta),
+              present:
+                h.present === current ? savedRef.current : junta(h.present),
+            }));
+            const novos = extra.posts.filter(p => !enviados.has(p.id)).length;
+            flash(
+              novos === 1
+                ? "Chegou 1 post novo de outra pessoa."
+                : novos > 1
+                  ? `Chegaram ${novos} posts novos de outras pessoas.`
+                  : "Posts atualizados com o que outras pessoas salvaram."
+            );
+            setSaveState("saved");
+            setSaveError("");
+            if (storageKey) clearDraft(browserStore(), storageKey);
+            return true;
+          }
+          savedRef.current = current;
           setSaveState("saved");
           setSaveError("");
           if (storageKey) clearDraft(browserStore(), storageKey);
+          if (result.aviso) flash(result.aviso);
           return true;
         }
-        savedRef.current = current;
-        setSaveState("saved");
-        setSaveError("");
-        if (storageKey) clearDraft(browserStore(), storageKey);
-        if (result.aviso) flash(result.aviso);
-        return true;
+        setSaveState("error");
+        setSaveError(result.error);
+        if (storageKey)
+          saveDraft(browserStore(), storageKey, current, savedRef.current);
+      } catch {
+        setSaveState("error");
+        setSaveError("Não foi possível salvar. Tente novamente.");
+        if (storageKey)
+          saveDraft(browserStore(), storageKey, current, savedRef.current);
       }
-      setSaveState("error");
-      setSaveError(result.error);
-      if (storageKey) saveDraft(browserStore(), storageKey, current);
-    } catch {
-      setSaveState("error");
-      setSaveError("Não foi possível salvar. Tente novamente.");
-      if (storageKey) saveDraft(browserStore(), storageKey, current);
+      return false;
     }
-    return false;
-  }, [flash, storageKey]);
+  }, [flash, rebase, storageKey]);
+
+  // Um salvamento por vez: dois ao mesmo tempo podiam chegar fora de ordem e o mais velho ficar gravado.
+  const saveRun = useRef<Promise<boolean> | null>(null);
+  const save = useCallback((): Promise<boolean> => {
+    const prev = saveRun.current;
+    const run = (prev ? prev.catch(() => false) : Promise.resolve(false)).then(
+      () => saveNow()
+    );
+    saveRun.current = run;
+    void run.finally(() => {
+      if (saveRun.current === run) saveRun.current = null;
+    });
+    return run;
+  }, [saveNow]);
 
   // "Vídeos curtos" ligado a um canal do YouTube: busca os últimos Shorts quando o canal muda ou o que está guardado
   // tem mais de 6 h. Uma tentativa por bloco e canal (erro não fica repetindo).
@@ -1682,6 +1826,49 @@ export function SiteEditor({
     const t = setTimeout(() => void save(), 1500);
     return () => clearTimeout(t);
   }, [dirty, save, site]);
+
+  // Várias pessoas no mesmo site: ao abrir (a página pode ter vindo do cache do Voltar), ao voltar para a aba e a cada
+  // 10 s, busca o que as outras salvaram e junta. Não busca durante um salvamento (ele mesmo junta, se precisar).
+  const onPullRef = useRef(onPull);
+  onPullRef.current = onPull;
+  const pulls = Boolean(onPull);
+  useEffect(() => {
+    if (!pulls) return;
+    let busy = false;
+    let off = false;
+    const pull = async () => {
+      const asked = revRef.current;
+      if (busy || saveRun.current || document.hidden || asked === undefined)
+        return;
+      busy = true;
+      try {
+        const r = await onPullRef.current?.(asked);
+        // Um salvamento começou ou terminou no meio: a resposta é de antes dele.
+        if (off || !r || saveRun.current || revRef.current !== asked) return;
+        if (r.rev === asked) return;
+        if (r.site && rebase(r.site, r.rev))
+          flash("Chegaram alterações de outra pessoa.");
+      } catch {
+        // Sem internet ou sessão expirada: tenta de novo na próxima.
+      } finally {
+        busy = false;
+      }
+    };
+    const first = setTimeout(() => void pull(), 800);
+    const every = setInterval(() => void pull(), 10_000);
+    const onShow = () => {
+      if (!document.hidden) void pull();
+    };
+    window.addEventListener("focus", onShow);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      off = true;
+      clearTimeout(first);
+      clearInterval(every);
+      window.removeEventListener("focus", onShow);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [pulls, rebase, flash]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -7491,16 +7678,23 @@ export function SiteEditor({
             <button
               className="sbe-lime"
               onClick={() => {
-                // O rascunho é de antes: post que não está nele foi criado depois (talvez por outra pessoa) e fica.
+                // Com a base da cópia: junta só o que a pessoa fez com o site de agora (o que outras pessoas salvaram
+                // depois fica). Cópia antiga, sem base: o rascunho é de antes, e post que não está nele foi criado
+                // depois (talvez por outra pessoa) e fica.
+                const base = storageKey
+                  ? readDraftBase(browserStore(), storageKey)
+                  : null;
                 const doRascunho = new Set(recoverable.posts.map(p => p.id));
                 edit(
-                  {
-                    ...recoverable,
-                    posts: [
-                      ...site.posts.filter(p => !doRascunho.has(p.id)),
-                      ...recoverable.posts,
-                    ],
-                  },
+                  base
+                    ? mergeSites(base, recoverable, site)
+                    : {
+                        ...recoverable,
+                        posts: [
+                          ...site.posts.filter(p => !doRascunho.has(p.id)),
+                          ...recoverable.posts,
+                        ],
+                      },
                   { kind: "Editado", label: "Alterações recuperadas" }
                 );
                 setRecoverable(null);

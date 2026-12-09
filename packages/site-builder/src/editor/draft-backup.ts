@@ -8,20 +8,50 @@ import type { Site } from "../model/index.js";
 type Store = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
 export const draftKey = (storageKey: string) => `sbe-draft:${storageKey}`;
+/** O site do servidor em que a cópia se baseava: recuperar junta só o que a pessoa fez (`mergeSites`). */
+export const draftBaseKey = (storageKey: string) =>
+  `sbe-draft-base:${storageKey}`;
 
-export function saveDraft(store: Store, storageKey: string, site: Site): void {
+export function saveDraft(
+  store: Store,
+  storageKey: string,
+  site: Site,
+  base?: Site
+): void {
   try {
     store.setItem(draftKey(storageKey), JSON.stringify(site));
   } catch {
     // Sem espaço ou armazenamento bloqueado: segue sem a cópia.
+    return;
+  }
+  try {
+    if (base) store.setItem(draftBaseKey(storageKey), JSON.stringify(base));
+    else store.removeItem(draftBaseKey(storageKey));
+  } catch {
+    // Sem espaço para a base: a cópia fica, e recuperar faz como antes.
+    try {
+      store.removeItem(draftBaseKey(storageKey));
+    } catch {}
   }
 }
 
 export function clearDraft(store: Store, storageKey: string): void {
   try {
     store.removeItem(draftKey(storageKey));
+    store.removeItem(draftBaseKey(storageKey));
   } catch {
     // nada a fazer
+  }
+}
+
+/** A base guardada junto com a cópia (`saveDraft`), se existe e tem forma de site. */
+export function readDraftBase(store: Store, storageKey: string): Site | null {
+  try {
+    const raw = store.getItem(draftBaseKey(storageKey));
+    const base: unknown = raw ? JSON.parse(raw) : null;
+    return looksLikeSite(base) ? base : null;
+  } catch {
+    return null;
   }
 }
 

@@ -1,6 +1,6 @@
 "use server";
 
-import { getTemplate, siteSchema } from "@repo/site-builder";
+import { getTemplate, type Site, siteSchema } from "@repo/site-builder";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
@@ -10,6 +10,12 @@ import {
   getTemplateEditor,
 } from "@/lib/site-builder/access";
 import { checkSiteContent } from "@/lib/site-builder/site-content";
+import {
+  DRAFT_COLUMNS,
+  draftRev,
+  latestTemplateSite,
+  readTemplateDraftState,
+} from "@/lib/site-builder/templates";
 
 type ActionResult = { aviso?: string; ok: true } | { error: string; ok: false };
 
@@ -18,14 +24,29 @@ const refresh = (templateId: string) => {
   revalidatePath(`/criador-de-sites/preview/${templateId}`);
 };
 
+export type TemplateDraftSave =
+  | { aviso?: string; ok: true; rev: string }
+  | {
+      /** Outra pessoa salvou depois da versão `rev` que o editor mandou: nada foi gravado; o editor junta e salva. */
+      conflito?: { rev: string; site: Site };
+      error: string;
+      ok: false;
+    };
+
 /**
  * Salva o **rascunho** do modo Dev (o editor chama sozinho a cada alteração). Clientes não veem: só
  * `publishTemplateDraft` torna a versão fixa. Só quem pode editar templates.
+ *
+ * Várias pessoas editam o mesmo template ao mesmo tempo: o editor manda a versão (`rev`) em que se baseou. Se outra
+ * pessoa salvou depois dela, nada é gravado e a resposta traz o rascunho de agora (`conflito`) para o editor juntar
+ * com o que fez e salvar de novo — sem isso, cada salvamento apagava o que os outros tinham feito. Sem `rev` (editor
+ * aberto antes desta regra), grava como antes.
  */
 export async function saveTemplateDraft(
   templateId: string,
-  content: unknown
-): Promise<ActionResult> {
+  content: unknown,
+  rev?: string
+): Promise<TemplateDraftSave> {
   const user = await getTemplateEditor();
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
   if (!getTemplate(templateId)) {
@@ -34,23 +55,74 @@ export async function saveTemplateDraft(
   const parsed = checkSiteContent(content);
   if (!parsed.ok) return { error: parsed.error, ok: false };
   try {
-    const draft = {
-      draftContent: parsed.site,
-      draftUpdatedAt: new Date(),
-      draftUpdatedBy: user.id,
-    };
-    await db
-      .insert(pgBuilderTemplateOverride)
-      .values({ templateId, ...draft })
-      .onConflictDoUpdate({
-        set: draft,
-        target: pgBuilderTemplateOverride.templateId,
-      });
+    return await db.transaction(async (tx): Promise<TemplateDraftSave> => {
+      // A linha existe antes do FOR UPDATE: dois primeiros salvamentos ao mesmo tempo esperam um pelo outro.
+      await tx
+        .insert(pgBuilderTemplateOverride)
+        .values({ templateId })
+        .onConflictDoNothing();
+      const [row] = await tx
+        .select(DRAFT_COLUMNS)
+        .from(pgBuilderTemplateOverride)
+        .where(eq(pgBuilderTemplateOverride.templateId, templateId))
+        .for("update");
+      const now = draftRev(row);
+      if (typeof rev === "string" && rev !== now) {
+        const site = latestTemplateSite(templateId, row);
+        if (site)
+          return {
+            conflito: { rev: now, site },
+            error: "Outra pessoa salvou este template antes.",
+            ok: false,
+          };
+      }
+      // Sempre depois da versão anterior, mesmo com dois salvamentos no mesmo milissegundo.
+      const at = new Date(Math.max(Date.now(), (row?.at?.getTime() ?? 0) + 1));
+      await tx
+        .update(pgBuilderTemplateOverride)
+        .set({
+          draftContent: parsed.site,
+          draftUpdatedAt: at,
+          draftUpdatedBy: user.id,
+        })
+        .where(eq(pgBuilderTemplateOverride.templateId, templateId));
+      return { aviso: parsed.aviso, ok: true, rev: String(at.getTime()) };
+    });
   } catch (error) {
     console.error("[templates] falha ao salvar o rascunho:", error);
     return { error: "Não foi possível salvar o rascunho.", ok: false };
   }
-  return { aviso: parsed.aviso, ok: true };
+}
+
+/**
+ * O editor pergunta de tempos em tempos (e ao voltar para a aba) se há versão mais nova que a `rev` dele. Sem
+ * mudança, responde só a versão; com mudança, também o site, que o editor junta com o que tem.
+ */
+export async function latestTemplateDraft(
+  templateId: string,
+  rev: string
+): Promise<
+  { ok: true; rev: string; site?: Site } | { error: string; ok: false }
+> {
+  const user = await getTemplateEditor();
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
+  if (!getTemplate(templateId)) {
+    return { error: "Template não encontrado.", ok: false };
+  }
+  try {
+    // Só a data primeiro: na maioria das vezes nada mudou e o site (grande) não precisa vir.
+    const [head] = await db
+      .select({ at: pgBuilderTemplateOverride.draftUpdatedAt })
+      .from(pgBuilderTemplateOverride)
+      .where(eq(pgBuilderTemplateOverride.templateId, templateId));
+    if (head?.at && String(head.at.getTime()) === rev) return { ok: true, rev };
+    const state = await readTemplateDraftState(templateId);
+    if (state.rev === rev || !state.site) return { ok: true, rev };
+    return { ok: true, rev: state.rev, site: state.site };
+  } catch (error) {
+    console.error("[templates] falha ao ler o rascunho:", error);
+    return { error: "Não foi possível ler o rascunho.", ok: false };
+  }
 }
 
 /**

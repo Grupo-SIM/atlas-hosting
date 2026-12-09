@@ -4,7 +4,7 @@ import {
   type SiteTemplate,
   siteSchema,
 } from "@repo/site-builder";
-import { isNotNull } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { pgBuilderTemplateOverride } from "@/lib/db/schema";
 
@@ -76,4 +76,48 @@ export async function getEffectiveTemplate(
   if (!base) return undefined;
   const override = (await getTemplateOverrides())[id];
   return override ? { ...base, site: override } : base;
+}
+
+/** Colunas do rascunho e da versão publicada de um template (ver `draftRev` e `latestTemplateSite`). */
+export const DRAFT_COLUMNS = {
+  at: pgBuilderTemplateOverride.draftUpdatedAt,
+  content: pgBuilderTemplateOverride.content,
+  draft: pgBuilderTemplateOverride.draftContent,
+};
+
+interface DraftRow {
+  at: Date | null;
+  content: unknown;
+  draft: unknown;
+}
+
+/**
+ * Versão do rascunho do modo Dev (`rev` do editor): o instante do último salvamento, em ms; `""` sem rascunho (nunca
+ * editado, publicado ou descartado). Muda a cada salvamento, de qualquer pessoa.
+ */
+export const draftRev = (row: DraftRow | undefined) =>
+  row?.draft != null && row.at ? String(row.at.getTime()) : "";
+
+/** O que o editor do template mostra: o rascunho; sem ele, a versão publicada; sem ela, o template do código. */
+export function latestTemplateSite(
+  templateId: string,
+  row: DraftRow | undefined
+): Site | null {
+  for (const v of [row?.draft, row?.content]) {
+    if (v == null) continue;
+    const parsed = siteSchema.safeParse(v);
+    if (parsed.success) return parsed.data;
+  }
+  return getTemplate(templateId)?.site ?? null;
+}
+
+/** O site do editor do template e a versão dele, lidos juntos (uma leitura só: nunca um site de uma versão e a `rev` de outra). */
+export async function readTemplateDraftState(
+  templateId: string
+): Promise<{ rev: string; site: Site | null }> {
+  const [row] = await db
+    .select(DRAFT_COLUMNS)
+    .from(pgBuilderTemplateOverride)
+    .where(eq(pgBuilderTemplateOverride.templateId, templateId));
+  return { rev: draftRev(row), site: latestTemplateSite(templateId, row) };
 }

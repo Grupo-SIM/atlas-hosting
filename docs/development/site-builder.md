@@ -524,6 +524,20 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    template do código vale e o erro só vai para o log — a galeria nunca cai. Migration (histórico, substituída pela 0016): `frontend/drizzle/0014_template_overrides.sql`
    (a pasta `frontend/drizzle` está no `.gitignore`: o arquivo não vai no commit, então passe-o a quem aplica).
 
+   **Várias pessoas no mesmo template** (`model/site-merge.ts`): o editor manda o site inteiro, então sem regra quem salvava
+   por último apagava o que os outros tinham feito (e na edição seguinte dos outros a alteração dele sumia: "volta para o
+   estado de antes"). A versão do rascunho é `draft_updated_at` em ms (`draftRev`; `""` sem rascunho). A página lê o site e a
+   versão numa consulta só (`readTemplateDraftState`) e passa `initialRev` ao `SiteEditor`; cada salvamento manda a `rev` em
+   que se baseou (`saveTemplateDraft`, em transação com `FOR UPDATE`): outra pessoa salvou depois → nada é gravado e volta
+   `conflito: { rev, site }`. O editor junta (`rebase` → `mergeSites(base, meu, deles)`, de 3 vias: objetos chave por chave,
+   listas com `id` item por item, o resto vale o deste editor; excluído de um lado e alterado do outro fica) e salva de novo.
+   `onPull` (rota `templates/[id]/latest`) busca a versão nova ao abrir (a página pode vir do cache do Voltar), ao voltar para
+   a aba e a cada 10 s, e cada pessoa vê o que as outras fazem. Cuidados do editor: um salvamento por vez (`saveRun`); `rev`
+   e `savedRef` mudam sempre juntos; o desfazer/refazer recebe as junções que vieram depois do estado (`catchUp`); edição
+   feita em cima do site de antes de uma junção (envio de imagem que terminou depois) é reconhecida por `madeBefore` e
+   juntada de novo; a cópia do navegador guarda a base (`readDraftBase`) e "Recuperar" junta em vez de sobrescrever. Editor
+   aberto antes desta regra (sem `rev`) grava como antes. Sites de clientes não passam `initialRev` (salvam como sempre).
+
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,
    `wordpressSourceId`). Ficam **fora** de `listTemplates` e só aparecem, na aba "Importados do WordPress" de `/novo`, para quem tem a

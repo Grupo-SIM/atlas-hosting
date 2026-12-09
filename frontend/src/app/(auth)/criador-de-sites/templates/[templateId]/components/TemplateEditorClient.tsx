@@ -35,6 +35,7 @@ import {
 import {
   discardTemplateDraft,
   publishTemplateDraft,
+  type TemplateDraftSave,
 } from "../../../template-actions";
 
 /** Guarda se a faixa do modo Dev está recolhida. */
@@ -48,6 +49,7 @@ const DEVBAR_KEY = "atlas:devbar-collapsed";
 export default function TemplateEditorClient({
   hasDraft: initialDraft,
   hasPublished: initialPublished,
+  initialRev,
   initialSite,
   originalSite,
   templateId,
@@ -57,6 +59,8 @@ export default function TemplateEditorClient({
   hasDraft: boolean;
   /** Já existe uma versão publicada (diferente do template do código). */
   hasPublished: boolean;
+  /** Versão do rascunho de `initialSite` (várias pessoas editam o mesmo template: o editor junta o que cada uma salva). */
+  initialRev?: string;
   initialSite: Site;
   /** Template do código, para "Restaurar original". */
   originalSite: Site;
@@ -218,12 +222,24 @@ export default function TemplateEditorClient({
         basePath={`/criador-de-sites/templates/${templateId}`}
         elementLibrary={elements}
         exitHref="/criador-de-sites/novo"
+        initialRev={initialRev}
         initialSite={initialSite}
         library={library}
         onLoadShorts={loadShorts}
         onLoadVideos={loadChannelVideos}
         onLoadWidgets={loadWidgetsData}
         onPreviewImage={previewEditorImage}
+        onPull={async rev => {
+          const result = await postEditorJson<{
+            ok: true;
+            rev: string;
+            site?: Site;
+          }>(`/api/site-builder/templates/${templateId}/latest`, { rev });
+          if (!result.ok) return null;
+          // Outra pessoa salvou (rascunho novo) ou publicou/descartou (sem rascunho).
+          if (result.site) setHasDraft(result.rev !== "");
+          return result;
+        }}
         onResolveChannel={async input => {
           try {
             const result = await resolveYoutubeChannel(input);
@@ -233,11 +249,11 @@ export default function TemplateEditorClient({
             throw new Error(friendlyError(error));
           }
         }}
-        onSave={async site => {
+        onSave={async (site, _sync, rev) => {
           // Rota de endereço fixo: continua salvando mesmo com o editor aberto desde antes de um deploy.
-          const result = await postEditorJson<{ aviso?: string; ok: true }>(
+          const result = await postEditorJson<TemplateDraftSave>(
             `/api/site-builder/templates/${templateId}/draft`,
-            { content: site }
+            { content: site, rev }
           );
           if (result.ok) setHasDraft(true);
           return result;

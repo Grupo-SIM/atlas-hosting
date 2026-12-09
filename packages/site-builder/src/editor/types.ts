@@ -11,8 +11,18 @@ export type SaveResult =
       ok: true;
       /** O servidor consertou algo inválido antes de gravar (ex.: um estilo com `;`): o editor avisa o quê. */
       aviso?: string;
+      /** Versão gravada agora (editor com `initialRev`, ex.: o do template no modo Dev): vai no próximo salvamento. */
+      rev?: string;
     }
-  | { error: string; ok: false };
+  | {
+      /**
+       * Outra pessoa salvou depois da versão que este editor mandou: nada foi gravado. Vem o site de agora e a versão
+       * dele; o editor junta com o que fez (`mergeSites`) e salva de novo.
+       */
+      conflito?: { rev: string; site: Site };
+      error: string;
+      ok: false;
+    };
 
 export type ChangeKind = "Editado" | "Novo" | "Oculto" | "Removido" | "Tema";
 

@@ -9,7 +9,10 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/** Salvamento do rascunho de um template (modo Dev), num endereço fixo como o dos sites. */
+/**
+ * Salvamento do rascunho de um template (modo Dev), num endereço fixo como o dos sites. `rev`: a versão em que o editor
+ * se baseou (outra pessoa salvou depois dela → nada é gravado e volta o rascunho de agora para juntar).
+ */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ templateId: string }> }
@@ -17,11 +20,12 @@ export async function POST(
   if (!isSameOrigin(request.headers)) return forbiddenOrigin();
   if (!(await hasSession())) return sessionExpired();
   const { templateId } = await params;
-  let body: { content?: unknown };
+  let body: { content?: unknown; rev?: unknown };
   try {
     body = await request.json();
   } catch {
     return badRequest("Pedido inválido.");
   }
-  return Response.json(await saveTemplateDraft(templateId, body.content));
+  const rev = typeof body.rev === "string" ? body.rev : undefined;
+  return Response.json(await saveTemplateDraft(templateId, body.content, rev));
 }

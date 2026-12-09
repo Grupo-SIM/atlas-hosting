@@ -7,7 +7,9 @@ const inserted: {
   values?: Record<string, unknown>;
 }[] = [];
 const updates: Record<string, unknown>[] = [];
-let draftRow: { draft: unknown } | undefined;
+let draftRow:
+  | { at?: Date | null; content?: unknown; draft: unknown }
+  | undefined;
 
 mock.module("next/cache", () => ({ revalidatePath: () => undefined }));
 mock.module("@/lib/site-builder/access", () => ({
@@ -29,6 +31,13 @@ mock.module("@/lib/db", () => {
     },
   });
   const tx = {
+    // Garante a linha antes do FOR UPDATE (salvamento do rascunho).
+    insert: () => ({
+      values: (values: Record<string, unknown>) => {
+        inserted.push({ values });
+        return { onConflictDoNothing: () => Promise.resolve() };
+      },
+    }),
     select: () => ({ from: () => ({ where: rows }) }),
     update,
   };
@@ -75,22 +84,63 @@ describe("saveTemplateDraft", () => {
     const r = await saveTemplateDraft("margem", site());
     expect(r.ok).toBe(false);
     expect(inserted).toHaveLength(0);
+    expect(updates).toHaveLength(0);
   });
 
   test("grava só o rascunho: a versão publicada (content) nunca é tocada", async () => {
     const r = await saveTemplateDraft("margem", site());
     expect(r.ok).toBe(true);
-    const [entry] = inserted;
-    expect(Object.keys(entry?.values ?? {})).toContain("draftContent");
-    expect(Object.keys(entry?.values ?? {})).not.toContain("content");
-    expect(Object.keys(entry?.conflict ?? {})).not.toContain("content");
-    expect(Object.keys(entry?.conflict ?? {})).toContain("draftContent");
+    expect(inserted[0]?.values).toEqual({ templateId: "margem" });
+    const [u] = updates;
+    expect(Object.keys(u ?? {})).toContain("draftContent");
+    expect(Object.keys(u ?? {})).not.toContain("content");
+    // A versão nova é o instante gravado.
+    const at = u?.draftUpdatedAt as Date | undefined;
+    expect(r.ok && r.rev).toBe(String(at?.getTime()));
   });
 
   test("template inexistente e conteúdo inválido são recusados", async () => {
     expect((await saveTemplateDraft("nao-existe", site())).ok).toBe(false);
     expect((await saveTemplateDraft("margem", { lixo: true })).ok).toBe(false);
     expect(inserted).toHaveLength(0);
+    expect(updates).toHaveLength(0);
+  });
+});
+
+describe("várias pessoas no mesmo template", () => {
+  test("outra pessoa salvou depois da versão do editor: nada é gravado e volta o rascunho de agora", async () => {
+    const deles = { ...site(), name: "Rascunho de outra pessoa" };
+    draftRow = { at: new Date(5000), content: null, draft: deles };
+    const r = await saveTemplateDraft("margem", site(), "1000");
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.conflito?.rev).toBe("5000");
+    expect(r.conflito?.site.name).toBe("Rascunho de outra pessoa");
+    expect(updates).toHaveLength(0);
+  });
+
+  test("na versão de agora grava, e a versão nova vem sempre depois da anterior", async () => {
+    const at = new Date(Date.now() + 60_000);
+    draftRow = { at, content: null, draft: site() };
+    const r = await saveTemplateDraft("margem", site(), String(at.getTime()));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(Number(r.rev)).toBeGreaterThan(at.getTime());
+  });
+
+  test("publicado ou descartado (sem rascunho): a versão é vazia e volta a versão publicada", async () => {
+    const publicado = { ...site(), name: "Publicado" };
+    draftRow = { at: null, content: publicado, draft: null };
+    const r = await saveTemplateDraft("margem", site(), "5000");
+    expect(!r.ok && r.conflito?.rev).toBe("");
+    expect(!r.ok && r.conflito?.site.name).toBe("Publicado");
+    expect((await saveTemplateDraft("margem", site(), "")).ok).toBe(true);
+  });
+
+  test("editor aberto antes desta regra (sem versão) grava como antes", async () => {
+    draftRow = { at: new Date(5000), content: null, draft: site() };
+    expect((await saveTemplateDraft("margem", site())).ok).toBe(true);
+    expect(updates).toHaveLength(1);
   });
 });
 
