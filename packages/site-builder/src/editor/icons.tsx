@@ -295,6 +295,10 @@ const nodes: Record<string, Node> = {
     ["rect", { height: "18", rx: "2", width: "18", x: "3", y: "3" }],
     ["path", { d: "M9 3v18" }],
   ],
+  "panel-top": [
+    ["rect", { height: "18", rx: "2", width: "18", x: "3", y: "3" }],
+    ["path", { d: "M3 9h18" }],
+  ],
   pencil: [
     [
       "path",

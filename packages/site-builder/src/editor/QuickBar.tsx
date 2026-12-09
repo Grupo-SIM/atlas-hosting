@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -946,6 +947,7 @@ export function QuickBar({
   onLayer,
   onOpenPanel,
   onPickLayer,
+  onRefit,
   onStyle,
   posts,
   resolve,
@@ -972,12 +974,14 @@ export function QuickBar({
     patch: Record<string, string | number | undefined>,
     what: string
   ) => void;
-  /** Fecha a barra (tira a seleção do item). */
+  /** Esconde a barra (a seleção continua: o item segue editável no painel da direita). */
   onClose: () => void;
   onLayer: (op: LayerOp) => void;
   /** Painéis em gaveta (tablet/celular): abre o painel "Editar" com o item. Sem isso, o painel já está ao lado. */
   onOpenPanel?: () => void;
   onPickLayer: (blockId: string, path: string, label: string) => void;
+  /** A barra abriu ou fechou o "Mais": reencaixa e reposiciona (`fitQuickBar`). */
+  onRefit?: () => void;
   onStyle: (
     patch: Record<string, string | number | undefined>,
     what: string
@@ -1030,12 +1034,34 @@ export function QuickBar({
       ? resolve(style.background)
       : liveColors?.background;
 
+  // Barra maior que o canvas: o que não cabe fica atrás do "Mais" (`fitQuickBar`), que expande a barra.
+  const [open, setOpen] = useState(false);
+  const refit = useRef(onRefit);
+  refit.current = onRefit;
+  const opened = useRef(open);
+  useLayoutEffect(() => {
+    if (opened.current === open) return;
+    opened.current = open;
+    refit.current?.();
+  }, [open]);
+  const moreBtn = (
+    <button
+      aria-expanded={open}
+      className="sbq-btn sbq-more"
+      onClick={() => setOpen(o => !o)}
+      title={open ? "Mostrar menos opções" : "Mostrar todas as opções"}
+      type="button"
+    >
+      <Icon name="more-horizontal" size={14} />
+      {open ? "Menos" : "Mais"}
+    </button>
+  );
   const closeBtn = (
     <button
-      aria-label="Fechar"
+      aria-label="Esconder a barra"
       className="sbq-close"
       onClick={onClose}
-      title="Fechar (tira a seleção)"
+      title="Esconder a barra (o item continua selecionado; o botão da barra, no topo do canvas, mostra de novo)"
       type="button"
     >
       <Icon name="x" size={14} />
@@ -1045,7 +1071,7 @@ export function QuickBar({
   // Vários itens juntos: a barra só agrupa e posiciona (cor e fonte continuam item por item).
   if (arrange.count > 1)
     return (
-      <div className="sbq-bar" ref={barRef}>
+      <div className="sbq-bar" data-open={open ? "" : undefined} ref={barRef}>
         <span className="sbq-note">
           {arrange.grouped ? "Grupo" : "Selecionados"}: {arrange.count} itens
         </span>
@@ -1100,12 +1126,13 @@ export function QuickBar({
           Excluir
         </button>
         <ArrangeMenu arrange={arrange} />
+        {moreBtn}
         {closeBtn}
       </div>
     );
 
   return (
-    <div className="sbq-bar" ref={barRef}>
+    <div className="sbq-bar" data-open={open ? "" : undefined} ref={barRef}>
       {isMedia ? (
         media ? (
           <MediaMenu key={media.value} media={media} />
@@ -1371,6 +1398,7 @@ export function QuickBar({
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />
       <ArrangeMenu arrange={arrange} />
       <LayersMenu layers={layers} onLayer={onLayer} onPick={onPickLayer} />
+      {moreBtn}
       {closeBtn}
     </div>
   );

@@ -144,6 +144,7 @@ import {
   type QuickMedia,
   type QuickSocial,
 } from "./QuickBar.js";
+import { fitQuickBar } from "./quick-fit.js";
 import {
   applyMedia,
   type MediaTarget,
@@ -319,6 +320,8 @@ const accessMessage = (role: AccessRole, denied: SitePermission[]) =>
 const POSTS_ONLY_MESSAGE =
   "Nesta conta você só pode criar e editar posts. O resto do site é editado pela conta principal.";
 const PANELS_KEY = "sbe:panels";
+/** Barra de opções do item selecionado escondida ("off"), pelo X dela ou pelo botão no topo do canvas. */
+const QUICKBAR_KEY = "sbe:quickbar";
 const PANEL_MIN = 200;
 /**
  * Layout do editor pela largura dele: `dock` = painéis ao lado do site; `overlay` (tablet) = painéis viram gavetas por
@@ -1112,6 +1115,19 @@ export function SiteEditor({
   const justDragged = useRef(false);
   // Ferramentas como no Figma: seta (V) seleciona e edita; mãozinha (H, ou Espaço segurado) só movimenta a tela.
   const [tool, setTool] = useState<"hand" | "select">("select");
+  /**
+   * Barra de opções do item selecionado ligada. Esconder (X da barra ou botão no topo do canvas) não tira a seleção: o
+   * item continua editável no painel da direita. Fica guardado no navegador.
+   */
+  const [quickOn, setQuickOn] = useState(true);
+  useEffect(() => {
+    setQuickOn(browserStore().getItem(QUICKBAR_KEY) !== "off");
+  }, []);
+  const showQuickBar = (on: boolean) => {
+    setQuickOn(on);
+    if (on) browserStore().removeItem(QUICKBAR_KEY);
+    else browserStore().setItem(QUICKBAR_KEY, "off");
+  };
   const [spaceHeld, setSpaceHeld] = useState(false);
   const handActive = tool === "hand" || spaceHeld;
   const inlineEdit = useRef<InlineEdit | null>(null);
@@ -1868,6 +1884,8 @@ export function SiteEditor({
     const r = many
       ? { ...many, bottom: many.top + many.height }
       : target.getBoundingClientRect();
+    // Na largura do canvas: o que não cabe fica atrás do "Mais" da barra.
+    fitQuickBar(bar, Math.max(120, c.width - 8));
     const bw = bar.offsetWidth;
     const bh = bar.offsetHeight;
     let top = r.top - bh - 8;
@@ -7522,6 +7540,21 @@ export function SiteEditor({
               <Icon name="hand" size={15} />
             </button>
           </div>
+          <div className="sbe-tools sbe-tools-bar">
+            <button
+              aria-pressed={quickOn}
+              className={quickOn ? "sbe-ibtn on" : "sbe-ibtn"}
+              onClick={() => showQuickBar(!quickOn)}
+              title={
+                quickOn
+                  ? "Esconder a barra de opções do item selecionado (a seleção continua; edite pelo painel da direita)"
+                  : "Mostrar a barra de opções do item selecionado"
+              }
+              type="button"
+            >
+              <Icon name="panel-top" size={15} />
+            </button>
+          </div>
           <div style={{ display: "flex", flexShrink: 0, gap: 2 }}>
             <button
               className="sbe-ibtn"
@@ -7922,7 +7955,7 @@ export function SiteEditor({
           </button>
         </div>
 
-        {quick ? (
+        {quick && quickOn ? (
           <QuickBar
             arrange={arrange}
             barRef={el => {
@@ -7944,7 +7977,12 @@ export function SiteEditor({
             liveColors={quick.live}
             liveText={quick.liveText}
             media={quick.media}
-            onClose={() => select(null)}
+            onClose={() => {
+              showQuickBar(false);
+              flash(
+                "Barra de opções escondida — o item continua selecionado. Para ela voltar, use o botão da barra no topo do canvas."
+              );
+            }}
             onEffect={(patch, what) => {
               const path = quick.effectPath;
               // "Círculo" numa imagem ou vídeo: deixa a moldura quadrada, senão sai uma elipse (e sobra o retângulo).
@@ -8001,6 +8039,7 @@ export function SiteEditor({
               selectElement(blockId, path, label);
               revealInCanvas(blockId, path);
             }}
+            onRefit={paintQuick}
             onStyle={applyStyle}
             posts={(() => {
               const src = postSourceOf(selected);

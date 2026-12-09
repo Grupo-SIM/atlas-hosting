@@ -782,6 +782,12 @@ Chrome headless em 390/820/1280/1440 px.
   de dentro de um parágrafo continua. Com edição de texto no canvas aberta, `mousedown` em botão da barra faz
   `preventDefault` (`keepInlineEdit`): sem isso o `blur` encerrava a edição, a barra pulava de lugar antes do `mouseup` e
   o primeiro clique se perdia.
+- `QuickBar` maior que o canvas: `paintQuick` chama `fitQuickBar` (`editor/quick-fit.ts`), que mede a largura natural
+  de cada botão (`data-measure`), esconde os que não cabem numa linha (`data-over`) e mostra o "Mais" (`.sbq-more`,
+  `data-overflow`); aberta (`data-open`), a barra mostra todos, em mais de uma linha. A conta é a `planQuickFit`
+  (testada) e só é refeita quando a largura, o aberto/fechado ou o conteúdo mudam. O X da barra só a esconde
+  (`quickOn`, `sbe:quickbar` no `localStorage`), sem tirar a seleção; o botão `panel-top` ao lado das ferramentas
+  (seta/mão) liga e desliga.
 - Mover livre (`editor/free-move.ts`): no canvas, segurar e arrastar qualquer item muda `translate: Xpx Ypx` no estilo do bloco (`style`) ou do elemento (`elStyles`), sem mexer no fluxo. Encaixa nas bordas/centros vizinhos (guias rosa; Alt desliga), Shift trava o eixo, setas empurram 1 px (Shift 10 px); o painel "Posição" tem X/Y e "Voltar ao lugar original". Só vale em tela larga (`translateCss`: `@media (min-width:861px)`; `.sb-narrow` zera). Texto em linha ganha `display:inline-block` junto, senão o `translate` não vale. Desktop apenas: o arrasto fica desligado no preview de tablet/celular.
 - Coluna lateral do `newsFeed` (portal, anúncios ligados): desenha até `SIDE_FIT_MAX` (12) laterais
   (`sideAdKeys`: `side`, `side2`, `side3`, depois espaços `side4`…) dentro de `.sb-news-sideads`, que ocupa só a altura que
