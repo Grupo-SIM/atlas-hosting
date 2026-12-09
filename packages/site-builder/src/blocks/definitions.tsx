@@ -8,11 +8,17 @@ import {
   adItemFields,
   adItemsSchema,
   adsEnabled,
+  COLUMN_ACCEPTS,
+  columnOffset,
+  freeAdShows,
+  freeSpot,
   postAdHasMedia,
   postAdsRule,
   SIDE_FIT_MAX,
   sideAdCount,
   sideAdKeys,
+  squareAccepts,
+  underSideFlow,
 } from "./ads.js";
 import { areaflixBlocks } from "./areaflix.js";
 import { atlasBlocks } from "./atlas.js";
@@ -2260,14 +2266,14 @@ const newsFeed = defineBlock(
       // pequena entra aqui pela data).
       const { list, skip } = feedPosts(ctx, all, p.skip);
       // No portal, a coluna lateral com anúncios fica mais alta que poucas notícias: o feed mostra o
-      // mínimo de linhas para acompanhá-la (senão sobra um buraco ao lado). Com a coluna "continuando"
-      // sobre os blocos de baixo (`sideFlow`), ela não segura a altura e nada muda.
+      // mínimo de linhas para caber ao menos um anúncio embaixo de "mais lidas" (o retângulo, 300 × 600, pede 5).
+      // Com a coluna "continuando" sobre os blocos de baixo (`sideFlow`), ela não segura a altura e nada muda.
       const minRows =
         ctx.site.theme.variant === "portal" &&
         p.showSide === "yes" &&
         p.sideFlow !== "yes" &&
         adsEnabled(ctx)
-          ? ([0, 4, 4, 5] as const)[sideAdCount(ctx.site.theme, p.sideAds)]
+          ? ([0, 5, 4, 5] as const)[sideAdCount(ctx.site.theme, p.sideAds)]
           : 0;
       const limit = Math.max(p.limit, minRows);
       const feed = list.slice(skip, skip + limit);
@@ -2287,6 +2293,18 @@ const newsFeed = defineBlock(
       // A coluna completa sozinha com anúncios conforme a altura das notícias (com ela "continuando" sobre os blocos
       // de baixo, não há altura para medir: ficam só os escolhidos).
       const fit = adsEnabled(ctx) && p.sideFlow !== "yes";
+      // Rodízio da coluna começando depois das colunas dos blocos de cima (cada coluna com outros anúncios).
+      const offset = adsEnabled(ctx) ? columnOffset(ctx) : 0;
+      // Sem coluna lateral (nem o anúncio escolhido no lugar dela): espaço livre na coluna vazia.
+      const freeCol =
+        p.showSide === "no" &&
+        p.sideAd === "none" &&
+        !underSideFlow(ctx) &&
+        freeAdShows(
+          ctx,
+          Array.from({ length: SIDE_FIT_MAX }, (_, n) => freeSpot(n)),
+          COLUMN_ACCEPTS
+        );
       // No editor, clicar num número do ranking abre os campos de cor, tamanho e fonte dos números.
       const rankField =
         ctx.mode === "edit"
@@ -2388,11 +2406,12 @@ const newsFeed = defineBlock(
                         key={ad.spot ?? ad.slot}
                       >
                         <AdBox
+                          accepts={COLUMN_ACCEPTS}
                           ctx={ctx}
                           items={n === 0 ? p.adItems : []}
                           label="Publicidade"
                           link={n === 0 ? p.adLink : ""}
-                          offset={n}
+                          offset={offset + n}
                           seconds={p.adSeconds}
                           size="side"
                           slot={ad.slot}
@@ -2405,6 +2424,7 @@ const newsFeed = defineBlock(
               ) : (
                 sideAdKeys(sideCount).map((ad, n) => (
                   <AdBox
+                    accepts={COLUMN_ACCEPTS}
                     ctx={ctx}
                     items={n === 0 ? p.adItems : []}
                     key={ad.slot}
@@ -2429,6 +2449,40 @@ const newsFeed = defineBlock(
                 size="square"
                 slot={p.sideAd}
               />
+            </div>
+          ) : null}
+          {freeCol ? (
+            // Sem "mais lidas", a coluna da direita vazia vira espaço livre: retângulos ou quadrados, quantos couberem
+            // ao lado das notícias (como os anúncios de baixo da coluna lateral).
+            <div
+              className="sb-news-sidecol"
+              data-ads={String(sideCount)}
+              data-fit=""
+              data-free=""
+            >
+              <div className="sb-news-sideads">
+                <div className="sb-news-sideads-in">
+                  {Array.from({ length: SIDE_FIT_MAX }, (_, n) => (
+                    <div
+                      className="sb-news-sidead"
+                      data-extra={n > 0 ? "" : undefined}
+                      key={freeSpot(n)}
+                    >
+                      <AdBox
+                        accepts={COLUMN_ACCEPTS}
+                        ctx={ctx}
+                        items={[]}
+                        label="Publicidade"
+                        link=""
+                        offset={offset + n}
+                        seconds={6}
+                        size="side"
+                        spot={freeSpot(n)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           ) : null}
           {p.moreLabel && extra.length > 0 ? (
@@ -2643,6 +2697,9 @@ const shortVideos = defineBlock(
               ? `${SHORT_SOURCE_LABELS[p.source].split(" · ")[0]}: falta conectar a conta (veja "Como funciona" no painel). Por enquanto aparecem os vídeos colados no painel.`
               : "";
       if (items.length === 0 && !note) return null;
+      // Coluna da direita vazia ao lado do carrossel: o anúncio escolhido no painel ou, sem ele, um espaço livre — ali
+      // só cabe o quadrado (o carrossel é baixo para o retângulo).
+      const freeAccepts = squareAccepts(ctx.site.theme);
       const ad =
         p.sideAd !== "none" && adsEnabled(ctx) ? (
           <AdBox
@@ -2653,6 +2710,20 @@ const shortVideos = defineBlock(
             seconds={6}
             size="square"
             slot={p.sideAd}
+          />
+        ) : p.sideAd === "none" &&
+          !underSideFlow(ctx) &&
+          freeAdShows(ctx, [freeSpot(0)], freeAccepts) ? (
+          <AdBox
+            accepts={freeAccepts}
+            ctx={ctx}
+            items={[]}
+            label="Publicidade"
+            link=""
+            offset={columnOffset(ctx)}
+            seconds={6}
+            size="square"
+            spot={freeSpot(0)}
           />
         ) : null;
       return (

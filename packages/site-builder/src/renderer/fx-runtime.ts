@@ -7,7 +7,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * só dentro de `raiz` (miniaturas: `startSiteFx`, uma chamada por cartão em vez de várias varrendo a página).
  * Ao mudar o script, suba `FX_VERSION` (a prévia troca a versão carregada sem recarregar a página).
  */
-export const FX_VERSION = 28;
+export const FX_VERSION = 29;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -176,6 +176,11 @@ if(raf)cancelAnimationFrame(raf);
 mice.forEach(function(p){p.el.removeAttribute("data-sb-mouse");p.el.style.removeProperty("--sb-mx");p.el.style.removeProperty("--sb-my")});
 });
 }
+/* espaços com os mesmos anúncios: cada um que aparece na tela começa num anúncio diferente (página longa mostra mais
+anúncios ao mesmo tempo; só repete quando há mais espaços que anúncios). Os fora da vista (coluna sem altura) não contam. */
+var adUsed={};
+function adSeen(el){var r=el.getBoundingClientRect();if(r.width<2||r.height<2)return false;for(var p=el.parentElement;p&&p!==D.body;p=p.parentElement){if(getComputedStyle(p).overflow==="visible")continue;var c=p.getBoundingClientRect();if(!(Math.min(r.right,c.right)-Math.max(r.left,c.left)>1&&Math.min(r.bottom,c.bottom)-Math.max(r.top,c.top)>1))return false}return true}
+function adSrc(el){var m=/^(IMG|VIDEO)$/.test(el.tagName)?el:el.querySelector("img,video,iframe");return m?m.getAttribute("src")||"":""}
 D.querySelectorAll(".sb-ad[data-ads]").forEach(function(ad){
 if(ad.getAttribute("data-ad-ready"))return;
 ad.setAttribute("data-ad-ready","1");
@@ -212,7 +217,13 @@ t=setTimeout(next,v?60000:ms);
 }
 function next(){show((cur+1)%its.length)}
 its.forEach(function(el,k){var v=vid(el);if(v){v.addEventListener("ended",function(){if(cur===k)next()});v.addEventListener("loadedmetadata",function(){if(cur===k)seg(k,vms(v)-v.currentTime*1000)})}});
-show(0);
+var first=0;
+if(adSeen(ad)){var srcs=its.map(adSrc),key=srcs.slice().sort().join("|"),o=adUsed[key]||(adUsed[key]=[]),pick=-1;
+for(var k=0;k<srcs.length;k++)if(o.indexOf(srcs[k])<0){pick=k;break}
+/* todos já na tela: o que apareceu há mais tempo */
+if(pick<0)pick=Math.max(0,srcs.indexOf(o[0]));
+first=pick;var was=o.indexOf(srcs[first]);if(was>=0)o.splice(was,1);o.push(srcs[first])}
+show(first);
 off.push(function(){clearTimeout(t)});
 });
 /* carrossel de depoimentos: as setas ficam no NAV_RUNTIME (um cartão por vez); aqui passa sozinho um cartão a cada data-sec,

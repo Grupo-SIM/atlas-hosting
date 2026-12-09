@@ -1,8 +1,10 @@
 import { type CSSProperties, Fragment } from "react";
 import { z } from "zod";
-import type { Post, PostAds, Site } from "../model/index.js";
+import type { Block, Post, PostAds, Site } from "../model/index.js";
 import {
+  type AdFormat,
   adManagerOf,
+  isFreeSlot,
   managerSlotId,
   postSlotId,
   slotMedia,
@@ -229,11 +231,137 @@ export const sideAdKeys = (
           : { slot: "side3" as const, spot: `side${n + 1}` }
   );
 
+/**
+ * Forma dos anúncios da coluna lateral no portal (`theme.adsSide`). A quantidade não é mais escolhida: a coluna mostra
+ * quantos couberem na altura da página (`SIDE_FIT_MAX`); o 1, 2 e 3 de antes viraram retângulo, quadrado grande e
+ * quadrado (no celular, a coluna mostra esse mesmo número, um embaixo do outro).
+ */
 export const SIDE_COUNT_OPTIONS = [
-  { label: "1 anúncio na lateral direita", value: "1" },
-  { label: "2 anúncios na lateral direita", value: "2" },
-  { label: "3 anúncios na lateral direita", value: "3" },
+  { label: "Retângulo · 300 × 600", value: "1" },
+  { label: "Quadrado grande · 300 × 300", value: "2" },
+  { label: "Quadrado · 300 × 250", value: "3" },
 ];
+
+/** A coluna da direita aceita os dois: retângulo (lateral) e quadrado; cada espaço toma a forma do anúncio dele. */
+export const COLUMN_ACCEPTS: readonly AdFormat[] = ["lateral", "quadrado"];
+
+/**
+ * Espaço onde só cabe o quadrado (ao lado dos vídeos curtos, célula vazia da vitrine). Com a lateral do portal em
+ * 300 × 250, os anúncios dela têm o mesmo tamanho e também entram.
+ */
+export const squareAccepts = (
+  theme: Record<string, string>
+): readonly AdFormat[] =>
+  theme.variant === "portal" && sideAdCount(theme, 1) === 3
+    ? ["quadrado", "lateral"]
+    : ["quadrado"];
+
+/** Nome do espaço livre `n` (0 = o 1º) de um bloco: `free`, `free2`, `free3`… */
+export const freeSpot = (n: number) => (n === 0 ? "free" : `free${n + 1}`);
+
+/** Os espaços livres (`isFreeSlot`) aparecem só no portal, com os anúncios ligados. */
+export const freeAdsOn = (ctx: RenderContext) =>
+  adsEnabled(ctx) && ctx.site.theme.variant === "portal";
+
+/**
+ * O espaço livre tem o que mostrar? No editor sempre (vazio, ele aparece para a pessoa escolher o anúncio); no site,
+ * só com anúncio — sem nada, o lugar continua vazio como antes, sem caixa nenhuma.
+ */
+export function freeAdShows(
+  ctx: RenderContext,
+  spots: string[],
+  accepts: readonly AdFormat[]
+): boolean {
+  if (!freeAdsOn(ctx)) return false;
+  if (ctx.mode === "edit") return true;
+  const m = adManagerOf(ctx.site.theme);
+  const place = adPlaceOf(ctx);
+  const blockId = ctx.blockId;
+  if (!(m && place && blockId)) return false;
+  return spots.some(spot =>
+    slotMedia(m, managerSlotId(place, blockId, spot), accepts).items.some(i =>
+      SAFE_SRC.test(i.src)
+    )
+  );
+}
+
+/** Quantos espaços de coluna cada bloco pode ter (para os de baixo começarem o rodízio depois deles). */
+const FREE_CAPACITY: Record<string, number> = {
+  mosaic: 2,
+  newsFeed: SIDE_FIT_MAX,
+  shortVideos: 1,
+};
+
+/** A lista de blocos (da página, do layout ou de dentro de outro bloco) em que o bloco está. */
+function siblingsOf(list: Block[], id: string): Block[] | null {
+  if (list.some(b => b.id === id)) return list;
+  for (const b of list) {
+    const inner = b.children?.length ? siblingsOf(b.children, id) : null;
+    if (inner) return inner;
+  }
+  return null;
+}
+
+/** A lista de blocos em que o bloco que está sendo desenhado está (página, layout de categoria ou de post). */
+function blockSiblings(ctx: RenderContext): Block[] | null {
+  const id = ctx.blockId;
+  if (!id) return null;
+  const { site } = ctx;
+  for (const list of [
+    ...site.pages.map(p => p.blocks),
+    site.categoryLayout,
+    site.postLayout,
+  ]) {
+    const sibs = siblingsOf(list ?? [], id);
+    if (sibs) return sibs;
+  }
+  return null;
+}
+
+/**
+ * O bloco fica embaixo da coluna lateral de um feed que "continua ao lado dos blocos de baixo" (`sideFlow`)? Essa
+ * coluna já ocupa a direita dele (até o próximo feed): ali não entra espaço livre, senão um ficaria por cima do outro.
+ */
+export function underSideFlow(ctx: RenderContext): boolean {
+  const sibs = blockSiblings(ctx);
+  const at = sibs?.findIndex(b => b.id === ctx.blockId) ?? -1;
+  if (!sibs || at < 0) return false;
+  for (let i = at - 1; i >= 0; i--) {
+    const b = sibs[i];
+    if (!b || b.hidden || b.type !== "newsFeed") continue;
+    return b.props.showSide !== "no" && b.props.sideFlow === "yes";
+  }
+  return false;
+}
+
+/**
+ * Os itens do bloco que a pessoa excluiu no editor (ficam ocultos: `display: none` no estilo do elemento), pelo
+ * caminho (`"1.3"` = 3º filho da 1ª caixa do bloco). Um item oculto deixa o lugar dele vazio.
+ */
+export function hiddenPaths(ctx: RenderContext): Set<string> {
+  const block = blockSiblings(ctx)?.find(b => b.id === ctx.blockId);
+  return new Set(
+    Object.entries(block?.elStyles ?? {})
+      .filter(([, st]) => st?.display === "none")
+      .map(([path]) => path)
+  );
+}
+
+/**
+ * Onde começa o rodízio dos espaços de coluna de um bloco: depois dos espaços dos blocos de cima. Assim, a coluna de
+ * um feed mais abaixo mostra outros anúncios, e não os mesmos da coluna de cima (o script do site ainda faz cada
+ * espaço que aparece na tela começar num anúncio diferente).
+ */
+export function columnOffset(ctx: RenderContext): number {
+  const sibs = blockSiblings(ctx);
+  if (!sibs) return 0;
+  let n = 0;
+  for (const b of sibs) {
+    if (b.id === ctx.blockId) return n;
+    n += FREE_CAPACITY[b.type] ?? 0;
+  }
+  return 0;
+}
 
 export type AdSize = "banner" | "side" | "square";
 
@@ -570,6 +698,7 @@ export function hasAdSlot(
  * Sem itens: some no site; no editor mostra um espaço reservado.
  */
 export function AdBox({
+  accepts,
   adName,
   ctx,
   items,
@@ -581,6 +710,12 @@ export function AdBox({
   slot,
   spot,
 }: {
+  /**
+   * Formatos que o espaço aceita (vazio = só o do `size`). Na coluna da direita (`COLUMN_ACCEPTS`) o espaço toma a
+   * forma do anúncio dele: retângulo ou quadrado. Espaço livre sem tipo mostra os anúncios desses formatos que já
+   * aparecem na página (`slotAds`).
+   */
+  accepts?: readonly AdFormat[];
   ctx: RenderContext;
   items: AdItem[];
   label: string;
@@ -616,11 +751,18 @@ export function AdBox({
     !isPostAdKey(key) && place && ctx.blockId
       ? adSpotId(place, ctx.blockId, spot ?? key)
       : undefined;
-  const name = isPostAdKey(key)
-    ? POST_AD_NAMES[key]
-    : spotId
-      ? SPOT_SIZE_NAMES[size]
-      : AD_NAMES[key];
+  const ownFormat: AdFormat =
+    size === "banner" ? "faixa" : size === "side" ? "lateral" : "quadrado";
+  const acc: readonly AdFormat[] = accepts?.length ? accepts : [ownFormat];
+  const free = Boolean(spot && isFreeSlot(`:${spot}`));
+  // Atributos para o modal Anúncios: o formato do espaço (a classe muda com a forma do anúncio) e o que ele aceita.
+  const formatAttrs =
+    acc.length > 1 || free
+      ? {
+          "data-ad-accepts": acc.length > 1 ? acc.join(" ") : undefined,
+          "data-ad-format": ownFormat,
+        }
+      : {};
   // Gerenciador de anúncios (modal Anúncios): o espaço é o lugar (as categorias juntas) + o bloco + a posição.
   const manager = adManagerOf(ctx.site.theme);
   const mPlace = isPostAdKey(key) ? AD_PLACE_POSTS : adPlaceOf(ctx);
@@ -637,6 +779,7 @@ export function AdBox({
         data-ad-key={key}
         data-ad-slot={slotId}
         data-ad-spot={spotId}
+        {...formatAttrs}
       >
         <div className="sb-ad-box">
           <div className="sb-ad-ph">
@@ -651,15 +794,31 @@ export function AdBox({
   let here: AdItem[];
   let baseLink: string;
   let secs: number;
+  /** Forma da caixa: a do `size`, ou a do anúncio quando a coluna aceita retângulo e quadrado. */
+  let shape = size;
   const ownSpot =
     !manager && spotId ? adSpots(ctx.site.theme)[spotId] : undefined;
   if (manager) {
     // Os anúncios do espaço: o avulso dele ou os do tipo, se alternando (só os que valem nesta página).
-    const own = slotId ? slotMedia(manager, slotId) : { items: [], seconds: 6 };
+    const own = slotId
+      ? slotMedia(manager, slotId, acc)
+      : { format: null, items: [], seconds: 6 };
     all = own.items.filter(i => SAFE_SRC.test(i.src));
     here = all;
     baseLink = "";
     secs = own.seconds;
+    if (
+      size === "side" &&
+      own.format === "quadrado" &&
+      acc.includes("quadrado")
+    )
+      shape = "square";
+  } else if (free) {
+    // Espaço livre só existe no gerenciador: no modelo antigo fica vazio (no editor, o espaço reservado).
+    all = [];
+    here = [];
+    baseLink = "";
+    secs = seconds;
   } else if (ownSpot) {
     // Mídia só deste espaço (modal Anúncios → "Cada espaço").
     all = ownSpot.items.filter(i => SAFE_SRC.test(i.src));
@@ -680,6 +839,11 @@ export function AdBox({
     baseLink = shared.link;
     secs = shared.seconds;
   }
+  const name = isPostAdKey(key)
+    ? POST_AD_NAMES[key]
+    : spotId
+      ? SPOT_SIZE_NAMES[shape]
+      : AD_NAMES[key];
   const fixed = ownSpot || manager ? "" : adName?.trim();
   const shift = here.length ? offset % here.length : 0;
   const media = [...here.slice(shift), ...here.slice(0, shift)];
@@ -759,7 +923,7 @@ export function AdBox({
   const inner =
     media.length === 0 ? (
       <div className="sb-ad-ph">
-        {manager
+        {manager || free
           ? `${name} — sem anúncio; crie um no botão “Anúncios”`
           : all.length
             ? `${fixed || name} — nenhuma mídia marcada para esta página; clique para escolher`
@@ -819,12 +983,13 @@ export function AdBox({
   );
   return (
     <div
-      className={`sb-ad sb-ad-${size}`}
+      className={`sb-ad sb-ad-${shape}`}
       data-ad-key={key}
       data-ad-slot={slotId}
       data-ad-spot={spotId}
       data-ads=""
       data-sec={Math.max(2, secs)}
+      {...formatAttrs}
     >
       {label ? <span className="sb-ad-label">{label}</span> : null}
       {linkUrl ? (

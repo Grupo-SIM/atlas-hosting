@@ -1071,7 +1071,10 @@ function blockAdKeys(
       : (AD_KEYS.slice(1, 1 + sideCount) as AdKey[]);
   return [];
 }
-/** Quantos anúncios a coluna lateral mostra: uma escolha do site inteiro, igual em todas as páginas. */
+/**
+ * Forma dos anúncios da coluna lateral (retângulo, quadrado grande ou quadrado): uma escolha do site inteiro, igual
+ * em todas as páginas. A quantidade se ajusta sozinha à altura de cada página.
+ */
 function SideCountField({
   onTheme,
   site,
@@ -1080,17 +1083,26 @@ function SideCountField({
   site: Site;
 }) {
   return (
-    <FieldInput
-      field={{
-        key: "adsSide",
-        kind: "select",
-        label:
-          "Quantos anúncios na lateral direita? (vale para todas as páginas)",
-        options: SIDE_COUNT_OPTIONS,
-      }}
-      onChange={v => onTheme({ adsSide: String(v) }, "Anúncios da lateral")}
-      value={String(sideAdCount(site.theme, 1))}
-    />
+    <>
+      <FieldInput
+        field={{
+          key: "adsSide",
+          kind: "select",
+          label: "Anúncios da lateral direita (todas as páginas)",
+          options: SIDE_COUNT_OPTIONS,
+        }}
+        onChange={v => onTheme({ adsSide: String(v) }, "Anúncios da lateral")}
+        value={String(sideAdCount(site.theme, 1))}
+      />
+      <Tip
+        items={[
+          "A quantidade se ajusta à página: numa página longa cabem mais anúncios; numa curta, menos — os que não cabem não aparecem.",
+          "Os espaços vazios do template (coluna sem “mais lidas”, ao lado dos vídeos curtos, vitrine com menos matérias, faixa de jogos sem jogos) também recebem anúncios.",
+          "Onde só cabe o quadrado, só entra o quadrado.",
+        ]}
+        label="Quantos aparecem?"
+      />
+    </>
   );
 }
 

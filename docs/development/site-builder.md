@@ -755,10 +755,27 @@ Chrome headless em 390/820/1280/1440 px.
 - Coluna lateral do `newsFeed` (portal, anúncios ligados, sem `sideFlow`): desenha até `SIDE_FIT_MAX` (6) laterais
   (`sideAdKeys`: `side`, `side2`, `side3`, depois espaços `side4`…) dentro de `.sb-news-sideads`, que ocupa só a altura que
   sobra ao lado das notícias (`flex:1 1 0` + interno `position:absolute` com `flex-wrap` em coluna e `overflow:hidden`: o que
-  não cabe vai para uma coluna fora da vista). A escolha `adsSide`/`sideAds` continua sendo o mínimo (o `minRows` estica o
-  feed); as além dela têm `data-extra` e somem em tela estreita (`sideStacked` em `renderer/portal.ts`). No gerenciador, um
+  não cabe vai para uma coluna fora da vista). O `minRows` estica o feed para caber ao menos uma lateral embaixo de "mais lidas"
+  (retângulo: 5 linhas); as além da escolha `adsSide`/`sideAds` têm `data-extra` e somem em tela estreita (`sideStacked` em `renderer/portal.ts`). No gerenciador, um
   `…:sideN` (N ≥ 2) sem tipo usa o tipo do `…:side` da mesma coluna (`columnType` em `blocks/ad-manager.ts`), com `offset`
-  para cada espaço começar num anúncio diferente.
+  para cada espaço começar num anúncio diferente. `adsSide` (1/2/3) virou a **forma** dos anúncios da coluna
+  (`SIDE_COUNT_OPTIONS`: retângulo 300×600, quadrado grande 300×300, quadrado 300×250); a quantidade é a que couber.
+- Espaço que aceita mais de um formato (`AdBox` com `accepts`; na coluna, `COLUMN_ACCEPTS` = lateral + quadrado): a caixa
+  toma a forma do que mostra (`slotMedia(...).format`: avulso ou tipo de quadrado → `sb-ad-square`). O `AdBox` marca
+  `data-ad-format` (o formato do espaço, estável — a classe muda) e `data-ad-accepts`; o `scanSlots` lê os dois para o
+  `AdSlot.accepts`, e o modal filtra os espaços por `slotAccepts` (passo 4, prévia, contagem dos formatos, editor de tipo).
+- **Espaços livres** (`…:free`, `…:free2`…; `isFreeSlot`): lugares vazios do portal que viram espaço com os anúncios
+  ligados (`freeAdsOn`) — coluna da direita do `newsFeed` com `showSide: "no"` e `sideAd: "none"` (mesmo esquema de
+  encaixe da coluna lateral, `data-free`), ao lado do `shortVideos` com `sideAd: "none"`, células vazias do `mosaic`
+  (categoria com menos de 3 posts; CSS da vitrine passou para `>a` para não pegar o anúncio) e o `scoreStrip` automático
+  sem jogos (faixa depois do `<section>`, escondida por `.sb-block:has(.sb-score)` quando o script traz jogos). Onde só
+  cabe o quadrado, `squareAccepts` (quadrado; + lateral quando `adsSide` = 3, o mesmo 300×250). Sem tipo nem avulso, o
+  `slotAds` pega os anúncios do 1º formato de `accepts` que tem tipo com espaço **no mesmo lugar** (`auto: true`); o
+  `columnOffset` faz a coluna de baixo começar o rodízio depois das de cima. Fora do gerenciador o espaço livre fica
+  vazio, e o `migrateAds` não o põe em tipo. No site publicado, sem anúncio para mostrar (`freeAdShows`), o bloco não
+  desenha nada a mais. Embaixo de um `newsFeed` com `sideFlow` (até o próximo feed, `underSideFlow`) não há espaço
+  livre: a coluna que continua já ocupa a direita. Cartão do `mosaic` excluído no editor (`display: none` no
+  `elStyles`, lido por `hiddenPaths`) também deixa a célula para o anúncio.
 - Anúncios: botão "Anúncios" na barra do editor (e no painel do tema) liga `theme.ads = "on"`; desligado, nenhum espaço aparece.
 - Botão "Vídeos" (no topo do painel esquerdo, junto das abas; no celular, na barra de abas de baixo; `editor/VideoModal.tsx`, aba "Automático" em `editor/VideoBotPanel.tsx`): lista vídeos, Shorts e lives do canal do YouTube do site (`theme.videoChannel`, JSON `{id,input,name}`) pelas playlists automáticas `UULF`/`UUSH`/`UULV`. Com **`YOUTUBE_API_KEY`** no `.env` do frontend (chave da YouTube Data API v3 no Google Cloud, restrita a essa API), vem tudo em páginas de 24 por `playlistItems.list` (1 unidade da cota por página; a cota grátis é 10 mil/dia); sem a chave, ou se a API recusar (cota, chave inválida), volta para o feed público com os 15 mais recentes (`fetchChannelVideos` em `frontend/src/lib/site-builder/youtube.ts`, rota `/api/site-builder/videos?channel=&kind=&page=`; parsers em `blocks/channel-videos.ts`). Link colado de Instagram, TikTok, Facebook, Vimeo ou `.mp4` (título e capa pelo oEmbed de YouTube/Vimeo/TikTok; Instagram e Facebook só com app aprovado pela Meta, ainda não feito). Cada vídeo vai para um ou mais lugares por `placeVideo` (`editor/video-places.ts`, puro, também usado pela IA em `colocar_video`): post (via `applyDraft`), item no topo de um bloco `shortVideos` e mídia no fim de um anúncio global ou de dentro dos posts; `videoUsage` diz onde o vídeo já está ("Está em:" no cartão). O `AdBox` desenha link de plataforma como `iframe` (`adEmbed`). **Robô de vídeos**: regras em `theme.videoBot` (JSON `{rules, seen, last}`, `editor/video-bot.ts`); o agendador interno (`lib/server/internal-scheduler.ts`, job `site-builder-video-bot`, a cada 30 min, com trava no Postgres) chama `/api/internal/site-builder/video-bot` (`Bearer CRON_SECRET`), que para cada site com regra ligada busca a 1ª página de cada lista usada, aplica `runVideoBot` numa transação com `FOR UPDATE` e republica (como a Produção de Conteúdo) quando alguma notícia sai publicada. Só vídeos com data depois do `since` da regra; cada notícia leva `origem: { em, pdc: "video:<id>" }`, o que faz o `saveSite` mesclá-la mesmo com o editor aberto (`postsQueChegaram`) e impede repetir o vídeo mesmo se o editor regravar o `theme.videoBot` antigo. Selo "Robô" na lista de posts (`PostList.tsx`).
   Bloco `adSlot` (`blocks/ads.tsx`, formato faixa/lateral/quadrado) e o `newsFeed` (prop `adItems`, abaixo de "Mais lidas") usam o

@@ -53,6 +53,7 @@ import {
   nextAdNumber,
   nextTypeNumber,
   type SlotPlace,
+  slotAccepts,
   slotPlaces,
 } from "./ad-slots.js";
 import { Tip } from "./fields.js";
@@ -545,9 +546,19 @@ export function AdsModal({
         x.pagesMode === "all" ||
         x.pages.includes(slot(id)?.place ?? slotPlace(id))
     );
+  /** Formatos que o espaço aceita, na ordem (o 1º é o dele). */
+  const acceptsOf = (sid: string) => {
+    const z = slot(sid);
+    return z ? (z.accepts ?? [z.format]) : undefined;
+  };
   const current = (sid: string, except: string | null) => {
-    const c = slotAds(m, sid, except);
+    const c = slotAds(m, sid, except, acceptsOf(sid));
     if (c.fixed) return { on: true, txt: `Fixo: ${c.fixed.name}` };
+    if (c.auto && c.format)
+      return {
+        on: true,
+        txt: `${plural(c.rotation.length, "anúncio")} de ${formatInfo(c.format).name.toLowerCase()} desta página (automático)`,
+      };
     const rot = c.rotation;
     if (rot.length === 1 && rot[0] && c.type)
       return { on: true, txt: `${rot[0].name} (${c.type.name})` };
@@ -623,9 +634,11 @@ export function AdsModal({
    */
   const presetForSlot = (sid: string): Partial<Draft> => {
     const sl = slot(sid);
-    const t = typeOfSlot(sid);
+    const c = slotAds(m, sid, null, acceptsOf(sid));
+    // Espaço livre com anúncios automáticos: o novo entra no tipo de onde eles vêm, só nesta página.
+    const t = typeOfSlot(sid) ?? (c.auto ? c.type : undefined);
     const place = sl?.place ?? slotPlace(sid);
-    if (t && !slotAds(m, sid).fixed)
+    if (t && !c.fixed)
       return {
         format: t.format,
         mode: "grupo",
@@ -880,7 +893,7 @@ export function AdsModal({
     "Revisar",
   ];
   const selType = type(d.typeId);
-  const fSlots = all.filter(z => z.format === d.format);
+  const fSlots = all.filter(z => slotAccepts(z, d.format));
   const tall = d.format === "lateral";
   const dragging = drag > 0;
   const uploadBoxStyle: CSSProperties = {
@@ -1042,7 +1055,7 @@ export function AdsModal({
   >();
   for (const z of all) {
     if (z.place !== pv) continue;
-    const same = z.format === d.format;
+    const same = slotAccepts(z, d.format);
     let mine = false;
     if (step === 4 && d.mode === "grupo" && selType)
       mine =
@@ -1360,7 +1373,9 @@ export function AdsModal({
                         }}
                       >
                         {FORMAT_INFO.map(x => {
-                          const n = all.filter(z => z.format === x.id).length;
+                          const n = all.filter(z =>
+                            slotAccepts(z, x.id)
+                          ).length;
                           return (
                             <button
                               key={x.id}
@@ -1479,7 +1494,9 @@ export function AdsModal({
                       {d.format === "quadrado" || d.format === "lateral" ? (
                         <ShapeSwitch
                           current={
-                            d.format === "quadrado"
+                            d.format === "quadrado" ||
+                            (site.theme.variant === "portal" &&
+                              sideAdCount(site.theme, 1) === 3)
                               ? "quadrado"
                               : site.theme.variant === "portal" &&
                                   sideAdCount(site.theme, 1) === 2
@@ -1489,15 +1506,22 @@ export function AdsModal({
                           onPick={pick => {
                             const format =
                               pick === "quadrado" ? "quadrado" : "lateral";
+                            // O espaço já escolhido continua quando aceita o formato novo (a coluna da direita
+                            // aceita retângulo e quadrado); o tipo, não (cada tipo é de um formato).
+                            const keep = slot(d.slotId);
                             if (format !== d.format)
-                              setDraft({
-                                avPage: null,
-                                format,
-                                pages: [],
-                                pagesMode: "all",
-                                slotId: null,
-                                typeId: null,
-                              });
+                              setDraft(
+                                keep && slotAccepts(keep, format)
+                                  ? { format, typeId: null }
+                                  : {
+                                      avPage: null,
+                                      format,
+                                      pages: [],
+                                      pagesMode: "all",
+                                      slotId: null,
+                                      typeId: null,
+                                    }
+                              );
                             const n = pick === "dois" ? "2" : "1";
                             if (
                               format === "lateral" &&
@@ -2732,13 +2756,25 @@ export function AdsModal({
             {view === "slot" && initialSlot ? (
               <SlotView
                 ads={(() => {
-                  const c = slotAds(m, initialSlot);
+                  const c = slotAds(
+                    m,
+                    initialSlot,
+                    null,
+                    acceptsOf(initialSlot)
+                  );
                   return c.fixed ? [c.fixed] : c.rotation;
                 })()}
                 loading={loading}
                 note={(() => {
-                  const c = slotAds(m, initialSlot);
+                  const c = slotAds(
+                    m,
+                    initialSlot,
+                    null,
+                    acceptsOf(initialSlot)
+                  );
                   const t = typeOfSlot(initialSlot);
+                  if (c.auto && c.type && c.format)
+                    return `Espaço livre: mostra sozinho os anúncios de ${formatInfo(c.format).name.toLowerCase()} desta página, um de cada vez. Um anúncio novo aqui entra no ${c.type.name}, só nesta página.`;
                   if (c.fixed)
                     return `Este espaço mostra um anúncio só (avulso). Um anúncio novo aqui substitui o atual. Para mostrar vários, um de cada vez, ponha várias imagens no anúncio (slide)${t ? "" : " ou junte o espaço a um tipo em “Organizar tipos de espaço”"}.`;
                   if (t)
@@ -2807,7 +2843,7 @@ export function AdsModal({
                 {FORMAT_INFO.map(x => {
                   const ads = m.ads.filter(a => a.format === x.id);
                   // Formato sem anúncio: aparece se o site tem espaço dele, com o botão para criar o primeiro.
-                  if (!(ads.length || all.some(z => z.format === x.id)))
+                  if (!(ads.length || all.some(z => slotAccepts(z, x.id))))
                     return null;
                   return (
                     <div key={x.id} style={{ marginTop: 20 }}>
@@ -3249,7 +3285,7 @@ export function AdsModal({
                     </div>
                     {places.map(p => {
                       const list = all.filter(
-                        z => z.format === te.format && z.place === p.place
+                        z => slotAccepts(z, te.format) && z.place === p.place
                       );
                       if (!list.length) return null;
                       return (
@@ -3631,8 +3667,9 @@ type Shape = "quadrado" | "retangulo" | "dois";
 
 /**
  * Troca entre o quadrado e a coluna lateral, desenhada: o retângulo alto (300 × 600) ocupa o lugar de dois quadrados
- * (300 × 300). No portal, "Retângulo" e "2 quadrados" mudam quantos anúncios a coluna da direita mostra (`adsSide`,
- * todas as páginas); nos outros temas a coluna é a do bloco, e só aparece o retângulo.
+ * (300 × 300). No portal, "Retângulo" e "2 quadrados" mudam a forma dos anúncios da coluna da direita (`adsSide`,
+ * todas as páginas; a quantidade se ajusta à altura de cada página); nos outros temas a coluna é a do bloco, e só
+ * aparece o retângulo. Com a coluna em 300 × 250 (`adsSide` 3), o "Quadrado" fica marcado: é o mesmo tamanho.
  */
 function ShapeSwitch({
   current,
@@ -3738,12 +3775,13 @@ function ShapeSwitch({
       <div style={{ marginTop: 6 }}>
         <Tip
           items={[
-            "Quadrado: dentro dos posts, ao lado do 1º parágrafo.",
-            "Retângulo: coluna da direita, um anúncio alto no lugar de dois quadrados.",
+            "Quadrado: cabe em mais lugares — colunas da direita, ao lado dos vídeos curtos, na vitrine e dentro dos posts.",
+            "Retângulo: só nas colunas da direita, um anúncio alto no lugar de dois quadrados.",
             ...(portal
               ? [
-                  "2 quadrados: a coluna da direita mostra dois anúncios menores no lugar do retângulo.",
+                  "2 quadrados: a coluna da direita mostra anúncios menores no lugar do retângulo.",
                   "Retângulo e 2 quadrados valem para a coluna da direita de todas as páginas.",
+                  "A quantidade se ajusta à página: numa longa aparecem mais anúncios; numa curta, menos.",
                 ]
               : []),
             "A imagem já enviada continua; só o enquadramento muda.",

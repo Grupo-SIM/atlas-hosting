@@ -444,3 +444,228 @@ describe("coluna lateral do feed completa a altura com anúncios", () => {
     expect(fourth.slice(0, 2000)).toContain("lat-");
   });
 });
+
+describe("espaços livres: lugares vazios do template que recebem anúncio", () => {
+  /** Home do portal com os blocos dados e um tipo de lateral (com 2 anúncios) na coluna do 1º feed. */
+  function setup(blocks: Site["pages"][number]["blocks"], adsSide = "1") {
+    const { home, site } = portal();
+    const page = site.pages.find(p => p.id === home);
+    if (!page) throw new Error("home");
+    page.blocks = blocks;
+    const s = (spot: string) => `page:${home}|${spot}`;
+    const m: AdManager = {
+      ads: [
+        ad({
+          format: "faixa",
+          id: "F1",
+          src: "https://img/faixa.png",
+          typeId: "TF",
+        }),
+        ad({ format: "lateral", id: "L1", src: "https://img/lat-um.png" }),
+        ad({ format: "lateral", id: "L2", src: "https://img/lat-dois.png" }),
+        ad({
+          format: "quadrado",
+          id: "Q1",
+          src: "https://img/quad.png",
+          typeId: "TQ",
+        }),
+      ],
+      types: [
+        {
+          format: "faixa",
+          id: "TF",
+          name: "Tipo F",
+          slots: [s("ad-0:banner")],
+        },
+        { format: "lateral", id: "T1", name: "Tipo 1", slots: [s("nf:side")] },
+        // quadrado só em outra página: não vale aqui
+        {
+          format: "quadrado",
+          id: "TQ",
+          name: "Tipo Q",
+          slots: ["page:outra|x:free"],
+        },
+      ],
+    };
+    site.theme = { ...site.theme, adManager: serializeAdManager(m), adsSide };
+    return { home, m, s, site };
+  }
+  const COL = ["lateral", "quadrado"] as const;
+
+  test("sem tipo, mostra os anúncios do formato que já aparecem na página; o extra da coluna segue o 1º", () => {
+    const { m, s } = setup([]);
+    const free = slotAds(m, s("nf2:free"), null, COL);
+    expect(free.auto).toBe(true);
+    expect(free.format).toBe("lateral");
+    expect(free.rotation.map(a => a.id)).toEqual(["L1", "L2"]);
+    // só quadrado: o tipo de quadrado não tem espaço nesta página → vazio
+    expect(slotAds(m, s("sv:free"), null, ["quadrado"]).rotation).toEqual([]);
+    // aceita a lateral (portal em 300 × 250): entra
+    expect(slotAds(m, s("sv:free"), null, ["quadrado", "lateral"]).format).toBe(
+      "lateral"
+    );
+    // espaço comum (não livre) sem tipo continua vazio
+    expect(slotAds(m, s("outro:side"), null, COL).rotation).toEqual([]);
+    // a coluna livre com o 1º num tipo: os de baixo seguem o tipo dele
+    const own: AdManager = {
+      ...m,
+      types: [
+        ...m.types,
+        { format: "quadrado", id: "TQ2", name: "Q2", slots: [s("nf2:free")] },
+      ],
+    };
+    expect(slotAds(own, s("nf2:free3"), null, COL).type?.id).toBe("TQ2");
+    expect(slotAds(own, s("nf2:free3"), null, COL).format).toBe("quadrado");
+  });
+
+  test("a conversão dos anúncios antigos não põe espaço livre em tipo nenhum", () => {
+    const { site } = setup([]);
+    const slots: AdSlot[] = [
+      {
+        format: "lateral",
+        id: "page:h|a:side",
+        legacyKey: "side",
+        name: "L",
+        place: "page:h",
+        where: "",
+      },
+      {
+        accepts: ["lateral", "quadrado"],
+        format: "lateral",
+        id: "page:h|b:free",
+        legacyKey: "side",
+        name: "L2",
+        place: "page:h",
+        where: "",
+      },
+    ];
+    const out = migrateAds(site, slots);
+    expect(out.types.flatMap(t => t.slots)).toEqual(["page:h|a:side"]);
+  });
+
+  test("no site: coluna livre ao lado do feed sem “mais lidas”, quadrado dos vídeos, vitrine e faixa de jogos", () => {
+    const { site } = setup(
+      [
+        { id: "ad-0", props: { size: "banner" }, type: "adSlot" },
+        { id: "nf", props: { limit: 3, skip: 0 }, type: "newsFeed" },
+        { id: "sj", props: { auto: "yes" }, type: "scoreStrip" },
+        // 3º cartão da vitrine excluído no editor (oculto): a célula dele fica vazia
+        {
+          elStyles: { "1.3": { display: "none" } },
+          id: "mo",
+          props: { categorySlug: "" },
+          type: "mosaic",
+        },
+        { id: "sv", props: { title: "Vídeos curtos" }, type: "shortVideos" },
+        {
+          id: "nf2",
+          props: { limit: 6, showSide: "no", skip: 3 },
+          type: "newsFeed",
+        },
+      ],
+      "3"
+    );
+    const sv = site.pages[0]?.blocks.find(b => b.id === "sv");
+    if (sv)
+      sv.props.items = [{ image: "https://img/v.png", title: "V", url: "#" }];
+    const html = renderToStaticMarkup(
+      createElement(SiteRenderer, { path: "/", site })
+    );
+    const at = (spot: string) => {
+      const i = html.indexOf(
+        `data-ad-slot="page:${site.pages[0]?.id}|${spot}"`
+      );
+      return i < 0 ? "" : html.slice(html.lastIndexOf("<div", i), i + 1500);
+    };
+    // coluna livre: 6 espaços, só o 1º "escolhido" (os outros, se couberem); com a lateral
+    expect(at("nf2:free")).toContain("lat-");
+    expect(at("nf2:free")).toContain('data-ad-accepts="lateral quadrado"');
+    expect(html.match(/data-ad-slot="[^"]*nf2:free\d?"/g)?.length).toBe(6);
+    // vídeos curtos e vitrine: quadrado (a lateral em 300 × 250 entra)
+    expect(at("sv:free")).toContain("sb-ad sb-ad-square");
+    expect(at("sv:free")).toContain("lat-");
+    expect(at("mo:free")).toContain("sb-ad sb-ad-square");
+    expect(html).not.toContain("mo:free2");
+    // faixa de jogos sem jogos: a faixa larga, depois do aviso
+    expect(at("sj:free")).toContain("faixa.png");
+    expect(at("sj:free")).toContain("sb-ad sb-ad-banner");
+  });
+
+  test("retângulo na lateral: onde só cabe o quadrado fica vazio (e o site não ganha caixa nenhuma)", () => {
+    const { site } = setup(
+      [
+        { id: "nf", props: { limit: 3, skip: 0 }, type: "newsFeed" },
+        { id: "sv", props: { title: "Vídeos curtos" }, type: "shortVideos" },
+      ],
+      "1"
+    );
+    const sv = site.pages[0]?.blocks.find(b => b.id === "sv");
+    if (sv)
+      sv.props.items = [{ image: "https://img/v.png", title: "V", url: "#" }];
+    const html = renderToStaticMarkup(
+      createElement(SiteRenderer, { path: "/", site })
+    );
+    expect(html).not.toContain("sv:free");
+    expect(html).not.toContain('class="sb-container sb-shorts sb-shorts-ad"');
+    // no editor o espaço aparece vazio, para escolher
+    const edit = renderToStaticMarkup(
+      createElement(SiteRenderer, { mode: "edit", path: "/", site })
+    );
+    expect(edit).toContain("sv:free");
+  });
+
+  test("embaixo de uma coluna que continua ao lado dos blocos de baixo (sideFlow), não entra espaço livre", () => {
+    const { site } = setup(
+      [
+        {
+          id: "nf",
+          props: { limit: 3, sideFlow: "yes", skip: 0 },
+          type: "newsFeed",
+        },
+        { id: "sv", props: { title: "Vídeos curtos" }, type: "shortVideos" },
+        {
+          id: "nf2",
+          props: { limit: 6, showSide: "no", skip: 3 },
+          type: "newsFeed",
+        },
+      ],
+      "3"
+    );
+    const sv = site.pages[0]?.blocks.find(b => b.id === "sv");
+    if (sv)
+      sv.props.items = [{ image: "https://img/v.png", title: "V", url: "#" }];
+    const edit = renderToStaticMarkup(
+      createElement(SiteRenderer, { mode: "edit", path: "/", site })
+    );
+    expect(edit).not.toContain("sv:free");
+    expect(edit).not.toContain("nf2:free");
+  });
+
+  test("quadrado posto numa lateral da coluna: o espaço vira quadrado", () => {
+    const { home, m, site } = setup([
+      { id: "nf", props: { limit: 8, skip: 0 }, type: "newsFeed" },
+    ]);
+    const fixed: AdManager = {
+      ...m,
+      ads: [
+        ...m.ads,
+        ad({
+          format: "quadrado",
+          id: "QX",
+          mode: "avulso",
+          slotId: `page:${home}|nf:side2`,
+          src: "https://img/quad-avulso.png",
+          typeId: null,
+        }),
+      ],
+    };
+    site.theme = { ...site.theme, adManager: serializeAdManager(fixed) };
+    const html = renderToStaticMarkup(
+      createElement(SiteRenderer, { path: "/", site })
+    );
+    const i = html.indexOf(`data-ad-slot="page:${home}|nf:side2"`);
+    const box = html.slice(html.lastIndexOf("<div", i), i + 400);
+    expect(box).toContain("sb-ad sb-ad-square");
+    expect(box).toContain('data-ad-format="lateral"');
+  });
+});

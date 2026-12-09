@@ -180,19 +180,31 @@ export const postSlotId = (key: "postInline" | "postSide") => `posts|@${key}`;
 export const slotPlace = (slotId: string) =>
   slotId.slice(0, Math.max(0, slotId.indexOf("|")));
 
-/** As laterais de uma coluna: `…:side2`, `…:side3`, `…:side4`… (a 1ª é `…:side`). */
-const SIDE_SPOT = /^(.+):side(\d+)$/;
+/**
+ * Os espaços de uma coluna: `…:side2`, `…:side3`, `…:side4`… (a 1ª é `…:side`) e os da coluna livre, `…:free2`,
+ * `…:free3`… (a 1ª é `…:free`).
+ */
+const COLUMN_SPOT = /^(.+):(side|free)(\d+)$/;
 
 /**
- * Tipo de um espaço extra da coluna lateral (2º, 3º, 4º… anúncio) que não está em tipo nenhum: o da 1ª lateral da
- * mesma coluna. A coluna do feed de notícias completa a altura com mais espaços conforme a página; eles mostram os
- * anúncios do 1º (cada um começando num diferente), sem precisar pôr cada espaço novo num tipo.
+ * Tipo de um espaço extra da coluna (2º, 3º, 4º… anúncio) que não está em tipo nenhum: o do 1º espaço da mesma
+ * coluna. A coluna completa a altura com mais espaços conforme a página; eles mostram os anúncios do 1º (cada um
+ * começando num diferente), sem precisar pôr cada espaço novo num tipo.
  */
 function columnType(m: AdManager, slotId: string): AdType | null {
-  const hit = SIDE_SPOT.exec(slotId);
-  if (!hit || Number(hit[2]) < 2) return null;
-  return typeOfSlot(m, `${hit[1]}:side`) ?? null;
+  const hit = COLUMN_SPOT.exec(slotId);
+  if (!hit || Number(hit[3]) < 2) return null;
+  return typeOfSlot(m, `${hit[1]}:${hit[2]}`) ?? null;
 }
+
+/**
+ * **Espaço livre** (`…:free`, `…:free2`…): um lugar vazio do template que vira espaço de anúncio — a coluna da
+ * direita de um feed sem "mais lidas", ao lado dos vídeos curtos, a célula vazia da vitrine, a faixa de jogos sem
+ * jogos. Sem tipo e sem avulso, ele mostra sozinho os anúncios dos formatos que aceita (na ordem) que já aparecem
+ * na mesma página: ver `slotAds`.
+ */
+const FREE_SPOT = /:free\d*$/;
+export const isFreeSlot = (slotId: string) => FREE_SPOT.test(slotId);
 
 /** Quantos anúncios usam o tipo (anúncio "grupo" que aparece nos espaços dele). */
 export const adsOfType = (m: AdManager, typeId: string) =>
@@ -236,28 +248,56 @@ export const adShowsInPlace = (ad: ManagedAd, place: string) =>
 /**
  * O que um espaço mostra: o anúncio avulso dele (o último ativo, se houver), senão os anúncios ativos do tipo dele
  * que valem neste lugar, se alternando. `except` ignora um anúncio (o que está sendo editado).
+ *
+ * Espaço livre sem tipo (`isFreeSlot`): os anúncios do 1º formato de `accepts` que tem anúncio nesta página — os
+ * dos tipos desse formato com algum espaço no mesmo lugar (`auto`). `format` = o formato do que o espaço mostra (a
+ * coluna que aceita retângulo e quadrado toma a forma dele).
  */
 export function slotAds(
   m: AdManager,
   slotId: string,
-  except?: string | null
-): { fixed: ManagedAd | null; rotation: ManagedAd[]; type: AdType | null } {
+  except?: string | null,
+  accepts?: readonly AdFormat[]
+): {
+  auto: boolean;
+  fixed: ManagedAd | null;
+  format: AdFormat | null;
+  rotation: ManagedAd[];
+  type: AdType | null;
+} {
   const ads = m.ads.filter(a => a.active && a.id !== except && a.src.trim());
   const fixed =
     [...ads].reverse().find(a => a.mode === "avulso" && a.slotId === slotId) ??
     null;
   const type = typeOfSlot(m, slotId) ?? columnType(m, slotId);
   const place = slotPlace(slotId);
-  const rotation =
-    fixed || !type
-      ? []
-      : ads.filter(
-          a =>
-            a.mode === "grupo" &&
-            a.typeId === type.id &&
-            adShowsInPlace(a, place)
-        );
-  return { fixed, rotation, type };
+  const ofTypes = (ids: Set<string>) =>
+    ads.filter(
+      a =>
+        a.mode === "grupo" &&
+        a.typeId !== null &&
+        ids.has(a.typeId) &&
+        adShowsInPlace(a, place)
+    );
+  if (fixed || type)
+    return {
+      auto: false,
+      fixed,
+      format: fixed?.format ?? type?.format ?? null,
+      rotation: fixed || !type ? [] : ofTypes(new Set([type.id])),
+      type,
+    };
+  if (isFreeSlot(slotId))
+    for (const format of accepts ?? []) {
+      const here = m.types.filter(
+        t => t.format === format && t.slots.some(s => slotPlace(s) === place)
+      );
+      const rotation = ofTypes(new Set(here.map(t => t.id)));
+      const first = here.find(t => rotation.some(a => a.typeId === t.id));
+      if (first)
+        return { auto: true, fixed: null, format, rotation, type: first };
+    }
+  return { auto: false, fixed: null, format: null, rotation: [], type: null };
 }
 
 /**
@@ -267,8 +307,11 @@ export function slotAds(
  */
 export function slotMedia(
   m: AdManager,
-  slotId: string
+  slotId: string,
+  accepts?: readonly AdFormat[]
 ): {
+  /** Formato do que o espaço mostra (vazio: nada). */
+  format: AdFormat | null;
   items: {
     frame?: ManagedAd["frame"];
     link: string;
@@ -278,10 +321,11 @@ export function slotMedia(
   }[];
   seconds: number;
 } {
-  const { fixed, rotation, type } = slotAds(m, slotId);
+  const { fixed, format, rotation, type } = slotAds(m, slotId, null, accepts);
   const list = fixed ? [fixed] : rotation;
   const seconds = type?.seconds ?? 6;
   return {
+    format,
     items: list.flatMap(a => {
       const slides = adSlides(a);
       const sec = slides.length > 1 ? (a.seconds ?? AD_SLIDE_SECONDS) : seconds;

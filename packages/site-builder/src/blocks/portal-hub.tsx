@@ -1,6 +1,15 @@
 import type { CSSProperties } from "react";
 import { z } from "zod";
 import type { Site } from "../model/index.js";
+import type { AdFormat } from "./ad-manager.js";
+import {
+  AdBox,
+  columnOffset,
+  freeAdShows,
+  freeSpot,
+  hiddenPaths,
+  squareAccepts,
+} from "./ads.js";
 import { defineBlock } from "./define.js";
 import {
   categoryOf,
@@ -1486,6 +1495,20 @@ const mosaic = defineBlock(z.object({ categorySlug: str() }), {
   render: (p, ctx) => {
     const list = pool(ctx, p.categorySlug).list.slice(0, 3);
     if (list.length === 0) return null;
+    // Célula vazia da direita (site com menos de 3 matérias, ou cartão excluído no editor — fica oculto e o lugar
+    // dele, vazio): vira espaço livre, onde só cabe o quadrado. O anúncio vem depois dos cartões e a grade o põe na
+    // célula que sobrou.
+    const hidden = hiddenPaths(ctx);
+    const empty =
+      3 -
+      list.length +
+      list.filter((_, i) => i > 0 && hidden.has(`1.${i + 1}`)).length;
+    const spots = hidden.has("1.1")
+      ? []
+      : Array.from({ length: empty }, (_, n) => freeSpot(n));
+    const accepts = squareAccepts(ctx.site.theme);
+    const ads = spots.length > 0 && freeAdShows(ctx, spots, accepts);
+    const offset = ads ? columnOffset(ctx) : 0;
     return (
       <section className="sb-container sb-mosaic">
         {list.map((post, i) => (
@@ -1498,6 +1521,23 @@ const mosaic = defineBlock(z.object({ categorySlug: str() }), {
             </span>
           </a>
         ))}
+        {ads
+          ? spots.map((spot, n) => (
+              <div className="sb-mosaic-ad" key={spot}>
+                <AdBox
+                  accepts={accepts}
+                  ctx={ctx}
+                  items={[]}
+                  label="Publicidade"
+                  link=""
+                  offset={offset + n}
+                  seconds={6}
+                  size="square"
+                  spot={spot}
+                />
+              </div>
+            ))
+          : null}
       </section>
     );
   },
@@ -1654,6 +1694,9 @@ function ScoreCardView({ card }: { card: ScoreCard }) {
   );
 }
 
+/** O espaço livre da faixa de jogos só aceita a faixa larga. */
+const STRIP_ACCEPTS: readonly AdFormat[] = ["faixa"];
+
 const scoreStrip = defineBlock(
   z.object({
     /**
@@ -1727,51 +1770,73 @@ const scoreStrip = defineBlock(
       if (!auto && cards.length === 0) return null;
       // Carrossel infinito: a lista vai duas vezes numa trilha que anda metade da largura e volta sem emenda.
       const roll = cards.length > 1;
+      // Sem jogos, a faixa fica vazia: espaço livre para uma faixa larga embaixo do aviso (se os jogos chegarem
+      // depois, pelo script do site, ela some — CSS `:has(.sb-score)`).
+      const freeAd =
+        auto &&
+        cards.length === 0 &&
+        freeAdShows(ctx, [freeSpot(0)], STRIP_ACCEPTS) ? (
+          <div className="sb-container sb-ad-wrap sb-scores-free">
+            <AdBox
+              accepts={STRIP_ACCEPTS}
+              ctx={ctx}
+              items={[]}
+              label="Publicidade"
+              link=""
+              seconds={6}
+              size="banner"
+              spot={freeSpot(0)}
+            />
+          </div>
+        ) : null;
       return (
-        <section
-          className={
-            roll ? "sb-container sb-scores is-roll" : "sb-container sb-scores"
-          }
-          data-sb-widgets={
-            auto && !ctx.thumbnail
-              ? JSON.stringify({
-                  leagues: agendaLeagues(p.leagues),
-                  live: p.liveLabel,
-                  scores: true,
-                })
-              : undefined
-          }
-        >
-          <div
-            className="sb-scores-track"
-            data-w="scores"
-            style={
-              roll
-                ? ({
-                    "--sb-scores-dur": `${Math.max(20, cards.length * 5)}s`,
-                  } as CSSProperties)
+        <>
+          <section
+            className={
+              roll ? "sb-container sb-scores is-roll" : "sb-container sb-scores"
+            }
+            data-sb-widgets={
+              auto && !ctx.thumbnail
+                ? JSON.stringify({
+                    leagues: agendaLeagues(p.leagues),
+                    live: p.liveLabel,
+                    scores: true,
+                  })
                 : undefined
             }
           >
-            {cards.length === 0 ? (
-              <small className="sb-scores-empty">
-                Sem jogos nos próximos dias nesses campeonatos.
-              </small>
-            ) : null}
-            {cards.map((c, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: os jogos podem repetir
-              <ScoreCardView card={c} key={`a${i}`} />
-            ))}
-            {roll ? (
-              <div aria-hidden="true" className="sb-scores-copy">
-                {cards.map((c, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: os jogos podem repetir
-                  <ScoreCardView card={c} key={`b${i}`} />
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </section>
+            <div
+              className="sb-scores-track"
+              data-w="scores"
+              style={
+                roll
+                  ? ({
+                      "--sb-scores-dur": `${Math.max(20, cards.length * 5)}s`,
+                    } as CSSProperties)
+                  : undefined
+              }
+            >
+              {cards.length === 0 ? (
+                <small className="sb-scores-empty">
+                  Sem jogos nos próximos dias nesses campeonatos.
+                </small>
+              ) : null}
+              {cards.map((c, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: os jogos podem repetir
+                <ScoreCardView card={c} key={`a${i}`} />
+              ))}
+              {roll ? (
+                <div aria-hidden="true" className="sb-scores-copy">
+                  {cards.map((c, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: os jogos podem repetir
+                    <ScoreCardView card={c} key={`b${i}`} />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </section>
+          {freeAd}
+        </>
       );
     },
     type: "scoreStrip",

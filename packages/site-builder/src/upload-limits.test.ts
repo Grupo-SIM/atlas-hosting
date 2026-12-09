@@ -77,10 +77,11 @@ describe("nomes dos anúncios", () => {
     ];
     for (const t of texts)
       expect(t).not.toMatch(/Espaços? (publicitários? )?\d/);
+    // A quantidade se ajusta à altura da página: a escolha agora é a forma dos anúncios da coluna.
     expect(SIDE_COUNT_OPTIONS.map(o => o.label)).toEqual([
-      "1 anúncio na lateral direita",
-      "2 anúncios na lateral direita",
-      "3 anúncios na lateral direita",
+      "Retângulo · 300 × 600",
+      "Quadrado grande · 300 × 300",
+      "Quadrado · 300 × 250",
     ]);
   });
 });

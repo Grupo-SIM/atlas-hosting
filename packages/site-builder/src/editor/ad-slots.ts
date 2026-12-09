@@ -2,9 +2,11 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
+  AD_FORMATS,
   type AdFormat,
   type AdManager,
   type AdType,
+  isFreeSlot,
   type ManagedAd,
   postSlotId,
 } from "../blocks/ad-manager.js";
@@ -57,7 +59,7 @@ export const FORMAT_INFO: AdFormatInfo[] = [
     name: "Lateral",
   },
   {
-    desc: "Dentro dos posts, ao lado do 1º parágrafo.",
+    desc: "Colunas da direita, ao lado dos vídeos, na vitrine e nos posts.",
     icon: { height: "30%", left: "66%", top: "30%", width: "26%" },
     id: "quadrado",
     name: "Quadrado",
@@ -83,8 +85,18 @@ export function formatSpec(site: Site, id: AdFormat): AdSpec {
 
 export const formatSizeText = (spec: AdSpec) => `${spec.w} × ${spec.h} px`;
 
+/** O espaço aceita anúncio deste formato? */
+export const slotAccepts = (slot: AdSlot, format: AdFormat | null) =>
+  format !== null &&
+  (slot.format === format || Boolean(slot.accepts?.includes(format)));
+
 /** Um espaço de anúncio: um lugar numa página onde o anúncio aparece. */
 export interface AdSlot {
+  /**
+   * Formatos que o espaço aceita, além do dele (a coluna da direita aceita retângulo e quadrado e toma a forma do
+   * anúncio). Vazio = só `format`.
+   */
+  accepts?: AdFormat[];
   format: AdFormat;
   id: string;
   /** Chave antiga do anúncio (`banner`, `side`…, `postInline`): usada só para converter os anúncios antigos. */
@@ -125,9 +137,15 @@ export function slotPlaces(site: Site): SlotPlace[] {
 
 const SIDE_ORDER: Record<string, number> = { side: 1, side2: 2, side3: 3 };
 
-/** Posição na coluna da direita: pelo nome do espaço (`…:side4` = 4ª, a coluna do feed completa a altura) ou a chave. */
+/**
+ * Posição na coluna da direita: pelo nome do espaço (`…:side4` = 4ª, a coluna do feed completa a altura; `…:free3`
+ * = 3ª da coluna livre) ou a chave.
+ */
 const sidePosition = (id: string, key: string): number =>
-  Number(/:side(\d+)$/.exec(id)?.[1] ?? 0) || SIDE_ORDER[key] || 0;
+  Number(/:(?:side|free)(\d+)$/.exec(id)?.[1] ?? 0) ||
+  (/:free$/.test(id) ? 1 : 0) ||
+  SIDE_ORDER[key] ||
+  0;
 
 /** Espaço de dentro do texto dos posts (o mesmo em todos os posts), com a regra de agora em "onde fica". */
 function postSlot(site: Site, key: "postInline" | "postSide"): AdSlot {
@@ -174,14 +192,19 @@ export function scanSlots(
       out.push(postSlot(site, key));
       continue;
     }
+    // O formato do espaço vem do atributo (a classe muda com a forma do anúncio que ele mostra) ou da classe.
+    const own = el.dataset.adFormat as AdFormat | undefined;
     const format: AdFormat =
-      key === "postInline"
-        ? "texto"
+      own && AD_FORMATS.includes(own)
+        ? own
         : key === "postSide" || el.classList.contains("sb-ad-square")
           ? "quadrado"
           : el.classList.contains("sb-ad-side")
             ? "lateral"
             : "faixa";
+    const accepts = (el.dataset.adAccepts ?? "")
+      .split(" ")
+      .filter((f): f is AdFormat => AD_FORMATS.includes(f as AdFormat));
     const n = (count[format] ?? 0) + 1;
     count[format] = n;
     const name =
@@ -213,12 +236,16 @@ export function scanSlots(
             ? `antes de “${labelOf(next.dataset.blockType)}”`
             : "no fim da página";
       } else if (format === "lateral" && sidePosition(id, key)) {
-        where = `coluna da direita, ${sidePosition(id, key)}ª posição`;
+        where = isFreeSlot(id)
+          ? `coluna livre, ${sidePosition(id, key)}ª posição`
+          : `coluna da direita, ${sidePosition(id, key)}ª posição`;
       } else {
         where = type ? labelOf(type) : "";
+        if (where && isFreeSlot(id)) where = `${where} · espaço livre`;
       }
     }
     out.push({
+      ...(accepts.length > 1 ? { accepts } : {}),
       format,
       id,
       legacyKey: key,
@@ -324,6 +351,8 @@ export function migrateAds(site: Site, slots: AdSlot[]): AdManager {
   const legacyOf = new Map<string, string>();
   const groups = new Map<string, AdSlot[]>();
   for (const s of slots) {
+    // Espaço livre não entra nos tipos: sem tipo, ele mostra os anúncios do formato que já estão na página.
+    if (isFreeSlot(s.id)) continue;
     const k = `${s.format}|${s.legacyKey}`;
     groups.set(k, [...(groups.get(k) ?? []), s]);
   }
