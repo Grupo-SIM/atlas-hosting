@@ -6,7 +6,9 @@ O fluxo `/criador-de-sites/novo/ia` cria um site a partir de uma conversa e reap
 - `ATLAS_AI_API_KEY` — chave do provedor; nos modos nativos também aceita `OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`, respectivamente.
 - `ATLAS_AI_API_URL` — opcional, endpoint completo para sobrescrever o endereço padrão do provedor selecionado. Sem seleção, mantém o endpoint legado do DeepSeek.
 - `ATLAS_AI_MODEL` — modelo do provedor: padrão `gpt-5.4-mini` no modo OpenAI, `claude-sonnet-4-6` no Anthropic e `deepseek-flash` no compatível. É necessário ter acesso ao modelo escolhido.
-- `ATLAS_AI_MAX_OUTPUT_TOKENS` — limite de saída por chamada (padrão `8192`).
+- `ATLAS_AI_MAX_OUTPUT_TOKENS` — limite de saída por chamada (padrão `8192`). É um teto, não um gasto: só paga o que a resposta usar.
+- `ATLAS_AI_THINKING` — `on` liga o raciocínio estendido do Claude; qualquer outro valor (ou ausente) deixa desligado, para economizar tokens de saída. O formato muda por modelo (`anthropicThinking` em `provider.ts`): Sonnet 5.5 usa `between_tools`; Opus 5.5, Fable e Mythos não desligam e vão com `effort: low`; Haiku 5.5, Opus 5, Sonnet 5 e Opus 4.8/4.7 usam `disabled`; 4.6 e anteriores já ficam sem raciocínio quando o campo é omitido.
+- Cache de prompt (Claude): o system (com as ferramentas antes dele) e o último bloco do histórico levam `cache_control`, então cada rodada do mesmo pedido lê o prefixo do cache (~10% do preço de entrada). O system é montado uma vez por pedido para não quebrar o cache. Os tokens lidos do cache ficam em `ai_builder_usage.metadata.cachedInputTokens`; os créditos continuam calculados sobre a entrada total.
 - `ATLAS_AI_ANTHROPIC_WORKSPACE_ID` — opcional, para chaves Anthropic que exigem identificar o workspace.
 - Valores comerciais (preços, pacotes, créditos grátis, validade e custo por mensagem): variáveis `ATLAS_CREDITS_*`, descritas em [Créditos](#créditos). Não há valor padrão no código.
 

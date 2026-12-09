@@ -147,11 +147,14 @@ export async function POST(request: Request) {
       }));
       const changes: string[] = [];
       let inputTokens = 0;
+      let cachedInputTokens = 0;
       let outputTokens = 0;
       let toolCallsCount = 0;
       let message = "";
       let failure: string | undefined;
       const startedAt = Date.now();
+      // Igual em todas as rodadas: mudar o texto a cada rodada quebraria o cache de prompt.
+      const system = `${buildAiSystemPrompt({ currentTitle: body?.context?.currentTitle, siteName: site.name })}\n\nVocê está no modo Criar com IA. O usuário quer construir um site conversando. Antes de alterar, consulte o site e os tipos de bloco. Faça alterações concretas com as ferramentas disponíveis. Não invente URLs de imagens; prefira os blocos e textos já disponíveis. Responda em português, de forma objetiva.\n\nQuando usar uma ferramenta, você pode dizer uma frase curta antes. Se nenhuma ferramenta fizer o que o usuário pediu, diga isso em vez de adivinhar. Não inclua tags XML internas ou de sistema na resposta.`;
 
       try {
         for (let step = 0; ; step++) {
@@ -167,10 +170,11 @@ export async function POST(request: Request) {
           const turn = await runProviderTurn({
             messages: providerMessages,
             signal: request.signal,
-            system: `${buildAiSystemPrompt({ currentTitle: body?.context?.currentTitle, siteName: site.name })}\n\nVocê está no modo Criar com IA. O usuário quer construir um site conversando. Antes de alterar, consulte o site e os tipos de bloco. Faça alterações concretas com as ferramentas disponíveis. Não invente URLs de imagens; prefira os blocos e textos já disponíveis. Responda em português, de forma objetiva.`,
+            system,
             tools: AI_TOOLS,
           });
           inputTokens += turn.usage.inputTokens;
+          cachedInputTokens += turn.usage.cachedInputTokens ?? 0;
           outputTokens += turn.usage.outputTokens;
           if (!turn.toolCalls.length) {
             message =
@@ -267,6 +271,7 @@ export async function POST(request: Request) {
         await db.insert(pgAiBuilderUsage).values({
           inputTokens,
           metadata: {
+            cachedInputTokens,
             charged,
             failed: Boolean(failure),
             plan,

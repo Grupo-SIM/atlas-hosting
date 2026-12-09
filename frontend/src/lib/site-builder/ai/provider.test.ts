@@ -1,5 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { aiModel, type ProviderMessage, runProviderTurn } from "./provider";
+import {
+  aiModel,
+  anthropicThinking,
+  type ProviderMessage,
+  runProviderTurn,
+} from "./provider";
 
 const originalFetch = globalThis.fetch;
 const keys = [
@@ -9,6 +14,7 @@ const keys = [
   "ATLAS_AI_MODEL",
   "ATLAS_AI_MAX_OUTPUT_TOKENS",
   "ATLAS_AI_ANTHROPIC_WORKSPACE_ID",
+  "ATLAS_AI_THINKING",
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
 ];
@@ -131,7 +137,11 @@ test("Claude: API nativa, ferramentas paralelas, blocos assinados e tokens em ca
     { content: "Edite meu site", role: "user" },
   ];
   const turn = await runProviderTurn({ messages, system: "Atlas", tools });
-  expect(turn.usage).toEqual({ inputTokens: 180, outputTokens: 20 });
+  expect(turn.usage).toEqual({
+    cachedInputTokens: 50,
+    inputTokens: 180,
+    outputTokens: 20,
+  });
   expect(turn.toolCalls).toHaveLength(2);
   messages.push(
     turn.assistantMessage,
@@ -147,7 +157,23 @@ test("Claude: API nativa, ferramentas paralelas, blocos assinados e tokens em ca
   expect(requests[0].headers.get("anthropic-workspace-id")).toBe(
     "workspace-test"
   );
-  expect(requests[0].body.system).toBe("Atlas");
+  expect(requests[0].body.system).toEqual([
+    { cache_control: { type: "ephemeral" }, text: "Atlas", type: "text" },
+  ]);
+  // Padrão (claude-sonnet-4-6): sem raciocínio quando o campo é omitido.
+  expect(requests[0].body.thinking).toBeUndefined();
+  expect(requests[0].body.messages).toEqual([
+    {
+      content: [
+        {
+          cache_control: { type: "ephemeral" },
+          text: "Edite meu site",
+          type: "text",
+        },
+      ],
+      role: "user",
+    },
+  ]);
   expect(requests[0].body.tools).toEqual([
     {
       description: "Lê o site",
@@ -161,11 +187,66 @@ test("Claude: API nativa, ferramentas paralelas, blocos assinados e tokens em ca
     {
       content: [
         { content: "{}", tool_use_id: "tool_1", type: "tool_result" },
-        { content: "{}", tool_use_id: "tool_2", type: "tool_result" },
+        {
+          cache_control: { type: "ephemeral" },
+          content: "{}",
+          tool_use_id: "tool_2",
+          type: "tool_result",
+        },
       ],
       role: "user",
     },
   ]);
+  // O histórico guardado não leva a marcação de cache.
+  expect(JSON.stringify(messages)).not.toContain("cache_control");
+});
+
+test("Claude: raciocínio estendido desligado por padrão no formato de cada modelo", () => {
+  expect(anthropicThinking("claude-sonnet-5-5", false)).toEqual({
+    thinking: { type: "between_tools" },
+  });
+  expect(anthropicThinking("claude-opus-5-5", false)).toEqual({
+    output_config: { effort: "low" },
+  });
+  expect(anthropicThinking("claude-fable-5-2", false)).toEqual({
+    output_config: { effort: "low" },
+  });
+  for (const model of [
+    "claude-haiku-5-5",
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-opus-4-8",
+  ])
+    expect(anthropicThinking(model, false)).toEqual({
+      thinking: { type: "disabled" },
+    });
+  expect(anthropicThinking("claude-sonnet-4-6", false)).toEqual({});
+  expect(anthropicThinking("claude-haiku-4-5", false)).toEqual({});
+  expect(anthropicThinking("claude-sonnet-5-5", true)).toEqual({
+    thinking: { type: "adaptive" },
+  });
+  expect(anthropicThinking("claude-haiku-4-5", true)).toEqual({});
+});
+
+test("Claude: ATLAS_AI_MAX_OUTPUT_TOKENS e ATLAS_AI_THINKING chegam à requisição", async () => {
+  setup("anthropic");
+  process.env.ATLAS_AI_MODEL = "claude-sonnet-5-5";
+  process.env.ATLAS_AI_MAX_OUTPUT_TOKENS = "16000";
+  const bodies: Record<string, unknown>[] = [];
+  globalThis.fetch = (async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Response.json({
+      content: [{ text: "ok", type: "text" }],
+      usage: { input_tokens: 1, output_tokens: 1 },
+    });
+  }) as typeof fetch;
+  const messages: ProviderMessage[] = [{ content: "Oi", role: "user" }];
+  await runProviderTurn({ messages, system: "Atlas", tools });
+  process.env.ATLAS_AI_THINKING = "on";
+  await runProviderTurn({ messages, system: "Atlas", tools });
+  expect(bodies[0].max_tokens).toBe(16000);
+  expect(bodies[0].thinking).toEqual({ type: "between_tools" });
+  expect(bodies[1].thinking).toEqual({ type: "adaptive" });
 });
 
 test("mantém endpoint/modelo personalizados e modo compatível anterior", async () => {

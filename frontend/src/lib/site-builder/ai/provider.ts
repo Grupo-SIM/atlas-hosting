@@ -1,8 +1,11 @@
 import type { AiToolDef } from "@repo/site-builder";
 
 export interface ProviderUsage {
+  /** Entrada total (nova + gravada em cache + lida do cache). */
   inputTokens: number;
   outputTokens: number;
+  /** Parte da entrada lida do cache do Claude (custa ~10% do preço normal). */
+  cachedInputTokens?: number;
 }
 
 export interface ProviderMessage {
@@ -69,6 +72,60 @@ function configuration() {
   return { endpoint, key, maxTokens, model: aiModel(), provider };
 }
 
+/**
+ * Raciocínio estendido do Claude: desligado por padrão para economizar tokens de saída
+ * (`ATLAS_AI_THINKING=on` volta a ligar). Cada família desliga de um jeito, e enviar o
+ * formato errado é erro 400:
+ * - Sonnet 5.5: `between_tools` (recusa `disabled`);
+ * - Opus 5.5, Fable e Mythos: não desligam; o mínimo é `effort: low`;
+ * - Haiku 5.5, Opus 5, Sonnet 5, Opus 4.8/4.7: `disabled`;
+ * - Sonnet/Opus 4.6 e anteriores: já ficam sem raciocínio quando o campo é omitido.
+ */
+export function anthropicThinking(
+  model: string,
+  enabled = process.env.ATLAS_AI_THINKING?.trim().toLowerCase() === "on"
+): Record<string, unknown> {
+  const id = model.toLowerCase();
+  if (enabled)
+    return /claude-(opus|sonnet|haiku)-(4-[678]|5)|claude-(fable|mythos)/.test(
+      id
+    )
+      ? { thinking: { type: "adaptive" } }
+      : {};
+  if (id.startsWith("claude-sonnet-5-5"))
+    return { thinking: { type: "between_tools" } };
+  if (/^claude-(opus-5-5|fable|mythos)/.test(id))
+    return { output_config: { effort: "low" } };
+  if (/^claude-(haiku-5-5|opus-5|sonnet-5|opus-4-[78])/.test(id))
+    return { thinking: { type: "disabled" } };
+  return {};
+}
+
+const EPHEMERAL = { type: "ephemeral" } as const;
+
+/**
+ * Cache de prompt do Claude. Ferramentas + system são iguais em todas as rodadas de um
+ * pedido, e cada rodada reenvia o histórico inteiro: marcar o system e o último bloco faz
+ * a rodada seguinte ler esse prefixo do cache (~10% do preço) em vez de pagar tudo de novo.
+ */
+function withCacheBreakpoint(
+  messages: ReturnType<typeof anthropicMessages>
+): ReturnType<typeof anthropicMessages> {
+  const last = messages.at(-1);
+  const block = last?.content.at(-1);
+  if (!last || !block || typeof block !== "object") return messages;
+  return [
+    ...messages.slice(0, -1),
+    {
+      ...last,
+      content: [
+        ...last.content.slice(0, -1),
+        { ...(block as object), cache_control: EPHEMERAL },
+      ],
+    },
+  ];
+}
+
 const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("Resposta inválida do provedor da IA.");
@@ -110,9 +167,12 @@ export async function runProviderTurn(input: {
   const body = anthropic
     ? {
         max_tokens: config.maxTokens,
-        messages: anthropicMessages(input.messages),
+        messages: withCacheBreakpoint(anthropicMessages(input.messages)),
         model: config.model,
-        system: input.system,
+        system: [
+          { cache_control: EPHEMERAL, text: input.system, type: "text" },
+        ],
+        ...anthropicThinking(config.model),
         ...(input.tools.length
           ? {
               tools: input.tools.map(tool => ({
@@ -204,6 +264,7 @@ export async function runProviderTurn(input: {
       message,
       toolCalls,
       usage: {
+        cachedInputTokens: count(usage.cache_read_input_tokens),
         inputTokens:
           count(usage.input_tokens) +
           count(usage.cache_creation_input_tokens) +
