@@ -730,6 +730,14 @@ export const editorCss = `
 .sbe-modal.closing .sbe-dialog{animation:sbe-pop-out .17s ease-in forwards}
 @media (prefers-reduced-motion:reduce){.sbe-modal,.sbe-modal .sbe-dialog{animation:none!important}}
 .sbe-confirm{width:420px;max-height:none}
+.sbe-adshape footer{flex-direction:column;align-items:stretch}
+.sbe-adshape footer .sbe-btn{justify-content:center}
+.sbe-adshape-draw{display:flex;align-items:center;justify-content:center;gap:18px;padding:12px 20px 4px;color:var(--soft);font-size:18px}
+.sbe-adshape-draw .col{display:flex;flex-direction:column;gap:4px;width:32px}
+.sbe-adshape-draw i{display:block;height:32px;border-radius:4px;background:var(--line)}
+.sbe-adshape-draw i.on{background:var(--violet)}
+.sbe-adshape-draw i.tall{height:68px}
+.sbe-adshape-tip{padding:8px 20px 0}
 .sbe-adrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .sbe-adrow span{display:flex;flex-direction:column;gap:2px;min-width:0}
 .sbe-adrow b{font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

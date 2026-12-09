@@ -247,6 +247,53 @@ export const SIDE_COUNT_OPTIONS = [
 export const COLUMN_ACCEPTS: readonly AdFormat[] = ["lateral", "quadrado"];
 
 /**
+ * Forma de um espaço da coluna da direita do feed (`AdBox` com `column`): quadrado ou retângulo grande (300 × 600, o
+ * lugar de dois quadrados). Quem edita troca clicando no espaço (no editor ou na prévia do modal Anúncios); a escolha
+ * fica em `theme.adsShapes` (JSON id do espaço → forma). Sem escolha, vale a forma da coluna (`theme.adsSide`) ou a do
+ * anúncio do espaço. Onde só cabe o quadrado (ao lado dos vídeos curtos, na vitrine) não há troca.
+ */
+export type SpotShape = "quadrado" | "retangulo";
+
+let shapesCache: { raw: string; value: Record<string, SpotShape> } | null =
+  null;
+
+/** As formas escolhidas para os espaços (`theme.adsShapes`); JSON estragado = nenhuma. */
+export function adShapes(
+  theme: Record<string, string>
+): Record<string, SpotShape> {
+  const raw = theme.adsShapes?.trim() ?? "";
+  if (!raw) return {};
+  if (shapesCache?.raw === raw) return shapesCache.value;
+  const value: Record<string, SpotShape> = {};
+  try {
+    const obj = JSON.parse(raw) as unknown;
+    if (obj && typeof obj === "object" && !Array.isArray(obj))
+      for (const [id, v] of Object.entries(obj))
+        if (v === "quadrado" || v === "retangulo") value[id] = v;
+  } catch {
+    // fica sem formas escolhidas
+  }
+  shapesCache = { raw, value };
+  return value;
+}
+
+/** O valor novo de `theme.adsShapes` com o espaço `slotId` na forma `shape`. */
+export const withAdShape = (
+  theme: Record<string, string>,
+  slotId: string,
+  shape: SpotShape
+): string => JSON.stringify({ ...adShapes(theme), [slotId]: shape });
+
+/** Tamanho (px) de cada forma na coluna: o quadrado é o da coluna (300 × 300 com `adsSide` 2; senão 300 × 250). */
+export const spotShapeSize = (
+  theme: Record<string, string>,
+  shape: SpotShape
+): { h: number; w: number } =>
+  shape === "retangulo"
+    ? { h: 600, w: 300 }
+    : { h: sideAdCount(theme, 1) === 2 ? 300 : 250, w: 300 };
+
+/**
  * Espaço onde só cabe o quadrado (ao lado dos vídeos curtos, célula vazia da vitrine). Com a lateral do portal em
  * 300 × 250, os anúncios dela têm o mesmo tamanho e também entram.
  */
@@ -728,6 +775,7 @@ export function hasAdSlot(
 export function AdBox({
   accepts,
   adName,
+  column,
   ctx,
   format,
   items,
@@ -745,6 +793,11 @@ export function AdBox({
    * aparecem na página (`slotAds`).
    */
   accepts?: readonly AdFormat[];
+  /**
+   * Espaço empilhado na coluna da direita do feed, com a forma da coluna (`sideAdCount`): troca entre quadrado e
+   * retângulo grande (`SpotShape`, `theme.adsShapes`). Sem ele, o espaço não troca de forma (onde só cabe o quadrado).
+   */
+  column?: 1 | 2 | 3;
   ctx: RenderContext;
   /**
    * Formato do espaço, quando não é o do `size`: a faixa "No meio do texto" entre as notícias tem a caixa da faixa
@@ -874,6 +927,19 @@ export function AdBox({
     baseLink = shared.link;
     secs = shared.seconds;
   }
+  // Forma escolhida para o espaço da coluna (clique no espaço): o retângulo grande ocupa o lugar de dois quadrados.
+  const picked =
+    column && slotId ? adShapes(ctx.site.theme)[slotId] : undefined;
+  if (picked) shape = picked === "quadrado" && column === 1 ? "square" : "side";
+  const tall = picked === "retangulo";
+  const boxClass = ["sb-ad", `sb-ad-${shape}`, tall ? "sb-ad-tall" : ""]
+    .filter(Boolean)
+    .join(" ");
+  const spotShape: SpotShape | undefined = column
+    ? shape === "side" && (tall || column === 1)
+      ? "retangulo"
+      : "quadrado"
+    : undefined;
   const name = isPostAdKey(key)
     ? POST_AD_NAMES[key]
     : ownFormat === "texto"
@@ -1020,8 +1086,9 @@ export function AdBox({
   );
   return (
     <div
-      className={`sb-ad sb-ad-${shape}`}
+      className={boxClass}
       data-ad-key={key}
+      data-ad-shape={spotShape}
       data-ad-slot={slotId}
       data-ad-spot={spotId}
       data-ads=""

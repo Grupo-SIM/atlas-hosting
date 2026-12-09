@@ -21,7 +21,13 @@ import {
   slotAds,
   slotMedia,
 } from "./ad-manager.js";
-import { postAdHasMedia, SIDE_FIT_MAX } from "./ads.js";
+import {
+  adShapes,
+  postAdHasMedia,
+  SIDE_FIT_MAX,
+  spotShapeSize,
+  withAdShape,
+} from "./ads.js";
 
 /** Portal com três faixas na home (blocos "Anúncio" ad-0, ad-1, ad-2) e os anúncios antigos no `adsConfig`. */
 function portal(): { home: string; site: Site } {
@@ -619,6 +625,77 @@ describe("espaços livres: lugares vazios do template que recebem anúncio", () 
       createElement(SiteRenderer, { mode: "edit", path: "/", site })
     );
     expect(edit).toContain("sv:free");
+  });
+
+  test("espaço da coluna da direita troca entre quadrado e retângulo grande (theme.adsShapes); onde só cabe o quadrado, não", () => {
+    const { s, site } = setup(
+      [
+        { id: "nf", props: { limit: 3, skip: 0 }, type: "newsFeed" },
+        { id: "sv", props: { title: "Vídeos curtos" }, type: "shortVideos" },
+      ],
+      "2"
+    );
+    const sv = site.pages[0]?.blocks.find(b => b.id === "sv");
+    if (sv)
+      sv.props.items = [{ image: "https://img/v.png", title: "V", url: "#" }];
+    const draw = (theme: Record<string, string>) => {
+      const html = renderToStaticMarkup(
+        createElement(SiteRenderer, {
+          mode: "edit",
+          path: "/",
+          site: { ...site, theme },
+        })
+      );
+      return (spot: string) => {
+        const i = html.indexOf(`data-ad-slot="${s(spot)}"`);
+        return i < 0 ? "" : html.slice(html.lastIndexOf("<div", i), i);
+      };
+    };
+    // coluna em 2 quadrados: cada espaço é um quadrado que pode virar retângulo
+    const before = draw(site.theme);
+    expect(before("nf:side2")).toContain('data-ad-shape="quadrado"');
+    expect(before("nf:side2")).not.toContain("sb-ad-tall");
+    // ao lado dos vídeos curtos só cabe o quadrado: sem troca
+    expect(before("sv:free")).toContain("sb-ad sb-ad-square");
+    expect(before("sv:free")).not.toContain("data-ad-shape");
+
+    // o 2º vira retângulo grande (o lugar de dois quadrados); os outros continuam quadrados
+    const tall = draw({
+      ...site.theme,
+      adsShapes: withAdShape(site.theme, s("nf:side2"), "retangulo"),
+    });
+    expect(tall("nf:side2")).toContain('class="sb-ad sb-ad-side sb-ad-tall"');
+    expect(tall("nf:side2")).toContain('data-ad-shape="retangulo"');
+    expect(tall("nf:side3")).toContain('data-ad-shape="quadrado"');
+
+    // coluna em retângulo (adsSide 1): o espaço pode virar quadrado
+    const rect = { ...site.theme, adsSide: "1" };
+    expect(draw(rect)("nf:side3")).toContain('data-ad-shape="retangulo"');
+    const sq = draw({
+      ...rect,
+      adsShapes: withAdShape(rect, s("nf:side3"), "quadrado"),
+    });
+    expect(sq("nf:side3")).toContain('class="sb-ad sb-ad-square"');
+    expect(sq("nf:side3")).toContain('data-ad-shape="quadrado"');
+  });
+
+  test("formas guardadas: JSON estragado ou valor estranho não quebram, e o tamanho de cada forma", () => {
+    expect(adShapes({ adsShapes: "{" })).toEqual({});
+    expect(
+      adShapes({ adsShapes: '{"a":"retangulo","b":"circulo","c":"quadrado"}' })
+    ).toEqual({ a: "retangulo", c: "quadrado" });
+    expect(
+      JSON.parse(
+        withAdShape({ adsShapes: '{"a":"retangulo"}' }, "a", "quadrado")
+      )
+    ).toEqual({ a: "quadrado" });
+    const theme = { adsSide: "2", variant: "portal" };
+    expect(spotShapeSize(theme, "quadrado")).toEqual({ h: 300, w: 300 });
+    expect(spotShapeSize({ ...theme, adsSide: "3" }, "quadrado")).toEqual({
+      h: 250,
+      w: 300,
+    });
+    expect(spotShapeSize(theme, "retangulo")).toEqual({ h: 600, w: 300 });
   });
 
   test("coluna que continua ao lado dos blocos de baixo (sideFlow): ela desce até o fim da direita vazia, sem espaço livre por cima", () => {

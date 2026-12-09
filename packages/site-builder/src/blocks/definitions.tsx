@@ -2453,6 +2453,7 @@ const newsFeed = defineBlock(
                       >
                         <AdBox
                           accepts={COLUMN_ACCEPTS}
+                          column={sideCount}
                           ctx={ctx}
                           items={n === 0 ? p.adItems : []}
                           label="Publicidade"
@@ -2516,6 +2517,7 @@ const newsFeed = defineBlock(
                     >
                       <AdBox
                         accepts={COLUMN_ACCEPTS}
+                        column={sideCount}
                         ctx={ctx}
                         items={[]}
                         label="Publicidade"

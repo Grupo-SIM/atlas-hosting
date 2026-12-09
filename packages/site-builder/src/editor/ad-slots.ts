@@ -23,6 +23,7 @@ import {
   isPostAdKey,
   postAdMedia,
   postAdsRule,
+  type SpotShape,
   sideAdCount,
 } from "../blocks/ads.js";
 import { categoryPath, postPath } from "../blocks/helpers.js";
@@ -108,6 +109,8 @@ export interface AdSlot {
   name: string;
   /** `page:<id>`, `categories` ou `posts`. */
   place: string;
+  /** Espaço da coluna da direita que troca entre quadrado e retângulo grande: a forma de agora. */
+  shape?: SpotShape;
   /** Onde fica na página: "antes de “Vídeos curtos”", "coluna da direita, 1ª posição"… */
   where: string;
 }
@@ -253,6 +256,7 @@ export function scanSlots(
         else if (where && isFreeSlot(id)) where = `${where} · espaço livre`;
       }
     }
+    const shape = el.dataset.adShape;
     out.push({
       ...(accepts.length > 1 ? { accepts } : {}),
       format,
@@ -261,6 +265,7 @@ export function scanSlots(
       legacySpot: el.dataset.adSpot,
       name,
       place: place.place,
+      ...(shape === "quadrado" || shape === "retangulo" ? { shape } : {}),
       where,
     });
   }

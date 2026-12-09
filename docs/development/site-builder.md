@@ -780,6 +780,17 @@ Chrome headless em 390/820/1280/1440 px.
   toma a forma do que mostra (`slotMedia(...).format`: avulso ou tipo de quadrado → `sb-ad-square`). O `AdBox` marca
   `data-ad-format` (o formato do espaço, estável — a classe muda) e `data-ad-accepts`; o `scanSlots` lê os dois para o
   `AdSlot.accepts`, e o modal filtra os espaços por `slotAccepts` (passo 4, prévia, contagem dos formatos, editor de tipo).
+- **Forma de cada espaço da coluna** (`SpotShape`: `quadrado` | `retangulo`): os espaços empilhados da coluna do `newsFeed`
+  (lateral e coluna livre) recebem `column={sideCount}` no `AdBox`, que marca `data-ad-shape` com a forma de agora. A escolha
+  fica em `theme.adsShapes` (JSON id do espaço → forma; `adShapes` lê, `withAdShape` grava): `retangulo` = `sb-ad-side
+  sb-ad-tall` (300×600, regra `.sb-news-sidecol[data-ads] .sb-ad-tall` em `renderer/styles.ts`, mesmo com `adsSide` 2/3);
+  `quadrado` = a caixa quadrada da coluna (`sb-ad-side` com `adsSide` 2/3, `sb-ad-square` com 1). Sem escolha, vale o de antes
+  (forma da coluna ou do anúncio). O clique num espaço com `data-ad-shape` abre o `AdShapeDialog` (`editor/AdShapeDialog.tsx`):
+  no canvas (`clickAd` no `SiteEditor`), trocar grava pelo `edit` (desfaz com Ctrl+Z) e "Continuar … e mudar a publicidade"
+  abre o modal no espaço; na prévia do modal (`LivePreview` → `onShape`), trocar grava pelo `onSite` e, no passo 4 avulso,
+  as duas opções também escolhem o espaço. `spotShapeSize` dá os tamanhos do aviso; o `scanSlots` guarda `AdSlot.shape`
+  (a prévia mostra o ⓘ "Quadrado ou retângulo?" quando a página tem espaço assim). Ao lado do `shortVideos` e na vitrine
+  (`squareAccepts`) não há `column`: só quadrado, sem aviso.
 - **Espaços livres** (`…:free`, `…:free2`…; `isFreeSlot`): lugares vazios do portal que viram espaço com os anúncios
   ligados (`freeAdsOn`) — coluna da direita do `newsFeed` com `showSide: "no"` e `sideAd: "none"` (mesmo esquema de
   encaixe da coluna lateral, `data-free`), ao lado do `shortVideos` com `sideAd: "none"`, células vazias do `mosaic`

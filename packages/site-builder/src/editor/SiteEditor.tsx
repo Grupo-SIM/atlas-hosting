@@ -12,7 +12,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { type AdKey, isPostAdKey } from "../blocks/ads.js";
+import {
+  type AdKey,
+  isPostAdKey,
+  type SpotShape,
+  withAdShape,
+} from "../blocks/ads.js";
 import { isChannelVideoKind } from "../blocks/channel-videos.js";
 import { postPath } from "../blocks/helpers.js";
 import { hubFeedStale } from "../blocks/hub-videos.js";
@@ -55,6 +60,7 @@ import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
+import { type AdShapeAsk, AdShapeDialog } from "./AdShapeDialog.js";
 import { AdsModal } from "./AdsModal.js";
 import { AiPanel } from "./AiPanel.js";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog.js";
@@ -1072,6 +1078,10 @@ export function SiteEditor({
     /** Aberto pelo botão "Anúncios": o modal deixa escolher a posição. */
     pick?: boolean;
   } | null>(null);
+  /** Espaço da coluna da direita clicado: trocar entre quadrado e retângulo grande, ou mudar a publicidade dele. */
+  const [shapeAsk, setShapeAsk] = useState<
+    (AdShapeAsk & { adEl: HTMLElement }) | null
+  >(null);
   /** Coluna do meio: o modal de novo post abre do tamanho dela. */
   const centerRef = useRef<HTMLDivElement | null>(null);
   /** Muda quando um arquivo entra na biblioteca por fora do painel (soltando no canvas): o painel recarrega. */
@@ -4216,6 +4226,38 @@ export function SiteEditor({
     });
   };
 
+  /** Grava a forma (quadrado ou retângulo grande) de um espaço da coluna da direita. */
+  const setSpotShape = (slotId: string, shape: SpotShape) =>
+    edit(
+      setTheme(siteRef.current, {
+        adsShapes: withAdShape(siteRef.current.theme, slotId, shape),
+      }),
+      {
+        key: `ad-shape:${slotId}`,
+        kind: "Tema",
+        label: `Anúncios · ${shape === "retangulo" ? "retângulo grande" : "quadrado"}`,
+      }
+    );
+
+  /**
+   * Clique num anúncio do canvas. Espaço da coluna da direita que troca de forma (`data-ad-shape`): primeiro o aviso
+   * (trocar entre quadrado e retângulo grande, ou continuar e mudar a publicidade); os outros abrem o modal direto.
+   */
+  const clickAd = (adEl: HTMLElement) => {
+    const shape = adEl.dataset.adShape;
+    const slotId = adEl.dataset.adSlot;
+    if ((shape === "quadrado" || shape === "retangulo") && slotId) {
+      setShapeAsk({
+        adEl,
+        hasAd: Boolean(adEl.querySelector(".sb-ad-item")),
+        shape,
+        slotId,
+      });
+      return;
+    }
+    openAd(adEl);
+  };
+
   /** Abre o modal num anúncio de um bloco (botão "Editar" do painel): o espaço daquela posição no canvas. */
   const openBlockAd = (kind: AdKey, blockId?: string) => {
     const el = blockId
@@ -4677,10 +4719,11 @@ export function SiteEditor({
         { x: e.clientX, y: e.clientY }
       ),
     }));
-    // Clicar num anúncio abre o modal dele (mídia, link e tempo), como o de novo post.
+    // Clicar num anúncio abre o modal dele (mídia, link e tempo), como o de novo post; na coluna da direita, antes,
+    // o aviso de trocar entre quadrado e retângulo grande.
     const adEl = target.closest<HTMLElement>(".sb-ad");
     if (adEl && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) {
-      openAd(adEl);
+      clickAd(adEl);
       return;
     }
     // Clicar num texto já deixa escrever ali, com o cursor onde o clique caiu.
@@ -8018,6 +8061,29 @@ export function SiteEditor({
               );
             }}
             partial={saving.partial}
+          />
+        ) : null}
+
+        {shapeAsk ? (
+          <AdShapeDialog
+            ask={shapeAsk}
+            keepSuffix="e mudar a publicidade"
+            onClose={() => setShapeAsk(null)}
+            onKeep={() =>
+              // O espaço de agora no canvas (o clicado pode ter sido redesenhado).
+              openAd(
+                centerRef.current?.querySelector<HTMLElement>(
+                  `[data-ad-slot="${CSS.escape(shapeAsk.slotId)}"]`
+                ) ?? shapeAsk.adEl
+              )
+            }
+            onSwitch={() =>
+              setSpotShape(
+                shapeAsk.slotId,
+                shapeAsk.shape === "quadrado" ? "retangulo" : "quadrado"
+              )
+            }
+            theme={site.theme}
           />
         ) : null}
 

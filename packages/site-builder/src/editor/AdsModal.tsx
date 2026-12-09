@@ -31,6 +31,8 @@ import {
   adEmbedThumb,
   adFrameStyle,
   isVideoUrl,
+  type SpotShape,
+  withAdShape,
 } from "../blocks/ads.js";
 import type { Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
@@ -40,6 +42,7 @@ import {
   uploadSizeError,
 } from "../upload-limits.js";
 import { AdFramer } from "./AdFramer.js";
+import { type AdShapeAsk, AdShapeDialog } from "./AdShapeDialog.js";
 import {
   type AdSlot,
   collectAdSlots,
@@ -464,6 +467,13 @@ export function AdsModal({
       else next.add(id);
       return next;
     });
+  /**
+   * Espaço da coluna da direita clicado na prévia: o aviso de trocar entre quadrado e retângulo grande. `pick`: o clique
+   * também escolhe o espaço para o anúncio (passo 4, avulso).
+   */
+  const [shapeAsk, setShapeAsk] = useState<
+    (AdShapeAsk & { pick: boolean }) | null
+  >(null);
   /** Tipo com a confirmação de excluir aberta (só tipo sem anúncio). */
   const [delType, setDelType] = useState<string | null>(null);
   const [teReturn, setTeReturn] = useState<"types" | "wizard">("types");
@@ -591,6 +601,22 @@ export function AdsModal({
   };
 
   // ------------------------------------------------------------------ ações
+  /** Escolhe o espaço do anúncio avulso (clique num espaço tracejado da prévia). */
+  const pickSlot = (id: string) => {
+    const z = slot(id);
+    if (z) setDraft({ avPage: z.place, slotId: id });
+  };
+  /** Troca a forma de um espaço da coluna da direita (vale para o site, como no editor) e lê os espaços de novo. */
+  const setSpotShape = (id: string, shape: SpotShape) => {
+    onSite(
+      setTheme(siteRef.current, {
+        adsShapes: withAdShape(siteRef.current.theme, id, shape),
+      }),
+      `Anúncios · ${shape === "retangulo" ? "retângulo grande" : "quadrado"}`,
+      `ad-shape:${id}`
+    );
+    setScan(n => n + 1);
+  };
   /**
    * Começa um anúncio novo. `preset` já escolhe formato e lugar ("+ Adicionar anúncio neste espaço", "+ Novo anúncio de
    * …", "Criar outro no mesmo lugar"): aí abre direto no passo da imagem.
@@ -2548,12 +2574,21 @@ export function AdsModal({
                       setPvPage(pg);
                       setPvFocus(null);
                     }}
-                    onPick={id => {
-                      const z = slot(id);
-                      if (z) setDraft({ avPage: z.place, slotId: id });
-                    }}
+                    onPick={pickSlot}
+                    onShape={(id, shape, pick) =>
+                      setShapeAsk({
+                        hasAd: (() => {
+                          const c = slotAds(m, id, null, acceptsOf(id));
+                          return Boolean(c.fixed || c.rotation.length);
+                        })(),
+                        pick,
+                        shape,
+                        slotId: id,
+                      })
+                    }
                     place={pvPlace}
                     places={places}
+                    shapes={all.some(z => z.place === pv && z.shape)}
                     site={site}
                     states={slotStates}
                   />
@@ -2728,7 +2763,8 @@ export function AdsModal({
                     null,
                     acceptsOf(initialSlot)
                   );
-                  const t = typeOfSlot(initialSlot);
+                  // O tipo do espaço, ou o do 1º da coluna (os espaços de baixo mostram os anúncios dele).
+                  const t = c.type ?? typeOfSlot(initialSlot);
                   if (c.auto && c.type && c.format)
                     return `Espaço livre: mostra sozinho os anúncios de ${formatInfo(c.format).name.toLowerCase()} desta página, um de cada vez. Um anúncio novo aqui entra no ${c.type.name}, só nesta página.`;
                   if (c.fixed)
@@ -3425,6 +3461,23 @@ export function AdsModal({
               </button>
             </div>
           ) : null}
+          {shapeAsk ? (
+            <AdShapeDialog
+              ask={shapeAsk}
+              onClose={() => setShapeAsk(null)}
+              onKeep={() => {
+                if (shapeAsk.pick) pickSlot(shapeAsk.slotId);
+              }}
+              onSwitch={() => {
+                setSpotShape(
+                  shapeAsk.slotId,
+                  shapeAsk.shape === "quadrado" ? "retangulo" : "quadrado"
+                );
+                if (shapeAsk.pick) pickSlot(shapeAsk.slotId);
+              }}
+              theme={site.theme}
+            />
+          ) : null}
         </>
       )}
     </Modal>
@@ -3849,8 +3902,10 @@ function LivePreview({
   hint,
   onPage,
   onPick,
+  onShape,
   place,
   places,
+  shapes,
   site,
   states,
 }: {
@@ -3863,8 +3918,12 @@ function LivePreview({
   hint: string;
   onPage: (place: string) => void;
   onPick: (slotId: string) => void;
+  /** Clique num espaço da coluna que troca de forma: o aviso (`pick` = o clique também escolheria o espaço). */
+  onShape: (slotId: string, shape: SpotShape, pick: boolean) => void;
   place: SlotPlace | undefined;
   places: SlotPlace[];
+  /** A página tem espaços na coluna da direita que trocam de forma (a legenda explica o clique). */
+  shapes: boolean;
   site: Site;
   states: Map<
     string,
@@ -3993,10 +4052,17 @@ function LivePreview({
   const onClickCapture = (e: ReactMouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!canPick) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-ad-slot]");
     const id = el?.dataset.adSlot;
-    if (id && states.get(id)?.click) onPick(id);
+    if (!(el && id)) return;
+    const pick = canPick && Boolean(states.get(id)?.click);
+    // Espaço da coluna da direita: antes, o aviso de trocar entre quadrado e retângulo grande.
+    const shape = el.dataset.adShape;
+    if (shape === "quadrado" || shape === "retangulo") {
+      onShape(id, shape, pick);
+      return;
+    }
+    if (pick) onPick(id);
   };
 
   const tag = `position:absolute;left:${px(4)};top:${px(4)};z-index:3;font:500 ${px(10)}/${px(14)} Roboto,system-ui,sans-serif;padding:${px(1)} ${px(6)};border-radius:999px;white-space:nowrap;max-width:calc(100% - ${px(8)});overflow:hidden;text-overflow:ellipsis;content:attr(data-axtag);pointer-events:none;letter-spacing:0;text-transform:none`;
@@ -4014,7 +4080,7 @@ function LivePreview({
     `.sbe-axm-live [data-axpv="other"]::after{background:#fff;color:#8a867f}`,
     `.sbe-axm-live [data-axpv="other"] img,.sbe-axm-live [data-axpv="other"] video,.sbe-axm-live [data-axpv="other"] iframe,.sbe-axm-live [data-axpv="possible"] img,.sbe-axm-live [data-axpv="possible"] video,.sbe-axm-live [data-axpv="possible"] iframe{visibility:hidden}`,
     ".sbe-axm-live [data-ad-slot]{cursor:default}",
-    `.sbe-axm-live [data-axclick="1"],.sbe-axm-live [data-axclick="1"] *{cursor:pointer}`,
+    `.sbe-axm-live [data-axclick="1"],.sbe-axm-live [data-axclick="1"] *,.sbe-axm-live [data-ad-shape],.sbe-axm-live [data-ad-shape] *{cursor:pointer}`,
   ].join("");
 
   const slug = (place?.path ?? "/").replace(/^\/+/, "");
@@ -4062,6 +4128,17 @@ function LivePreview({
           >
             É assim que a página aparece para quem visita. {hint}
           </div>
+          {shapes ? (
+            <div style={{ marginTop: 4 }}>
+              <Tip
+                items={[
+                  "Na coluna da direita, clique num espaço para trocar entre quadrado e retângulo grande (300 × 600), que ocupa o espaço de dois quadrados.",
+                  "Onde só cabe o quadrado (ao lado dos vídeos curtos, na vitrine), não há troca.",
+                ]}
+                label="Quadrado ou retângulo?"
+              />
+            </div>
+          ) : null}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {places.map(p => (

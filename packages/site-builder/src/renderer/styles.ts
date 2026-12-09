@@ -103,6 +103,7 @@ export const siteCss = `
 .sb-news-sidecol{display:flex;flex-direction:column;gap:16px;min-width:0}
 .sb-news-sidecol[data-ads="2"] .sb-ad-side .sb-ad-box{aspect-ratio:1}
 .sb-news-sidecol[data-ads="3"] .sb-ad-side .sb-ad-box{aspect-ratio:300/250}
+.sb-news-sidecol[data-ads] .sb-ad-tall .sb-ad-box{aspect-ratio:300/600}
 .sb-news-sidecol .sb-ad{padding-block:0}
 .sb-news-sideads-in{display:flex;flex-direction:column;gap:16px}
 .sb-news-sidead[data-extra]{display:none}
