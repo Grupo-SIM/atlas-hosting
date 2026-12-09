@@ -19,7 +19,7 @@ import {
   withAdShape,
 } from "../blocks/ads.js";
 import { isChannelVideoKind } from "../blocks/channel-videos.js";
-import { postPath } from "../blocks/helpers.js";
+import { postPath, visiblePosts } from "../blocks/helpers.js";
 import { hubFeedStale } from "../blocks/hub-videos.js";
 import {
   type WidgetsData,
@@ -34,6 +34,7 @@ import {
 } from "../blocks/short-sources.js";
 import { SOCIAL_DEFAULT_ITEMS } from "../blocks/social-icons.js";
 import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
+import type { RenderContext } from "../blocks/types.js";
 import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
 import {
   type AccessRole,
@@ -56,7 +57,12 @@ import {
 } from "../model/style.js";
 import { customFonts } from "../renderer/fonts.js";
 import type { SiteMetrics } from "../renderer/metrics.js";
-import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
+import { pageCount, pagingOf } from "../renderer/pager.js";
+import {
+  NO_CATEGORY,
+  PAGE_CATEGORY,
+  withPostSource,
+} from "../renderer/post-source.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
@@ -4439,6 +4445,10 @@ export function SiteEditor({
     | {
         item?: string;
         onChange: (next: PostSource | undefined) => void;
+        /** Páginas da paginação (posts da origem ÷ posts por página). */
+        pages?: number;
+        /** Quantos posts diferentes o bloco mostra agora no canvas. */
+        shown?: number;
         value?: PostSource;
       }
     | undefined => {
@@ -4534,8 +4544,9 @@ export function SiteEditor({
         },
       };
     }
-    let lists = Boolean(block.posts);
-    const node = lists ? null : blockEl(block.id);
+    // Os posts que o bloco mostra no canvas (links para posts do site); a barra da paginação não conta.
+    const node = blockEl(block.id);
+    const found = new Set<string>();
     if (node) {
       const norm = (h: string) =>
         h.split(/[?#]/)[0]?.replace(/\/+$/, "").toLowerCase() ?? "";
@@ -4544,13 +4555,32 @@ export function SiteEditor({
         let h = a.getAttribute("href") ?? "";
         if (basePath && h.startsWith(basePath))
           h = h.slice(basePath.length) || "/";
-        if (paths.has(norm(h))) {
-          lists = true;
-          break;
-        }
+        if (paths.has(norm(h))) found.add(norm(h));
       }
     }
-    if (!lists) return undefined;
+    if (!(block.posts || found.size)) return undefined;
+    const paging = pagingOf(block.posts);
+    const pages = paging
+      ? pageCount(
+          visiblePosts(
+            withPostSource(
+              {
+                current:
+                  route.kind === "category"
+                    ? { category: route.category }
+                    : route.kind === "post"
+                      ? { post: route.post }
+                      : {},
+                mode: "edit",
+                site,
+              } as RenderContext,
+              block.posts
+            ).site,
+            "edit"
+          ).length,
+          paging.per
+        )
+      : undefined;
     return {
       onChange: next =>
         edit(setBlockPosts(siteRef.current, block.id, next), {
@@ -4558,6 +4588,8 @@ export function SiteEditor({
           key: `posts-src:${block.id}`,
           label: `De onde vêm os posts · ${labelOf(block.type)}`,
         }),
+      pages,
+      shown: found.size || undefined,
       value: block.posts,
     };
   };

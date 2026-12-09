@@ -136,6 +136,16 @@ posts pelos links para posts no DOM (ou `posts` já definido) e liga o quadro no
 `data-sb-item="<índice>"`: com um elemento de uma coluna selecionado, `postSourceOf` edita só aquele item da lista
 (`item` no quadro: "· coluna “Esporte”") e tira a categoria do `Block.posts`, que filtrava as colunas todas.
 
+**Paginação** (`Block.posts.paging` = `"more"` | `"pages"`, `per` = posts por página; `renderer/pager.ts`): no site
+(modo `view`, fora de miniatura), o `SiteRenderer` desenha o bloco de novo para cada página com `skip + (página − 1) ×
+per` (até `PAGER_MAX`), em cópias escondidas logo depois dele com o mesmo `data-block-id` (os estilos do bloco valem
+nelas, mas só o original leva os `<style>`) e `data-sb-page`; a barra `nav.sb-paging[data-sb-pager]` vai dentro do
+original (a classe `.sb-pager` é a do bloco de arquivo com Anterior/Próxima, não confundir). O `PAGER_JS`, dentro do
+`FX_RUNTIME`, descarta as cópias que não trazem post novo, leva a barra para depois da última e liga os botões:
+páginas numeradas mostram uma cópia por vez (`sbPagerItems` = `pagerItems`, com "…"); "Carregar mais" revela a próxima e
+marca nela com `data-sb-same` o que repete o bloco de cima (título, busca) e os posts já vistos. No editor não há cópias:
+a barra aparece estática e o quadro "De onde vêm os posts" mostra quantas páginas dá (`pageCount` sobre os posts da origem).
+
 **Redes sociais** (`blocks/social-networks.ts`): as redes com ícone — marcas com o desenho oficial do Simple Icons
 (CC0, `simple-icons@13.21.0`; o Medium da 10.4.0, o símbolo em vez do nome escrito; path 24×24 e cor da marca; `on` = cor do ícone sobre a marca, preto nas claras) e
 genéricos de traço do Lucide (site, e-mail, telefone, localização, RSS, link). `findNetwork(nome, url)` acha pelo nome,

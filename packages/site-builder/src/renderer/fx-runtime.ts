@@ -1,4 +1,5 @@
 import { FLOW_FIT_JS } from "./flow-fit.js";
+import { PAGER_JS } from "./pager.js";
 import { FR_STATUS_JS } from "./sorveteria.js";
 
 /**
@@ -8,7 +9,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * só dentro de `raiz` (miniaturas: `startSiteFx`, uma chamada por cartão em vez de várias varrendo a página).
  * Ao mudar o script, suba `FX_VERSION` (a prévia troca a versão carregada sem recarregar a página).
  */
-export const FX_VERSION = 30;
+export const FX_VERSION = 31;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -31,6 +32,7 @@ ${COUNT_FMT_JS}
 ${COUNT_AT_JS}
 ${FR_STATUS_JS}
 ${FLOW_FIT_JS}
+${PAGER_JS}
 window.sbFx=function(root){
 var D=root||document;
 var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -578,6 +580,8 @@ document.addEventListener("keydown",zyKey);
 zySearch.addEventListener("change",zyChg);
 off.push(function(){document.removeEventListener("keydown",zyKey);zySearch.removeEventListener("change",zyChg)});
 }
+/* Paginação de qualquer bloco de posts ("De onde vêm os posts" → Paginação): ver renderer/pager.ts */
+off.push(window.sbPager(D));
 /* Marketing Raiz: paginação numerada da grade (sem JS aparece tudo) */
 D.querySelectorAll("[data-mr-pages]").forEach(function(w){
 var per=Number(w.getAttribute("data-mr-pages"))||10,pager=w.querySelector(".mr-pager");

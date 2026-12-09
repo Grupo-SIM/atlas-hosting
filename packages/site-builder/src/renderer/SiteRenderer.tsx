@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, Fragment, type ReactNode } from "react";
+import { visiblePosts } from "../blocks/helpers.js";
 import { coverFocusCss } from "../blocks/post-cover.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import type { RenderContext } from "../blocks/types.js";
@@ -50,6 +51,7 @@ import type { SiteMetrics } from "./metrics.js";
 import { isMotorista, motoristaCss, motoristaVars } from "./motorista.js";
 import { isOutroLado, outroladoCss, outroladoVars } from "./outrolado.js";
 import { isPagaTg, pagatgCss, pagatgVars } from "./pagatg.js";
+import { pageCount, pagerItems, pagingOf } from "./pager.js";
 import {
   isPatrimonial,
   patrimonialCss,
@@ -506,9 +508,13 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
     // Itens soltos (com `place`) ficam por cima do bloco, onde foram soltos; os outros filhos vão para o bloco.
     const kids = block.children ?? [];
     const free = kids.filter(c => c.place && !c.hidden);
-    const children = kids
-      .filter(c => !c.place)
-      .map(child => renderBlocks([child], bctx));
+    const childrenIn = (c: RenderContext) =>
+      kids.filter(k => !k.place).map(child => renderBlocks([child], c));
+    // Paginação dos posts ("De onde vêm os posts" → Paginação): quantas páginas os posts da origem dão.
+    const paging = pagingOf(block.posts);
+    const pages = paging
+      ? pageCount(visiblePosts(bctx.site, ctx.mode).length, paging.per)
+      : 0;
     const fxData = fxRuntimeData(block.fx);
     const fxStyles = fxCss(block.id, block.fx);
     const {
@@ -541,7 +547,11 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
     if (blockHeight !== undefined) {
       (blockStyle as CSSProperties).minHeight = blockHeight;
     }
-    return (
+    /**
+     * O bloco desenhado com os posts de `pctx`. `page` (2, 3…) = cópia da paginação: escondida, sem âncora nem os
+     * estilos (que já valem para ela pelo `data-block-id`) e sem a barra.
+     */
+    const draw = (pctx: RenderContext, page?: number) => (
       <div
         className={
           free.length
@@ -563,15 +573,17 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
             ? block.origin
             : undefined
         }
+        data-sb-page={page}
+        hidden={page ? true : undefined}
         id={
-          block.anchor && BLOCK_ANCHOR.test(block.anchor)
+          !page && block.anchor && BLOCK_ANCHOR.test(block.anchor)
             ? block.anchor
             : undefined
         }
-        key={block.id}
+        key={page ? `${block.id}~${page}` : block.id}
         style={blockStyle as CSSProperties}
       >
-        {def.render(block.props, bctx, children)}
+        {def.render(block.props, pctx, childrenIn(pctx))}
         {free.map(item => (
           <div
             className={isTopFree(item) ? "sb-free sb-free-top" : "sb-free"}
@@ -587,41 +599,123 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
             {renderBlocks([item], ctx)}
           </div>
         ))}
-        {block.elStyles ? (
-          <style>
-            {css(elementStylesCss(block.id, block.elStyles, ctx.site.theme.bg))}
-          </style>
-        ) : null}
-        {fxStyles ? <style>{css(fxStyles)}</style> : null}
-        {blockHover ? <style>{blockHover}</style> : null}
-        {blockPaint ? <style>{css(blockPaint)}</style> : null}
-        {blockShift ? (
-          <style>
-            {css(
-              translateCss(
-                `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
-                blockShift
-              )
+        {!page && paging && pages > 1 ? (
+          <nav
+            aria-label="Paginação"
+            className={`sb-paging sb-paging-${paging.mode}`}
+            data-pages={pages}
+            data-sb-pager={paging.mode}
+            // No site, o script mostra a barra quando liga as páginas (sem script fica só a 1ª página).
+            hidden={ctx.mode === "view" ? true : undefined}
+          >
+            {paging.mode === "more" ? (
+              <button className="sb-paging-more" type="button">
+                Carregar mais
+              </button>
+            ) : (
+              <>
+                <button
+                  aria-label="Página anterior"
+                  className="sb-paging-prev"
+                  disabled
+                  type="button"
+                >
+                  ‹
+                </button>
+                <span className="sb-paging-nums">
+                  {pagerItems(pages, 1).map((n, i) =>
+                    n ? (
+                      <button
+                        aria-current={n === 1 ? "page" : undefined}
+                        className={n === 1 ? "on" : undefined}
+                        data-go={n}
+                        key={n}
+                        type="button"
+                      >
+                        {n}
+                      </button>
+                    ) : (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: as reticências não têm número; a posição basta
+                      <span className="sb-paging-gap" key={`gap${i}`}>
+                        …
+                      </span>
+                    )
+                  )}
+                </span>
+                <button
+                  aria-label="Próxima página"
+                  className="sb-paging-next"
+                  type="button"
+                >
+                  ›
+                </button>
+              </>
             )}
-          </style>
+          </nav>
         ) : null}
-        {block.style?.fontFamily ||
-        block.style?.color ||
-        block.style?.background ||
-        Number(block.style?.fontWeight) >= 600 ||
-        block.style?.fontStyle === "italic" ||
-        String(block.style?.textDecoration ?? "").includes("underline") ? (
-          <style>
-            {css(
-              inheritedCss(
-                `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
-                cleanStyle(block.style),
-                true
-              )
-            )}
-          </style>
-        ) : null}
+        {page ? null : (
+          <>
+            {block.elStyles ? (
+              <style>
+                {css(
+                  elementStylesCss(block.id, block.elStyles, ctx.site.theme.bg)
+                )}
+              </style>
+            ) : null}
+            {fxStyles ? <style>{css(fxStyles)}</style> : null}
+            {blockHover ? <style>{blockHover}</style> : null}
+            {blockPaint ? <style>{css(blockPaint)}</style> : null}
+            {blockShift ? (
+              <style>
+                {css(
+                  translateCss(
+                    `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
+                    blockShift
+                  )
+                )}
+              </style>
+            ) : null}
+            {block.style?.fontFamily ||
+            block.style?.color ||
+            block.style?.background ||
+            Number(block.style?.fontWeight) >= 600 ||
+            block.style?.fontStyle === "italic" ||
+            String(block.style?.textDecoration ?? "").includes("underline") ? (
+              <style>
+                {css(
+                  inheritedCss(
+                    `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
+                    cleanStyle(block.style),
+                    true
+                  )
+                )}
+              </style>
+            ) : null}
+          </>
+        )}
       </div>
+    );
+    // No site, as outras páginas vão logo depois do bloco, escondidas: cada uma com os posts seguintes da origem.
+    if (!(paging && pages > 1 && ctx.mode === "view" && !ctx.thumbnail))
+      return draw(bctx);
+    const skip = Math.max(0, Math.floor(block.posts?.skip ?? 0));
+    return (
+      <Fragment key={block.id}>
+        {draw(bctx)}
+        {Array.from({ length: pages - 1 }, (_, i) => {
+          const page = i + 2;
+          return draw(
+            {
+              ...withPostSource(ctx, {
+                ...block.posts,
+                skip: skip + (page - 1) * paging.per,
+              }),
+              blockId: block.id,
+            },
+            page
+          );
+        })}
+      </Fragment>
     );
   });
 }

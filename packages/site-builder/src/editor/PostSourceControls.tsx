@@ -1,6 +1,7 @@
 "use client";
 
 import type { PostSource, Site } from "../model/index.js";
+import { type PagingMode, PER_MAX, PER_MIN } from "../renderer/pager.js";
 import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
 import { Tip } from "./fields.js";
 
@@ -24,19 +25,32 @@ export function describePostSource(site: Site, value?: PostSource): string {
   }.`;
 }
 
+const PAGING: { label: string; value: PagingMode | "" }[] = [
+  { label: "Nenhuma", value: "" },
+  { label: "Carregar mais", value: "more" },
+  { label: "Páginas 1, 2, 3…", value: "pages" },
+];
+
 /**
- * "De onde vêm os posts" de um bloco que lista posts (painel da direita e barra do item): a categoria e quantos dos
- * mais recentes pular. Vale para qualquer bloco de posts (`Block.posts`, aplicado pelo renderer).
+ * "De onde vêm os posts" de um bloco que lista posts (painel da direita e barra do item): a categoria, quantos dos
+ * mais recentes pular e a paginação ("Carregar mais" ou páginas numeradas). Vale para qualquer bloco de posts
+ * (`Block.posts`, aplicado pelo renderer).
  */
 export function PostSourceControls({
   item,
   onChange,
+  pages,
+  shown,
   site,
   value,
 }: {
   /** Coluna (item) selecionada de um bloco com colunas por categoria: muda só ela (`BlockDefinition.itemPosts`). */
   item?: string;
   onChange: (next: PostSource | undefined) => void;
+  /** Páginas que a paginação deu no canvas (a barra `.sb-paging` do bloco). */
+  pages?: number;
+  /** Quantos posts o bloco mostra agora no canvas (vira "Posts por página" ao ligar a paginação). */
+  shown?: number;
   site: Site;
   value?: PostSource;
 }) {
@@ -96,6 +110,57 @@ export function PostSourceControls({
           value={skip}
         />
       </label>
+      {item ? null : (
+        <div className="sbe-field">
+          <span>Paginação</span>
+          <div className="sbe-seg mini">
+            {PAGING.map(o => (
+              <button
+                className={(value?.paging ?? "") === o.value ? "on" : ""}
+                key={o.value}
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    paging: o.value || undefined,
+                    // Posts por página: o que o bloco mostra de uma vez (contado no canvas ao ligar).
+                    per: o.value
+                      ? value?.paging && value.per
+                        ? value.per
+                        : shown || value?.per || 6
+                      : undefined,
+                  })
+                }
+                type="button"
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!item && value?.paging ? (
+        <label className="sbe-field">
+          <span>
+            Posts por página
+            {pages && pages > 1 ? ` · ${pages} páginas` : ""}
+          </span>
+          <input
+            max={PER_MAX}
+            min={PER_MIN}
+            onChange={e =>
+              onChange({
+                ...value,
+                per: Math.min(
+                  PER_MAX,
+                  Math.max(PER_MIN, Number(e.target.value) || PER_MIN)
+                ),
+              })
+            }
+            type="number"
+            value={value.per ?? shown ?? 6}
+          />
+        </label>
+      ) : null}
       <small className="sbe-hint">
         {item
           ? describePostSource(site, value)
@@ -115,6 +180,9 @@ export function PostSourceControls({
                 "Vale para este bloco: ele só mostra os posts da origem escolhida.",
                 "Se o bloco também escolhe categoria no Conteúdo, as duas valem juntas.",
                 "“A categoria da página aberta” serve para elementos do Layout das categorias; “Todas, sem seguir…” faz um desses virar comum.",
+                "Paginação: “Carregar mais” acrescenta os próximos posts embaixo; “Páginas” mostra 1, 2, 3… e troca os posts no mesmo lugar. O número de páginas sai sozinho da quantidade de posts da origem.",
+                "Posts por página é quantos o bloco mostra de uma vez (contado ao ligar). Para paginar uma categoria, escolha-a em Categoria, acima.",
+                "No editor aparece só a 1ª página com a barra; a troca de página funciona no site e na pré-visualização.",
               ]
         }
       />

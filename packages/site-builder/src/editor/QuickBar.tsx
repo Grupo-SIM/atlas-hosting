@@ -78,6 +78,10 @@ export interface QuickPosts {
   /** Coluna selecionada (bloco com colunas por categoria): muda só ela. */
   item?: string;
   onChange: (next: PostSource | undefined) => void;
+  /** Páginas da paginação, quando ligada. */
+  pages?: number;
+  /** Quantos posts o bloco mostra agora no canvas. */
+  shown?: number;
   site: Site;
   value?: PostSource;
 }
@@ -176,6 +180,8 @@ function PostsMenu({ posts }: { posts: QuickPosts }) {
           <PostSourceControls
             item={posts.item}
             onChange={posts.onChange}
+            pages={posts.pages}
+            shown={posts.shown}
             site={posts.site}
             value={posts.value}
           />

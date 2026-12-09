@@ -49,6 +49,8 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
     posts: z
       .object({
         category: z.string().max(200).optional(),
+        paging: z.enum(["more", "pages"]).optional(),
+        per: z.number().int().min(1).max(60).optional(),
         skip: z.number().int().min(0).max(500).optional(),
       })
       .optional(),
@@ -64,6 +66,13 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
 /** Origem dos posts de um bloco (ver `Block.posts`): `category` = endereço da categoria; `skip` = pular os N mais recentes. */
 export interface PostSource {
   category?: string;
+  /**
+   * Paginação dos posts do bloco: "more" = botão "Carregar mais"; "pages" = páginas numeradas (1, 2, 3…). Ver
+   * `renderer/pager.ts`.
+   */
+  paging?: "more" | "pages";
+  /** Posts por página: quantos o bloco mostra de uma vez (o editor conta ao ligar a paginação). */
+  per?: number;
   skip?: number;
 }
 

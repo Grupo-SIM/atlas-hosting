@@ -187,7 +187,10 @@ export function findBlock(site: Site, id: string): Block | undefined {
   return at?.list[at.index];
 }
 
-/** Grava de onde o bloco puxa os posts (`Block.posts`); vazio (sem categoria e sem pular) = o padrão do bloco. */
+/**
+ * Grava de onde o bloco puxa os posts (`Block.posts`) e a paginação; vazio (sem categoria, sem pular e sem paginação)
+ * = o padrão do bloco.
+ */
 export function setBlockPosts(
   site: Site,
   id: string,
@@ -199,8 +202,14 @@ export function setBlockPosts(
   if (!block) return site;
   const category = posts?.category?.trim();
   const skip = Math.max(0, Math.floor(posts?.skip ?? 0));
+  const paging =
+    posts?.paging === "more" || posts?.paging === "pages"
+      ? posts.paging
+      : undefined;
+  const per = Math.min(60, Math.max(1, Math.floor(posts?.per ?? 0) || 0));
   const clean: PostSource = {
     ...(category ? { category } : {}),
+    ...(paging && posts?.per ? { paging, per } : {}),
     ...(skip ? { skip } : {}),
   };
   if (Object.keys(clean).length) block.posts = clean;

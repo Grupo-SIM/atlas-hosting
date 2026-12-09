@@ -837,6 +837,8 @@ interface Props {
     /** Coluna selecionada (bloco com colunas por categoria): muda só ela. */
     item?: string;
     onChange: (next: PostSource | undefined) => void;
+    pages?: number;
+    shown?: number;
     value?: PostSource;
   };
   onSelect: (id: string) => void;
@@ -1892,6 +1894,8 @@ export function Inspector({
             <PostSourceControls
               item={postSource.item}
               onChange={postSource.onChange}
+              pages={postSource.pages}
+              shown={postSource.shown}
               site={site}
               value={postSource.value}
             />
