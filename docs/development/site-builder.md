@@ -100,7 +100,13 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
 - **Lista de espaços** (`editor/ad-slots.ts`, `collectAdSlots`): cada página, a 1ª categoria e o post mais recente são
   desenhados fora da tela (`createRoot` + `flushSync`, modo edit, anúncios ligados) e os `[data-ad-slot]` viram espaços,
   numerados por formato em cada lugar ("Faixa larga 2", "Lateral 1º") com "onde fica"; os dois do texto do post entram
-  sempre que o post tem o bloco "Conteúdo do post".
+  sempre que o post tem o bloco "Conteúdo do post". O desenho é num palco invisível preso ao `body`, com a largura e a
+  moldura da prévia (`AD_PREVIEW_W` = 1280, `container: sbf`, `frameQueries`, `sbFlowFit`), e cada caixa é medida com
+  `shownIn`: espaço que existe no bloco mas não aparece (coluna da direita que não chega até ele, quadrado livre que o
+  carrossel não mostra) fica com `hidden` e é numerado depois dos que aparecem (`slotNumbers`). O modal só **oferece**
+  os que aparecem (formatos do passo 1, páginas e lista do avulso, espaços dos tipos, "Organizar tipos"); os escondidos
+  continuam em `all`/`slotById` para os tipos e anúncios que já os usam (o espaço já escolhido de um avulso e os do
+  tipo em edição continuam na lista). Sem layout (largura 0), todos contam como aparecendo.
 - **Conversão** (`migrateAds`): enquanto o site não tem `adManager`, o modal mostra os anúncios antigos convertidos e a
   primeira gravação salva a conversão — um tipo por (formato, chave antiga), cada mídia do rodízio vira anúncio `grupo`
   (com as páginas dela), e anúncio fixo / mídia própria do espaço / mídia do bloco (fora do portal) viram `avulso`.

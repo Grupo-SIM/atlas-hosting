@@ -44,6 +44,7 @@ import {
 import { AdFramer } from "./AdFramer.js";
 import { type AdShapeAsk, AdShapeDialog } from "./AdShapeDialog.js";
 import {
+  AD_PREVIEW_W,
   type AdSlot,
   collectAdSlots,
   FORMAT_INFO,
@@ -55,6 +56,7 @@ import {
   nextAdNumber,
   nextTypeNumber,
   type SlotPlace,
+  shownIn,
   slotAccepts,
   slotPlaces,
 } from "./ad-slots.js";
@@ -494,6 +496,9 @@ export function AdsModal({
   const d = draft;
 
   const all = slots ?? [];
+  // Os que aparecem na página (no computador): só eles são oferecidos. Os outros (da coluna da direita que não cabem ao
+  // lado das notícias, quadrados livres que o bloco não mostra…) continuam em `all` para os tipos e anúncios que já os usam.
+  const shownSlots = all.filter(z => !z.hidden);
   const slotById = useMemo(
     () => new Map(all.map(s => [s.id, s] as const)),
     [slots]
@@ -507,12 +512,21 @@ export function AdsModal({
     places.find(p => p.place === place)?.label ?? place;
   const uniqPages = (ids: string[]) =>
     places
-      .filter(p => ids.some(id => slot(id)?.place === p.place))
+      .filter(p =>
+        ids.some(id => {
+          const z = slot(id);
+          return z?.place === p.place && !z.hidden;
+        })
+      )
       .map(p => p.place);
   const type = (id: string | null) =>
     id ? m.types.find(t => t.id === id) : undefined;
+  /** Os espaços do tipo que existem e aparecem na página (os outros continuam no tipo, mas não são mostrados). */
   const typeSlots = (id: string | null) =>
-    (type(id)?.slots ?? []).filter(s => slotById.has(s));
+    (type(id)?.slots ?? []).filter(s => {
+      const z = slot(s);
+      return z && !z.hidden;
+    });
   const typeOfSlot = (sid: string) => m.types.find(t => t.slots.includes(sid));
   const nextAdN = nextAdNumber(m);
   const f = d.format ? formatInfo(d.format) : null;
@@ -918,7 +932,10 @@ export function AdsModal({
     "Revisar",
   ];
   const selType = type(d.typeId);
-  const fSlots = all.filter(z => slotAccepts(z, d.format));
+  // O espaço já escolhido continua na lista, mesmo que não apareça agora (anúncio avulso antigo).
+  const fSlots = all.filter(
+    z => slotAccepts(z, d.format) && (!z.hidden || z.id === d.slotId)
+  );
   const tall = d.format === "lateral";
   const dragging = drag > 0;
   const uploadBoxStyle: CSSProperties = {
@@ -1400,7 +1417,7 @@ export function AdsModal({
                         }}
                       >
                         {FORMAT_INFO.map(x => {
-                          const n = all.filter(z =>
+                          const n = shownSlots.filter(z =>
                             slotAccepts(z, x.id)
                           ).length;
                           return (
@@ -2835,7 +2852,9 @@ export function AdsModal({
                 {FORMAT_INFO.map(x => {
                   const ads = m.ads.filter(a => a.format === x.id);
                   // Formato sem anúncio: aparece se o site tem espaço dele, com o botão para criar o primeiro.
-                  if (!(ads.length || all.some(z => slotAccepts(z, x.id))))
+                  if (
+                    !(ads.length || shownSlots.some(z => slotAccepts(z, x.id)))
+                  )
                     return null;
                   return (
                     <div key={x.id} style={{ marginTop: 20 }}>
@@ -3068,7 +3087,7 @@ export function AdsModal({
                 }}
               >
                 {FORMAT_INFO.map(x => {
-                  const loose = all.filter(
+                  const loose = shownSlots.filter(
                     z => z.format === x.id && !typeOfSlot(z.id)
                   );
                   return (
@@ -3276,8 +3295,15 @@ export function AdsModal({
                       Quais espaços fazem parte deste tipo?
                     </div>
                     {places.map(p => {
+                      // Os que aparecem e os que o tipo já tinha (para poder tirar e pôr de volta).
+                      const had = type(te.id)?.slots ?? [];
                       const list = all.filter(
-                        z => slotAccepts(z, te.format) && z.place === p.place
+                        z =>
+                          slotAccepts(z, te.format) &&
+                          z.place === p.place &&
+                          (!z.hidden ||
+                            had.includes(z.id) ||
+                            te.slotIds.includes(z.id))
                       );
                       if (!list.length) return null;
                       return (
@@ -3869,25 +3895,7 @@ function HomeCard({
   );
 }
 
-const DEVICE_W = 1280;
-
-/**
- * O elemento aparece na prévia? Tem tamanho e não está cortado por uma caixa com `overflow` escondido (os espaços da
- * coluna lateral que não cabem na altura das matérias ficam fora dela).
- */
-function shownIn(el: HTMLElement, root: HTMLElement): boolean {
-  const r = el.getBoundingClientRect();
-  if (!(r.width > 1 && r.height > 1)) return false;
-  for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
-    if (getComputedStyle(p).overflow === "visible") continue;
-    const c = p.getBoundingClientRect();
-    const overlap =
-      Math.min(r.right, c.right) - Math.max(r.left, c.left) > 1 &&
-      Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 1;
-    if (!overlap) return false;
-  }
-  return true;
-}
+const DEVICE_W = AD_PREVIEW_W;
 
 /**
  * Prévia no seu site (passos 3 e 4): o site de verdade na página escolhida, com cada espaço de anúncio marcado — em

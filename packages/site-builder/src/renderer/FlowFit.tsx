@@ -10,7 +10,8 @@ declare global {
   }
 }
 
-const ensure = () => {
+/** Põe o `window.sbFlowFit` na página, se ainda não estiver (ou se for de uma versão antiga do script). */
+export const ensureFlowFit = () => {
   if (window.sbFlowFit && window.__sbFlowV === FLOW_FIT_VERSION) return;
   const script = document.createElement("script");
   script.textContent = FLOW_FIT_JS;
@@ -26,7 +27,7 @@ const ensure = () => {
 export function FlowFit() {
   // A cada desenho: uma mudança no site pode trocar a altura das notícias ou recriar a coluna.
   useLayoutEffect(() => {
-    ensure();
+    ensureFlowFit();
     window.sbFlowFit?.(document);
   });
   useEffect(() => {

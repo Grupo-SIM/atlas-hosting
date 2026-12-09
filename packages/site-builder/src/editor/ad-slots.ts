@@ -28,6 +28,7 @@ import {
 } from "../blocks/ads.js";
 import { categoryPath, postPath } from "../blocks/helpers.js";
 import type { Site } from "../model/index.js";
+import { ensureFlowFit } from "../renderer/FlowFit.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { layoutPostAds } from "./PostAdsPanel.js";
 import { findBlock } from "./tree.js";
@@ -100,6 +101,11 @@ export interface AdSlot {
    */
   accepts?: AdFormat[];
   format: AdFormat;
+  /**
+   * O espaço existe no bloco mas não aparece na página agora (no computador): um da coluna da direita que não cabe ao
+   * lado das notícias, um quadrado livre que o carrossel não mostra… O modal Anúncios não o oferece.
+   */
+  hidden?: boolean;
   id: string;
   /** Chave antiga do anúncio (`banner`, `side`…, `postInline`): usada só para converter os anúncios antigos. */
   legacyKey: string;
@@ -177,16 +183,72 @@ function postSlot(site: Site, key: "postInline" | "postSide"): AdSlot {
       };
 }
 
-/** Os espaços que um lugar desenhou (`root` = o HTML da página), na ordem da página. */
+/** Nome do espaço pelo formato e o número dele no lugar ("Lateral 2º", "Faixa larga 1"). */
+const slotName = (format: AdFormat, n: number) =>
+  format === "faixa"
+    ? `Faixa larga ${n}`
+    : format === "lateral"
+      ? `Lateral ${n}º`
+      : format === "texto"
+        ? `No meio do texto ${n}`
+        : `Quadrado ${n}`;
+
+/**
+ * Números dos espaços de um lugar, por formato, na ordem da página: primeiro os que aparecem (1, 2, 3… sem buraco),
+ * depois os que não aparecem agora (`hidden`), continuando a conta.
+ */
+export function slotNumbers(
+  list: { format: AdFormat; hidden?: boolean }[]
+): number[] {
+  const shown: Partial<Record<AdFormat, number>> = {};
+  for (const z of list)
+    if (!z.hidden) shown[z.format] = (shown[z.format] ?? 0) + 1;
+  const seen: Partial<Record<AdFormat, number>> = {};
+  const later: Partial<Record<AdFormat, number>> = {};
+  return list.map(z => {
+    if (!z.hidden) {
+      seen[z.format] = (seen[z.format] ?? 0) + 1;
+      return seen[z.format] ?? 1;
+    }
+    later[z.format] = (later[z.format] ?? 0) + 1;
+    return (shown[z.format] ?? 0) + (later[z.format] ?? 1);
+  });
+}
+
+/**
+ * O elemento aparece? Tem tamanho e não está cortado por uma caixa com `overflow` escondido (os espaços da coluna
+ * lateral que não cabem na altura das notícias ficam fora dela).
+ */
+export function shownIn(el: HTMLElement, root: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  if (!(r.width > 1 && r.height > 1)) return false;
+  for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+    if (getComputedStyle(p).overflow === "visible") continue;
+    const c = p.getBoundingClientRect();
+    const overlap =
+      Math.min(r.right, c.right) - Math.max(r.left, c.left) > 1 &&
+      Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 1;
+    if (!overlap) return false;
+  }
+  return true;
+}
+
+/** Largura do computador em que a prévia (e a leitura dos espaços que aparecem) desenha o site. */
+export const AD_PREVIEW_W = 1280;
+
+/**
+ * Os espaços que um lugar desenhou (`root` = o HTML da página), na ordem da página. `shown` (com o desenho na tela)
+ * diz se cada um aparece: os que não aparecem ficam com `hidden` e numerados depois dos outros.
+ */
 export function scanSlots(
   root: ParentNode,
   site: Site,
   place: SlotPlace,
-  labelOf: (type: string) => string
+  labelOf: (type: string) => string,
+  shown?: (el: HTMLElement) => boolean
 ): AdSlot[] {
   const seen = new Set<string>();
   const out: AdSlot[] = [];
-  const count: Partial<Record<AdFormat, number>> = {};
   for (const el of root.querySelectorAll<HTMLElement>("[data-ad-slot]")) {
     const id = el.dataset.adSlot ?? "";
     if (!id || seen.has(id)) continue;
@@ -209,16 +271,6 @@ export function scanSlots(
     const accepts = (el.dataset.adAccepts ?? "")
       .split(" ")
       .filter((f): f is AdFormat => AD_FORMATS.includes(f as AdFormat));
-    const n = (count[format] ?? 0) + 1;
-    count[format] = n;
-    const name =
-      format === "faixa"
-        ? `Faixa larga ${n}`
-        : format === "lateral"
-          ? `Lateral ${n}º`
-          : format === "texto"
-            ? `No meio do texto ${n}`
-            : `Quadrado ${n}`;
     let where = "";
     {
       const host = el.closest<HTMLElement>("[data-block-id]");
@@ -257,24 +309,36 @@ export function scanSlots(
       }
     }
     const shape = el.dataset.adShape;
+    // O que se mede é a caixa do anúncio (o espaço pode ter um rótulo "Publicidade" em cima).
+    const hidden = shown
+      ? !shown(el.querySelector<HTMLElement>(".sb-ad-box") ?? el)
+      : false;
     out.push({
       ...(accepts.length > 1 ? { accepts } : {}),
       format,
+      ...(hidden ? { hidden } : {}),
       id,
       legacyKey: key,
       legacySpot: el.dataset.adSpot,
-      name,
+      name: "",
       place: place.place,
       ...(shape === "quadrado" || shape === "retangulo" ? { shape } : {}),
       where,
     });
   }
+  // Os nomes por formato contam primeiro os que aparecem: "Lateral 2º" é o 2º que se vê na página.
+  const own = out.filter(z => !z.name);
+  const nums = slotNumbers(own);
+  own.forEach((z, i) => {
+    z.name = slotName(z.format, nums[i] ?? i + 1);
+  });
   return out;
 }
 
 /**
  * Todos os espaços do site: cada lugar desenhado fora da tela (anúncios ligados, como no editor), lido e descartado.
- * Só no navegador.
+ * O desenho é na largura do computador, igual à prévia do modal, para saber quais espaços aparecem de verdade (`hidden`
+ * nos outros). Só no navegador.
  */
 export function collectAdSlots(
   site: Site,
@@ -284,22 +348,42 @@ export function collectAdSlots(
   const shown: Site = { ...site, theme: { ...site.theme, ads: "on" } };
   const out: AdSlot[] = [];
   const seen = new Set<string>();
+  // Palco invisível na página, com a largura e a moldura (`container: sbf`) da prévia: as medidas saem iguais às dela.
+  const stage = document.createElement("div");
+  stage.setAttribute("aria-hidden", "true");
+  stage.style.cssText = `position:fixed;left:-${AD_PREVIEW_W * 3}px;top:0;width:${AD_PREVIEW_W}px;visibility:hidden;pointer-events:none;contain:layout;container:sbf/inline-size`;
+  document.body.appendChild(stage);
+  try {
+    ensureFlowFit();
+  } catch {
+    // Sem o script, a coluna que continua fica só com os espaços dela.
+  }
   for (const place of slotPlaces(site)) {
     const host = document.createElement("div");
+    stage.appendChild(host);
     const root = createRoot(host);
     try {
       flushSync(() =>
         root.render(
           createElement(SiteRenderer, {
+            frameQueries: true,
             mode: "edit",
             path: place.path,
             site: shown,
-            skipFonts: true,
             skipFxRuntime: true,
           })
         )
       );
-      const found = scanSlots(host, site, place, labelOf);
+      window.sbFlowFit?.(host);
+      // Sem desenho (página escondida, ambiente sem layout): todos contam como aparecendo.
+      const measure = host.offsetWidth > 0;
+      const found = scanSlots(
+        host,
+        site,
+        place,
+        labelOf,
+        measure ? el => shownIn(el, host) : undefined
+      );
       // Post curto (ou regra desligada) não desenha os anúncios do texto, mas o espaço existe em todo post.
       if (
         place.place === "posts" &&
@@ -315,8 +399,10 @@ export function collectAdSlots(
       // Página que não desenha fora do editor: fica sem espaços na lista.
     } finally {
       root.unmount();
+      host.remove();
     }
   }
+  stage.remove();
   return out;
 }
 
