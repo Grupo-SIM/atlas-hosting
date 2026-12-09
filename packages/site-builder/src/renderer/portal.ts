@@ -25,7 +25,7 @@ const SEARCH_ICON =
  * embaixo do outro. Na tela larga, a coluna mostra quantos anúncios cabem ao lado das notícias (`data-fit`).
  */
 const sideStacked = (scope: string) =>
-  `${scope} .sb-news-sidecol[data-fit]{align-self:auto}${scope} .sb-news-sideads{flex:none;position:static}${scope} .sb-news-sideads-in{position:static;flex-wrap:nowrap;overflow:visible}${scope} .sb-news-sideads-in::before{display:none}${scope} .sb-news-sidead[data-extra]{display:none}`;
+  `${scope} .sb-news-sidecol[data-fit]{align-self:auto}${scope} .sb-news-sideads{flex:none;position:static}${scope} .sb-news-sideads-in{position:static;flex-wrap:nowrap;overflow:visible}${scope} .sb-news-sideads-in::before{display:none}${scope} .sb-news-sidead[data-extra]{display:none}${scope} .sb-news-sidecol[data-flow-h] .sb-news-sideads{height:auto}`;
 
 const mobile = (scope: string) => `
 ${scope} .sb-news-front,${scope} .sb-news-feedwrap{grid-template-columns:1fr}
@@ -193,6 +193,17 @@ ${S} .sb-news-sideads-in{position:absolute;inset:0;flex-wrap:wrap;align-content:
 ${S} .sb-news-sideads-in::before{content:"";width:100%;height:0;margin-bottom:-16px}
 ${S} .sb-news-sidead{width:100%;flex:none}
 ${S} .sb-news-sidead[data-extra]{display:block}
+/* coluna que continua sobre os blocos de baixo (data-flow): sem a altura medida pelo script, só os anúncios escolhidos;
+com ela (data-flow-h, --sb-flow), quantos couberem até o fim do espaço vazio à direita */
+${S} .sb-news-sidecol[data-flow]:not([data-flow-h]) .sb-news-sideads{flex:none;position:static}
+${S} .sb-news-sidecol[data-flow]:not([data-flow-h]) .sb-news-sideads-in{position:static;flex-wrap:nowrap;overflow:visible}
+${S} .sb-news-sidecol[data-flow]:not([data-flow-h]) .sb-news-sideads-in::before{display:none}
+${S} .sb-news-sidecol[data-flow]:not([data-flow-h]) .sb-news-sidead[data-extra]{display:none}
+${S} .sb-news-sidecol[data-flow-h] .sb-news-sideads{flex:none;height:var(--sb-flow)}
+/* faixa "No meio do texto" entre as notícias (no fim da linha, embaixo dela) e faixa larga no fim da lista */
+${S} .sb-news-adrow{grid-column:1/-1;margin-top:8px}
+${S} .sb-news-adrow .sb-ad,${S} .sb-news-adend .sb-ad{padding-block:0}
+${S} .sb-news-adend{grid-column:1/-1;padding-block:20px 8px}
 @media (max-width:1000px){${sideStacked(S)}}
 ${sideStacked(`${S}.sb-narrow`)}
 ${S} .sb-shorts-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}

@@ -25,6 +25,7 @@ import {
 } from "./consultoria.js";
 import { corteCss, corteVars, isCorte } from "./corte.js";
 import { diarioCss, diarioVars, isDiario } from "./diario.js";
+import { FlowFit } from "./FlowFit.js";
 import { FxRuntime } from "./FxRuntime.js";
 import { customFonts, fontFaceCss, fontStylesheet } from "./fonts.js";
 import { fundacaoCss, fundacaoVars, isFundacao } from "./fundacao.js";
@@ -465,6 +466,10 @@ export function SiteRenderer({
       </main>
       {bare ? null : renderBlocks(site.footer, ctx)}
       {mode === "view" && !skipFxRuntime ? <FxRuntime /> : null}
+      {/* No editor os efeitos não rodam; a coluna lateral que continua sobre os blocos de baixo, sim (anúncios). */}
+      {mode === "edit" && !skipFxRuntime && site.theme.variant === "portal" ? (
+        <FlowFit />
+      ) : null}
     </div>
   );
 }

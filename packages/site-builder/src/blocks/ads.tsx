@@ -210,9 +210,10 @@ export const sideAdCount = (
 
 /**
  * Até quantos anúncios a coluna lateral do feed de notícias desenha para completar a altura ao lado das notícias (os
- * que não cabem ficam fora da vista). Do 4º em diante, o espaço usa os anúncios do 1º da mesma coluna.
+ * que não cabem ficam fora da vista). Do 4º em diante, o espaço usa os anúncios do 1º da mesma coluna. São 12 porque
+ * a coluna que continua ao lado dos blocos de baixo (`sideFlow`) desce até o fim da página.
  */
-export const SIDE_FIT_MAX = 6;
+export const SIDE_FIT_MAX = 12;
 
 /**
  * Chave e nome do espaço de cada anúncio da coluna lateral, na ordem: `side`, `side2`, `side3` e, depois, espaços
@@ -258,6 +259,22 @@ export const squareAccepts = (
 
 /** Nome do espaço livre `n` (0 = o 1º) de um bloco: `free`, `free2`, `free3`… */
 export const freeSpot = (n: number) => (n === 0 ? "free" : `free${n + 1}`);
+
+/** Faixa "No meio do texto" entre as notícias de uma lista: `freetext`, `freetext2`… (o `n` é a ordem na lista). */
+export const freeTextSpot = (n: number) =>
+  n === 0 ? "freetext" : `freetext${n + 1}`;
+
+/** Faixa larga livre no fim de uma lista de notícias. */
+export const FREE_BANNER_SPOT = "freebanner";
+
+/** A cada quantas notícias de uma lista entra uma faixa "No meio do texto" (espaço livre). */
+export const FEED_AD_EVERY = 4;
+
+/** Entre as notícias só entra o formato "No meio do texto" (mesmo tamanho da faixa larga, 970 × 150). */
+export const TEXT_ACCEPTS: readonly AdFormat[] = ["texto"];
+
+/** No fim da lista, a faixa larga. */
+export const BANNER_ACCEPTS: readonly AdFormat[] = ["faixa"];
 
 /** Os espaços livres (`isFreeSlot`) aparecem só no portal, com os anúncios ligados. */
 export const freeAdsOn = (ctx: RenderContext) =>
@@ -321,6 +338,7 @@ function blockSiblings(ctx: RenderContext): Block[] | null {
 /**
  * O bloco fica embaixo da coluna lateral de um feed que "continua ao lado dos blocos de baixo" (`sideFlow`)? Essa
  * coluna já ocupa a direita dele (até o próximo feed): ali não entra espaço livre, senão um ficaria por cima do outro.
+ * Em vez disso, o bloco marca a direita como livre (`sideFreeAttrs`) e a coluna de cima desce até o fim dele.
  */
 export function underSideFlow(ctx: RenderContext): boolean {
   const sibs = blockSiblings(ctx);
@@ -333,6 +351,16 @@ export function underSideFlow(ctx: RenderContext): boolean {
   }
   return false;
 }
+
+/**
+ * Marca o elemento até onde a direita do bloco fica vazia (`data-side-free`), quando ele está embaixo de uma coluna que
+ * continua (`underSideFlow`) e os anúncios estão ligados: o script da página (`fx-runtime`) estica os anúncios dessa
+ * coluna até o fim do último bloco seguido assim, quantos couberem.
+ */
+export const sideFreeAttrs = (
+  ctx: RenderContext
+): { "data-side-free"?: string } =>
+  freeAdsOn(ctx) && underSideFlow(ctx) ? { "data-side-free": "" } : {};
 
 /**
  * Os itens do bloco que a pessoa excluiu no editor (ficam ocultos: `display: none` no estilo do elemento), pelo
@@ -701,6 +729,7 @@ export function AdBox({
   accepts,
   adName,
   ctx,
+  format,
   items,
   label,
   link,
@@ -717,6 +746,11 @@ export function AdBox({
    */
   accepts?: readonly AdFormat[];
   ctx: RenderContext;
+  /**
+   * Formato do espaço, quando não é o do `size`: a faixa "No meio do texto" entre as notícias tem a caixa da faixa
+   * larga (`size` banner) e é do formato `texto`.
+   */
+  format?: AdFormat;
   items: AdItem[];
   label: string;
   link: string;
@@ -752,12 +786,13 @@ export function AdBox({
       ? adSpotId(place, ctx.blockId, spot ?? key)
       : undefined;
   const ownFormat: AdFormat =
-    size === "banner" ? "faixa" : size === "side" ? "lateral" : "quadrado";
+    format ??
+    (size === "banner" ? "faixa" : size === "side" ? "lateral" : "quadrado");
   const acc: readonly AdFormat[] = accepts?.length ? accepts : [ownFormat];
   const free = Boolean(spot && isFreeSlot(`:${spot}`));
   // Atributos para o modal Anúncios: o formato do espaço (a classe muda com a forma do anúncio) e o que ele aceita.
   const formatAttrs =
-    acc.length > 1 || free
+    acc.length > 1 || free || format
       ? {
           "data-ad-accepts": acc.length > 1 ? acc.join(" ") : undefined,
           "data-ad-format": ownFormat,
@@ -841,9 +876,11 @@ export function AdBox({
   }
   const name = isPostAdKey(key)
     ? POST_AD_NAMES[key]
-    : spotId
-      ? SPOT_SIZE_NAMES[shape]
-      : AD_NAMES[key];
+    : ownFormat === "texto"
+      ? "No meio do texto"
+      : spotId
+        ? SPOT_SIZE_NAMES[shape]
+        : AD_NAMES[key];
   const fixed = ownSpot || manager ? "" : adName?.trim();
   const shift = here.length ? offset % here.length : 0;
   const media = [...here.slice(shift), ...here.slice(0, shift)];

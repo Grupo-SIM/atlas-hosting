@@ -18,6 +18,7 @@ import {
   adPagesOf,
   adSpec,
   adSpots,
+  FEED_AD_EVERY,
   globalAds,
   isPostAdKey,
   postAdMedia,
@@ -65,7 +66,7 @@ export const FORMAT_INFO: AdFormatInfo[] = [
     name: "Quadrado",
   },
   {
-    desc: "Dentro dos posts, entre os parágrafos.",
+    desc: "Entre os parágrafos dos posts e entre as notícias das listas.",
     icon: { height: "13%", left: "8%", top: "46%", width: "56%" },
     id: "texto",
     name: "No meio do texto",
@@ -212,7 +213,9 @@ export function scanSlots(
         ? `Faixa larga ${n}`
         : format === "lateral"
           ? `Lateral ${n}º`
-          : `Quadrado ${n}`;
+          : format === "texto"
+            ? `No meio do texto ${n}`
+            : `Quadrado ${n}`;
     let where = "";
     {
       const host = el.closest<HTMLElement>("[data-block-id]");
@@ -241,7 +244,13 @@ export function scanSlots(
           : `coluna da direita, ${sidePosition(id, key)}ª posição`;
       } else {
         where = type ? labelOf(type) : "";
-        if (where && isFreeSlot(id)) where = `${where} · espaço livre`;
+        // Faixas livres de uma lista de notícias: entre as notícias (a cada 4) ou no fim dela.
+        const strip = /:freetext(\d*)$/.exec(id);
+        if (where && strip)
+          where = `${where} · depois da ${Number(strip[1] || 1) * FEED_AD_EVERY}ª notícia`;
+        else if (where && /:freebanner$/.test(id))
+          where = `${where} · no fim da lista`;
+        else if (where && isFreeSlot(id)) where = `${where} · espaço livre`;
       }
     }
     out.push({

@@ -1,3 +1,4 @@
+import { FLOW_FIT_JS } from "./flow-fit.js";
 import { FR_STATUS_JS } from "./sorveteria.js";
 
 /**
@@ -7,7 +8,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * só dentro de `raiz` (miniaturas: `startSiteFx`, uma chamada por cartão em vez de várias varrendo a página).
  * Ao mudar o script, suba `FX_VERSION` (a prévia troca a versão carregada sem recarregar a página).
  */
-export const FX_VERSION = 29;
+export const FX_VERSION = 30;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -29,6 +30,7 @@ window.__sbFxV=${FX_VERSION};
 ${COUNT_FMT_JS}
 ${COUNT_AT_JS}
 ${FR_STATUS_JS}
+${FLOW_FIT_JS}
 window.sbFx=function(root){
 var D=root||document;
 var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -176,6 +178,17 @@ if(raf)cancelAnimationFrame(raf);
 mice.forEach(function(p){p.el.removeAttribute("data-sb-mouse");p.el.style.removeProperty("--sb-mx");p.el.style.removeProperty("--sb-my")});
 });
 }
+/* coluna lateral que continua sobre os blocos de baixo: os anúncios descem até o fim do espaço vazio à direita
+(FLOW_FIT_JS); de novo quando a página muda de tamanho (imagens carregando, "Mostrar mais", outra largura) */
+window.sbFlowFit(D);
+var ffRaf=0;
+function ffLater(){if(!ffRaf)ffRaf=requestAnimationFrame(function(){ffRaf=0;window.sbFlowFit(D)})}
+var ffRo=window.ResizeObserver?new ResizeObserver(ffLater):null;
+if(ffRo)D.querySelectorAll(".sb").forEach(function(r){ffRo.observe(r);var mn=r.querySelector("main");if(mn)ffRo.observe(mn)});
+window.addEventListener("resize",ffLater);
+window.addEventListener("load",ffLater);
+off.push(function(){if(ffRo)ffRo.disconnect();window.removeEventListener("resize",ffLater);window.removeEventListener("load",ffLater);if(ffRaf)cancelAnimationFrame(ffRaf);
+D.querySelectorAll(".sb-news-sidecol[data-flow-h]").forEach(function(c){c.removeAttribute("data-flow-h");c.style.removeProperty("--sb-flow")})});
 /* espaços com os mesmos anúncios: cada um que aparece na tela começa num anúncio diferente (página longa mostra mais
 anúncios ao mesmo tempo; só repete quando há mais espaços que anúncios). Os fora da vista (coluna sem altura) não contam. */
 var adUsed={};

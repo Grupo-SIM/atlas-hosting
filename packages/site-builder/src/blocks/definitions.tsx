@@ -8,16 +8,22 @@ import {
   adItemFields,
   adItemsSchema,
   adsEnabled,
+  BANNER_ACCEPTS,
   COLUMN_ACCEPTS,
   columnOffset,
+  FEED_AD_EVERY,
+  FREE_BANNER_SPOT,
   freeAdShows,
   freeSpot,
+  freeTextSpot,
   postAdHasMedia,
   postAdsRule,
   SIDE_FIT_MAX,
   sideAdCount,
   sideAdKeys,
+  sideFreeAttrs,
   squareAccepts,
+  TEXT_ACCEPTS,
   underSideFlow,
 } from "./ads.js";
 import { areaflixBlocks } from "./areaflix.js";
@@ -2290,9 +2296,25 @@ const newsFeed = defineBlock(
       const popularCat =
         p.fromCategory === "yes" ? ctx.current.category?.id : undefined;
       const sideCount = sideAdCount(ctx.site.theme, p.sideAds);
-      // A coluna completa sozinha com anúncios conforme a altura das notícias (com ela "continuando" sobre os blocos
-      // de baixo, não há altura para medir: ficam só os escolhidos).
-      const fit = adsEnabled(ctx) && p.sideFlow !== "yes";
+      // A coluna completa sozinha com anúncios conforme a altura das notícias. Com ela "continuando" sobre os blocos
+      // de baixo (`sideFlow`), o script da página (`fx-runtime`) mede até onde a direita fica vazia — as notícias e os
+      // blocos de baixo marcados com `data-side-free` — e estica os anúncios até lá; sem o script, ficam os escolhidos.
+      const fit = adsEnabled(ctx);
+      const rows = [...feed, ...extra];
+      // Faixa "No meio do texto" a cada `FEED_AD_EVERY` notícias (não depois da última que aparece nem da última da
+      // lista): lista longa recebe mais, curta menos. Fica dentro da linha da notícia, como último filho — não muda o
+      // caminho dos outros elementos (estilos do editor) — e aparece junto com ela no "Mostrar mais".
+      const stripAt = (i: number) =>
+        (i + 1) % FEED_AD_EVERY === 0 &&
+        i !== feed.length - 1 &&
+        i !== rows.length - 1
+          ? freeTextSpot((i + 1) / FEED_AD_EVERY - 1)
+          : null;
+      // Faixa larga no fim da lista, entre o feed e o bloco de baixo. Não num feed cuja coluna continua sobre os blocos
+      // de baixo: ela passaria por cima da faixa.
+      const endStrip =
+        !(p.showSide === "yes" && p.sideFlow === "yes") &&
+        freeAdShows(ctx, [FREE_BANNER_SPOT], BANNER_ACCEPTS);
       // Rodízio da coluna começando depois das colunas dos blocos de cima (cada coluna com outros anúncios).
       const offset = adsEnabled(ctx) ? columnOffset(ctx) : 0;
       // Sem coluna lateral (nem o anúncio escolhido no lugar dela): espaço livre na coluna vazia.
@@ -2313,9 +2335,17 @@ const newsFeed = defineBlock(
       if (feed.length === 0) return null;
       return (
         <section className="sb-container sb-news-feedwrap">
-          <div className="sb-news-feed" data-repeat-list="">
-            {[...feed, ...extra].map((post, i) => {
+          <div
+            className="sb-news-feed"
+            data-repeat-list=""
+            // Sem coluna nenhuma, embaixo de uma coluna que continua: a direita das notícias fica para ela.
+            {...(p.showSide === "no" && p.sideAd === "none"
+              ? sideFreeAttrs(ctx)
+              : {})}
+          >
+            {rows.map((post, i) => {
               const cat = categoryOf(ctx.site, post);
+              const strip = stripAt(i);
               return (
                 <article
                   className="sb-news-row"
@@ -2341,6 +2371,22 @@ const newsFeed = defineBlock(
                       {cat ? ` — ${p.inLabel} ${cat.name}` : ""}
                     </time>
                   </div>
+                  {strip && freeAdShows(ctx, [strip], TEXT_ACCEPTS) ? (
+                    <div className="sb-news-adrow">
+                      <AdBox
+                        accepts={TEXT_ACCEPTS}
+                        ctx={ctx}
+                        format="texto"
+                        items={[]}
+                        label="Publicidade"
+                        link=""
+                        offset={(i + 1) / FEED_AD_EVERY - 1}
+                        seconds={6}
+                        size="banner"
+                        spot={strip}
+                      />
+                    </div>
+                  ) : null}
                 </article>
               );
             })}
@@ -2497,6 +2543,20 @@ const newsFeed = defineBlock(
             <a className="sb-news-more" href={href(ctx, p.moreUrl)}>
               {p.moreLabel}
             </a>
+          ) : null}
+          {endStrip ? (
+            <div className="sb-news-adend">
+              <AdBox
+                accepts={BANNER_ACCEPTS}
+                ctx={ctx}
+                items={[]}
+                label="Publicidade"
+                link=""
+                seconds={6}
+                size="banner"
+                spot={FREE_BANNER_SPOT}
+              />
+            </div>
           ) : null}
         </section>
       );
@@ -2733,6 +2793,8 @@ const shortVideos = defineBlock(
               ? "sb-container sb-shorts sb-shorts-ad"
               : "sb-container sb-shorts"
           }
+          // Sem anúncio ao lado, embaixo de uma coluna que continua: a direita do carrossel fica para ela.
+          {...(ad ? {} : sideFreeAttrs(ctx))}
         >
           <div className="sb-shorts-main">
             <div className="sb-shorts-head">

@@ -754,7 +754,7 @@ Chrome headless em 390/820/1280/1440 px.
   `preventDefault` (`keepInlineEdit`): sem isso o `blur` encerrava a edição, a barra pulava de lugar antes do `mouseup` e
   o primeiro clique se perdia.
 - Mover livre (`editor/free-move.ts`): no canvas, segurar e arrastar qualquer item muda `translate: Xpx Ypx` no estilo do bloco (`style`) ou do elemento (`elStyles`), sem mexer no fluxo. Encaixa nas bordas/centros vizinhos (guias rosa; Alt desliga), Shift trava o eixo, setas empurram 1 px (Shift 10 px); o painel "Posição" tem X/Y e "Voltar ao lugar original". Só vale em tela larga (`translateCss`: `@media (min-width:861px)`; `.sb-narrow` zera). Texto em linha ganha `display:inline-block` junto, senão o `translate` não vale. Desktop apenas: o arrasto fica desligado no preview de tablet/celular.
-- Coluna lateral do `newsFeed` (portal, anúncios ligados, sem `sideFlow`): desenha até `SIDE_FIT_MAX` (6) laterais
+- Coluna lateral do `newsFeed` (portal, anúncios ligados): desenha até `SIDE_FIT_MAX` (12) laterais
   (`sideAdKeys`: `side`, `side2`, `side3`, depois espaços `side4`…) dentro de `.sb-news-sideads`, que ocupa só a altura que
   sobra ao lado das notícias (`flex:1 1 0` + interno `position:absolute` com `flex-wrap` em coluna e `overflow:hidden`: o que
   não cabe vai para uma coluna fora da vista). O `minRows` estica o feed para caber ao menos uma lateral embaixo de "mais lidas"
@@ -775,9 +775,22 @@ Chrome headless em 390/820/1280/1440 px.
   `slotAds` pega os anúncios do 1º formato de `accepts` que tem tipo com espaço **no mesmo lugar** (`auto: true`); o
   `columnOffset` faz a coluna de baixo começar o rodízio depois das de cima. Fora do gerenciador o espaço livre fica
   vazio, e o `migrateAds` não o põe em tipo. No site publicado, sem anúncio para mostrar (`freeAdShows`), o bloco não
-  desenha nada a mais. Embaixo de um `newsFeed` com `sideFlow` (até o próximo feed, `underSideFlow`) não há espaço
-  livre: a coluna que continua já ocupa a direita. Cartão do `mosaic` excluído no editor (`display: none` no
-  `elStyles`, lido por `hiddenPaths`) também deixa a célula para o anúncio.
+  desenha nada a mais. Cartão do `mosaic` excluído no editor (`display: none` no `elStyles`, lido por `hiddenPaths`)
+  também deixa a célula para o anúncio.
+- **Faixas livres do `newsFeed`**: `…:freetext`, `…:freetext2`… (formato `texto`, `TEXT_ACCEPTS`; `AdBox` com
+  `format="texto"` e caixa de faixa) a cada `FEED_AD_EVERY` (4) linhas, nunca depois da última visível nem da última da
+  lista — dentro do `<article>`, como último filho (`.sb-news-adrow`, `grid-column:1/-1`), para não mudar os caminhos
+  `nth-child` dos `elStyles` nem o `*` dos itens repetidos, e para aparecer junto no "Mostrar mais"; e `…:freebanner`
+  (faixa, `BANNER_ACCEPTS`) no fim da `<section>` (`.sb-news-adend`), menos no feed com `sideFlow`. `isFreeSlot` aceita
+  `free(text|banner)?N`.
+- **Coluna que continua (`sideFlow`)**: com anúncios ligados ela também tem `data-fit` e os `SIDE_FIT_MAX` espaços. Os
+  blocos de baixo (`underSideFlow`) não ganham espaço livre na direita; marcam com `data-side-free` (`sideFreeAttrs`) o
+  elemento até onde a direita fica vazia (`shortVideos` sem anúncio ao lado; `.sb-news-feed` do feed sem coluna). O
+  `FLOW_FIT_JS` (`renderer/flow-fit.ts`) mede do topo dos anúncios da coluna até o fim do último bloco seguido marcado
+  (ou das notícias do próprio feed) e grava `--sb-flow` + `data-flow-h`; o CSS então corta como na coluna comum. Sem
+  o script (ou no celular, coluna com altura) ficam só os escolhidos (`:not([data-flow-h])`). Roda no `FX_RUNTIME`
+  (site e prévia, com `ResizeObserver` no `.sb`/`main`) e, no modo de edição (editor e prévia do modal Anúncios, que não
+  rodam os efeitos), pelo `FlowFit` (`renderer/FlowFit.tsx`, a cada desenho). A conta divide pela escala do zoom.
 - Anúncios: botão "Anúncios" na barra do editor (e no painel do tema) liga `theme.ads = "on"`; desligado, nenhum espaço aparece.
 - Botão "Vídeos" (no topo do painel esquerdo, junto das abas; no celular, na barra de abas de baixo; `editor/VideoModal.tsx`, aba "Automático" em `editor/VideoBotPanel.tsx`): lista vídeos, Shorts e lives do canal do YouTube do site (`theme.videoChannel`, JSON `{id,input,name}`) pelas playlists automáticas `UULF`/`UUSH`/`UULV`. Com **`YOUTUBE_API_KEY`** no `.env` do frontend (chave da YouTube Data API v3 no Google Cloud, restrita a essa API), vem tudo em páginas de 24 por `playlistItems.list` (1 unidade da cota por página; a cota grátis é 10 mil/dia); sem a chave, ou se a API recusar (cota, chave inválida), volta para o feed público com os 15 mais recentes (`fetchChannelVideos` em `frontend/src/lib/site-builder/youtube.ts`, rota `/api/site-builder/videos?channel=&kind=&page=`; parsers em `blocks/channel-videos.ts`). Link colado de Instagram, TikTok, Facebook, Vimeo ou `.mp4` (título e capa pelo oEmbed de YouTube/Vimeo/TikTok; Instagram e Facebook só com app aprovado pela Meta, ainda não feito). Cada vídeo vai para um ou mais lugares por `placeVideo` (`editor/video-places.ts`, puro, também usado pela IA em `colocar_video`): post (via `applyDraft`), item no topo de um bloco `shortVideos` e mídia no fim de um anúncio global ou de dentro dos posts; `videoUsage` diz onde o vídeo já está ("Está em:" no cartão). O `AdBox` desenha link de plataforma como `iframe` (`adEmbed`). **Robô de vídeos**: regras em `theme.videoBot` (JSON `{rules, seen, last}`, `editor/video-bot.ts`); o agendador interno (`lib/server/internal-scheduler.ts`, job `site-builder-video-bot`, a cada 30 min, com trava no Postgres) chama `/api/internal/site-builder/video-bot` (`Bearer CRON_SECRET`), que para cada site com regra ligada busca a 1ª página de cada lista usada, aplica `runVideoBot` numa transação com `FOR UPDATE` e republica (como a Produção de Conteúdo) quando alguma notícia sai publicada. Só vídeos com data depois do `since` da regra; cada notícia leva `origem: { em, pdc: "video:<id>" }`, o que faz o `saveSite` mesclá-la mesmo com o editor aberto (`postsQueChegaram`) e impede repetir o vídeo mesmo se o editor regravar o `theme.videoBot` antigo. Selo "Robô" na lista de posts (`PostList.tsx`).
   Bloco `adSlot` (`blocks/ads.tsx`, formato faixa/lateral/quadrado) e o `newsFeed` (prop `adItems`, abaixo de "Mais lidas") usam o

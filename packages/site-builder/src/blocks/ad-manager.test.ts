@@ -3,6 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type AdSlot, migrateAds } from "../editor/ad-slots.js";
 import type { Site } from "../model/index.js";
+import { FLOW_FIT_JS } from "../renderer/flow-fit.js";
+import { FX_RUNTIME } from "../renderer/fx-runtime.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { getTemplate } from "../templates/index.js";
 import {
@@ -10,6 +12,7 @@ import {
   adManagerOf,
   adSlides,
   adsOfType,
+  isFreeSlot,
   MAX_AD_SLIDES,
   type ManagedAd,
   postSlotId,
@@ -18,7 +21,7 @@ import {
   slotAds,
   slotMedia,
 } from "./ad-manager.js";
-import { postAdHasMedia } from "./ads.js";
+import { postAdHasMedia, SIDE_FIT_MAX } from "./ads.js";
 
 /** Portal com três faixas na home (blocos "Anúncio" ad-0, ad-1, ad-2) e os anúncios antigos no `adsConfig`. */
 function portal(): { home: string; site: Site } {
@@ -437,9 +440,11 @@ describe("coluna lateral do feed completa a altura com anúncios", () => {
       createElement(SiteRenderer, { path: "/", site })
     );
     const boxes = html.split('class="sb-news-sidead"').length - 1;
-    expect(boxes).toBe(6);
-    // escolhidos: 2; os outros 4 só aparecem se couberem ao lado das notícias
-    expect(html.match(/class="sb-news-sidead" data-extra=""/g)?.length).toBe(4);
+    expect(boxes).toBe(SIDE_FIT_MAX);
+    // escolhidos: 2; os outros só aparecem se couberem ao lado das notícias
+    expect(html.match(/class="sb-news-sidead" data-extra=""/g)?.length).toBe(
+      SIDE_FIT_MAX - 2
+    );
     const fourth = html.slice(html.indexOf(`data-ad-slot="${s("side4")}"`));
     expect(fourth.slice(0, 2000)).toContain("lat-");
   });
@@ -577,10 +582,12 @@ describe("espaços livres: lugares vazios do template que recebem anúncio", () 
       );
       return i < 0 ? "" : html.slice(html.lastIndexOf("<div", i), i + 1500);
     };
-    // coluna livre: 6 espaços, só o 1º "escolhido" (os outros, se couberem); com a lateral
+    // coluna livre: até 12 espaços, só o 1º "escolhido" (os outros, se couberem); com a lateral
     expect(at("nf2:free")).toContain("lat-");
     expect(at("nf2:free")).toContain('data-ad-accepts="lateral quadrado"');
-    expect(html.match(/data-ad-slot="[^"]*nf2:free\d?"/g)?.length).toBe(6);
+    expect(html.match(/data-ad-slot="[^"]*nf2:free\d*"/g)?.length).toBe(
+      SIDE_FIT_MAX
+    );
     // vídeos curtos e vitrine: quadrado (a lateral em 300 × 250 entra)
     expect(at("sv:free")).toContain("sb-ad sb-ad-square");
     expect(at("sv:free")).toContain("lat-");
@@ -614,7 +621,7 @@ describe("espaços livres: lugares vazios do template que recebem anúncio", () 
     expect(edit).toContain("sv:free");
   });
 
-  test("embaixo de uma coluna que continua ao lado dos blocos de baixo (sideFlow), não entra espaço livre", () => {
+  test("coluna que continua ao lado dos blocos de baixo (sideFlow): ela desce até o fim da direita vazia, sem espaço livre por cima", () => {
     const { site } = setup(
       [
         {
@@ -637,8 +644,94 @@ describe("espaços livres: lugares vazios do template que recebem anúncio", () 
     const edit = renderToStaticMarkup(
       createElement(SiteRenderer, { mode: "edit", path: "/", site })
     );
+    // nada de espaço livre na direita dos blocos de baixo (a coluna de cima passa ali)
     expect(edit).not.toContain("sv:free");
-    expect(edit).not.toContain("nf2:free");
+    expect(edit).not.toMatch(/nf2:free\d*"/);
+    // a coluna de cima tem todos os espaços que podem caber (o script mede a altura) …
+    expect(edit).toMatch(
+      /class="sb-news-sidecol"[^>]*data-fit=""[^>]*data-flow=""/
+    );
+    expect(edit.match(/data-ad-slot="[^"]*\|nf:side\d*"/g)?.length).toBe(
+      SIDE_FIT_MAX
+    );
+    // … e os blocos de baixo marcam até onde a direita fica vazia
+    expect(edit).toMatch(
+      /<section class="sb-container sb-shorts" data-side-free=""/
+    );
+    expect(edit).toMatch(
+      /class="sb-news-feed" data-repeat-list="" data-side-free=""/
+    );
+    // a faixa larga do fim fica no feed de baixo, não no da coluna que continua
+    expect(edit).not.toContain("nf:freebanner");
+    expect(edit).toContain("nf2:freebanner");
+    // sem anúncios ligados, nada muda
+    const off = { ...site, theme: { ...site.theme, ads: "off" } };
+    const offHtml = renderToStaticMarkup(
+      createElement(SiteRenderer, { mode: "edit", path: "/", site: off })
+    );
+    expect(offHtml).not.toContain("data-side-free");
+  });
+
+  test("faixas “No meio do texto” entre as notícias (a cada 4) e faixa larga no fim da lista", () => {
+    const { home, m, site } = setup([
+      {
+        id: "nf2",
+        props: { limit: 9, showSide: "no", skip: 0 },
+        type: "newsFeed",
+      },
+    ]);
+    const edit = renderToStaticMarkup(
+      createElement(SiteRenderer, { mode: "edit", path: "/", site })
+    );
+    // depois da 4ª e da 8ª notícia (não depois da última), dentro da linha, no formato "No meio do texto"
+    const strips = edit.match(/data-ad-slot="[^"]*nf2:freetext\d*"/g) ?? [];
+    expect(strips).toEqual([
+      `data-ad-slot="page:${home}|nf2:freetext"`,
+      `data-ad-slot="page:${home}|nf2:freetext2"`,
+    ]);
+    const at = (spot: string) => {
+      const i = edit.indexOf(`data-ad-slot="page:${home}|${spot}"`);
+      return edit.slice(edit.lastIndexOf("<div", i), i + 600);
+    };
+    expect(at("nf2:freetext")).toContain('data-ad-format="texto"');
+    expect(at("nf2:freetext")).toContain("sb-ad sb-ad-banner");
+    expect(edit).toContain("No meio do texto — sem anúncio");
+    expect(isFreeSlot(`page:${home}|nf2:freetext2`)).toBe(true);
+    expect(isFreeSlot(`page:${home}|nf2:freebanner`)).toBe(true);
+    // a faixa larga do fim mostra sozinha os anúncios de faixa da página
+    expect(at("nf2:freebanner")).toContain("faixa.png");
+    // no site, a faixa do meio só aparece com anúncio "No meio do texto" nela
+    const view = renderToStaticMarkup(
+      createElement(SiteRenderer, { path: "/", site })
+    );
+    expect(view).not.toContain("freetext");
+    expect(view).toContain("nf2:freebanner");
+    const withText: AdManager = {
+      ...m,
+      ads: [
+        ...m.ads,
+        ad({
+          format: "texto",
+          id: "TX",
+          mode: "avulso",
+          slotId: `page:${home}|nf2:freetext2`,
+          src: "https://img/texto.png",
+          typeId: null,
+        }),
+      ],
+    };
+    site.theme = { ...site.theme, adManager: serializeAdManager(withText) };
+    const view2 = renderToStaticMarkup(
+      createElement(SiteRenderer, { path: "/", site })
+    );
+    expect(view2).toContain("texto.png");
+    expect(view2).not.toContain(`nf2:freetext"`);
+  });
+
+  test("o script que estica a coluna é JavaScript válido (no site e no editor)", () => {
+    expect(() => new Function(FLOW_FIT_JS)).not.toThrow();
+    expect(FX_RUNTIME).toContain("window.sbFlowFit=function");
+    expect(() => new Function(FX_RUNTIME)).not.toThrow();
   });
 
   test("quadrado posto numa lateral da coluna: o espaço vira quadrado", () => {

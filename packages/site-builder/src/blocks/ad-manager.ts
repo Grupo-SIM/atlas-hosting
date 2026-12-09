@@ -198,12 +198,13 @@ function columnType(m: AdManager, slotId: string): AdType | null {
 }
 
 /**
- * **Espaço livre** (`…:free`, `…:free2`…): um lugar vazio do template que vira espaço de anúncio — a coluna da
- * direita de um feed sem "mais lidas", ao lado dos vídeos curtos, a célula vazia da vitrine, a faixa de jogos sem
- * jogos. Sem tipo e sem avulso, ele mostra sozinho os anúncios dos formatos que aceita (na ordem) que já aparecem
- * na mesma página: ver `slotAds`.
+ * **Espaço livre** (`…:free`, `…:free2`…, `…:freetext`, `…:freebanner`): um lugar vazio do template que vira espaço
+ * de anúncio — a coluna da direita de um feed sem "mais lidas", ao lado dos vídeos curtos, a célula vazia da vitrine,
+ * a faixa de jogos sem jogos, a faixa "No meio do texto" entre as notícias de uma lista e a faixa larga no fim dela.
+ * Sem tipo e sem avulso, ele mostra sozinho os anúncios dos formatos que aceita (na ordem) que já aparecem na mesma
+ * página: ver `slotAds`.
  */
-const FREE_SPOT = /:free\d*$/;
+const FREE_SPOT = /:free(?:text|banner)?\d*$/;
 export const isFreeSlot = (slotId: string) => FREE_SPOT.test(slotId);
 
 /** Quantos anúncios usam o tipo (anúncio "grupo" que aparece nos espaços dele). */
