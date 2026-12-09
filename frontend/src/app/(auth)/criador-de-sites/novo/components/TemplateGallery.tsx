@@ -191,15 +191,15 @@ export default function TemplateGallery({
 
       {aiAvailable && (
         <Link
-          className="group flex flex-col gap-4 rounded-[14px] border border-[color:var(--sbx-line-b)] bg-[color:var(--sbx-card)] px-[22px] py-5 transition-colors hover:border-[color:var(--sbx-line-x)] sm:flex-row sm:items-center sm:gap-[18px]"
+          className="group flex flex-col gap-4 rounded-[14px] border border-[#2c2c30] bg-[#1e1e21] px-[22px] py-5 text-[#ededed] transition-colors hover:border-[#3a3a40] sm:flex-row sm:items-center sm:gap-[18px]"
           href="/criador-de-sites/novo/ia"
         >
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-[#1d1c1a] text-[#d6f34a] dark:bg-[color:var(--sbx-fill)]">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-[#26262a] text-[#d6f34a]">
             <Sparkles className="size-5" />
           </span>
           <span className="flex flex-1 flex-col gap-1">
             <span className="font-medium text-base">Criar com Atlas IA</span>
-            <span className="text-[13.5px] text-[color:var(--sbx-mute)]">
+            <span className="text-[#8a8a90] text-[13.5px]">
               Descreva o site em uma conversa e veja a prévia atualizar a cada
               pedido.
             </span>

@@ -1,10 +1,9 @@
 "use client";
 
-import { Check, Sparkles } from "lucide-react";
+import { Check, ChevronRight, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import {
   type AiBillingCycle,
   type AiPlan,
@@ -67,33 +66,73 @@ export default function AiSubscriptionGate({
       setBusy(null);
     }
   };
+  const names = {
+    business: "Business",
+    enterprise: "Enterprise",
+    free: "Free",
+    pro: "Pro",
+  };
   return (
-    <main className="min-h-screen bg-[#faf9f6] px-5 py-12 text-[#1b1b1b] md:px-10">
-      <div className="mx-auto max-w-[1200px]">
-        <Link className="text-sm text-stone-500" href="/criador-de-sites">
-          ← Meus sites
+    <main className="relative min-h-[calc(100dvh-4rem)] overflow-hidden bg-[#0b111d] text-[#e9edf5]">
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            "radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px)",
+          backgroundSize: "16px 16px",
+        }}
+      />
+      <div className="pointer-events-none absolute top-[-260px] left-1/2 h-[520px] w-[900px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(214,243,74,.16),rgba(214,243,74,0))]" />
+
+      <div className="relative flex h-[52px] items-center gap-2 border-[#1c2639] border-b bg-[rgba(11,17,29,.6)] px-[18px] text-[#97a3b8] text-[13px] backdrop-blur-[10px]">
+        <Sparkles className="size-[15px] text-[#d6f34a]" />
+        <Link className="hover:text-[#e9edf5]" href="/criador-de-sites">
+          Sites
         </Link>
-        <header className="mt-5 mb-10 text-center">
-          <h1 className="flex items-center justify-center gap-3 font-semibold text-5xl tracking-tight">
-            <Sparkles className="size-9 text-violet-500" />
+        <ChevronRight className="size-[13px]" />
+        <Link className="hover:text-[#e9edf5]" href="/criador-de-sites/novo">
+          Novo site
+        </Link>
+        <ChevronRight className="size-[13px]" />
+        <span className="font-medium text-[#e9edf5]">Planos da Atlas IA</span>
+        <div className="flex-1" />
+        <span className="mr-3.5 hidden items-center gap-2 font-mono text-[#6f7b90] text-[11px] tracking-[.06em] sm:flex">
+          <span className="size-1.5 rounded-full bg-[#d6f34a] shadow-[0_0_10px_#d6f34a]" />
+          ATLAS IA · ONLINE
+        </span>
+        <Link
+          aria-label="Fechar"
+          className="text-[#e9edf5] hover:opacity-80"
+          href="/criador-de-sites/novo"
+        >
+          <X className="size-4" />
+        </Link>
+      </div>
+
+      <div className="relative mx-auto flex w-full max-w-[1240px] flex-col items-center gap-10 px-5 pt-14 pb-16 md:px-10">
+        <header className="flex flex-col items-center gap-4 text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[rgba(214,243,74,.35)] bg-[rgba(214,243,74,.06)] px-3.5 py-1.5 font-mono text-[#d6f34a] text-[11px] tracking-[.12em]">
+            {"// ATLAS CRÉDITOS"}
+          </span>
+          <h1 className="bg-[linear-gradient(180deg,#ffffff_30%,#97a3b8)] bg-clip-text font-medium text-5xl text-transparent leading-none tracking-[-0.04em] md:text-[64px]">
             Preços
           </h1>
-          <p className="mt-4 text-stone-600">
+          <p className="max-w-[520px] text-[#97a3b8] text-base">
             Comece de graça. Escolha o plano com a capacidade que seus projetos
             precisam.
           </p>
-          <div className="mt-8 inline-flex rounded-full border border-stone-300 bg-stone-100 p-1">
+          <div className="mt-2 flex gap-1 rounded-full border border-[#26324a] bg-[rgba(18,26,42,.7)] p-1 backdrop-blur-[10px]">
             {(["monthly", "annual"] as const).map(value => (
               <button
                 aria-pressed={cycle === value}
-                className={`rounded-full px-4 py-2 text-sm ${cycle === value ? "bg-white shadow-sm ring-1 ring-stone-300" : "text-stone-500"}`}
+                className={`flex h-9 items-center gap-2 rounded-full font-medium text-[13px] ${value === "annual" ? "pr-1.5 pl-[18px]" : "px-[18px]"} ${cycle === value ? "bg-[#d6f34a] text-[#0b111d]" : "text-[#97a3b8] hover:text-[#e9edf5]"}`}
                 key={value}
                 onClick={() => setCycle(value)}
                 type="button"
               >
                 {value === "monthly" ? "Mensal" : "Anual"}
                 {value === "annual" && (
-                  <span className="ml-2 text-violet-600">
+                  <span className="rounded-full border border-[rgba(214,243,74,.4)] bg-[#0b111d] px-[9px] py-[3px] text-[#d6f34a] text-[11px]">
                     Economize no anual
                   </span>
                 )}
@@ -101,149 +140,188 @@ export default function AiSubscriptionGate({
             ))}
           </div>
         </header>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {(["free", "pro", "business", "enterprise"] as const).map(plan => {
-            const paid = plan === "pro" || plan === "business";
-            const quote = paid
-              ? aiQuote(plans, plan, selected[plan], cycle)
-              : null;
-            const tier = paid
-              ? plans[plan].find(row => row.credits === selected[plan])
-              : null;
-            const features =
-              plan === "free"
-                ? [
-                    freeLine,
-                    "Criação por conversa",
-                    "Prévia do site",
-                    "Salvamento dos projetos",
-                  ]
-                : paid
+
+        <div className="grid w-full items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {(["free", "pro", "business", "enterprise"] as const).map(
+            (plan, index) => {
+              const paid = plan === "pro" || plan === "business";
+              const featured = plan === "pro";
+              const quote = paid
+                ? aiQuote(plans, plan, selected[plan], cycle)
+                : null;
+              const tier = paid
+                ? plans[plan].find(row => row.credits === selected[plan])
+                : null;
+              const features =
+                plan === "free"
                   ? [
-                      `${selected[plan].toLocaleString("pt-BR")} créditos por mês`,
-                      `${freeLine} extras`,
-                      "Criação e edição por conversa",
-                      `Créditos do plano valem ${planValidityMonths} ${planValidityMonths === 1 ? "mês" : "meses"}`,
-                      "Recargas de créditos sob demanda",
-                      "Histórico de consumo",
+                      freeLine,
+                      "Criação por conversa",
+                      "Prévia do site",
+                      "Salvamento dos projetos",
                     ]
-                  : [
-                      "Preços por volume",
-                      "Capacidade personalizada",
-                      "Atendimento comercial",
-                    ];
-            return (
-              <article
-                className="flex flex-col rounded-[28px] border border-stone-200 bg-[#f7f6f1]"
-                key={plan}
-              >
-                <div className="flex min-h-[355px] flex-col rounded-[28px] border-stone-200 border-b bg-white p-6 shadow-[0_5px_7px_-5px_#888]">
-                  <h2 className="font-semibold text-2xl tracking-tight">
-                    {plan === "free"
-                      ? "Free"
-                      : plan === "pro"
-                        ? "Pro"
-                        : plan === "business"
-                          ? "Business"
-                          : "Enterprise"}
-                  </h2>
-                  <p className="mt-2 min-h-[72px] text-sm text-stone-600 leading-relaxed">
-                    {descriptions[plan]}
-                  </p>
-                  <div className="mt-5 mb-6 min-h-[68px]">
-                    {plan === "enterprise" ? (
-                      <p className="font-semibold text-stone-600 text-xl">
-                        Sob consulta
-                      </p>
-                    ) : (
-                      <>
-                        <div className="flex flex-wrap items-baseline gap-1.5">
-                          {paid && cycle === "annual" && (
-                            <del className="font-medium text-lg text-stone-500">
-                              {money(tier?.monthly ?? 0)}
-                            </del>
-                          )}
-                          <strong className="font-semibold text-4xl tracking-tight">
-                            {money(quote?.monthlyEquivalent ?? 0)}
-                          </strong>
-                          {paid && (
-                            <span className="text-stone-600 text-xs">
-                              por mês
+                  : paid
+                    ? [
+                        `${selected[plan].toLocaleString("pt-BR")} créditos por mês`,
+                        `${freeLine} extras`,
+                        "Criação e edição por conversa",
+                        `Créditos do plano valem ${planValidityMonths} ${planValidityMonths === 1 ? "mês" : "meses"}`,
+                        "Recargas de créditos sob demanda",
+                        "Histórico de consumo",
+                      ]
+                    : [
+                        "Preços por volume",
+                        "Capacidade personalizada",
+                        "Atendimento comercial",
+                      ];
+              const card = (
+                <article
+                  className={`relative flex flex-1 flex-col overflow-hidden rounded-2xl ${featured ? "bg-[linear-gradient(180deg,#141f12,#0d1422_55%)]" : "border border-[#26324a] bg-[linear-gradient(180deg,rgba(18,26,42,.85),rgba(13,20,34,.85))] backdrop-blur-[12px]"}`}
+                >
+                  {featured && (
+                    <div className="pointer-events-none absolute top-[-80px] right-[-60px] size-60 bg-[radial-gradient(closest-side,rgba(214,243,74,.22),transparent)]" />
+                  )}
+                  <div className="relative flex min-h-[340px] flex-col gap-2 p-6">
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`font-mono text-[11px] tracking-[.1em] ${featured ? "text-[#d6f34a]" : "text-[#6f7b90]"}`}
+                      >
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      {featured && (
+                        <span className="rounded-full bg-[#d6f34a] px-[9px] py-[3px] font-medium font-mono text-[#0b111d] text-[10.5px] tracking-[.1em]">
+                          RECOMENDADO
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="font-medium text-[22px] tracking-[-0.01em]">
+                      {names[plan]}
+                    </h2>
+                    <p
+                      className={`min-h-11 text-[13.5px] leading-normal ${featured ? "text-[#b8c1d0]" : "text-[#97a3b8]"}`}
+                    >
+                      {descriptions[plan]}
+                    </p>
+                    <div className="mt-2.5 flex min-h-[72px] flex-col gap-1">
+                      {plan === "enterprise" ? (
+                        <strong className="pt-2.5 font-medium text-[28px] tracking-[-0.02em]">
+                          Sob consulta
+                        </strong>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-baseline gap-1.5">
+                            {paid && cycle === "annual" && (
+                              <del className="text-[#6f7b90] text-[17px]">
+                                {money(tier?.monthly ?? 0)}
+                              </del>
+                            )}
+                            <strong
+                              className={`font-medium text-[42px] tracking-[-0.03em] ${featured ? "text-[#d6f34a] [text-shadow:0_0_24px_rgba(214,243,74,.35)]" : ""}`}
+                            >
+                              {money(quote?.monthlyEquivalent ?? 0)}
+                            </strong>
+                            {paid && (
+                              <span className="text-[#97a3b8] text-xs">
+                                por mês
+                              </span>
+                            )}
+                          </div>
+                          {quote && cycle === "annual" && (
+                            <span className="text-[#97a3b8] text-xs">
+                              {money(quote.amount)} cobrados por ano
                             </span>
                           )}
+                        </>
+                      )}
+                    </div>
+                    {paid && (
+                      <>
+                        <div className="mt-1 font-mono text-[#6f7b90] text-[10.5px] tracking-[.1em]">
+                          CRÉDITOS / MÊS
                         </div>
-                        {quote && cycle === "annual" && (
-                          <p className="mt-1 text-stone-600 text-xs">
-                            {money(quote.amount)} cobrados por ano
-                          </p>
-                        )}
+                        <div className="mb-3 flex flex-wrap gap-1.5">
+                          {plans[plan].map(row => {
+                            const on = row.credits === selected[plan];
+                            return (
+                              <button
+                                aria-pressed={on}
+                                className={`h-8 rounded-full border px-[13px] font-mono text-[12.5px] ${on ? "border-[#d6f34a] bg-[#d6f34a] text-[#1d1c1a]" : "border-[rgba(255,255,255,.2)] text-[rgba(255,255,255,.85)] hover:border-[rgba(255,255,255,.4)]"}`}
+                                key={row.credits}
+                                onClick={() =>
+                                  setSelected(old => ({
+                                    ...old,
+                                    [plan]: row.credits,
+                                  }))
+                                }
+                                title={`${money(aiQuote(plans, plan, row.credits, cycle)?.monthlyEquivalent ?? 0)}/mês`}
+                                type="button"
+                              >
+                                {row.credits.toLocaleString("pt-BR")}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </>
                     )}
-                  </div>
-                  {paid && (
-                    <label className="mb-3">
-                      <span className="sr-only">
-                        Créditos mensais do {plan}
-                      </span>
-                      <select
-                        className="h-10 w-full rounded-full border border-stone-300 bg-white px-3 text-sm shadow-sm"
-                        onChange={event =>
-                          setSelected(old => ({
-                            ...old,
-                            [plan]: Number(event.target.value),
-                          }))
-                        }
-                        value={selected[plan]}
-                      >
-                        {plans[plan].map(row => (
-                          <option key={row.credits} value={row.credits}>
-                            {row.credits.toLocaleString("pt-BR")} créditos ·{" "}
-                            {money(
-                              aiQuote(plans, plan, row.credits, cycle)
-                                ?.monthlyEquivalent ?? 0
-                            )}
-                            /mês
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {plan === "enterprise" ? (
-                    <Button
-                      asChild
-                      className="mt-auto w-full rounded-full border border-stone-300 bg-white text-black hover:bg-stone-100"
-                    >
+                    <div className="flex-1" />
+                    {plan === "enterprise" ? (
                       <a
+                        className="flex h-11 items-center justify-center rounded-full border border-[#33415c] font-medium text-sm transition-colors hover:border-[#d6f34a] hover:text-[#d6f34a]"
                         href="https://api.whatsapp.com/send/?phone=5547997801802"
                         rel="noopener noreferrer"
                         target="_blank"
                       >
                         Falar com vendas
                       </a>
-                    </Button>
-                  ) : (
-                    <Button
-                      className={`mt-auto w-full rounded-full ${plan === "pro" ? "bg-black text-white hover:bg-stone-800" : "border border-stone-300 bg-white text-black hover:bg-stone-100"}`}
-                      disabled={busy !== null}
-                      onClick={() => void subscribe(plan)}
-                    >
-                      {busy === plan ? "Aguarde…" : "Começar"}
-                    </Button>
-                  )}
+                    ) : (
+                      <button
+                        className={`h-11 rounded-full font-medium text-sm transition-[box-shadow,background-color,border-color,color] disabled:opacity-60 ${
+                          featured
+                            ? "bg-[#d6f34a] text-[#0b111d] shadow-[0_0_24px_rgba(214,243,74,.35)] hover:shadow-[0_0_36px_rgba(214,243,74,.6)]"
+                            : plan === "business"
+                              ? "border border-[#e9edf5] bg-[#e9edf5] text-[#0b111d] hover:bg-white"
+                              : "border border-[#33415c] hover:border-[#d6f34a] hover:text-[#d6f34a]"
+                        }`}
+                        disabled={busy !== null}
+                        onClick={() => void subscribe(plan)}
+                        type="button"
+                      >
+                        {busy === plan ? "Aguarde…" : "Começar"}
+                      </button>
+                    )}
+                  </div>
+                  <ul
+                    className={`relative flex flex-1 flex-col gap-3 border-t border-dashed px-6 pt-5 pb-6 text-[13.5px] leading-[1.45] ${featured ? "border-[rgba(214,243,74,.25)] text-[#e9edf5]" : "border-[#26324a] text-[#b8c1d0]"}`}
+                  >
+                    {features.map(feature => (
+                      <li className="flex items-start gap-2.5" key={feature}>
+                        <Check
+                          className={`mt-px size-4 shrink-0 ${featured ? "text-[#d6f34a]" : plan === "business" ? "text-[#97a3b8]" : "text-[#6f7b90]"}`}
+                          strokeWidth={2.5}
+                        />
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              );
+              return featured ? (
+                <div
+                  className="flex rounded-[17px] bg-[linear-gradient(160deg,#d6f34a,rgba(214,243,74,.15)_45%,rgba(56,189,248,.5))] p-px shadow-[0_0_0_1px_rgba(214,243,74,.08),0_20px_60px_-10px_rgba(214,243,74,.25)]"
+                  key={plan}
+                >
+                  {card}
                 </div>
-                <ul className="space-y-4 p-6 text-sm">
-                  {features.map(feature => (
-                    <li className="flex items-start gap-2" key={feature}>
-                      <Check className="mt-0.5 size-4 shrink-0 text-stone-500" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            );
-          })}
+              ) : (
+                <div className="flex" key={plan}>
+                  {card}
+                </div>
+              );
+            }
+          )}
         </div>
-        <p className="mt-8 text-center text-stone-500 text-xs leading-relaxed">
+
+        <p className="max-w-[720px] text-center text-[#6f7b90] text-xs leading-relaxed">
           Os créditos do plano anual são liberados mensalmente. Hospedagem e
           domínio seguem os preços de publicação da Atlas. O consumo depende da
           complexidade de cada pedido.
