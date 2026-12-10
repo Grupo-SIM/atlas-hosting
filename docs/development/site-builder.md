@@ -901,7 +901,9 @@ Chrome headless em 390/820/1280/1440 px.
     caso os rivais de cima sobem, o mínimo e sem descer nada;
   - Enviar para trás / Recuar param acima do fundo do bloco (mídia ou véu sem texto cobrindo ≥ 85% do bloco);
   - contêiner com `overflow` de onde o item saiu vira `overflow:visible` só se mais nada dele vazaria; com
-    `border-radius`, quem pinta a própria caixa até a quina recebe o mesmo arredondado.
+    `border-radius`, quem pinta a própria caixa até a quina recebe o mesmo arredondado. Se outra coisa vazaria
+    (`stuck`): `scroll` (overflow `auto`/`scroll`: carrossel, lista com rolagem) ou `box` (seção com `hidden` que já
+    esconde enfeites na borda) — cada um com o seu aviso, e nada muda.
   `overflow` e `isolation` entraram em `BLOCK_STYLE_KEYS` para isso.
 - Arrastar no canvas tem 3 modos no código, mas o seletor "Item | Bloco | Livre" da barra está **comentado** em `SiteEditor.tsx` e `dragMode` fica fixo em **Livre** (em tablet/celular, onde o livre não existe, o arrasto reordena como Item; Shift ainda inverte Item/Bloco): **Item** e **Bloco** reordenam ao vivo (`editor/sort-drag.ts`): ao passar sobre um irmão, os dois trocam de lugar com animação FLIP. A ordem é CSS `order` (inline no arrasto; depois `elStyles[...].order` via `setElementOrders`, com `display:flex` no pai se ele era bloco). Bloco grava a ordem na árvore (`moveBlockTo`). Item sobe até um nível com irmãos. Rola sozinho perto da borda. **Livre** desloca sem trocar (abaixo).
 - **Item independente no arrasto** (`startFreeMove`/`startSortMove` em `SiteEditor.tsx`): o arrasto leva o item que o

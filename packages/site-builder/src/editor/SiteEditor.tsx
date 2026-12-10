@@ -7631,8 +7631,11 @@ export function SiteEditor({
     };
     const clippers: HTMLElement[] = [];
     const rounded: { el: HTMLElement; radius: string }[] = [];
-    /** Cortado por uma caixa que não dá para abrir (carrossel, lista com rolagem): fora dela o item não aparece. */
-    let stuck = false;
+    /**
+     * Cortado por uma caixa que não dá para abrir: `scroll` = carrossel ou lista com rolagem; `box` = seção que corta o
+     * que passa da borda e já esconde outros enfeites por lá (abrir mostraria tudo). Fora dela o item não aparece.
+     */
+    let stuck: "box" | "scroll" | null = null;
     for (
       let up = target.parentElement;
       up && up !== page && page.contains(up);
@@ -7656,7 +7659,10 @@ export function SiteEditor({
         return r.width > 0 && r.height > 0 && exceeds(r, b);
       });
       if (others) {
-        stuck = true;
+        stuck =
+          stuck === "scroll" || /auto|scroll/.test(cs.overflowX + cs.overflowY)
+            ? "scroll"
+            : "box";
         continue;
       }
       // Cantos arredondados: o que preenche a caixa até a quina ganha o mesmo arredondado (senão a quina aparece).
@@ -7684,7 +7690,7 @@ export function SiteEditor({
           })
         : [];
       if (corners.some(e => !stylerOf(e))) {
-        stuck = true;
+        stuck = stuck ?? "box";
         continue;
       }
       clippers.push(up);
@@ -8223,9 +8229,11 @@ export function SiteEditor({
     if (!(changed || unclipped)) {
       flash(
         levels.size === 0
-          ? stuck
+          ? stuck === "scroll"
             ? "Este item está dentro de um carrossel ou caixa com rolagem, que corta o que sai dela: fora dali ele não aparece. Arraste-o de volta para dentro."
-            : "Nada se sobrepõe a este item, então não há camada para trocar. Arraste-o até encostar em outro e tente de novo."
+            : stuck
+              ? "Este item passou da borda da seção dele, e a seção corta o que sai dela: fora dali ele não aparece. Arraste-o de volta para dentro da seção."
+              : "Nada se sobrepõe a este item, então não há camada para trocar. Arraste-o até encostar em outro e tente de novo."
           : op === "front" || op === "forward"
             ? "Já está na frente."
             : "Já está atrás."
