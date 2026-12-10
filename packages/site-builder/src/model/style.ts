@@ -1,3 +1,5 @@
+import { type ByDevice, DEVICE_IDS, DEVICE_MEDIA } from "./device.js";
+
 /** Estilo por bloco, editado no painel de propriedades. Só estas propriedades CSS são aceitas. */
 export const BLOCK_STYLE_KEYS = [
   "alignItems",
@@ -374,6 +376,63 @@ export function elementStylesCss(
     css += inheritedCss(`[data-block-id="${id}"]${selector}`, style);
   }
   css += siblingColorCss(id, elStyles, pageBg);
+  return css;
+}
+
+/**
+ * CSS do estilo do próprio bloco (o invólucro) como regra com `!important`. O estilo geral do bloco vai inline; os
+ * ajustes por aparelho (`byDevice`) precisam de regra, dentro da faixa de largura de cada um.
+ */
+export function blockStyleCss(
+  blockId: string,
+  raw: Record<string, string | number> | undefined
+): string {
+  const style = cleanStyle(raw);
+  if (!style) return "";
+  const sel = `[data-block-id="${blockId.replace(/["<>]/g, "")}"]`;
+  const skip = layeredKeys(style, false);
+  const decls = Object.entries(style)
+    .filter(([k]) => k !== "translate" && k !== "frame" && !isHoverKey(k))
+    .filter(([k]) => !skip.has(k))
+    .map(([k, v]) => {
+      // Altura do bloco é mínima, como no estilo geral: o conteúdo que cresce empurra os blocos de baixo.
+      const prop =
+        k === "height"
+          ? "min-height"
+          : k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
+      const value =
+        typeof v === "number" && !UNITLESS.has(k) && v !== 0 ? `${v}px` : v;
+      return `${prop}:${value}!important`;
+    })
+    .join(";");
+  return (
+    (decls ? `${sel}{${decls}}` : "") +
+    gradientPaintCss(sel, style, true) +
+    hoverCss(sel, style, style, true) +
+    translateCss(sel, style.translate) +
+    inheritedCss(sel, style, true)
+  );
+}
+
+/**
+ * Ajustes por aparelho de um bloco (`byDevice`): o estilo do bloco e dos itens de cada aparelho, dentro da faixa
+ * de largura dele (`DEVICE_MEDIA`). Vai depois do estilo geral, então vence ali e só ali.
+ */
+export function deviceStylesCss(
+  blockId: string,
+  byDevice: ByDevice | undefined,
+  pageBg?: string
+): string {
+  if (!byDevice) return "";
+  let css = "";
+  for (const d of DEVICE_IDS) {
+    const layer = byDevice[d];
+    if (!layer) continue;
+    const inner =
+      blockStyleCss(blockId, layer.style) +
+      elementStylesCss(blockId, layer.elStyles, pageBg);
+    if (inner) css += `@media ${DEVICE_MEDIA[d]}{${inner}}`;
+  }
   return css;
 }
 

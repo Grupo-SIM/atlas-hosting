@@ -232,6 +232,33 @@ function repairBlocks(raw: unknown, note: (what: string) => void): Obj[] {
         else delete block.elStyles;
       } else delete block.elStyles;
 
+      // Ajustes por aparelho: as mesmas regras do estilo geral, em cada aparelho.
+      if (isObj(block.byDevice)) {
+        const out: Obj = {};
+        for (const device of ["desktop", "tablet", "mobile"]) {
+          const layer = block.byDevice[device];
+          if (!isObj(layer)) continue;
+          const clean: Obj = {};
+          const st = cleanStyleMap(layer.style, note);
+          if (st) clean.style = st;
+          if (isObj(layer.elStyles)) {
+            const all: Obj = {};
+            for (const [path, value] of Object.entries(layer.elStyles)) {
+              if (!STYLE_PATH.test(path)) {
+                note("estilo inválido ignorado");
+                continue;
+              }
+              const c = cleanStyleMap(value, note);
+              if (c) all[path] = c;
+            }
+            if (Object.keys(all).length) clean.elStyles = all;
+          }
+          if (Object.keys(clean).length) out[device] = clean;
+        }
+        if (Object.keys(out).length) block.byDevice = out;
+        else delete block.byDevice;
+      } else delete block.byDevice;
+
       if (isObj(block.fx)) {
         const all: Obj = {};
         for (const [path, value] of Object.entries(block.fx)) {
@@ -283,6 +310,7 @@ function repairBlocks(raw: unknown, note: (what: string) => void): Obj[] {
 export function describeSiteIssue(path: (string | number)[]): string {
   const names: Record<string, string> = {
     blocks: "bloco",
+    byDevice: "ajuste por aparelho",
     categories: "categoria",
     categoryLayout: "modelo das categorias",
     children: "bloco interno",

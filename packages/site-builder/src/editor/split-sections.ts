@@ -1,4 +1,5 @@
 import { newBlockId } from "../blocks/registry.js";
+import { mapDevicePaths } from "../model/device.js";
 import type { Block, Site } from "../model/index.js";
 import { allRoots } from "./tree.js";
 
@@ -88,9 +89,17 @@ function splitBlock(block: Block, split: Split): [Block, Block] {
   const [grA, grB] = splitGroups(block.groups, n);
   const one = split.first(block.props);
   const two = split.second(block.props);
+  // Ajustes por aparelho: os dos itens vão com eles (renumerados na segunda parte); os do bloco, para as duas.
+  const headOf = (path: string) => Number(path.split(".")[0]);
+  const devA = mapDevicePaths(block.byDevice, p => (headOf(p) < n ? p : null));
+  const devB = mapDevicePaths(block.byDevice, p => {
+    const [h, ...rest] = p.split(".");
+    return headOf(p) >= n ? [Number(h) - n + 1, ...rest].join(".") : null;
+  });
   // A primeira parte fica no lugar do bloco antigo (id, âncora, item solto); o visual do bloco vale para as duas.
   const first: Block = {
     ...block,
+    byDevice: devA,
     elStyles: elA,
     fx: fxA,
     groups: grA,
@@ -98,6 +107,7 @@ function splitBlock(block: Block, split: Split): [Block, Block] {
     type: one.type,
   };
   const second: Block = {
+    byDevice: devB,
     elStyles: elB,
     fx: fxB,
     groups: grB,

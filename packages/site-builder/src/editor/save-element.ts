@@ -1,3 +1,4 @@
+import { mapDevicePaths } from "../model/device.js";
 import type { Block } from "../model/index.js";
 import { ELEMENT_PATH } from "../model/style.js";
 import { pathContains } from "./groups.js";
@@ -27,6 +28,12 @@ export function cropBlock(block: Block, hide: string[]): Block {
   const all = { ...(copy.elStyles ?? {}) };
   for (const p of hide) all[p] = { ...(all[p] ?? {}), display: "none" };
   copy.elStyles = all;
+  // O que ficou oculto não pode voltar a aparecer por um ajuste de aparelho.
+  const hidden = new Set(hide);
+  copy.byDevice = mapDevicePaths(copy.byDevice, p =>
+    hidden.has(p) ? null : p
+  );
+  if (!copy.byDevice) delete copy.byDevice;
   // O que não aparece não precisa de grupo nem de âncora (a âncora repetiria o id na página de quem inserir).
   copy.anchor = undefined;
   return copy;

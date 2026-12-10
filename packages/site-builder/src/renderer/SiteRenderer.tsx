@@ -9,6 +9,7 @@ import { cleanLinks } from "../model/links.js";
 import {
   cleanStyle,
   colorsCss,
+  deviceStylesCss,
   elementStylesCss,
   gradientPaintCss,
   hoverCss,
@@ -688,6 +689,14 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
                     cleanStyle(block.style),
                     true
                   )
+                )}
+              </style>
+            ) : null}
+            {/* Ajustes só de um aparelho: depois do estilo geral, para vencer na faixa de largura dele. */}
+            {block.byDevice ? (
+              <style>
+                {css(
+                  deviceStylesCss(block.id, block.byDevice, ctx.site.theme.bg)
                 )}
               </style>
             ) : null}

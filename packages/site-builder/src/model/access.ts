@@ -317,6 +317,31 @@ function mergeElStyles(
   return Object.keys(out).length ? out : undefined;
 }
 
+/** Ajustes por aparelho: em cada aparelho, as mesmas regras do estilo do bloco e dos itens. */
+function mergeByDevice(
+  stored: Block["byDevice"],
+  incoming: Block["byDevice"],
+  ctx: Ctx
+): Block["byDevice"] {
+  if (stored === incoming) return incoming;
+  const out: NonNullable<Block["byDevice"]> = {};
+  for (const d of ["desktop", "tablet", "mobile"] as const) {
+    const s = stored?.[d];
+    const i = incoming?.[d];
+    const style = mergeKeys(s?.style, i?.style, k =>
+      ctx.has(styleKeyPermission(k))
+    );
+    const elStyles = mergeElStyles(s?.elStyles, i?.elStyles, ctx);
+    const layer = {
+      ...(style && Object.keys(style).length ? { style } : {}),
+      ...(elStyles ? { elStyles } : {}),
+    };
+    if (Object.keys(layer).length) out[d] = layer;
+  }
+  if (sameValue(out, incoming ?? {})) return incoming;
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** Um bloco que existe nos dois lados: cada parte dele pela função que a libera. */
 function mergeBlock(sb: Block, ib: Block, ctx: Ctx): Block {
   if (sb === ib) return ib;
@@ -329,6 +354,7 @@ function mergeBlock(sb: Block, ib: Block, ctx: Ctx): Block {
     ctx.has(styleKeyPermission(k))
   );
   const elStyles = mergeElStyles(sb.elStyles, ib.elStyles, ctx);
+  const byDevice = mergeByDevice(sb.byDevice, ib.byDevice, ctx);
   const pick = <K extends keyof Block>(k: K, p: SitePermission): Block[K] =>
     sameValue(sb[k], ib[k]) || ctx.has(p) ? ib[k] : sb[k];
   const children =
@@ -338,6 +364,7 @@ function mergeBlock(sb: Block, ib: Block, ctx: Ctx): Block {
   const out: Block = {
     ...ib,
     anchor: pick("anchor", "content"),
+    byDevice,
     children,
     elStyles,
     fx: pick("fx", "style"),

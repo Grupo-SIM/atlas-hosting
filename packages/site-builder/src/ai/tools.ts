@@ -35,6 +35,7 @@ import {
   updateBlockProps,
   updateBlockStyle,
   updateElementStyle,
+  withGeneralStyle,
 } from "../editor/tree.js";
 import {
   placeVideo,
@@ -632,7 +633,8 @@ export function runAiTool(
   name: string,
   input: Input = {}
 ): AiToolOutcome {
-  const out = execute(site, name, input);
+  // A IA grava no estilo geral, mesmo com o editor no modo "Só neste aparelho".
+  const out = withGeneralStyle(() => execute(site, name, input));
   if (out.site !== site) {
     const checked = siteSchema.safeParse(out.site);
     if (!checked.success) {

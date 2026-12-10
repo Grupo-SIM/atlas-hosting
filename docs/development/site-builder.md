@@ -646,6 +646,19 @@ aba IA (Atlas IA, veja abaixo), canvas com desktop/tablet/celular + zoom, desfaz
   O estado inicial da entrada só vale com `.sb-js`, que o script põe na raiz — no editor (`mode="edit"`) e sem JS o conteúdo aparece parado.
 - Ícones do editor são um subconjunto do lucide em `editor/icons.tsx` (gerado; sem dependência nova).
 - `SiteRenderer` aceita `narrow` para forçar o layout estreito no preview de celular/tablet (a media query não enxerga o quadro).
+- **Ajustes por aparelho** (`Block.byDevice`, `model/device.ts`): `{ desktop|tablet|mobile: { style?, elStyles? } }`, as
+  mesmas chaves e caminhos de `style`/`elStyles`, só na faixa do aparelho (`DEVICE_MEDIA`: celular ≤ 767px, tablet
+  768–1024px, computador ≥ 1025px, sem sobreposição). O renderer põe `deviceStylesCss` (`blockStyleCss` do invólucro,
+  com `height` → `min-height`, + `elementStylesCss` dos itens, dentro de `@media`) depois do estilo geral, então vence
+  ali; no editor o `previewCss` troca a `@media` pela `@container` da moldura. Validação (`blockSchema`), reparo
+  (`repair.ts`), permissões por função (`mergeByDevice` em `access.ts`, as mesmas regras do estilo) e cópia
+  (`withNewIds`, `splitBlock` e recortes com `mapDevicePaths`) levam o campo junto. No editor, o botão **Só neste
+  aparelho** (`deviceOnly`) chama `setStyleScope(device)` (`editor/tree.ts`): `updateBlockStyle` e
+  `updateElementStyle` — por onde passam painel, barra, alças, arrasto e ocultar item — gravam no aparelho
+  (`patchDeviceStyle`), e `scopedStyle` lê o estilo como está nele (arrasto, item oculto). O painel recebe
+  `styleOnDevice(selected, device)`; ocultar/excluir bloco vira `display:none` só no aparelho; o aviso "Ajustado só
+  no …" (`.sbe-devnote`) tira os ajustes com `withoutDeviceStyle` + `setBlockByDevice`. A IA roda em
+  `withGeneralStyle` (sempre o geral). Mudanças de conteúdo (props, listas, blocos novos) valem em todas as telas.
 
 ## Modo manutenção
 

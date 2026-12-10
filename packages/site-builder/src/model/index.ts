@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ByDevice } from "./device.js";
 import { type Fx, fxMapSchema } from "./fx.js";
 import { type Place, placeSchema } from "./place.js";
 import {
@@ -11,22 +12,33 @@ import {
 /** Âncora de bloco (`id` no HTML, alvo de links `#nome`): letra inicial, depois letras, números, `-` e `_`. */
 export const BLOCK_ANCHOR = /^[A-Za-z][\w-]{0,59}$/;
 
+const styleSchema = z
+  .record(z.union([z.string().max(STYLE_VALUE_MAX), z.number()]))
+  .refine(isValidStyle, "Estilo inválido");
+const elStylesSchema = z
+  .record(styleSchema)
+  .refine(
+    o => Object.keys(o).every(k => STYLE_PATH.test(k)),
+    "Caminho inválido"
+  );
+const deviceStylesSchema = z.object({
+  elStyles: elStylesSchema.optional(),
+  style: styleSchema.optional(),
+});
+
 /** Nó da árvore de blocos de uma página. `props` é validado pelo schema do tipo. */
 export const blockSchema: z.ZodType<Block> = z.lazy(() =>
   z.object({
     anchor: z.string().regex(BLOCK_ANCHOR).optional(),
-    children: z.array(blockSchema).optional(),
-    elStyles: z
-      .record(
-        z
-          .record(z.union([z.string().max(STYLE_VALUE_MAX), z.number()]))
-          .refine(isValidStyle, "Estilo inválido")
-      )
-      .refine(
-        o => Object.keys(o).every(k => STYLE_PATH.test(k)),
-        "Caminho inválido"
-      )
+    byDevice: z
+      .object({
+        desktop: deviceStylesSchema.optional(),
+        mobile: deviceStylesSchema.optional(),
+        tablet: deviceStylesSchema.optional(),
+      })
       .optional(),
+    children: z.array(blockSchema).optional(),
+    elStyles: elStylesSchema.optional(),
     fx: fxMapSchema.optional(),
     groups: z
       .array(z.array(z.string().regex(ELEMENT_PATH)).min(2).max(50))
@@ -55,10 +67,7 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
       })
       .optional(),
     props: z.record(z.unknown()),
-    style: z
-      .record(z.union([z.string().max(STYLE_VALUE_MAX), z.number()]))
-      .refine(isValidStyle, "Estilo inválido")
-      .optional(),
+    style: styleSchema.optional(),
     type: z.string(),
   })
 );
@@ -79,6 +88,11 @@ export interface PostSource {
 export interface Block {
   /** `id` do bloco no HTML, para links `#ancora` (ver `BLOCK_ANCHOR`). Não é copiado ao duplicar. */
   anchor?: string;
+  /**
+   * Ajustes só de um aparelho (computador, tablet ou celular), por cima de `style` e `elStyles`: valem só na faixa
+   * de largura dele. Ver `model/device.ts`.
+   */
+  byDevice?: ByDevice;
   children?: Block[];
   /** Estilos por elemento interno do bloco, indexados por caminho `nth-child` (ver `ELEMENT_PATH`). */
   elStyles?: Record<string, Record<string, string | number>>;

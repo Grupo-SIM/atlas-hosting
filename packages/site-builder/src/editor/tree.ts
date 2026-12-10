@@ -1,4 +1,5 @@
 import { createBlock, getBlockDefinition } from "../blocks/registry.js";
+import { type DeviceId, patchDeviceStyle } from "../model/device.js";
 import { cleanFx } from "../model/fx.js";
 import {
   BLOCK_ANCHOR,
@@ -262,6 +263,44 @@ export function updateBlockProps(
   return next;
 }
 
+/**
+ * Modo "Só neste aparelho" do editor: com um aparelho aqui, o estilo gravado por `updateBlockStyle` e
+ * `updateElementStyle` (todas as ferramentas do editor passam por eles: painel, barra, alças, arrasto, ocultar item)
+ * vai para os ajustes dele (`byDevice`), e o estilo geral fica como estava. `null` = estilo geral (todas as telas).
+ */
+let styleScope: DeviceId | null = null;
+
+export const setStyleScope = (device: DeviceId | null) => {
+  styleScope = device;
+};
+
+export const getStyleScope = () => styleScope;
+
+/** Roda `fn` gravando no estilo geral (a IA, por exemplo, não segue o modo do editor). */
+export function withGeneralStyle<T>(fn: () => T): T {
+  const before = styleScope;
+  styleScope = null;
+  try {
+    return fn();
+  } finally {
+    styleScope = before;
+  }
+}
+
+/** Estilo do item (`path`; vazio = o bloco) como está no modo atual: o geral com o ajuste do aparelho por cima. */
+export function scopedStyle(
+  block: Block | undefined,
+  path = ""
+): Record<string, string | number> {
+  const base = (path ? block?.elStyles?.[path] : block?.style) ?? {};
+  if (!styleScope) return base;
+  const layer = block?.byDevice?.[styleScope];
+  return {
+    ...base,
+    ...((path ? layer?.elStyles?.[path] : layer?.style) ?? {}),
+  };
+}
+
 /** `undefined`/vazio apaga a propriedade de estilo. */
 export function updateBlockStyle(
   site: Site,
@@ -271,6 +310,16 @@ export function updateBlockStyle(
   const next = clone(site);
   const block = findBlock(next, id);
   if (!block) return site;
+  if (styleScope) {
+    block.byDevice = patchDeviceStyle(
+      block.byDevice,
+      styleScope,
+      "",
+      patch,
+      isStyleEntry
+    );
+    return next;
+  }
   const style = { ...(block.style ?? {}) };
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined || value === "") delete style[key];
@@ -292,6 +341,16 @@ export function updateElementStyle(
   const next = clone(site);
   const block = findBlock(next, id);
   if (!block) return site;
+  if (styleScope) {
+    block.byDevice = patchDeviceStyle(
+      block.byDevice,
+      styleScope,
+      path,
+      patch,
+      isStyleEntry
+    );
+    return next;
+  }
   const all = { ...(block.elStyles ?? {}) };
   const style = { ...(all[path] ?? {}) };
   for (const [key, value] of Object.entries(patch)) {
@@ -447,8 +506,7 @@ export function shiftElements(
   for (const path of paths) {
     const block = findBlock(next, id);
     if (!block) return site;
-    const style = block.elStyles?.[path];
-    const base = parseTranslate(style?.translate);
+    const base = parseTranslate(scopedStyle(block, path).translate);
     const x = Math.round(base.x + dx);
     const y = Math.round(base.y + dy);
     const zero = x === 0 && y === 0;
@@ -457,6 +515,21 @@ export function shiftElements(
       translate: zero ? undefined : formatTranslate({ x, y }),
     });
   }
+  return next;
+}
+
+/** Troca os ajustes por aparelho do bloco (ex.: "Voltar ao geral" tira os de um aparelho). */
+export function setBlockByDevice(
+  site: Site,
+  id: string,
+  byDevice: Block["byDevice"]
+): Site {
+  const next = clone(site);
+  const block = findBlock(next, id);
+  if (!block) return site;
+  if (byDevice && Object.keys(byDevice).length)
+    block.byDevice = structuredClone(byDevice);
+  else delete block.byDevice;
   return next;
 }
 
@@ -557,6 +630,7 @@ export function withNewIds(block: Block): Block {
   const copy = createBlock(block.type);
   return {
     ...copy,
+    byDevice: block.byDevice ? structuredClone(block.byDevice) : undefined,
     children: block.children?.map(withNewIds),
     elStyles: block.elStyles ? structuredClone(block.elStyles) : undefined,
     fx: block.fx ? structuredClone(block.fx) : undefined,
@@ -732,7 +806,10 @@ export function setElementLink(
 
 /** Algum item do bloco tem a ordem trocada (CSS `order` gravado por arrastar ou pelas setas)? */
 export function hasElementOrders(block: Block | undefined): boolean {
-  return Object.values(block?.elStyles ?? {}).some(st => "order" in st);
+  const layers = Object.values(block?.byDevice ?? {}).map(l => l?.elStyles);
+  return [block?.elStyles, ...layers].some(all =>
+    Object.values(all ?? {}).some(st => "order" in st)
+  );
 }
 
 /**
@@ -743,17 +820,36 @@ export function clearElementOrders(site: Site, blockId: string): Site {
   const next = clone(site);
   const at = locate(next, blockId);
   const block = at?.list[at.index];
-  if (!block?.elStyles) return site;
+  if (!block) return site;
   let changed = false;
-  for (const [path, st] of Object.entries(block.elStyles)) {
-    if (!("order" in st)) continue;
-    const { order: _order, ...rest } = st;
-    changed = true;
-    if (Object.keys(rest).length) block.elStyles[path] = rest;
-    else delete block.elStyles[path];
+  /** Tira o `order` de todos os itens de um conjunto de estilos; devolve o que sobrou (ou `undefined`). */
+  const strip = (all: Block["elStyles"]) => {
+    if (!all) return all;
+    const out = { ...all };
+    for (const [path, st] of Object.entries(out)) {
+      if (!("order" in st)) continue;
+      const { order: _order, ...rest } = st;
+      changed = true;
+      if (Object.keys(rest).length) out[path] = rest;
+      else delete out[path];
+    }
+    return Object.keys(out).length ? out : undefined;
+  };
+  block.elStyles = strip(block.elStyles);
+  if (!block.elStyles) delete block.elStyles;
+  // A ordem trocada só num aparelho também volta.
+  if (block.byDevice) {
+    for (const d of ["desktop", "tablet", "mobile"] as const) {
+      const layer = block.byDevice[d];
+      if (!layer?.elStyles) continue;
+      const el = strip(layer.elStyles);
+      if (el) block.byDevice[d] = { ...layer, elStyles: el };
+      else if (layer.style) block.byDevice[d] = { style: layer.style };
+      else delete block.byDevice[d];
+    }
+    if (!Object.keys(block.byDevice).length) delete block.byDevice;
   }
   if (!changed) return site;
-  if (!Object.keys(block.elStyles).length) delete block.elStyles;
   return next;
 }
 

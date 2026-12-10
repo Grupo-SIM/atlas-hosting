@@ -43,6 +43,12 @@ import {
   permissionLabel,
   type SitePermission,
 } from "../model/access.js";
+import {
+  DEVICE_NAMES,
+  hasDeviceStyle,
+  styleOnDevice,
+  withoutDeviceStyle,
+} from "../model/device.js";
 import type { Block, PostSource, Site } from "../model/index.js";
 import { dropPlace, movePlace, type Place } from "../model/place.js";
 import { type PostsSync, postsSync } from "../model/posts-merge.js";
@@ -226,13 +232,16 @@ import {
   rootLabel,
   rootOf,
   type SharedPart,
+  scopedStyle,
   setBlockAnchor,
+  setBlockByDevice,
   setBlockGroups,
   setBlockHidden,
   setBlockPlace,
   setBlockPosts,
   setElementLink,
   setElementOrders,
+  setStyleScope,
   sharedNote,
   sharedParts,
   shiftElements,
@@ -1154,6 +1163,15 @@ export function SiteEditor({
   const panelWRef = useRef(panelW);
   panelWRef.current = panelW;
   const [device, setDevice] = useState<Device>("desktop");
+  /**
+   * Modo "Só neste aparelho": o estilo que se muda (painel, barra, alças, arrasto, ocultar) vale só no aparelho da
+   * tela (`byDevice`), e o resto do site continua se adaptando sozinho. Desligado, vale em todas as telas.
+   */
+  const [deviceOnly, setDeviceOnly] = useState(false);
+  useEffect(() => {
+    setStyleScope(deviceOnly ? device : null);
+    return () => setStyleScope(null);
+  }, [deviceOnly, device]);
   /** Zoom do canvas escolhido pela pessoa (pinça ou Ctrl + roda); `null` = cabe na largura. */
   const [userZoom, setUserZoom] = useState<number | null>(null);
   const zoomRef = useRef(1);
@@ -3405,6 +3423,9 @@ export function SiteEditor({
   }, [selectedId, site]);
 
   const selected = selectedId ? findBlock(site, selectedId) : undefined;
+  /** O bloco selecionado como aparece agora: no modo "Só neste aparelho", com os ajustes do aparelho por cima. */
+  const selectedView =
+    selected && deviceOnly ? styleOnDevice(selected, device) : selected;
   const labelOf = (type: string) => getBlockDefinition(type)?.label ?? type;
 
   // Bloco de um post: guarda como estava ao ser selecionado. Se mudou algo de aparência/opção, o
@@ -4736,7 +4757,14 @@ export function SiteEditor({
       deleteElement();
       return;
     }
-    if (action === "delete") {
+    if (action === "delete" && deviceOnly) {
+      // Só neste aparelho: excluir tira o bloco só desta tela (nas outras ele continua).
+      if (scopedStyle(selected).display !== "none") toggleHidden(selected.id);
+      setSelectedId(null);
+      flash(
+        `Oculto só no ${DEVICE_NAMES[device]}: ${name}. Ctrl+Z desfaz; nas camadas, o olho mostra de novo.`
+      );
+    } else if (action === "delete") {
       edit(removeBlock(site, selected.id), {
         kind: "Removido",
         label: `Excluiu · ${name}`,
@@ -4818,13 +4846,15 @@ export function SiteEditor({
     setElName("");
     setSelectedId(null);
     flash(
-      `Excluído: ${what}. Ctrl+Z desfaz; nas camadas, o olho mostra de novo.`
+      deviceOnly && target.kind === "hide"
+        ? `Oculto só no ${DEVICE_NAMES[device]}: ${what}. Ctrl+Z desfaz; nas camadas, o olho mostra de novo.`
+        : `Excluído: ${what}. Ctrl+Z desfaz; nas camadas, o olho mostra de novo.`
     );
   };
 
   /** Item que o Delete ocultou: aparece apagado nas camadas, e o olho mostra de novo. */
   const elementHidden = (blockId: string, path: string) =>
-    findBlock(site, blockId)?.elStyles?.[path]?.display === "none";
+    scopedStyle(findBlock(site, blockId), path).display === "none";
   const showElement = (blockId: string, path: string) => {
     const block = findBlock(site, blockId);
     if (!block) return;
@@ -4914,6 +4944,16 @@ export function SiteEditor({
   const toggleHidden = (id: string) => {
     const block = findBlock(site, id);
     if (!block) return;
+    // Só neste aparelho: o bloco some (ou volta) só nele; o oculto de todas as telas continua pelo `hidden`.
+    if (deviceOnly && !block.hidden) {
+      const off = scopedStyle(block).display === "none";
+      edit(updateBlockStyle(site, id, { display: off ? undefined : "none" }), {
+        id,
+        kind: off ? "Editado" : "Oculto",
+        label: `${off ? "Mostrou" : "Ocultou"} só no ${DEVICE_NAMES[device]} · ${labelOf(block.type)}`,
+      });
+      return;
+    }
     edit(setBlockHidden(site, id, !block.hidden), {
       id,
       kind: block.hidden ? "Editado" : "Oculto",
@@ -7128,6 +7168,27 @@ export function SiteEditor({
     ...(block.elStyles?.[path] ?? {}),
   });
 
+  /** O item (ou o bloco inteiro) selecionado tem ajuste só do aparelho da tela? Mostra o aviso com "Voltar ao geral". */
+  const devicePaths = elPath
+    ? [...new Set([elPath, stylePathFor(elPath)])]
+    : [];
+  const deviceNote =
+    Boolean(selected) &&
+    !postsOnly &&
+    (elPath
+      ? devicePaths.some(p => hasDeviceStyle(selected, device, p))
+      : hasDeviceStyle(selected, device));
+  const clearDeviceStyle = () => {
+    if (!selected) return;
+    let byDevice = selected.byDevice;
+    for (const p of elPath ? devicePaths : [undefined])
+      byDevice = withoutDeviceStyle(byDevice, device, p);
+    edit(setBlockByDevice(site, selected.id, byDevice), {
+      id: selected.id,
+      label: `Voltou ao geral no ${DEVICE_NAMES[device]} · ${labelOf(selected.type)}`,
+    });
+  };
+
   const applyStyleAt = (
     path: string,
     patch: Record<string, string | number | undefined>,
@@ -7330,7 +7391,8 @@ export function SiteEditor({
       const m = /^var\((--sb-[a-z-]+)\)$/.exec(c);
       return m?.[1] ? (vars[m[1]] ?? c) : c;
     };
-    const style = (elPath ? itemStyle(selected, elPath) : selected.style) ?? {};
+    const view = selectedView ?? selected;
+    const style = (elPath ? itemStyle(view, elPath) : view.style) ?? {};
     const own = Array.from(el.childNodes).some(
       n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
     );
@@ -8390,6 +8452,24 @@ export function SiteEditor({
               </button>
             ))}
           </div>
+          {postsOnly ? null : (
+            <button
+              aria-pressed={deviceOnly}
+              className={deviceOnly ? "sbe-only on" : "sbe-only"}
+              onClick={() => setDeviceOnly(v => !v)}
+              title={
+                deviceOnly
+                  ? `O que você muda agora vale só no ${DEVICE_NAMES[device]}. Clique para voltar a mudar em todas as telas.`
+                  : `Mudar só no ${DEVICE_NAMES[device]}: tamanho, posição, cores, ocultar… O resto continua se adaptando sozinho.`
+              }
+              type="button"
+            >
+              <Icon name="crosshair" size={13} />
+              {deviceOnly
+                ? `Só no ${DEVICE_NAMES[device]}`
+                : "Só neste aparelho"}
+            </button>
+          )}
           <span className="sbe-muted">
             {devW}px · {Math.round(zoom * 100)}%
           </span>
@@ -8569,7 +8649,7 @@ export function SiteEditor({
             />
           ) : null}
           <div
-            className="sbe-frame"
+            className={deviceOnly ? "sbe-frame sbe-scoped" : "sbe-frame"}
             style={
               {
                 // Cabeçalho fixo (sticky) dos temas gruda na borda do padding de 16px do canvas, deixando
@@ -9009,155 +9089,178 @@ export function SiteEditor({
             ) : null}
           </div>
         ) : (
-          <Inspector
-            canSaveElement={Boolean(elementLibrary)}
-            crumbs={crumbs}
-            currentPage={currentPage}
-            currentPost={site.posts.find(
-              p => postPath(p).replace(/\/$/, "") === path.replace(/\/$/, "")
-            )}
-            elLabel={elPath ? elName : ""}
-            elPath={elPath}
-            focusHint={focusHint}
-            getLiveColors={readColors}
-            onAction={blockAction}
-            onAnchor={anchor =>
-              selected &&
-              edit(setBlockAnchor(site, selected.id, anchor), {
-                id: selected.id,
-                label: `Âncora · ${labelOf(selected.type)}`,
-              })
-            }
-            onBlockProp={(blockId, key, value) =>
-              edit(updateBlockProps(site, blockId, { [key]: value }), {
-                key: `${blockId}-${key}`,
-                label: "Texto do post",
-              })
-            }
-            onCategory={(id, name) =>
-              edit(renameCategory(site, id, name), {
-                key: `cat-name-${id}`,
-                label: `Categoria · ${name}`,
-              })
-            }
-            onDuplicatePost={(postId, countKey, count) => {
-              if (!selected) return;
-              const copy = duplicatePost(site, postId);
-              if (!copy) return;
-              edit(
-                updateBlockProps(copy.site, selected.id, { [countKey]: count }),
-                {
+          <>
+            {deviceNote ? (
+              <div className="sbe-devnote">
+                <Icon
+                  name={DEVICES.find(d => d.id === device)?.icon ?? "monitor"}
+                  size={13}
+                />
+                <span>Ajustado só no {DEVICE_NAMES[device]}</span>
+                <button
+                  onClick={clearDeviceStyle}
+                  title={`Tirar os ajustes só do ${DEVICE_NAMES[device]} ${elPath ? "deste item" : "deste bloco"}: ele volta a ser igual às outras telas.`}
+                  type="button"
+                >
+                  Voltar ao geral
+                </button>
+              </div>
+            ) : null}
+            <Inspector
+              canSaveElement={Boolean(elementLibrary)}
+              crumbs={crumbs}
+              currentPage={currentPage}
+              currentPost={site.posts.find(
+                p => postPath(p).replace(/\/$/, "") === path.replace(/\/$/, "")
+              )}
+              elLabel={elPath ? elName : ""}
+              elPath={elPath}
+              focusHint={focusHint}
+              getLiveColors={readColors}
+              onAction={blockAction}
+              onAnchor={anchor =>
+                selected &&
+                edit(setBlockAnchor(site, selected.id, anchor), {
                   id: selected.id,
-                  key: `${selected.id}-dup-${copy.post.id}`,
-                  label: `Duplicou “${copy.post.title}” · ${labelOf(selected.type)}`,
-                }
-              );
-            }}
-            onFx={(patch, what) =>
-              selected &&
-              edit(updateBlockFx(site, selected.id, elPath, patch), {
-                id: selected.id,
-                key: `${selected.id}-fx${elPath}-${Object.keys(patch).join()}`,
-                label: `${what} · ${labelOf(selected.type)}`,
-              })
-            }
-            onLayer={changeLayer}
-            onMenu={menu =>
-              edit(setMenu(site, menu), {
-                key: "menu-edit",
-                label: "Menu do site",
-              })
-            }
-            onOpenAd={openBlockAd}
-            onOpenPath={goTo}
-            onPage={(patch, what) => {
-              if (!currentPage) return;
-              // Cor vazia sai (o objeto de cores some quando não sobra nenhuma).
-              const colors = Object.fromEntries(
-                Object.entries(patch.colors ?? {}).filter(([, v]) => v)
-              );
-              edit(
-                updatePage(site, currentPage.id, {
-                  ...patch,
-                  colors: Object.keys(colors).length ? colors : undefined,
-                }),
-                { label: `${what} · ${currentPage.title}` }
-              );
-            }}
-            onPost={(id, patch, what) =>
-              edit(updatePost(site, id, patch), {
-                key: `post-${id}-${Object.keys(patch).join()}`,
-                label: `${what} do post · ${site.posts.find(p => p.id === id)?.title ?? ""}`,
-              })
-            }
-            onProp={(key, value) => {
-              if (!selected) return;
-              // O bloco pode gravar outros campos junto (`derive`), ex.: copiar as categorias para a lista própria.
-              const def = getBlockDefinition(selected.type);
-              const extra = def?.derive?.(
-                key,
-                { ...def.defaults, ...selected.props, [key]: value },
-                site
-              );
-              edit(
-                updateBlockProps(site, selected.id, { [key]: value, ...extra }),
-                {
-                  id: selected.id,
-                  key: `${selected.id}-${key}`,
-                  label: `Editou · ${labelOf(selected.type)}`,
-                }
-              );
-            }}
-            onReplicate={
-              pendingReplica
-                ? {
-                    run: () => askReplica(pendingReplica),
-                    targets: pendingReplica.targets,
-                  }
-                : undefined
-            }
-            onResetOrder={() =>
-              selected &&
-              edit(clearElementOrders(site, selected.id), {
-                id: selected.id,
-                label: `Voltou à ordem original · ${labelOf(selected.type)}`,
-              })
-            }
-            onResolveChannel={onResolveChannel}
-            onSelect={select}
-            onSiteName={name =>
-              edit(
-                { ...site, name: name || site.name },
-                { key: "site-name", label: "Nome do site" }
-              )
-            }
-            onStyle={applyStyle}
-            onTheme={(patch, what) => {
-              if (patch.ads !== undefined) {
-                setAds(patch.ads === "on");
-                return;
+                  label: `Âncora · ${labelOf(selected.type)}`,
+                })
               }
-              edit(setTheme(site, patch), {
-                key: `theme-${Object.keys(patch).join()}`,
-                kind: "Tema",
-                label: `Tema · ${what}`,
-              });
-            }}
-            onUploadFont={onUploadFont}
-            onUploadImage={onUploadImage}
-            postSource={postSourceOf(selected ?? undefined)}
-            selected={selected}
-            sharedNote={
-              selected
-                ? (() => {
-                    const root = ancestorsOf(site, selected.id)?.root;
-                    return root ? sharedNote(site, root) : undefined;
-                  })()
-                : undefined
-            }
-            site={site}
-            stylePath={elPath ? stylePathFor(elPath) : undefined}
-          />
+              onBlockProp={(blockId, key, value) =>
+                edit(updateBlockProps(site, blockId, { [key]: value }), {
+                  key: `${blockId}-${key}`,
+                  label: "Texto do post",
+                })
+              }
+              onCategory={(id, name) =>
+                edit(renameCategory(site, id, name), {
+                  key: `cat-name-${id}`,
+                  label: `Categoria · ${name}`,
+                })
+              }
+              onDuplicatePost={(postId, countKey, count) => {
+                if (!selected) return;
+                const copy = duplicatePost(site, postId);
+                if (!copy) return;
+                edit(
+                  updateBlockProps(copy.site, selected.id, {
+                    [countKey]: count,
+                  }),
+                  {
+                    id: selected.id,
+                    key: `${selected.id}-dup-${copy.post.id}`,
+                    label: `Duplicou “${copy.post.title}” · ${labelOf(selected.type)}`,
+                  }
+                );
+              }}
+              onFx={(patch, what) =>
+                selected &&
+                edit(updateBlockFx(site, selected.id, elPath, patch), {
+                  id: selected.id,
+                  key: `${selected.id}-fx${elPath}-${Object.keys(patch).join()}`,
+                  label: `${what} · ${labelOf(selected.type)}`,
+                })
+              }
+              onLayer={changeLayer}
+              onMenu={menu =>
+                edit(setMenu(site, menu), {
+                  key: "menu-edit",
+                  label: "Menu do site",
+                })
+              }
+              onOpenAd={openBlockAd}
+              onOpenPath={goTo}
+              onPage={(patch, what) => {
+                if (!currentPage) return;
+                // Cor vazia sai (o objeto de cores some quando não sobra nenhuma).
+                const colors = Object.fromEntries(
+                  Object.entries(patch.colors ?? {}).filter(([, v]) => v)
+                );
+                edit(
+                  updatePage(site, currentPage.id, {
+                    ...patch,
+                    colors: Object.keys(colors).length ? colors : undefined,
+                  }),
+                  { label: `${what} · ${currentPage.title}` }
+                );
+              }}
+              onPost={(id, patch, what) =>
+                edit(updatePost(site, id, patch), {
+                  key: `post-${id}-${Object.keys(patch).join()}`,
+                  label: `${what} do post · ${site.posts.find(p => p.id === id)?.title ?? ""}`,
+                })
+              }
+              onProp={(key, value) => {
+                if (!selected) return;
+                // O bloco pode gravar outros campos junto (`derive`), ex.: copiar as categorias para a lista própria.
+                const def = getBlockDefinition(selected.type);
+                const extra = def?.derive?.(
+                  key,
+                  { ...def.defaults, ...selected.props, [key]: value },
+                  site
+                );
+                edit(
+                  updateBlockProps(site, selected.id, {
+                    [key]: value,
+                    ...extra,
+                  }),
+                  {
+                    id: selected.id,
+                    key: `${selected.id}-${key}`,
+                    label: `Editou · ${labelOf(selected.type)}`,
+                  }
+                );
+              }}
+              onReplicate={
+                pendingReplica
+                  ? {
+                      run: () => askReplica(pendingReplica),
+                      targets: pendingReplica.targets,
+                    }
+                  : undefined
+              }
+              onResetOrder={() =>
+                selected &&
+                edit(clearElementOrders(site, selected.id), {
+                  id: selected.id,
+                  label: `Voltou à ordem original · ${labelOf(selected.type)}`,
+                })
+              }
+              onResolveChannel={onResolveChannel}
+              onSelect={select}
+              onSiteName={name =>
+                edit(
+                  { ...site, name: name || site.name },
+                  { key: "site-name", label: "Nome do site" }
+                )
+              }
+              onStyle={applyStyle}
+              onTheme={(patch, what) => {
+                if (patch.ads !== undefined) {
+                  setAds(patch.ads === "on");
+                  return;
+                }
+                edit(setTheme(site, patch), {
+                  key: `theme-${Object.keys(patch).join()}`,
+                  kind: "Tema",
+                  label: `Tema · ${what}`,
+                });
+              }}
+              onUploadFont={onUploadFont}
+              onUploadImage={onUploadImage}
+              postSource={postSourceOf(selected ?? undefined)}
+              selected={selectedView}
+              sharedNote={
+                selected
+                  ? (() => {
+                      const root = ancestorsOf(site, selected.id)?.root;
+                      return root ? sharedNote(site, root) : undefined;
+                    })()
+                  : undefined
+              }
+              site={site}
+              stylePath={elPath ? stylePathFor(elPath) : undefined}
+            />
+          </>
         )}
       </aside>
 

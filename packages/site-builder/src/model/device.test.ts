@@ -1,0 +1,210 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  scopedStyle,
+  setStyleScope,
+  shiftElements,
+  updateBlockStyle,
+  updateElementStyle,
+  withGeneralStyle,
+  withNewIds,
+} from "../editor/tree.js";
+import { SiteRenderer } from "../renderer/SiteRenderer.js";
+import { getTemplate } from "../templates/index.js";
+import { restrictSite } from "./access.js";
+import {
+  mapDevicePaths,
+  patchDeviceStyle,
+  styleOnDevice,
+  withoutDeviceStyle,
+} from "./device.js";
+import { type Block, blockSchema, type Site } from "./index.js";
+import { repairSite } from "./repair.js";
+import { deviceStylesCss, isStyleEntry } from "./style.js";
+
+const base = (): Site => {
+  const site = getTemplate("marketing-raiz")?.site;
+  if (!site) throw new Error("template");
+  return structuredClone(site);
+};
+const firstBlock = (site: Site): Block => {
+  const b = site.pages[0]?.blocks[0];
+  if (!b) throw new Error("sem bloco");
+  return b;
+};
+
+afterEach(() => setStyleScope(null));
+
+describe("ajustes por aparelho", () => {
+  test("o bloco no aparelho é o estilo geral com o ajuste dele por cima", () => {
+    const block: Block = {
+      byDevice: { mobile: { elStyles: { "1": { fontSize: 20 } } } },
+      elStyles: { "1": { color: "#ff0000", fontSize: 40 } },
+      id: "b",
+      props: {},
+      style: { padding: "40px" },
+      type: "text",
+    };
+    expect(styleOnDevice(block, "desktop")).toBe(block);
+    const mobile = styleOnDevice(block, "mobile");
+    expect(mobile.elStyles?.["1"]).toEqual({ color: "#ff0000", fontSize: 20 });
+    expect(mobile.style).toEqual({ padding: "40px" });
+  });
+
+  test("gravar, tirar e renumerar ajustes", () => {
+    let by = patchDeviceStyle(
+      undefined,
+      "tablet",
+      "2.1",
+      { fontSize: 18, width: "50%" },
+      isStyleEntry
+    );
+    by = patchDeviceStyle(by, "tablet", "", { padding: "8px" }, isStyleEntry);
+    expect(by).toEqual({
+      tablet: {
+        elStyles: { "2.1": { fontSize: 18, width: "50%" } },
+        style: { padding: "8px" },
+      },
+    });
+    // Valor que o servidor recusaria não entra; vazio tira a chave.
+    by = patchDeviceStyle(
+      by,
+      "tablet",
+      "2.1",
+      { color: "red;x", width: "" },
+      isStyleEntry
+    );
+    expect(by?.tablet?.elStyles?.["2.1"]).toEqual({ fontSize: 18 });
+    expect(withoutDeviceStyle(by, "tablet", "2.1")).toEqual({
+      tablet: { style: { padding: "8px" } },
+    });
+    expect(withoutDeviceStyle(by, "tablet")).toBeUndefined();
+    expect(
+      mapDevicePaths(by, p => (p.startsWith("2") ? `1${p.slice(1)}` : null))
+    ).toEqual({
+      tablet: {
+        elStyles: { "1.1": { fontSize: 18 } },
+        style: { padding: "8px" },
+      },
+    });
+  });
+
+  test("CSS: cada aparelho na faixa de largura dele, depois do estilo geral", () => {
+    const css = deviceStylesCss("b1", {
+      desktop: { elStyles: { "1": { translate: "10px 0px" } } },
+      mobile: {
+        elStyles: { "1.2": { display: "none" } },
+        style: { height: 300, padding: "12px" },
+      },
+      tablet: { style: { fontSize: 15 } },
+    });
+    expect(css).toContain(
+      '@media (max-width:767px){[data-block-id="b1"]{min-height:300px!important;padding:12px!important}'
+    );
+    expect(css).toContain(
+      '[data-block-id="b1"]>:nth-child(1)>:nth-child(2){display:none!important}'
+    );
+    expect(css).toContain(
+      '@media (min-width:768px) and (max-width:1024px){[data-block-id="b1"]{font-size:15px!important}'
+    );
+    expect(css).toContain("@media (min-width:1025px){");
+    expect(deviceStylesCss("b1", undefined)).toBe("");
+  });
+
+  test("modo Só neste aparelho: o editor grava no aparelho e o estilo geral fica", () => {
+    const site = base();
+    const b = firstBlock(site);
+    setStyleScope("mobile");
+    let next = updateElementStyle(site, b.id, "1", { fontSize: 22 });
+    next = updateBlockStyle(next, b.id, { display: "none" });
+    const nb = firstBlock(next);
+    expect(nb.elStyles?.["1"]?.fontSize).toBe(b.elStyles?.["1"]?.fontSize);
+    expect(nb.style?.display).toBe(b.style?.display);
+    expect(nb.byDevice?.mobile).toEqual({
+      elStyles: { "1": { fontSize: 22 } },
+      style: { display: "none" },
+    });
+    expect(scopedStyle(nb, "1").fontSize).toBe(22);
+    // Mesmo valor do geral também fica gravado no aparelho (é o que a pessoa pediu ali).
+    const same = updateElementStyle(next, b.id, "1", { color: "#123456" });
+    expect(firstBlock(same).byDevice?.mobile?.elStyles?.["1"]?.color).toBe(
+      "#123456"
+    );
+    // A IA (e quem pedir) grava no geral.
+    const general = withGeneralStyle(() =>
+      updateElementStyle(next, b.id, "1", { fontSize: 50 })
+    );
+    expect(firstBlock(general).elStyles?.["1"]?.fontSize).toBe(50);
+    expect(
+      firstBlock(general).byDevice?.mobile?.elStyles?.["1"]?.fontSize
+    ).toBe(22);
+    // Arrastar no computador parte da posição que o item tem nele.
+    setStyleScope("desktop");
+    const moved = shiftElements(
+      shiftElements(next, b.id, ["1"], 10, 5),
+      b.id,
+      ["1"],
+      10,
+      5
+    );
+    expect(
+      firstBlock(moved).byDevice?.desktop?.elStyles?.["1"]?.translate
+    ).toBe("20px 10px");
+    setStyleScope(null);
+    const plain = updateElementStyle(next, b.id, "1", { fontSize: 30 });
+    expect(firstBlock(plain).elStyles?.["1"]?.fontSize).toBe(30);
+    // Cópia do bloco leva os ajustes.
+    expect(withNewIds(nb).byDevice).toEqual(nb.byDevice);
+  });
+
+  test("validação, reparo e permissões", () => {
+    const ok = {
+      byDevice: { mobile: { elStyles: { "1": { fontSize: 12 } } } },
+      id: "x",
+      props: {},
+      type: "text",
+    };
+    expect(blockSchema.safeParse(ok).success).toBe(true);
+    expect(
+      blockSchema.safeParse({
+        ...ok,
+        byDevice: { mobile: { elStyles: { "1": { color: "red;}" } } } },
+      }).success
+    ).toBe(false);
+    const broken = base();
+    (firstBlock(broken) as unknown as Record<string, unknown>).byDevice = {
+      mobile: {
+        elStyles: { "x.y": { fontSize: 1 } },
+        style: { padding: "4px" },
+      },
+      watch: { style: { color: "#000" } },
+    };
+    const fixed = repairSite(broken).content as Site;
+    expect(firstBlock(fixed).byDevice).toEqual({
+      mobile: { style: { padding: "4px" } },
+    });
+    // Quem só pode mexer nas cores: ajuste de tamanho por aparelho não passa; cor passa.
+    const stored = base();
+    const next = structuredClone(stored);
+    firstBlock(next).byDevice = {
+      mobile: { elStyles: { "1": { color: "#00ff00", fontSize: 40 } } },
+    };
+    const out = restrictSite(stored, next, ["colors"]);
+    expect(firstBlock(out).byDevice).toEqual({
+      mobile: { elStyles: { "1": { color: "#00ff00" } } },
+    });
+  });
+
+  test("o site publicado leva os ajustes do bloco", () => {
+    const site = base();
+    const b = firstBlock(site);
+    b.byDevice = { mobile: { style: { display: "none" } } };
+    const html = renderToStaticMarkup(
+      createElement(SiteRenderer, { path: "/", site, skipFxRuntime: true })
+    );
+    expect(html).toContain(
+      `@media (max-width:767px){[data-block-id="${b.id}"]{display:none!important}`
+    );
+  });
+});

@@ -99,6 +99,16 @@ export const editorCss = `
 .sbe-bar2 .sbe-seg{padding:2px;border-radius:8px}
 .sbe-bar2 .sbe-seg button{padding:0;width:30px;height:26px;border-radius:6px}
 .sbe-bar2 select{width:auto;height:28px;padding:0 8px;font-size:12px}
+/* "Só neste aparelho": ligado, o botão fica roxo e a moldura do site ganha um contorno roxo */
+.sbe-only{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--mute);font-size:12px;cursor:pointer}
+.sbe-only:hover{color:var(--ink);border-color:var(--field)}
+.sbe-only.on{background:var(--violet);border-color:var(--violet);color:#fff;font-weight:600}
+.sbe-frame.sbe-scoped{box-shadow:0 0 0 2px var(--violet),0 10px 30px rgba(30,28,24,.08)}
+.sbe-devnote{display:flex;align-items:center;gap:7px;margin:10px 12px 0;padding:7px 8px 7px 10px;border-radius:10px;background:#efecfb;color:#4b3fb0;font-size:12px;font-weight:600}
+.sbe-right>.sbe-devnote{min-width:0}
+.sbe-devnote span{flex:1;min-width:0}
+.sbe-devnote button{flex:none;border:0;border-radius:7px;padding:4px 8px;background:#fff;color:#4b3fb0;font-size:11.5px;font-weight:600;cursor:pointer}
+.sbe-devnote button:hover{background:#4b3fb0;color:#fff}
 .sbe-muted{font-size:12px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;min-width:0}
 .sbe-link{background:transparent;border:0;font-size:12px;color:#55524c;text-decoration:underline;padding:0}
 .sbe-spacer{flex:1}

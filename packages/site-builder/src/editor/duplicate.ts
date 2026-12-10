@@ -1,3 +1,4 @@
+import { mapDevicePaths } from "../model/device.js";
 import type { Block, MenuItem } from "../model/index.js";
 import { cleanPlace, type Place } from "../model/place.js";
 import type { BlockStyle } from "../model/style.js";
@@ -51,10 +52,17 @@ export function cutoutBlock(
   copy.place = undefined;
   const styles = { ...(copy.elStyles ?? {}) };
   const parts = keep.split(".");
+  const around = new Set<string>();
   for (let i = 1; i < parts.length; i++) {
     const p = parts.slice(0, i).join(".");
+    around.add(p);
     styles[p] = { ...(styles[p] ?? {}), display: "contents" };
   }
+  // As caixas em volta deixam de existir em todo aparelho: ajuste delas por aparelho não vale mais.
+  copy.byDevice = mapDevicePaths(copy.byDevice, p =>
+    around.has(p) ? null : p
+  );
+  if (!copy.byDevice) delete copy.byDevice;
   // O deslocamento do original (`translate`) não vem: a posição da cópia é a do item solto.
   const { translate: _t, ...own } = styles[keep] ?? {};
   styles[keep] = { ...own, margin: 0, ...look } as Record<
