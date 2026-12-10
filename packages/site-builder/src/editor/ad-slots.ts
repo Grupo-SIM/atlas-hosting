@@ -30,6 +30,7 @@ import type { Site } from "../model/index.js";
 import { ensureFlowFit } from "../renderer/FlowFit.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { layoutPostAds } from "./PostAdsPanel.js";
+import { MORE_BUTTON, showAllMore } from "./show-more.js";
 import { findBlock } from "./tree.js";
 
 /**
@@ -119,6 +120,11 @@ export interface AdSlot {
   id: string;
   /** Chave antiga do anúncio (`banner`, `side`…, `postInline`): usada só para converter os anúncios antigos. */
   legacyKey: string;
+  /**
+   * Só aparece depois do "Mostrar mais" de uma lista (a faixa entre as notícias de baixo, a coluna da direita que cresce
+   * com elas). É oferecido; a prévia abre a lista sozinha para mostrá-lo.
+   */
+  more?: boolean;
   /** Id antigo do espaço (`data-ad-spot`), para converter a mídia própria dele. */
   legacySpot?: string;
   /** "Faixa larga 2", "Lateral 1º", "Meio do texto"… (numerados por formato em cada lugar). */
@@ -127,6 +133,11 @@ export interface AdSlot {
   place: string;
   /** Espaço da coluna da direita que troca entre quadrado e retângulo grande: a forma de agora. */
   shape?: SpotShape;
+  /**
+   * O último quadrado que aparece na coluna (com as listas abertas): o retângulo grande, que ocupa dois quadrados, não
+   * cabe nele — passaria do fim da coluna e não apareceria.
+   */
+  tight?: boolean;
   /** Onde fica na página: "antes de “Vídeos curtos”", "coluna da direita, 1ª posição"… */
   where: string;
 }
@@ -248,17 +259,34 @@ export const AD_PREVIEW_W = 1280;
 
 /**
  * Os espaços que um lugar desenhou (`root` = o HTML da página), na ordem da página. `shown` (com o desenho na tela)
- * diz se cada um aparece: os que não aparecem ficam com `hidden` e numerados depois dos outros.
+ * diz se cada um aparece: os que não aparecem ficam com `hidden` e numerados depois dos outros. `more`: as listas da
+ * página foram abertas até o fim ("Mostrar mais"), com o texto do botão e os espaços que já apareciam antes; os outros
+ * que aparecem ficam com `more` e numerados depois dos de antes.
  */
 export function scanSlots(
   root: ParentNode,
   site: Site,
   place: SlotPlace,
   labelOf: (type: string) => string,
-  shown?: (el: HTMLElement) => boolean
+  shown?: (el: HTMLElement) => boolean,
+  more?: { before: Set<string>; label: string }
 ): AdSlot[] {
   const seen = new Set<string>();
   const out: AdSlot[] = [];
+  const box = (el: HTMLElement) =>
+    el.querySelector<HTMLElement>(".sb-ad-box") ?? el;
+  // Em cada coluna da direita, o último espaço que aparece: se for quadrado, o retângulo grande não cabe nele.
+  const tight = new Set<string>();
+  if (shown)
+    for (const col of root.querySelectorAll(".sb-news-sidecol")) {
+      const last = [
+        ...col.querySelectorAll<HTMLElement>("[data-ad-slot][data-ad-shape]"),
+      ]
+        .filter(el => shown(box(el)))
+        .pop();
+      if (last?.dataset.adShape === "quadrado")
+        tight.add(last.dataset.adSlot ?? "");
+    }
   for (const el of root.querySelectorAll<HTMLElement>("[data-ad-slot]")) {
     const id = el.dataset.adSlot ?? "";
     if (!id || seen.has(id)) continue;
@@ -320,9 +348,8 @@ export function scanSlots(
     }
     const shape = el.dataset.adShape;
     // O que se mede é a caixa do anúncio (o espaço pode ter um rótulo "Publicidade" em cima).
-    const hidden = shown
-      ? !shown(el.querySelector<HTMLElement>(".sb-ad-box") ?? el)
-      : false;
+    const hidden = shown ? !shown(box(el)) : false;
+    const later = Boolean(more && !hidden && !more.before.has(id));
     out.push({
       ...(accepts.length > 1 ? { accepts } : {}),
       format,
@@ -330,15 +357,23 @@ export function scanSlots(
       id,
       legacyKey: key,
       legacySpot: el.dataset.adSpot,
+      ...(later ? { more: true } : {}),
       name: "",
       place: place.place,
       ...(shape === "quadrado" || shape === "retangulo" ? { shape } : {}),
-      where,
+      ...(tight.has(id) ? { tight: true } : {}),
+      where:
+        later && more
+          ? `${where ? `${where} · ` : ""}depois de “${more.label}”`
+          : where,
     });
   }
-  // Os nomes por formato contam primeiro os que aparecem: "Lateral 2º" é o 2º que se vê na página.
+  // Os nomes por formato contam primeiro os que aparecem: "Lateral 2º" é o 2º que se vê na página (os que só aparecem
+  // depois do "Mostrar mais" continuam a conta, como os escondidos).
   const own = out.filter(z => !z.name);
-  const nums = slotNumbers(own);
+  const nums = slotNumbers(
+    own.map(z => ({ format: z.format, hidden: z.hidden || z.more }))
+  );
   own.forEach((z, i) => {
     z.name = slotName(z.format, nums[i] ?? i + 1);
   });
@@ -387,12 +422,32 @@ export function collectAdSlots(
       window.sbFlowFit?.(host);
       // Sem desenho (página escondida, ambiente sem layout): todos contam como aparecendo.
       const measure = host.offsetWidth > 0;
+      const shownBox = (el: HTMLElement) =>
+        shownIn(el.querySelector<HTMLElement>(".sb-ad-box") ?? el, host);
+      // Listas com "Mostrar mais": guarda os espaços que já aparecem e abre tudo — os que aparecem só depois (entre as
+      // notícias de baixo, na coluna que cresce com elas) também são oferecidos.
+      const button = host.querySelector<HTMLElement>(MORE_BUTTON);
+      const before = new Set(
+        measure && button
+          ? [...host.querySelectorAll<HTMLElement>("[data-ad-slot]")]
+              .filter(shownBox)
+              .map(el => el.dataset.adSlot ?? "")
+          : []
+      );
+      const opened = measure && button ? showAllMore(host) : false;
+      if (opened) window.sbFlowFit?.(host);
       const found = scanSlots(
         host,
         site,
         place,
         labelOf,
-        measure ? el => shownIn(el, host) : undefined
+        measure ? el => shownIn(el, host) : undefined,
+        opened && button
+          ? {
+              before,
+              label: button.textContent?.trim() || "Mostrar mais",
+            }
+          : undefined
       );
       // Post curto (ou regra desligada) não desenha os anúncios do texto, mas o espaço existe em todo post.
       if (

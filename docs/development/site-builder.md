@@ -106,7 +106,12 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
   carrossel não mostra) fica com `hidden` e é numerado depois dos que aparecem (`slotNumbers`). O modal só **oferece**
   os que aparecem (formatos do passo 1, páginas e lista do avulso, espaços dos tipos, "Organizar tipos"); os escondidos
   continuam em `all`/`slotById` para os tipos e anúncios que já os usam (o espaço já escolhido de um avulso e os do
-  tipo em edição continuam na lista). Sem layout (largura 0), todos contam como aparecendo.
+  tipo em edição continuam na lista). Sem layout (largura 0), todos contam como aparecendo. Página com "Mostrar mais"
+  (`editor/show-more.ts`, `MORE_BUTTON`: `.sb-news-more[data-step]` do feed, `.zy-more[data-step]` do arquivo Zyrion):
+  guarda os que aparecem, abre as listas até o fim (`showAllMore`, o mesmo que os cliques do `nav-runtime`), roda o
+  `sbFlowFit` de novo e mede outra vez — os que só aparecem assim ganham `more` (oferecidos, numerados depois dos de
+  antes, "onde fica" com "· depois de “Mostrar mais”"). Em cada `.sb-news-sidecol`, o último espaço que aparece, se
+  for quadrado, ganha `tight`: o retângulo grande (dois quadrados) não cabe nele.
 - **Conversão** (`migrateAds`): enquanto o site não tem `adManager`, o modal mostra os anúncios antigos convertidos e a
   primeira gravação salva a conversão — um tipo por (formato, chave antiga), cada mídia do rodízio vira anúncio `grupo`
   (com as páginas dela), e anúncio fixo / mídia própria do espaço / mídia do bloco (fora do portal) viram `avulso`.
@@ -118,10 +123,20 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
   só para a forma do formato): a prévia usa `pvSite` com elas e `publish` grava `theme.adsShapes` junto com o
   `adManager` (um Ctrl+Z). No grupo, os espaços do tipo com a outra forma ganham o aviso com "Trocar para …".
   `presetForSlot` num espaço da coluna escolhe o formato pela forma dele. Fora disso (passo 3, grupo), clicar num
-  espaço da coluna na prévia troca na hora (`setSpotShape`), como no editor.
+  espaço da coluna na prévia troca na hora (`setSpotShape`), como no editor. Antes de escolher onde (passo 3; no 4,
+  sem espaço do avulso ou tipo), `shapesShown` põe na prévia todos os espaços da coluna da página na forma do formato
+  (com a Lateral, quadrados viram retângulos) — escolhido, só `pending`. Os que viram retângulo vão em `merged` e o
+  `LivePreview` marca `data-axmerge`: linha tracejada no meio e a etiqueta "No lugar de 2 quadrados". `noRoom` (o
+  `tight` com a Lateral, ainda quadrado) tira o espaço da escolha: fora de `shapesShown`, desativado na lista ("O
+  retângulo não cabe: é o último quadrado da coluna") e sem clique na prévia.
 - Prévia dos passos 3 e 4: o `SiteRenderer` com um `adManager` só com o anúncio em edição nos espaços dele; o
   `LivePreview` marca cada `[data-ad-slot]` com `data-axpv` (`mine`/`possible`/`other`) e o CSS desenha contorno,
-  tracejado, listras e etiqueta na escala do zoom. No avulso, clicar num espaço tracejado escolhe ele.
+  tracejado, listras e etiqueta na escala do zoom. No avulso, clicar num espaço tracejado escolhe ele. O "Mostrar mais"
+  da prévia abre as próximas linhas (`showMore` + `sbFlowFit`); ao rolar até o espaço em foco ou escolhido, se ele não
+  aparece, `showMoreUntil` clica no "Mostrar mais" que vem depois dele até ele aparecer (ou a lista acabar — aí o aviso).
+- **"Mostrar mais" no editor** (`onCanvasClick`): clique sem tecla no botão abre as próximas linhas (`showMore`, só no
+  DOM: o `hidden` das linhas, que o React não reescreve enquanto o valor não muda; o botão some com `display:none`) e
+  seleciona o botão sem entrar na escrita (o texto se edita com dois cliques).
 - "Colocar vídeo" em anúncio (`video-places.ts`) com o gerenciador vira anúncio `grupo` do tipo da posição.
 - A regra dos anúncios no texto dos posts continua no `PostAdsPanel` (Organizar tipos → "Regra dos posts", ou clique num
   anúncio de dentro do post), sem as mídias quando há `adManager`.

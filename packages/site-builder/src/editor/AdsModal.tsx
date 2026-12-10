@@ -64,6 +64,7 @@ import {
 import { Tip } from "./fields.js";
 import { Modal } from "./Modal.js";
 import { PostAdsPanel } from "./PostAdsPanel.js";
+import { MORE_BUTTON, showMore, showMoreUntil } from "./show-more.js";
 import { setTheme } from "./site-ops.js";
 
 /**
@@ -961,6 +962,9 @@ export function AdsModal({
     Boolean(want && z.shape && z.shape !== want);
   /** A forma do espaço com a troca já pedida neste anúncio. */
   const shapeNow = (z: AdSlot) => d.shapes[z.id] ?? z.shape;
+  /** O último quadrado da coluna não vira retângulo grande: ocupando dois quadrados, passaria do fim da coluna. */
+  const noRoom = (z: AdSlot) =>
+    want === "retangulo" && Boolean(z.tight) && shapeNow(z) === "quadrado";
   /** As trocas de forma que valem para o anúncio: no espaço dele (avulso) ou nos do tipo (grupo), para a forma dele. */
   const pendingShapes = (x: Draft): [string, SpotShape][] => {
     const w = formatShape(x.format);
@@ -986,22 +990,13 @@ export function AdsModal({
       theme.adsShapes ?? ""
     );
   const pending = pendingShapes(d);
-  const pendingKey = JSON.stringify(pending);
-  // A prévia já mostra as trocas pedidas (o site só muda ao publicar). `pendingKey` resume `pending`.
-  const pvSite = useMemo(
-    () =>
-      pending.length
-        ? setTheme(site, { adsShapes: withShapes(site.theme, pending) })
-        : site,
-    [site, pendingKey]
-  );
   /**
    * Escolhe o espaço do avulso (na lista ou clicando na prévia). Na coluna da direita, o de outra forma que a do anúncio
    * pergunta antes se troca (o retângulo grande ocupa o espaço de dois quadrados).
    */
   const chooseSlot = (id: string) => {
     const z = slot(id);
-    if (!z) return;
+    if (!z || noRoom(z)) return;
     const cur = shapeNow(z);
     if (want && cur && cur !== want) {
       setShapeAsk({ hasAd: false, pick: true, shape: cur, slotId: id });
@@ -1169,6 +1164,39 @@ export function AdsModal({
     "";
   const pv = pvPage && places.some(p => p.place === pvPage) ? pvPage : defPage;
   const pvPlace = places.find(p => p.place === pv);
+  /**
+   * Antes de escolher onde (passo 3; no 4, sem espaço ou tipo escolhido), a prévia já mostra a coluna da direita na
+   * forma do anúncio — com o Lateral, os quadrados viram retângulos grandes —, para ver como ficaria. Escolhido o
+   * espaço (ou o tipo), só as trocas pedidas (`pending`).
+   */
+  const shapesShown: [string, SpotShape][] =
+    want &&
+    (step === 3 || (step === 4 && (d.mode === "avulso" ? !d.slotId : !selType)))
+      ? all
+          .filter(
+            z =>
+              z.place === pv &&
+              z.shape &&
+              z.shape !== want &&
+              !noRoom(z) &&
+              slotAccepts(z, d.format)
+          )
+          .map(z => [z.id, want] as [string, SpotShape])
+      : pending;
+  const shownShape = new Map(shapesShown);
+  const shapesKey = JSON.stringify(shapesShown);
+  // A prévia mostra as trocas (o site só muda ao publicar). `shapesKey` resume `shapesShown`.
+  const pvSite = useMemo(
+    () =>
+      shapesShown.length
+        ? setTheme(site, { adsShapes: withShapes(site.theme, shapesShown) })
+        : site,
+    [site, shapesKey]
+  );
+  /** Espaços que viram retângulo grande na prévia: a prévia marca que cada um ocupa o lugar de dois quadrados. */
+  const merged = shapesShown
+    .filter(([, sh]) => sh === "retangulo")
+    .map(([id]) => id);
   const canPick = step === 4 && d.mode === "avulso";
   const slotStates = new Map<
     string,
@@ -1183,18 +1211,23 @@ export function AdsModal({
         selType.slots.includes(z.id) &&
         (d.pagesMode === "all" || d.pages.includes(z.place));
     if (step === 4 && d.mode === "avulso") mine = d.slotId === z.id;
+    // O último quadrado da coluna não recebe o retângulo grande: fica de fora, com o motivo na etiqueta.
+    const room = !noRoom(z);
     const possible =
-      !mine && same && (step === 3 || d.mode === "avulso" || !selType);
+      !mine && same && room && (step === 3 || d.mode === "avulso" || !selType);
     // Na coluna da direita, a etiqueta diz a forma do espaço (o retângulo grande separado dos quadrados).
-    const cur = want && same ? shapeNow(z) : undefined;
+    const cur =
+      want && same ? (shownShape.get(z.id) ?? shapeNow(z)) : undefined;
     slotStates.set(z.id, {
-      click: canPick && same,
+      click: canPick && same && room,
       kind: mine ? "mine" : possible ? "possible" : "other",
       tag: mine
         ? "Seu anúncio"
-        : cur
-          ? `${z.name} · ${cur === "retangulo" ? "retângulo" : "quadrado"}`
-          : z.name,
+        : !room && same
+          ? `${z.name} · não cabe o retângulo`
+          : cur
+            ? `${z.name} · ${cur === "retangulo" ? "retângulo" : "quadrado"}`
+            : z.name,
     });
   }
   const previewHint =
@@ -2587,13 +2620,18 @@ export function AdsModal({
                                 const sel = d.slotId === z.id;
                                 const turns =
                                   sel && pending.some(([id]) => id === z.id);
+                                const full = noRoom(z);
                                 return (
                                   <button
+                                    disabled={full}
                                     key={z.id}
                                     onClick={() => chooseSlot(z.id)}
                                     style={{
                                       ...card(sel),
                                       alignItems: "center",
+                                      ...(full
+                                        ? { cursor: "default", opacity: 0.55 }
+                                        : {}),
                                     }}
                                     type="button"
                                   >
@@ -2628,6 +2666,21 @@ export function AdsModal({
                                           }}
                                         >
                                           Vira {wantName} ao publicar
+                                          {want === "retangulo"
+                                            ? " · no lugar de 2 quadrados"
+                                            : ""}
+                                        </div>
+                                      ) : full ? (
+                                        <div
+                                          style={{
+                                            color: MUT,
+                                            fontSize: 13,
+                                            fontWeight: 500,
+                                            marginTop: 4,
+                                          }}
+                                        >
+                                          O retângulo não cabe: é o último
+                                          quadrado da coluna
                                         </div>
                                       ) : null}
                                     </div>
@@ -2802,6 +2855,7 @@ export function AdsModal({
                       pvFocus ? (slot(pvFocus)?.name ?? "Este espaço") : ""
                     }
                     hint={previewHint}
+                    merged={merged}
                     onPage={pg => {
                       setPvPage(pg);
                       setPvFocus(null);
@@ -4179,6 +4233,7 @@ function LivePreview({
   focus,
   focusName,
   hint,
+  merged,
   onPage,
   onPick,
   onShape,
@@ -4195,6 +4250,8 @@ function LivePreview({
   /** Nome do espaço em foco ("Lateral 3º"), para o aviso quando ele não aparece na página. */
   focusName?: string;
   hint: string;
+  /** Espaços que a prévia mostra como retângulo grande no lugar de quadrados: marcados "No lugar de 2 quadrados". */
+  merged: string[];
   onPage: (place: string) => void;
   onPick: (slotId: string) => void;
   /** Clique num espaço da coluna que troca de forma: o aviso (`pick` = o clique também escolheria o espaço). */
@@ -4279,6 +4336,8 @@ function LivePreview({
       target.dataset.axtag = s?.tag ?? "Anúncio";
       if (focus && el.dataset.adSlot === focus) target.dataset.axfocus = "";
       else delete target.dataset.axfocus;
+      if (merged.includes(el.dataset.adSlot ?? "")) target.dataset.axmerge = "";
+      else delete target.dataset.axmerge;
       el.dataset.axclick = s?.click ? "1" : "";
     }
     // Dentro da prévia o navegador pode não carregar as imagens "lazy": carregam já.
@@ -4296,20 +4355,37 @@ function LivePreview({
     const wrap = wrapRef.current;
     setHiddenFocus("");
     if (!(wrap && zoom)) return;
+    // Espaço que só aparece depois do "Mostrar mais" (entre as notícias de baixo, na coluna que cresce com elas): a
+    // prévia abre a lista sozinha até ele aparecer.
+    const reach = (el: HTMLElement) =>
+      shownIn(el, wrap) ||
+      showMoreUntil(
+        wrap,
+        el,
+        () => shownIn(el, wrap),
+        () => window.sbFlowFit?.(wrap)
+      );
     const go = () => {
       const want = focus
         ? wrap.querySelector<HTMLElement>("[data-axfocus]")
         : null;
       if (focus) {
         const tagOf = focusName || "Este espaço";
-        const ok = Boolean(want && shownIn(want, wrap));
+        const ok = Boolean(want && reach(want));
         setHiddenFocus(ok ? "" : tagOf);
         if (!ok) return;
       }
+      const mine = wrap.querySelector<HTMLElement>('[data-axpv="mine"]');
+      if (mine) reach(mine);
+      const possible = [
+        ...wrap.querySelectorAll<HTMLElement>('[data-axpv="possible"]'),
+      ];
       const el =
-        wrap.querySelector<HTMLElement>("[data-axfocus]") ??
-        wrap.querySelector<HTMLElement>('[data-axpv="mine"]') ??
-        wrap.querySelector<HTMLElement>('[data-axpv="possible"]');
+        want ??
+        mine ??
+        possible.find(x => shownIn(x, wrap)) ??
+        possible[0] ??
+        null;
       if (!el) return;
       const top =
         el.getBoundingClientRect().top -
@@ -4331,6 +4407,13 @@ function LivePreview({
   const onClickCapture = (e: ReactMouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    // "Mostrar mais" funciona como no site: abre as próximas notícias, e a coluna da direita cresce com mais espaços.
+    const more = (e.target as HTMLElement).closest<HTMLElement>(MORE_BUTTON);
+    if (more) {
+      showMore(more);
+      if (wrapRef.current) window.sbFlowFit?.(wrapRef.current);
+      return;
+    }
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-ad-slot]");
     const id = el?.dataset.adSlot;
     if (!(el && id)) return;
@@ -4358,6 +4441,9 @@ function LivePreview({
     `.sbe-axm-live [data-axpv="other"]{background:repeating-linear-gradient(135deg,#f3f1ec 0 ${px(6)},#ebe8e2 ${px(6)} ${px(12)})}`,
     `.sbe-axm-live [data-axpv="other"]::after{background:#fff;color:#8a867f}`,
     `.sbe-axm-live [data-axpv="other"] img,.sbe-axm-live [data-axpv="other"] video,.sbe-axm-live [data-axpv="other"] iframe,.sbe-axm-live [data-axpv="possible"] img,.sbe-axm-live [data-axpv="possible"] video,.sbe-axm-live [data-axpv="possible"] iframe{visibility:hidden}`,
+    // Retângulo grande no lugar de dois quadrados: a linha tracejada no meio (a divisa dos dois) e a etiqueta embaixo.
+    `.sbe-axm-live [data-axmerge]{background-image:repeating-linear-gradient(90deg,${VIOLET} 0 ${px(6)},transparent ${px(6)} ${px(12)});background-size:100% ${px(2)};background-position:0 50%;background-repeat:no-repeat}`,
+    `.sbe-axm-live [data-axmerge]::before{${tag.replace(`top:${px(4)}`, `bottom:${px(4)}`)};content:"No lugar de 2 quadrados";background:${VIOLET};color:#fff}`,
     ".sbe-axm-live [data-ad-slot]{cursor:default}",
     `.sbe-axm-live [data-axclick="1"],.sbe-axm-live [data-axclick="1"] *,.sbe-axm-live [data-ad-shape],.sbe-axm-live [data-ad-shape] *{cursor:pointer}`,
   ].join("");

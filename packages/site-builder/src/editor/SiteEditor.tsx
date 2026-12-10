@@ -200,6 +200,7 @@ import {
 import { readAutoSave, SaveControl, writeAutoSave } from "./SaveControl.js";
 import { SaveElementModal } from "./SaveElementModal.js";
 import { cropBlock, cropPaths, suggestName } from "./save-element.js";
+import { MORE_BUTTON, showMore } from "./show-more.js";
 import {
   duplicatePost,
   renameCategory,
@@ -5327,6 +5328,16 @@ export function SiteEditor({
       setReels(reelsAround(reel));
       return;
     }
+    // "Mostrar mais" de uma lista (feed de notícias, arquivo): como no site, abre as próximas — e a coluna da direita
+    // cresce com elas, mostrando mais espaços de anúncio. O botão fica selecionado; o texto dele se edita com dois cliques.
+    const more =
+      e.shiftKey || e.ctrlKey || e.metaKey || e.altKey
+        ? null
+        : target.closest<HTMLElement>(MORE_BUTTON);
+    if (more) {
+      e.preventDefault();
+      showMore(more);
+    }
     const anchor = target.closest("a");
     if (anchor) {
       e.preventDefault();
@@ -5439,7 +5450,7 @@ export function SiteEditor({
       return;
     }
     // Clicar num texto já deixa escrever ali, com o cursor onde o clique caiu.
-    if (block && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+    if (block && !more && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
       startInlineEdit(e, block, { caret: true, notify: false });
     }
   };
