@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import {
@@ -8,10 +8,10 @@ import {
   pgBuilderPublication,
   pgBuilderPublishJob,
   pgInvoice,
-  pgOrganizationDomains,
   type SiteHostingInvoiceData,
 } from "@/lib/db/schema";
 import { normalizeDomainName } from "@/lib/server/domains/authorization";
+import { findManagedParentDomain } from "@/lib/server/domains/cloudflare-dns";
 import {
   type DomainQuote,
   quoteDomainList,
@@ -36,7 +36,7 @@ import { publishDomainCandidates } from "./publish-domain-candidates";
 type Result<T = object> = ({ ok: true } & T) | { error: string; ok: false };
 
 export interface PublishCheckoutInput {
-  /** Domínio da conta (`kind: "domain"`) ou domínio a comprar (`kind: "buy"`). */
+  /** Domínio da conta ou subdomínio dele (`kind: "domain"`, ex.: `blog.exemplo.com`) ou domínio a comprar (`kind: "buy"`). */
   domain?: string;
   kind: "buy" | "domain" | "subdomain";
   /** Parte antes do domínio base do Atlas (`kind: "subdomain"`). */
@@ -194,14 +194,8 @@ export async function startPublishCheckout(
   }
 
   if (input.kind === "domain") {
-    const owned = await db.query.pgOrganizationDomains.findFirst({
-      where: and(
-        eq(pgOrganizationDomains.organizationId, user.organization.id),
-        eq(pgOrganizationDomains.domain, domain),
-        eq(pgOrganizationDomains.active, true),
-        eq(pgOrganizationDomains.dnsMode, "cloudflare")
-      ),
-    });
+    // O domínio da conta ou um subdomínio dele (blog.exemplo.com).
+    const owned = await findManagedParentDomain(domain, user.organization.id);
     if (!owned) {
       log.warn("Pedido recusado: domínio não está na conta com DNS no Atlas", {
         domain,

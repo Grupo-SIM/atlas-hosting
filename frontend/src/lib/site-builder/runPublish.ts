@@ -5,11 +5,13 @@ import {
   pgBuilderHostingSubscription,
   pgBuilderPublication,
   pgBuilderSite,
-  pgOrganizationDomains,
 } from "@/lib/db/schema";
 import { cloudflareApi } from "@/lib/server/apis/cloudflare";
 import { normalizeDomainName } from "@/lib/server/domains/authorization";
-import { configureWebHostingDns } from "@/lib/server/domains/cloudflare-dns";
+import {
+  configureSiteDns,
+  findManagedParentDomain,
+} from "@/lib/server/domains/cloudflare-dns";
 import { storjBucket } from "@/lib/storj";
 import { assertValidDomain } from "./caddy";
 import { getAtlasHostingConfig } from "./config";
@@ -110,6 +112,8 @@ export async function runPublish(
   // 1) Domínio: subdomínio grátis do Atlas ou domínio da organização com DNS no Atlas.
   let domain: string;
   let zoneId: string | undefined;
+  /** Raiz do domínio da conta (ganha o `www`); subdomínio dele, não. */
+  let apex = false;
   try {
     if (input.kind === "subdomain") {
       const label = (input.label ?? "").trim().toLowerCase();
@@ -145,15 +149,9 @@ export async function runPublish(
       zoneId = zone.id;
     } else {
       domain = assertValidDomain(normalizeDomainName(input.domain ?? ""));
+      // O domínio da conta ou um subdomínio dele (blog.exemplo.com).
       const owned = user.organizationId
-        ? await db.query.pgOrganizationDomains.findFirst({
-            where: and(
-              eq(pgOrganizationDomains.organizationId, user.organizationId),
-              eq(pgOrganizationDomains.domain, domain),
-              eq(pgOrganizationDomains.active, true),
-              eq(pgOrganizationDomains.dnsMode, "cloudflare")
-            ),
-          })
+        ? await findManagedParentDomain(domain, user.organizationId)
         : undefined;
       if (!owned) {
         log.warn(
@@ -166,9 +164,11 @@ export async function runPublish(
           ok: false,
         };
       }
+      apex = owned.domain === domain;
       log.info("Domínio validado na conta", {
         cloudflareZoneId: owned.cloudflareZoneId,
         domain,
+        dominioDaConta: owned.domain,
       });
     }
   } catch (error) {
@@ -248,7 +248,7 @@ export async function runPublish(
     vpsNodeId: target.vpsNodeId,
   });
 
-  const includeWww = input.kind === "domain";
+  const includeWww = input.kind === "domain" && apex;
 
   const pointDns = async () => {
     if (input.kind === "subdomain" && zoneId) {
@@ -262,11 +262,16 @@ export async function runPublish(
       });
       log.info("DNS do subdomínio apontado", { domain, ip: target.ip });
     } else {
-      await configureWebHostingDns(domain, target.ip);
-      log.info("DNS do domínio apontado (raiz e www)", {
-        domain,
-        ip: target.ip,
-      });
+      await configureSiteDns(domain, target.ip);
+      log.info(
+        apex
+          ? "DNS do domínio apontado (raiz e www)"
+          : "DNS do subdomínio da conta apontado",
+        {
+          domain,
+          ip: target.ip,
+        }
+      );
     }
   };
   // Republicação no mesmo endereço e servidor: o DNS já aponta para cá, então a conferência vai junto com a geração do

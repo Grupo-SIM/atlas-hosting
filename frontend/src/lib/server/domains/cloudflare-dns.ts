@@ -1,5 +1,5 @@
 import { query } from "dns-query";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { pgOrganizationDomains } from "@/lib/db/schema";
 import {
@@ -127,6 +127,58 @@ export async function getManagedCloudflareZone(domain: string) {
       `O domínio ${domain} não possui uma zona DNS gerenciada pelo Atlas.`
     );
   return { domain: managed, zoneId: managed.cloudflareZoneId };
+}
+
+/**
+ * Domínio com DNS no Atlas que contém `host`: o próprio domínio ou o pai mais próximo (`blog.exemplo.com.br` →
+ * `exemplo.com.br`). Com `organizationId`, só os domínios daquela conta. `undefined` = nenhum.
+ */
+export async function findManagedParentDomain(
+  host: string,
+  organizationId?: string
+) {
+  const labels = host.toLowerCase().replace(/\.$/, "").split(".");
+  const candidates = labels
+    .slice(0, -1)
+    .map((_, index) => labels.slice(index).join("."));
+  if (!candidates.length) return undefined;
+  const rows = await db.query.pgOrganizationDomains.findMany({
+    where: and(
+      inArray(pgOrganizationDomains.domain, candidates),
+      eq(pgOrganizationDomains.dnsMode, "cloudflare"),
+      eq(pgOrganizationDomains.active, true),
+      organizationId
+        ? eq(pgOrganizationDomains.organizationId, organizationId)
+        : undefined
+    ),
+  });
+  return rows.sort((a, b) => b.domain.length - a.domain.length)[0];
+}
+
+/** Endereço de site na raiz de um domínio com DNS no Atlas: ganha também o `www`. Subdomínio (`blog.…`) não. */
+export async function isManagedApex(host: string): Promise<boolean> {
+  return (await findManagedParentDomain(host))?.domain === host.toLowerCase();
+}
+
+/**
+ * DNS de um site publicado num domínio da conta: na raiz, aponta a raiz e o `www`; num subdomínio do domínio da conta
+ * (`blog.exemplo.com`), só ele, na zona do domínio pai.
+ */
+export async function configureSiteDns(host: string, target: string) {
+  const managed = await findManagedParentDomain(host);
+  if (!managed?.cloudflareZoneId)
+    throw new Error(
+      `O domínio ${host} não possui uma zona DNS gerenciada pelo Atlas.`
+    );
+  if (managed.domain === host.toLowerCase())
+    return configureWebHostingDns(host, target);
+  await cloudflareApi.upsertDnsRecord(managed.cloudflareZoneId, {
+    content: target,
+    name: host,
+    proxied: false,
+    ttl: 1,
+    type: /^(?:\d{1,3}\.){3}\d{1,3}$/.test(target) ? "A" : "CNAME",
+  });
 }
 
 /** `target` é o IP (registro A) ou um hostname (CNAME; no apex o Cloudflare faz o "flattening"). */

@@ -57,6 +57,9 @@ interface Props {
   siteId: string;
 }
 
+/** Parte antes do domínio (mesma regra do servidor, `LABEL_RE` em `runPublish.ts`). */
+const LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?$/;
+
 const selectClass =
   "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
@@ -76,6 +79,10 @@ export default function PublishForm({
   );
   const [label, setLabel] = useState("");
   const [domain, setDomain] = useState(domains[0] ?? "");
+  /** Subdomínio opcional do domínio da conta (`blog` → `blog.exemplo.com`); vazio = a raiz. */
+  const [accountLabel, setAccountLabel] = useState("");
+  const accountLabelOk = !accountLabel || LABEL_RE.test(accountLabel);
+  const accountHost = accountLabel ? `${accountLabel}.${domain}` : domain;
   const [offer, setOffer] = useState<DomainOffer | null>(null);
   const [target, setTarget] = useState<"atlas_vm" | "user_vps">(
     servers.length > 0 ? "user_vps" : "atlas_vm"
@@ -140,13 +147,13 @@ export default function PublishForm({
       ? label.length > 0
       : kind === "buy"
         ? Boolean(offer)
-        : domain.length > 0) &&
+        : domain.length > 0 && accountLabelOk) &&
     (target === "atlas_vm" ? atlasVmEnabled : vpsNodeId.length > 0);
 
   const submit = () =>
     startTransition(async () => {
       const result = await startPublishCheckout({
-        domain: kind === "buy" ? offer?.domain : domain,
+        domain: kind === "buy" ? offer?.domain : accountHost,
         kind,
         label,
         password: target === "user_vps" ? password : undefined,
@@ -312,17 +319,44 @@ export default function PublishForm({
 
             {kind === "domain" ? (
               domains.length > 0 ? (
-                <select
-                  className={selectClass}
-                  onChange={e => setDomain(e.target.value)}
-                  value={domain}
-                >
-                  {domains.map(d => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      aria-label="Subdomínio (opcional)"
+                      className="w-2/5 min-w-0"
+                      onChange={e =>
+                        setAccountLabel(e.target.value.trim().toLowerCase())
+                      }
+                      placeholder="subdomínio (opcional)"
+                      value={accountLabel}
+                    />
+                    <span className="text-muted-foreground text-sm">.</span>
+                    <select
+                      className={`${selectClass} min-w-0 flex-1`}
+                      onChange={e => setDomain(e.target.value)}
+                      value={domain}
+                    >
+                      {domains.map(d => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {accountLabelOk ? (
+                    <p className="text-muted-foreground text-xs">
+                      O site fica em <strong>{accountHost}</strong>
+                      {accountLabel
+                        ? "."
+                        : ` (e www.${domain}). Para usar um subdomínio, como blog.${domain}, preencha o campo ao lado.`}
+                    </p>
+                  ) : (
+                    <p className="text-destructive text-xs">
+                      Use só letras minúsculas, números e hífen (até 42
+                      caracteres), sem ponto.
+                    </p>
+                  )}
+                </>
               ) : (
                 <p className="text-muted-foreground text-sm">
                   Você não tem domínios com DNS gerenciado pelo Atlas. Use a

@@ -12,6 +12,7 @@ import {
   pgOrganization,
 } from "@/lib/db/schema";
 import simpayApi, { isApprovedPaymentStatus } from "@/lib/server/apis/simpay";
+import { isManagedApex } from "@/lib/server/domains/cloudflare-dns";
 import { getAtlasHostingConfig } from "@/lib/site-builder/config";
 import { suspendSite } from "@/lib/site-builder/deploySite";
 import { runPublish, savePublication } from "@/lib/site-builder/runPublish";
@@ -216,7 +217,9 @@ export async function suspendSiteHosting(
 
       await suspendSite({
         domain: publication.domain,
-        includeWww: publication.kind === "domain",
+        includeWww:
+          publication.kind === "domain" &&
+          (await isManagedApex(publication.domain)),
         target: target.deploy,
       });
 

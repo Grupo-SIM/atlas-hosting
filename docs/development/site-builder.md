@@ -1051,7 +1051,13 @@ depende disso): ao mudar um cache desses, não altere o site no lugar. Republica
 (`builder_publications` com status `published`) confere o DNS em paralelo com a geração; na primeira publicação ou ao
 trocar de endereço/servidor o DNS continua só depois do site estar servindo (o certificado sai no primeiro acesso).
 
-O bloco serve `root * /srv/www/<dominio>` com `file_server`, gzip e `404.html`; `www.` só entra em domínio próprio.
+O bloco serve `root * /srv/www/<dominio>` com `file_server`, gzip e `404.html`; `www.` só entra na raiz de domínio próprio.
+
+Em "Domínio da minha conta" o cliente pode preencher um subdomínio (`blog` + `exemplo.com` → `blog.exemplo.com`). A
+publicação continua `kind: "domain"`, com o endereço completo em `domain`; `findManagedParentDomain`
+(`lib/server/domains/cloudflare-dns.ts`) acha o domínio da conta que o contém e valida a posse. `configureSiteDns` cria
+só o registro do subdomínio na zona do domínio pai (sem `www`), e despublicar, manutenção e suspensão usam
+`isManagedApex` para decidir se o `www.` entra.
 As páginas (`*/`, `*.html`) e a 404 saem com `Cache-Control: no-cache` (o navegador guarda, mas revalida pelo ETag e
 recebe 304 se nada mudou). Sem cabeçalho, o navegador usava o cache heurístico: quem abria o link de um post antes de
 ele ser publicado continuava vendo o 404 guardado por vários minutos depois da publicação. As páginas de manutenção e de
