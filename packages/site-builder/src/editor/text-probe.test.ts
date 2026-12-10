@@ -3,6 +3,7 @@ import type { Block, Site } from "../model/index.js";
 import { getTemplate } from "../templates/index.js";
 import {
   candidates,
+  framed,
   probeTarget,
   rotate,
   slotValue,
@@ -180,5 +181,31 @@ describe("probeTarget: sinais em volta e título de página", () => {
         "Nova"
       )
     ).toEqual({ id: page.id, kind: "page", title: "Nova" });
+  });
+});
+
+describe("framed: campo no meio de uma frase fixa", () => {
+  test("acha o nome do site dentro da frase e guarda o resto em volta", () => {
+    const slot = { kind: "site" as const };
+    expect(
+      framed(
+        [{ slot, value: "Nova Pauta" }],
+        "Entre para a comunidade Nova Pauta"
+      )
+    ).toEqual([
+      {
+        at: 0,
+        lead: "Entre para a comunidade ",
+        len: 10,
+        slot,
+        trail: "",
+        value: "Nova Pauta",
+      },
+    ]);
+  });
+  test("pedaço de palavra ou campo curto não conta", () => {
+    const slot = { kind: "site" as const };
+    expect(framed([{ slot, value: "Pau" }], "Nova Pauta")).toEqual([]);
+    expect(framed([{ slot, value: "Ok" }], "Ok, entendi")).toEqual([]);
   });
 });

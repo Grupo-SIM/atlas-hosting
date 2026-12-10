@@ -62,7 +62,9 @@ linha de um campo "uma por linha", um de vários botões iguais), a **sonda** (`
 fora da tela (`createRoot` + `flushSync`, só até o bloco) trocando as letras e números de cada candidato (`rotate`, mesmo
 tamanho e tipo) e fica com o único trecho que muda o texto clicado — primeiro por campo, depois por trecho dentro dele.
 Candidatos: campos `text`/`textarea`/`number` do bloco e dos itens das listas, título e resumo dos posts, categorias,
-menu e `site.name`. `textAt` acha o texto por baixo de uma camada transparente (o link que cobre o card). O DOM volta ao de antes (`snapDom`/`restoreDom`) para
+menu, títulos de página, `site.theme` (endereço, e-mail) e `site.name`. Texto com sinais em volta ("+10", "50%") procura o
+miolo; frase fixa com campos dentro ("Entre para a comunidade" + nome do site) vira um pedaço por campo (`framed`), e a
+edição vale para o pedaço em que cair. `textAt` acha o texto por baixo de uma camada transparente (o link que cobre o card). O DOM volta ao de antes (`snapDom`/`restoreDom`) para
 o React atualizar os nós dele; `data-sbe-raw` tira o `text-transform` na leitura (rótulo em maiúsculas grava como foi
 escrito). Espaço dentro de `<button>` é inserido à mão (o navegador o trataria como clique).
 

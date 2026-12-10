@@ -392,14 +392,52 @@ export function candidates(
 }
 
 /** Quantos campos e, dentro do campo achado, quantos trechos iguais a sonda testa (cada um é um desenho). */
+/** Campos (de 3 letras ou mais) que aparecem inteiros dentro do texto da tela, com o que vem antes e depois. */
+export function framed(
+  slots: { slot: TextSlot; value: string }[],
+  want: string
+): ProbeHit[] {
+  const out: ProbeHit[] = [];
+  for (const s of slots) {
+    const v = s.value.trim();
+    if (v.length < 3 || v.includes("\n") || !/[\p{L}\p{N}]/u.test(v)) continue;
+    const at = want.indexOf(v);
+    if (at < 0 || want.indexOf(v, at + 1) >= 0) continue;
+    const hit = candidates([{ slot: s.slot, value: want }], v)[0];
+    if (!hit) continue;
+    const start = s.value.indexOf(v);
+    out.push({
+      at: start,
+      lead: want.slice(0, at),
+      len: v.length,
+      slot: s.slot,
+      trail: want.slice(at + v.length),
+      value: s.value,
+    });
+  }
+  return out;
+}
+
 const MAX_SLOTS = 24;
 const MAX_CANDIDATES = 12;
-const cache = new WeakMap<Site, Map<string, ProbeHit | null>>();
+const cache = new WeakMap<Site, Map<string, ProbeHit[] | null>>();
+
+/** Pedaços da tela (`lead`/`trail` em volta) que não se cruzam: cada campo tem o seu. */
+const apart = (hits: ProbeHit[], want: string) => {
+  const spans = hits
+    .map(h => [(h.lead ?? "").length, want.length - (h.trail ?? "").length])
+    .sort((a, b) => (a[0] as number) - (b[0] as number));
+  return spans.every(
+    (sp, i) =>
+      i === 0 || (sp[0] as number) >= ((spans[i - 1] as number[])[1] as number)
+  );
+};
 
 /**
  * De onde vem o texto `node` (dentro do bloco `blockId`, desenhado em `liveBlock`): o único trecho de texto guardado
- * que, trocado, muda aquele texto. `null` se não dá para saber (texto que o template escreve sozinho, como uma data,
- * ou que vem de mais de um lugar).
+ * que, trocado, muda aquele texto — ou, numa frase com mais de um campo dentro ("Entre para a comunidade" + o nome
+ * do site), um por pedaço. `null` se não dá para saber (texto que o template escreve sozinho, como uma data, ou que
+ * vem de mais de um lugar ao mesmo tempo).
  */
 export function probeText(
   site: Site,
@@ -407,7 +445,7 @@ export function probeText(
   blockId: string,
   liveBlock: Element,
   node: Text
-): ProbeHit | null {
+): ProbeHit[] | null {
   const live = textNodes(liveBlock);
   const k = live.indexOf(node);
   const want = node.data.trim();
@@ -432,6 +470,9 @@ export function probeText(
     const trail = edges?.[3] ?? "";
     if (!matches.length && (lead || trail) && edges?.[2])
       matches = candidates(slots, edges[2]).map(c => ({ ...c, lead, trail }));
+    // Frase fixa do modelo com um campo no meio ("Entre para a comunidade <nome do site>"): o campo inteiro dentro
+    // do texto; o resto fica como está.
+    if (!matches.length) matches = framed(slots, want);
     const list = matches.filter(
       c =>
         rotate(c.value.slice(c.at, c.at + c.len)) !==
@@ -470,11 +511,21 @@ export function probeText(
       return after?.length === before.length && after[idx] !== before[idx];
     };
     const found = groups.filter(changes);
+    // Vários campos, cada um num pedaço da frase: a edição vale para o pedaço em que cair.
+    const pieces = found.flatMap(g =>
+      g.length === 1 && g[0]?.lead !== undefined ? [g[0]] : []
+    );
+    if (
+      found.length > 1 &&
+      pieces.length === found.length &&
+      apart(pieces, want)
+    )
+      return pieces;
     const group = found.length === 1 ? found[0] : undefined;
     if (!group || group.length > MAX_CANDIDATES) return null;
-    if (group.length === 1) return group[0] ?? null;
+    if (group.length === 1) return group[0] ? [group[0]] : null;
     const hits = group.filter(c => changes([c]));
-    return hits.length === 1 ? (hits[0] ?? null) : null;
+    return hits.length === 1 && hits[0] ? [hits[0]] : null;
   })();
   memo.set(key, result);
   return result;

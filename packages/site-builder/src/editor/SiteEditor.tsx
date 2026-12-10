@@ -6502,16 +6502,22 @@ export function SiteEditor({
     const probed = (node: Text): Found["target"] | null => {
       const live = node.parentElement?.closest<HTMLElement>("[data-block-id]");
       if (live?.dataset.blockId !== blockId) return null;
-      const hit = probeText(
+      const hits = probeText(
         siteRef.current,
         { basePath, metrics, path },
         blockId,
         live,
         node
       );
-      return hit
-        ? (site: Site, _props: Record<string, unknown>, text: string) =>
-            probeTarget(site, blockId, hit, text)
+      // Frase com mais de um campo: grava no único cujo pedaço recebeu a edição (o resto ficou igual).
+      return hits
+        ? (site: Site, _props: Record<string, unknown>, text: string) => {
+            const ok = hits.flatMap(h => {
+              const t = probeTarget(site, blockId, h, text);
+              return t ? [t] : [];
+            });
+            return ok.length === 1 ? (ok[0] ?? null) : null;
+          }
         : null;
     };
     const inClick = (n: Node) =>
