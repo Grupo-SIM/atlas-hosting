@@ -1,0 +1,123 @@
+import { expect, mock, test } from "bun:test";
+
+mock.module("@/lib/db", () => ({ db: {} }));
+
+const { PresenceHub, sanitizeCursor } = await import("./presence-hub");
+const { liveCursorsFor, presenceName } = await import("./live-cursors");
+
+const admin = { email: "a@x.com", id: "u-a", isAdmin: true };
+const client = { email: "b@x.com", id: "u-b", isAdmin: false };
+const master = {
+  email: "contatosimintermediacoes@gmail.com",
+  id: "u-m",
+  isAdmin: true,
+};
+
+function join(
+  hub: InstanceType<typeof PresenceHub>,
+  user: typeof admin,
+  room = "template:x"
+) {
+  const events: { t: string; [k: string]: unknown }[] = [];
+  const conn = hub.join({
+    name: presenceName({ ...user, name: user.id }),
+    room,
+    send: e => events.push(e as never),
+    user,
+  });
+  return { ...conn, events };
+}
+
+test("admin aparece como Anônimo; cliente com o nome", () => {
+  expect(presenceName({ isAdmin: true, name: "Lucas" })).toBe("Anônimo");
+  expect(presenceName({ isAdmin: false, name: " Breno " })).toBe("Breno");
+  expect(presenceName({ isAdmin: null, name: "" })).toBe("Usuário");
+});
+
+test("só alguns: o master participa sempre", () => {
+  const some = { mode: "some" as const, userIds: ["u-b"] };
+  expect(liveCursorsFor(some, client)).toBe(true);
+  expect(liveCursorsFor(some, admin)).toBe(false);
+  expect(liveCursorsFor(some, master)).toBe(true);
+  expect(liveCursorsFor({ mode: "off", userIds: ["u-b"] }, client)).toBe(false);
+  expect(liveCursorsFor({ mode: "all", userIds: [] }, admin)).toBe(true);
+});
+
+test("desligado não manda nada; ligar e desligar vale na hora", () => {
+  const hub = new PresenceHub();
+  const a = join(hub, admin);
+  const b = join(hub, client);
+  expect(a.events.map(e => e.t)).toEqual(["hello", "off"]);
+  expect(hub.move(a.id, a.token, { d: "desktop", p: "/", x: 1, y: 2 })).toBe(
+    true
+  );
+  expect(b.events.some(e => e.t === "move")).toBe(false);
+
+  hub.setSettings({ mode: "all", userIds: [] });
+  expect(a.events.at(-1)?.t).toBe("join");
+  expect(b.events.find(e => e.t === "on")).toMatchObject({
+    peers: [{ id: a.id, name: "Anônimo" }],
+  });
+  hub.move(a.id, a.token, { d: "desktop", p: "/", x: 10, y: 20 }, 1_000);
+  expect(b.events.at(-1)).toEqual({
+    c: { d: "desktop", p: "/", x: 10, y: 20 },
+    id: a.id,
+    t: "move",
+  });
+
+  hub.setSettings({ mode: "some", userIds: ["u-b"] });
+  expect(a.events.at(-1)?.t).toBe("off");
+  expect(b.events.at(-1)).toEqual({ id: a.id, t: "leave" });
+});
+
+test("chave errada não mexe no cursor de ninguém; sala diferente não vê", () => {
+  const hub = new PresenceHub();
+  hub.setSettings({ mode: "all", userIds: [] });
+  const a = join(hub, admin);
+  const b = join(hub, client);
+  const c = join(hub, client, "site:outro");
+  expect(
+    hub.move(a.id, "chave-errada", { d: "desktop", p: "/", x: 1, y: 1 })
+  ).toBe(false);
+  expect(b.events.some(e => e.t === "move")).toBe(false);
+  hub.move(a.id, a.token, { d: "desktop", p: "/", x: 1, y: 1 }, 5_000);
+  expect(c.events.some(e => e.t === "move" || e.t === "join")).toBe(false);
+  hub.leave(a.id, "chave-errada");
+  expect(hub.size()).toBe(3);
+  hub.leave(a.id, a.token);
+  expect(b.events.at(-1)).toEqual({ id: a.id, t: "leave" });
+  expect(hub.move(a.id, a.token, null)).toBe(false);
+});
+
+test("posição vinda do navegador é conferida", () => {
+  expect(sanitizeCursor({ d: "desktop", p: "/", x: 1, y: 2 })).toEqual({
+    d: "desktop",
+    p: "/",
+    x: 1,
+    y: 2,
+  });
+  expect(sanitizeCursor({ d: "tv", p: "/", x: 1, y: 2 })).toBeNull();
+  expect(sanitizeCursor({ d: "mobile", p: "/", x: "1", y: 2 })).toBeNull();
+  expect(
+    sanitizeCursor({
+      b: "tpl-1",
+      d: "mobile",
+      fx: 0.5,
+      fy: 9,
+      p: "/a",
+      x: 1,
+      y: 2,
+    })
+  ).toEqual({ b: "tpl-1", d: "mobile", fx: 0.5, fy: 2, p: "/a", x: 1, y: 2 });
+  expect(
+    sanitizeCursor({
+      b: "<script>",
+      d: "mobile",
+      fx: 0.5,
+      fy: 0.5,
+      p: "/",
+      x: 1,
+      y: 2,
+    })
+  ).toEqual({ d: "mobile", p: "/", x: 1, y: 2 });
+});

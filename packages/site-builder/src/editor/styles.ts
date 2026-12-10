@@ -770,6 +770,12 @@ export const editorCss = `
 .sbe-idle-row.unsaved svg{color:#e8590c}
 .sbe-idle-row.error svg,.sbe-idle-row.fail svg{color:var(--danger)}
 @keyframes sbe-spin{to{transform:rotate(360deg)}}
+.sbe-cursors,.sbe-claps{position:fixed;inset:0;z-index:10;pointer-events:none;overflow:hidden}
+.sbe-cursor{position:absolute;left:0;top:0;opacity:0;transition:opacity .2s;will-change:transform}
+.sbe-cursor svg{display:block;margin:-2px 0 0 -3px;fill:var(--c);stroke:#fff;stroke-width:1.5;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+.sbe-cursor span{position:absolute;left:12px;top:17px;max-width:160px;overflow:hidden;text-overflow:ellipsis;padding:2px 8px;border-radius:4px 10px 10px 10px;background:var(--c);color:#fff;font:600 11px/16px system-ui,-apple-system,sans-serif;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sbe-clap{position:absolute;font-size:28px;line-height:1;transform:translate(-50%,-50%);animation:sbe-clap .95s ease-out forwards}
+@keyframes sbe-clap{0%{transform:translate(-50%,-50%) scale(.3) rotate(-20deg);opacity:0}25%{transform:translate(-50%,-70%) scale(1.3) rotate(10deg);opacity:1}55%{transform:translate(-50%,-85%) scale(1) rotate(-6deg);opacity:1}100%{transform:translate(-50%,-140%) scale(.85);opacity:0}}
 .sbe-dialog.sbe-vpop-stage{width:min(900px,100%);max-height:none;border:0;border-radius:0;background:#000;overflow:visible}
 .sbe-dialog.sbe-adprev{width:min(1120px,100%);max-height:calc(100vh - 32px)}
 .sbe-adprev-body{flex:1 1 auto;min-height:0;padding:10px 20px 4px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 28px;align-items:start;overflow:auto}

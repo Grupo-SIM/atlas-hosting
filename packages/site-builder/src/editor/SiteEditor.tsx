@@ -150,6 +150,7 @@ import { inlineTarget, textLines } from "./inline-text.js";
 import { type BlockBox, pointTarget } from "./insert-point.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { LinkTargetsContext } from "./LinkInput.js";
+import { LiveCursors } from "./LiveCursors.js";
 import { type LayerOp, reorderLayers } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
@@ -250,6 +251,7 @@ import type {
   MaintenanceConfig,
   MediaItem,
   MediaLibrary,
+  PresenceConfig,
   SavedElement,
   SaveResult,
 } from "./types.js";
@@ -340,6 +342,8 @@ export interface SiteEditorProps {
   controlRef?: { current: EditorControl | null };
   /** Avisa quando passa a ter (ou deixa de ter) alteração esperando o botão Salvar (salvamento automático desligado). */
   onUnsavedChange?: (unsaved: boolean) => void;
+  /** Cursores ao vivo de quem edita junto (o admin master liga). Sem isso, nada de cursores. */
+  presence?: PresenceConfig;
 }
 
 type Device = "desktop" | "mobile" | "tablet";
@@ -999,6 +1003,7 @@ export function SiteEditor({
   banner,
   controlRef,
   onUnsavedChange,
+  presence,
 }: SiteEditorProps) {
   const [history, setHistory] = useState<History>({
     future: [],
@@ -8374,6 +8379,15 @@ export function SiteEditor({
             <i />
             <i />
           </div>
+          {presence ? (
+            <LiveCursors
+              canvasRef={canvasRef}
+              device={device}
+              path={path}
+              presence={presence}
+              zoom={zoom}
+            />
+          ) : null}
           <div
             className="sbe-frame"
             style={

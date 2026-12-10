@@ -556,6 +556,20 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    confere a cada 30 s, ao voltar para a aba e no primeiro movimento (o computador que dormiu não roda o relógio). Ao abrir, o
    aviso termina a escrita do texto em andamento, salva o pendente (automático ligado) e chama `pullNow` (até 8 tentativas se a
    busca estiver ocupada); mostra os dois resultados e fecha em "Continuar editando".
+   **Cursores ao vivo** (como no Figma; sites e templates): quem edita o mesmo site ou template ao mesmo tempo vê o cursor dos
+   outros, com cor sorteada (sem repetir na sala) e nome — admins do Atlas (`isAdmin`, o mesmo nível do master) aparecem como
+   **"Anônimo"**; clientes e equipe, com o nome. Dois cursores a menos de 26 px fazem uma palma 👏 (de novo só depois de se
+   afastarem). **Só o admin master liga**: botão **Cursores ao vivo** em "Meus sites" (`LiveCursorsModal`,
+   `live-cursors-actions.ts`, checagem `isMasterAdmin(getRealUser())`) com Desligado / Todos / Só alguns (busca de pessoas; no
+   "Só alguns" o master participa sempre). A configuração fica na tabela `builder_live_cursors` (uma linha, `id = 'global'`;
+   migration `0023_builder_live_cursors.sql`); sem a tabela ou com erro, fica desligado. Transporte: `GET
+   /api/site-builder/presence?room=template:<id>|site:<uuid>` é um canal SSE por editor aberto (sessão + acesso à sala:
+   `getTemplateEditor` ou `resolveSiteActor`), que manda `hello` (id e chave), `on`/`off`, `join`, `leave` e `move`; a posição vai
+   por `POST` com a chave (sem banco, ~14/s no máximo). As salas ficam na memória do processo (`lib/site-builder/presence-hub.ts`,
+   um container só); mudar a configuração liga e desliga na hora quem está com o editor aberto, e o canal reconecta a cada 30 min
+   para reconferir o acesso. No editor, `presence` (`PresenceConfig`) liga o `LiveCursors` (`editor/LiveCursors.tsx`): o cursor vai
+   preso ao bloco embaixo dele (`data-block-id` + fração da largura/altura), então cai no mesmo ponto com telas e zooms
+   diferentes; só aparece para quem está na mesma página, acompanha a rolagem e fica escondido fora do canvas.
 
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,

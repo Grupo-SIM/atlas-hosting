@@ -25,6 +25,11 @@ export type {
   ElementLibrary,
   MediaItem,
   MediaLibrary,
+  PresenceConfig,
+  PresenceCursor,
+  PresenceDevice,
+  PresenceEvent,
+  PresencePeer,
   SavedElement,
 } from "./types.js";
 export type { LoadChannelVideos, LoadVideoInfo } from "./VideoModal.js";

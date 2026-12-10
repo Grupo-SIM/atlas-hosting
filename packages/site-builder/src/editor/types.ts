@@ -35,6 +35,48 @@ export interface EditorControl {
   save: () => Promise<boolean>;
 }
 
+// ---------- Cursores ao vivo (como no Figma) ----------
+
+export type PresenceDevice = "desktop" | "mobile" | "tablet";
+
+/**
+ * Onde está o cursor de alguém. Preso ao bloco embaixo dele (`b`, com a fração da largura e da altura do bloco), para
+ * cair no mesmo ponto mesmo se o site de cada um estiver um pouco diferente; `x`/`y` (px do site) fora de bloco.
+ */
+export interface PresenceCursor {
+  b?: string;
+  d: PresenceDevice;
+  fx?: number;
+  fy?: number;
+  /** Página aberta no editor (`path`): só aparece para quem está na mesma. */
+  p: string;
+  x: number;
+  y: number;
+}
+
+export interface PresencePeer {
+  color: string;
+  cursor?: PresenceCursor | null;
+  id: string;
+  /** "Anônimo" para os admins do Atlas; o nome para os demais. */
+  name: string;
+}
+
+export type PresenceEvent =
+  | { me: { color: string; name: string }; peers: PresencePeer[]; t: "on" }
+  | { t: "off" }
+  | { peer: PresencePeer; t: "join" }
+  | { id: string; t: "leave" }
+  | { c: PresenceCursor | null; id: string; t: "move" };
+
+/** Ligação com o servidor dos cursores ao vivo; quem hospeda o editor implementa. Sem isso, nada de cursores. */
+export interface PresenceConfig {
+  connect: (onEvent: (event: PresenceEvent) => void) => {
+    close: () => void;
+    move: (cursor: PresenceCursor | null) => void;
+  };
+}
+
 export type ChangeKind = "Editado" | "Novo" | "Oculto" | "Removido" | "Tema";
 
 /** Linha da lista "Revisar e publicar". */

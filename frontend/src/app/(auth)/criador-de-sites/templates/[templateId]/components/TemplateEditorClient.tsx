@@ -27,6 +27,7 @@ import { friendlyError } from "@/lib/site-builder/stale-action";
 import { aiConfig } from "../../../[siteId]/components/SiteEditorClient";
 import { resolveYoutubeChannel } from "../../../actions";
 import { elementLibrary } from "../../../components/element-library";
+import { presenceConfig } from "../../../components/presence";
 import {
   mediaLibrary,
   uploadSiteFontFile,
@@ -73,6 +74,10 @@ export default function TemplateEditorClient({
   const library = useMemo(() => mediaLibrary(), []);
   // Meus elementos de quem edita o template.
   const elements = useMemo(() => elementLibrary(), []);
+  const presence = useMemo(
+    () => presenceConfig(`template:${templateId}`),
+    [templateId]
+  );
   // O aviso volta toda vez que a página abre: o estado não é guardado em lugar nenhum.
   const [entered, setEntered] = useState(false);
   const [hasDraft, setHasDraft] = useState(initialDraft);
@@ -299,6 +304,7 @@ export default function TemplateEditorClient({
         onUploadImage={file => uploadSiteMedia(file)}
         onVideoInfo={loadVideoInfo}
         originalSite={originalSite}
+        presence={presence}
         storageKey={`template:${templateId}`}
       />
 

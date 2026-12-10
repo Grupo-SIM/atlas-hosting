@@ -27,6 +27,7 @@ import {
   startAiLogin,
 } from "../../ai-actions";
 import { elementLibrary } from "../../components/element-library";
+import { presenceConfig } from "../../components/presence";
 import {
   mediaLibrary,
   uploadSiteFontFile,
@@ -134,6 +135,7 @@ export default function SiteEditorClient({
   const library = useMemo(() => mediaLibrary(siteId), [siteId]);
   // Meus elementos: blocos que a conta salvou para reusar (os do dono do site).
   const elements = useMemo(() => elementLibrary(siteId), [siteId]);
+  const presence = useMemo(() => presenceConfig(`site:${siteId}`), [siteId]);
 
   return (
     <>
@@ -203,6 +205,7 @@ export default function SiteEditorClient({
             : originalSite
         }
         postsOnly={postsOnly}
+        presence={presence}
         publish={{
           askPassword: publishWithPassword,
           domain,

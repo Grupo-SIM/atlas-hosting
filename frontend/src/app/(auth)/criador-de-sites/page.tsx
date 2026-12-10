@@ -5,9 +5,11 @@ import { Crown, History, LayoutTemplate, PenLine, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getRealUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pgBuilderPublication, pgBuilderSite } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
+import { isMasterAdmin } from "@/lib/permissions/master";
 import { requireBuilderUser } from "@/lib/site-builder/access";
 import { pendingForReviewer } from "@/lib/site-builder/delegation";
 import {
@@ -19,6 +21,7 @@ import {
 import { loadThumbSites } from "@/lib/site-builder/thumb-sites";
 import ClientSitesModal from "./components/ClientSitesModal";
 import { Frame } from "./components/Frame";
+import LiveCursorsModal from "./components/LiveCursorsModal";
 import PendingChanges from "./components/PendingChanges";
 import SiteCard, { type SiteStatus } from "./components/SiteCard";
 import SiteFilter, { parseSiteFilter } from "./components/SiteFilter";
@@ -40,10 +43,11 @@ export default async function SiteBuilderPage({
   const filter = parseSiteFilter((await searchParams).status);
   // Admin master e quem ele liberou veem os sites de todos os clientes; as alterações que eles propõem nos MEUS sites
   // esperam a minha aprovação.
-  const [canBrowse, canEditClients, pending] = await Promise.all([
+  const [canBrowse, canEditClients, pending, real] = await Promise.all([
     hasAreaAccess(user, "admin_templates", "view"),
     hasAreaAccess(user, "admin_templates", "edit"),
     pendingForReviewer(user),
+    getRealUser(),
   ]);
   const mySites = await db
     .select({
@@ -106,6 +110,7 @@ export default async function SiteBuilderPage({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {isMasterAdmin(real) ? <LiveCursorsModal /> : null}
               {canBrowse ? <ClientSitesModal canEdit={canEditClients} /> : null}
               {mySites.length > 0 || user.isAdmin === true ? (
                 <Link
