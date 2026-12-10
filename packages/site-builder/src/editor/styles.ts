@@ -76,6 +76,14 @@ export const editorCss = `
 .sbe-pill i{width:7px;height:7px;border-radius:50%;background:#8b5cf6;display:block}
 .sbe-pill.saving i{background:#d99a1e}
 .sbe-pill.error i{background:var(--danger)}
+.sbe-pill.unsaved i{background:#e8590c}
+.sbe-savectl{position:relative;display:flex;flex-shrink:0;align-items:center;gap:6px}
+.sbe .sbe-pillbtn{cursor:pointer;font:inherit;font-size:12px}
+.sbe-pillbtn .chev{color:var(--mute)}
+.sbe-pillbtn[aria-expanded=true] .chev{transform:rotate(180deg)}
+.sbe .sbe-savebtn{display:flex;align-items:center;gap:6px}
+.sbe-savepop{position:absolute;top:calc(100% + 6px);right:0;z-index:60;width:260px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 12px 32px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:8px}
+.sbe-savepop .sbe-line{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;color:var(--ink)}
 .sbe-pill.live i{background:#22a06b}
 .sbe-pill.wait i{background:#d99a1e;animation:sbe-pulse 1.2s ease-in-out infinite}
 .sbe-pill.idle i{background:#9a968e;animation:sbe-pulse 1.2s ease-in-out infinite}
@@ -754,6 +762,14 @@ export const editorCss = `
 .sbe-adrow small{font-size:11px;color:var(--mute)}
 .sbe-adm-off{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:#fff6e5;color:#7a4b00;font-size:12.5px}
 .sbe-review{width:min(520px,100%);max-height:calc(100vh - 48px)}
+.sbe-idle{width:min(440px,100%)}
+.sbe-idle-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px;color:var(--ink)}
+.sbe-idle-row>span{flex:1;min-width:0}
+.sbe-idle-row.saved svg,.sbe-idle-row.ok svg{color:#22a06b}
+.sbe-idle-row.saving svg,.sbe-idle-row.checking svg{color:var(--mute);animation:sbe-spin 1s linear infinite}
+.sbe-idle-row.unsaved svg{color:#e8590c}
+.sbe-idle-row.error svg,.sbe-idle-row.fail svg{color:var(--danger)}
+@keyframes sbe-spin{to{transform:rotate(360deg)}}
 .sbe-dialog.sbe-vpop-stage{width:min(900px,100%);max-height:none;border:0;border-radius:0;background:#000;overflow:visible}
 .sbe-dialog.sbe-adprev{width:min(1120px,100%);max-height:calc(100vh - 32px)}
 .sbe-adprev-body{flex:1 1 auto;min-height:0;padding:10px 20px 4px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 28px;align-items:start;overflow:auto}

@@ -1,9 +1,9 @@
 "use client";
 
 import type { Site } from "@repo/site-builder";
-import { SiteEditor } from "@repo/site-builder/editor";
+import { type EditorControl, SiteEditor } from "@repo/site-builder/editor";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -42,7 +42,8 @@ import {
 const DEVBAR_KEY = "atlas:devbar-collapsed";
 
 /**
- * Editor do template (modo Dev). Tudo o que se edita vai para um **rascunho** (salvo sozinho) que só quem edita vê;
+ * Editor do template (modo Dev). Tudo o que se edita vai para um **rascunho** (salvo sozinho, ou pelo botão Salvar com o
+ * salvamento automático desligado) que só quem edita vê;
  * "Publicar no template" torna a versão fixa: daí em diante quem clicar em "Usar este template" recebe esta versão para
  * customizar. Toda vez que se entra, um aviso pede confirmação.
  */
@@ -75,6 +76,11 @@ export default function TemplateEditorClient({
   // O aviso volta toda vez que a página abre: o estado não é guardado em lugar nenhum.
   const [entered, setEntered] = useState(false);
   const [hasDraft, setHasDraft] = useState(initialDraft);
+  // Alteração ainda não salva no rascunho (salvamento automático desligado, ou no instante antes de salvar).
+  const [unsaved, setUnsaved] = useState(false);
+  const editor = useRef<EditorControl | null>(null);
+  /** Publicar e a prévia leem o rascunho do servidor: o que ainda não foi salvo vai antes. */
+  const saveFirst = async () => (editor.current ? editor.current.save() : true);
   const [hasPublished, setHasPublished] = useState(initialPublished);
   const [confirm, setConfirm] = useState<"discard" | "publish" | null>(null);
   const [pending, startTransition] = useTransition();
@@ -98,6 +104,11 @@ export default function TemplateEditorClient({
 
   const publish = () =>
     startTransition(async () => {
+      if (!(await saveFirst())) {
+        setConfirm(null);
+        toast.error("Não foi possível salvar antes de publicar.");
+        return;
+      }
       const result = await publishTemplateDraft(templateId);
       setConfirm(null);
       if (result.ok) {
@@ -117,7 +128,9 @@ export default function TemplateEditorClient({
       setConfirm(null);
       if (result.ok) {
         toast.success("Rascunho descartado.");
-        // O editor guarda o conteúdo em memória: recarrega para abrir na versão fixa.
+        // O editor guarda o conteúdo em memória: recarrega para abrir na versão fixa. O que não foi salvo também é
+        // descartado (sem o aviso de sair nem a cópia para recuperar).
+        editor.current?.forget();
         window.location.reload();
       } else {
         toast.error(result.error);
@@ -125,17 +138,22 @@ export default function TemplateEditorClient({
     });
 
   // Curto na faixa; a frase inteira aparece ao passar o mouse.
-  const [status, statusFull] = hasDraft
+  const [status, statusFull] = unsaved
     ? [
-        "Rascunho não publicado",
-        "Rascunho salvo, mas NÃO publicado: os clientes ainda veem a versão anterior",
+        "Alterações não salvas",
+        "Há alterações que ainda não foram para o rascunho: clique em Salvar (ou Ctrl+S) na barra de cima",
       ]
-    : hasPublished
+    : hasDraft
       ? [
-          "Sem alterações novas",
-          "Sem alterações novas — a versão publicada é a que os clientes recebem",
+          "Rascunho não publicado",
+          "Rascunho salvo, mas NÃO publicado: os clientes ainda veem a versão anterior",
         ]
-      : ["Sem alterações", "Sem alterações — vale o template original"];
+      : hasPublished
+        ? [
+            "Sem alterações novas",
+            "Sem alterações novas — a versão publicada é a que os clientes recebem",
+          ]
+        : ["Sem alterações", "Sem alterações — vale o template original"];
   const about =
     "As alterações ficam em rascunho (só quem edita vê). Publicar no template as torna fixas: quem usar o template recebe esta versão. Sites já criados não mudam.";
 
@@ -171,6 +189,23 @@ export default function TemplateEditorClient({
                 <a
                   className="sbe-btn"
                   href={`/criador-de-sites/preview/${templateId}`}
+                  onClick={e => {
+                    if (!unsaved) return;
+                    // Salva antes: a prévia mostra o rascunho do servidor. A aba abre já (no clique), senão o
+                    // navegador a bloqueia como pop-up; o endereço vai depois de salvar.
+                    e.preventDefault();
+                    const tab = window.open("", "_blank");
+                    void saveFirst().then(ok => {
+                      if (!tab) return;
+                      if (!ok) {
+                        tab.close();
+                        toast.error("Não foi possível salvar antes da prévia.");
+                        return;
+                      }
+                      tab.opener = null;
+                      tab.location.href = `/criador-de-sites/preview/${templateId}`;
+                    });
+                  }}
                   rel="noreferrer"
                   target="_blank"
                   title="Abre a prévia do rascunho em outra aba"
@@ -179,7 +214,7 @@ export default function TemplateEditorClient({
                 </a>
                 <button
                   className="sbe-lime"
-                  disabled={!hasDraft || pending}
+                  disabled={!(hasDraft || unsaved) || pending}
                   onClick={() => setConfirm("publish")}
                   type="button"
                 >
@@ -220,6 +255,7 @@ export default function TemplateEditorClient({
           )
         }
         basePath={`/criador-de-sites/templates/${templateId}`}
+        controlRef={editor}
         elementLibrary={elements}
         exitHref="/criador-de-sites/novo"
         initialRev={initialRev}
@@ -258,6 +294,7 @@ export default function TemplateEditorClient({
           if (result.ok) setHasDraft(true);
           return result;
         }}
+        onUnsavedChange={setUnsaved}
         onUploadFont={uploadSiteFontFile}
         onUploadImage={file => uploadSiteMedia(file)}
         onVideoInfo={loadVideoInfo}

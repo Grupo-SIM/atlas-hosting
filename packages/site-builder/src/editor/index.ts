@@ -21,6 +21,7 @@ export type {
   AiImage,
   AiMessage,
   AiStatus,
+  EditorControl,
   ElementLibrary,
   MediaItem,
   MediaLibrary,

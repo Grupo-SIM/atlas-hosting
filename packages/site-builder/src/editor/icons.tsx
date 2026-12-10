@@ -91,6 +91,11 @@ const nodes: Record<string, Node> = {
   check: [["path", { d: "M20 6 9 17l-5-5" }]],
   "chevron-down": [["path", { d: "m6 9 6 6 6-6" }]],
   "chevron-right": [["path", { d: "m9 18 6-6-6-6" }]],
+  "circle-alert": [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["path", { d: "M12 8v4" }],
+    ["path", { d: "M12 16h.01" }],
+  ],
   "circle-check": [
     ["circle", { cx: "12", cy: "12", r: "10" }],
     ["path", { d: "m9 12 2 2 4-4" }],
@@ -249,6 +254,7 @@ const nodes: Record<string, Node> = {
       { d: "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" },
     ],
   ],
+  "loader-circle": [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56" }]],
   monitor: [
     ["rect", { height: "14", rx: "2", width: "20", x: "2", y: "3" }],
     ["line", { x1: "8", x2: "16", y1: "21", y2: "21" }],
@@ -341,6 +347,16 @@ const nodes: Record<string, Node> = {
     ],
     ["path", { d: "M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" }],
     ["path", { d: "M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" }],
+  ],
+  save: [
+    [
+      "path",
+      {
+        d: "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+      },
+    ],
+    ["path", { d: "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" }],
+    ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7" }],
   ],
   search: [
     ["circle", { cx: "11", cy: "11", r: "8" }],

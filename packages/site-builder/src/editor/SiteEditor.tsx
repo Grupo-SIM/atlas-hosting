@@ -138,6 +138,12 @@ import {
   toggleMember,
   unionBox,
 } from "./groups.js";
+import {
+  IDLE_MS,
+  IdleDialog,
+  type IdleSave,
+  type IdleSync,
+} from "./IdleDialog.js";
 import { type FocusHint, Inspector, matchItem } from "./Inspector.js";
 import { Icon } from "./icons.js";
 import { inlineTarget, textLines } from "./inline-text.js";
@@ -184,6 +190,7 @@ import {
   diffBlock,
   replicaTargets,
 } from "./replicate.js";
+import { readAutoSave, SaveControl, writeAutoSave } from "./SaveControl.js";
 import { SaveElementModal } from "./SaveElementModal.js";
 import { cropBlock, cropPaths, suggestName } from "./save-element.js";
 import {
@@ -238,6 +245,7 @@ import type {
   AiConfig,
   ChangeEntry,
   EditMeta,
+  EditorControl,
   ElementLibrary,
   MaintenanceConfig,
   MediaItem,
@@ -328,6 +336,10 @@ export interface SiteEditorProps {
   storageKey?: string;
   /** Faixa fixa no topo da área central (ex.: aviso de modo Dev ao editar um template de demonstração). */
   banner?: ReactNode;
+  /** Recebe os comandos do editor (salvar agora, esquecer o não salvo) para quem o embrulha. */
+  controlRef?: { current: EditorControl | null };
+  /** Avisa quando passa a ter (ou deixa de ter) alteração esperando o botão Salvar (salvamento automático desligado). */
+  onUnsavedChange?: (unsaved: boolean) => void;
 }
 
 type Device = "desktop" | "mobile" | "tablet";
@@ -985,6 +997,8 @@ export function SiteEditor({
   publish,
   storageKey,
   banner,
+  controlRef,
+  onUnsavedChange,
 }: SiteEditorProps) {
   const [history, setHistory] = useState<History>({
     future: [],
@@ -1840,42 +1854,137 @@ export function SiteEditor({
     setRecoverable(readDraft(browserStore(), storageKey, initialSite));
   }, [storageKey, initialSite]);
 
-  // Salva sozinho um instante depois da última edição.
+  // "Salvar automaticamente" (padrão ligado; a escolha fica neste navegador). Lida depois de abrir: o servidor não
+  // tem o `localStorage`.
+  const [autoSave, setAutoSave] = useState(true);
   useEffect(() => {
-    if (!dirty) return;
+    setAutoSave(readAutoSave(browserStore()));
+  }, []);
+  const changeAutoSave = (on: boolean) => {
+    setAutoSave(on);
+    writeAutoSave(browserStore(), on);
+  };
+
+  // Salva sozinho um instante depois da última edição (ligar de novo salva o que estava pendente).
+  useEffect(() => {
+    if (!(dirty && autoSave)) return;
     const t = setTimeout(() => void save(), 1500);
     return () => clearTimeout(t);
-  }, [dirty, save, site]);
+  }, [autoSave, dirty, save, site]);
+
+  // Salvamento automático desligado: o que ainda não foi salvo fica copiado neste navegador (a mesma cópia de quando
+  // o salvamento falha), para recuperar se a aba fechar ou o navegador travar.
+  useEffect(() => {
+    if (autoSave || !dirty || !storageKey) return;
+    const t = setTimeout(() => {
+      if (siteRef.current !== savedRef.current)
+        saveDraft(
+          browserStore(),
+          storageKey,
+          siteRef.current,
+          savedRef.current
+        );
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [autoSave, dirty, site, storageKey]);
+
+  // Quem embrulha o editor (faixa do modo Dev) fica sabendo do não salvo e pode salvar antes de publicar.
+  const onUnsavedRef = useRef(onUnsavedChange);
+  onUnsavedRef.current = onUnsavedChange;
+  const waiting = dirty && !autoSave;
+  useEffect(() => {
+    onUnsavedRef.current?.(waiting);
+  }, [waiting]);
+  // Descartar e recarregar: sem o aviso de sair nem a cópia para recuperar.
+  const leaving = useRef(false);
+  useEffect(() => {
+    if (!controlRef) return;
+    controlRef.current = {
+      forget: () => {
+        leaving.current = true;
+        if (storageKey) clearDraft(browserStore(), storageKey);
+      },
+      save,
+    };
+    return () => {
+      controlRef.current = null;
+    };
+  }, [controlRef, save, storageKey]);
 
   // Várias pessoas no mesmo site: ao abrir (a página pode ter vindo do cache do Voltar), ao voltar para a aba e a cada
-  // 10 s, busca o que as outras salvaram e junta. Não busca durante um salvamento (ele mesmo junta, se precisar).
+  // 3 s, busca o que as outras salvaram e junta — quem edita junto vê blocos, itens e cores mudando quase na hora. Não
+  // busca durante um salvamento (ele mesmo junta, se precisar), nem com o mouse apertado (no meio de um arrasto) ou
+  // com um texto sendo escrito no canvas: refazer o canvas ali tiraria o item de baixo do ponteiro ou o texto do
+  // cursor. A próxima busca traz.
   const onPullRef = useRef(onPull);
   onPullRef.current = onPull;
   const pulls = Boolean(onPull);
+  const pullNow = useRef<() => Promise<"fail" | "ok" | "skip">>(
+    async () => "skip"
+  );
+  const pressing = useRef(false);
+  useEffect(() => {
+    const down = () => {
+      pressing.current = true;
+    };
+    const up = () => {
+      pressing.current = false;
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+    };
+  }, []);
   useEffect(() => {
     if (!pulls) return;
     let busy = false;
     let off = false;
-    const pull = async () => {
+    // Um aviso por minuto: com alguém editando junto, as alterações chegam a cada poucos segundos.
+    let warnedAt = 0;
+    const pull = async (): Promise<"fail" | "ok" | "skip"> => {
       const asked = revRef.current;
-      if (busy || saveRun.current || document.hidden || asked === undefined)
-        return;
+      if (
+        busy ||
+        saveRun.current ||
+        document.hidden ||
+        asked === undefined ||
+        pressing.current ||
+        inlineEdit.current
+      )
+        return "skip";
       busy = true;
       try {
         const r = await onPullRef.current?.(asked);
-        // Um salvamento começou ou terminou no meio: a resposta é de antes dele.
-        if (off || !r || saveRun.current || revRef.current !== asked) return;
-        if (r.rev === asked) return;
-        if (r.site && rebase(r.site, r.rev))
+        if (!r) return "fail";
+        // Um salvamento começou ou terminou no meio (ou começou um arrasto): a resposta fica para a próxima busca.
+        if (
+          off ||
+          saveRun.current ||
+          revRef.current !== asked ||
+          pressing.current ||
+          inlineEdit.current
+        )
+          return "skip";
+        if (r.rev === asked) return "ok";
+        if (r.site && rebase(r.site, r.rev) && Date.now() - warnedAt > 60_000) {
+          warnedAt = Date.now();
           flash("Chegaram alterações de outra pessoa.");
+        }
+        return "ok";
       } catch {
         // Sem internet ou sessão expirada: tenta de novo na próxima.
+        return "fail";
       } finally {
         busy = false;
       }
     };
+    pullNow.current = pull;
     const first = setTimeout(() => void pull(), 800);
-    const every = setInterval(() => void pull(), 10_000);
+    const every = setInterval(() => void pull(), 3_000);
     const onShow = () => {
       if (!document.hidden) void pull();
     };
@@ -1883,6 +1992,7 @@ export function SiteEditor({
     document.addEventListener("visibilitychange", onShow);
     return () => {
       off = true;
+      pullNow.current = async () => "skip";
       clearTimeout(first);
       clearInterval(every);
       window.removeEventListener("focus", onShow);
@@ -1890,9 +2000,122 @@ export function SiteEditor({
     };
   }, [pulls, rebase, flash]);
 
+  // Salvamento que falhou (internet caiu, computador dormiu, servidor reiniciando) com o automático ligado: tenta de
+  // novo sozinho — quando a internet volta, ao voltar para a aba e a cada 20 s — enquanto houver o que salvar. Antes,
+  // só uma edição nova ou o "Tentar de novo" salvavam, e quem saiu de perto deixava a alteração pendente.
+  useEffect(() => {
+    if (saveState !== "error" || !dirty || !autoSave) return;
+    const retry = () => {
+      if (!document.hidden) void save();
+    };
+    const every = setInterval(retry, 20_000);
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      clearInterval(every);
+      window.removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
+  }, [saveState, dirty, autoSave, save]);
+
+  // Inatividade: sem mexer (mouse, teclado, toque, rolagem) por `IDLE_MS`, aparece o aviso. Vale para a aba aberta
+  // parada (o relógio confere a cada 30 s), para quem volta para a aba e para o computador que acordou (os relógios
+  // param dormindo: o primeiro movimento depois de muito tempo já conta como volta).
+  const lastActive = useRef(Date.now());
+  const [idle, setIdle] = useState<{ now: number; since: number } | null>(null);
+  const [idleSync, setIdleSync] = useState<IdleSync>(null);
+  useEffect(() => {
+    const away = () => {
+      const since = lastActive.current;
+      if (document.hidden || Date.now() - since < IDLE_MS) return;
+      setIdle(cur => cur ?? { now: Date.now(), since });
+    };
+    const touch = () => {
+      away();
+      lastActive.current = Date.now();
+    };
+    let moved = 0;
+    const move = () => {
+      const t = Date.now();
+      if (t - moved < 2000) return;
+      moved = t;
+      touch();
+    };
+    const opts = { capture: true, passive: true };
+    for (const k of ["pointerdown", "keydown", "wheel", "touchstart"])
+      window.addEventListener(k, touch, opts);
+    window.addEventListener("pointermove", move, opts);
+    document.addEventListener("visibilitychange", away);
+    window.addEventListener("focus", away);
+    const every = setInterval(away, 30_000);
+    return () => {
+      for (const k of ["pointerdown", "keydown", "wheel", "touchstart"])
+        window.removeEventListener(k, touch, opts);
+      window.removeEventListener("pointermove", move, opts);
+      document.removeEventListener("visibilitychange", away);
+      window.removeEventListener("focus", away);
+      clearInterval(every);
+    };
+  }, []);
+  // "Parado há…" atualizado enquanto o aviso está aberto (a pessoa pode voltar horas depois de ele aparecer).
+  useEffect(() => {
+    if (!idle) return;
+    const tick = () => {
+      if (!document.hidden)
+        setIdle(cur => (cur ? { ...cur, now: Date.now() } : cur));
+    };
+    const every = setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(every);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [idle !== null]);
+  // Ao abrir o aviso: grava o texto que estava sendo escrito, salva o que faltava (com o automático ligado) e busca
+  // o que outras pessoas salvaram nesse tempo.
+  const autoSaveRef = useRef(autoSave);
+  autoSaveRef.current = autoSave;
+  useEffect(() => {
+    if (!idle) return;
+    let off = false;
+    const typing = inlineEdit.current;
+    if (typing) {
+      typing.finish(true);
+      typing.el.blur();
+    }
+    setIdleSync(pulls ? "checking" : null);
+    void (async () => {
+      if (autoSaveRef.current && siteRef.current !== savedRef.current)
+        await save();
+      if (!pulls) return;
+      // "skip" = ocupado (outra busca ou um salvamento no meio): espera um pouco e tenta de novo.
+      let r: "fail" | "ok" | "skip" = "skip";
+      for (let i = 0; i < 8 && r === "skip" && !off; i++) {
+        r = await pullNow.current();
+        if (r === "skip") await new Promise(ok => setTimeout(ok, 500));
+      }
+      if (!off) setIdleSync(r === "fail" ? "fail" : "ok");
+    })();
+    return () => {
+      off = true;
+    };
+  }, [idle?.since]);
+  const idleSave: IdleSave =
+    saveState === "saving"
+      ? "saving"
+      : saveState === "error"
+        ? "error"
+        : dirty
+          ? autoSave
+            ? "saving"
+            : "unsaved"
+          : "saved";
+
   useEffect(() => {
     if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!leaving.current) e.preventDefault();
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
@@ -6677,11 +6900,13 @@ export function SiteEditor({
     ? `${changes} ${changes === 1 ? "alteração" : "alterações"}`
     : "Sem alterações";
   const pill =
-    saveState === "saving" || (dirty && saveState !== "error")
+    saveState === "saving" || (dirty && autoSave && saveState !== "error")
       ? { cls: "saving", text: "Salvando…" }
       : saveState === "error"
         ? { cls: "error", text: "Erro ao salvar" }
-        : { cls: "", text: changesLabel };
+        : dirty
+          ? { cls: "unsaved", text: "Não salvo" }
+          : { cls: "", text: changesLabel };
 
   const currentPage = route.kind === "page" ? route.page : undefined;
   const currentPost = route.kind === "post" ? route.post : undefined;
@@ -7713,8 +7938,8 @@ export function SiteEditor({
         {recoverable ? (
           <div className="sbe-banner sbe-recover" role="alert">
             <span>
-              Há alterações deste site que não chegaram a ser salvas (o
-              salvamento falhou). Quer recuperá-las?
+              Há alterações deste site que não chegaram a ser salvas. Quer
+              recuperá-las?
             </span>
             <button
               className="sbe-lime"
@@ -7924,15 +8149,17 @@ export function SiteEditor({
               {LIVE_PILL[publish.liveStatus].text}
             </span>
           ) : null}
-          {topRoomy || saveState === "error" ? (
-            <span
-              className={`sbe-pill ${pill.cls}`}
-              title={saveState === "error" ? saveError : undefined}
-            >
-              <i />
-              {pill.text}
-            </span>
-          ) : null}
+          <SaveControl
+            autoSave={autoSave}
+            cls={pill.cls}
+            compact={!topRoomy}
+            error={saveState === "error" ? saveError : undefined}
+            onAutoSave={changeAutoSave}
+            onSave={() => void save()}
+            saving={saveState === "saving"}
+            text={pill.text}
+            unsaved={dirty}
+          />
           {publish ? (
             <button
               aria-label="Revisar e publicar"
@@ -8449,6 +8676,21 @@ export function SiteEditor({
           />
         ) : null}
 
+        {idle ? (
+          <IdleDialog
+            error={saveError}
+            now={idle.now}
+            onContinue={() => {
+              lastActive.current = Date.now();
+              setIdle(null);
+              void pullNow.current();
+            }}
+            onSave={() => void save()}
+            save={idleSave}
+            since={idle.since}
+            sync={idleSync}
+          />
+        ) : null}
         {review && publish ? (
           <ReviewDialog
             changes={log}

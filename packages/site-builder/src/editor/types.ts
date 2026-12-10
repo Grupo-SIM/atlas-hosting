@@ -24,6 +24,17 @@ export type SaveResult =
       ok: false;
     };
 
+/**
+ * Comandos do editor para quem o embrulha (ex.: a faixa do modo Dev): com o salvamento automático desligado, o que
+ * lê o rascunho do servidor (publicar, prévia) precisa salvar antes.
+ */
+export interface EditorControl {
+  /** Esquece as alterações não salvas (sem aviso ao sair nem cópia para recuperar): antes de descartar e recarregar. */
+  forget: () => void;
+  /** Salva agora; `false` se não deu (o editor já mostra o erro). */
+  save: () => Promise<boolean>;
+}
+
 export type ChangeKind = "Editado" | "Novo" | "Oculto" | "Removido" | "Tema";
 
 /** Linha da lista "Revisar e publicar". */

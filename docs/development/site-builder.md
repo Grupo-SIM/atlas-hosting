@@ -532,11 +532,30 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    `conflito: { rev, site }`. O editor junta (`rebase` → `mergeSites(base, meu, deles)`, de 3 vias: objetos chave por chave,
    listas com `id` item por item, o resto vale o deste editor; excluído de um lado e alterado do outro fica) e salva de novo.
    `onPull` (rota `templates/[id]/latest`) busca a versão nova ao abrir (a página pode vir do cache do Voltar), ao voltar para
-   a aba e a cada 10 s, e cada pessoa vê o que as outras fazem. Cuidados do editor: um salvamento por vez (`saveRun`); `rev`
+   a aba e a cada 3 s, e cada pessoa vê o que as outras fazem (blocos, itens, cores) poucos segundos depois de salvo. A busca
+   não aplica nada com o mouse apertado (`pressing`, no meio de um arrasto) nem com texto sendo escrito no canvas
+   (`inlineEdit`): fica para a próxima. O aviso "Chegaram alterações de outra pessoa" sai no máximo uma vez por minuto.
+   Cuidados do editor: um salvamento por vez (`saveRun`); `rev`
    e `savedRef` mudam sempre juntos; o desfazer/refazer recebe as junções que vieram depois do estado (`catchUp`); edição
    feita em cima do site de antes de uma junção (envio de imagem que terminou depois) é reconhecida por `madeBefore` e
    juntada de novo; a cópia do navegador guarda a base (`readDraftBase`) e "Recuperar" junta em vez de sobrescrever. Editor
    aberto antes desta regra (sem `rev`) grava como antes. Sites de clientes não passam `initialRev` (salvam como sempre).
+
+   **Salvamento automático, retentativa e inatividade** (vale para sites e templates): o selo de salvamento da barra de cima
+   é o `SaveControl` (`editor/SaveControl.tsx`): abre a chave **Salvar automaticamente** (padrão ligado; desligada fica em
+   `localStorage["sbe-autosave"] = "off"`, por navegador). Desligada, o efeito de autosave não roda, aparece o botão
+   **Salvar** (Ctrl+S continua), o selo mostra "Não salvo", o `beforeunload` avisa e o não salvo vai para a cópia do navegador
+   (`saveDraft` com a base, a mesma do salvamento que falha; o banner de recuperar oferece de volta). Quem embrulha o editor
+   recebe `onUnsavedChange` (há alteração esperando o Salvar) e `controlRef` (`EditorControl`: `save()` e `forget()`): a faixa
+   do modo Dev salva antes de "Publicar no template" e de "Pré-visualizar rascunho" (a aba da prévia abre no clique e recebe o
+   endereço depois de salvar, senão vira pop-up bloqueado), e "Descartar rascunho" chama `forget()` antes de recarregar (sem o
+   aviso de sair nem a cópia). Salvamento que falhou com o automático ligado tenta de novo no evento `online`, ao voltar para
+   a aba e a cada 20 s. A sessão é `strategy: "database"` do Auth.js (30 dias, renovada a cada dia de uso): horas com a aba
+   aberta não derrubam o login; se cair, a rota responde 401 e a cópia do navegador guarda tudo.
+   **Inatividade** (`editor/IdleDialog.tsx`, `IDLE_MS` = 15 min): mouse, teclado, toque e rolagem marcam `lastActive`; o relógio
+   confere a cada 30 s, ao voltar para a aba e no primeiro movimento (o computador que dormiu não roda o relógio). Ao abrir, o
+   aviso termina a escrita do texto em andamento, salva o pendente (automático ligado) e chama `pullNow` (até 8 tentativas se a
+   busca estiver ocupada); mostra os dois resultados e fecha em "Continuar editando".
 
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,
