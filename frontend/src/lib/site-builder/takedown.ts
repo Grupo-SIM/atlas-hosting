@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { type BuilderPublication, pgBuilderPublication } from "@/lib/db/schema";
 import { cloudflareApi } from "@/lib/server/apis/cloudflare";
-import { getManagedCloudflareZone } from "@/lib/server/domains/cloudflare-dns";
+import { findManagedParentDomain } from "@/lib/server/domains/cloudflare-dns";
 import { getAtlasHostingConfig } from "./config";
 import { removeSite } from "./deploySite";
 import { describeError, explainDeployError, publishLogger } from "./publishLog";
@@ -113,7 +113,9 @@ async function removeDns(publication: BuilderPublication) {
     if (!zoneDomain) return;
     zoneId = (await cloudflareApi.findZone(zoneDomain))?.id;
   } else {
-    zoneId = (await getManagedCloudflareZone(domain)).zoneId;
+    // Raiz do domínio da conta ou subdomínio dele (blog.exemplo.com): a zona é a do domínio da conta.
+    zoneId =
+      (await findManagedParentDomain(domain))?.cloudflareZoneId ?? undefined;
   }
   if (!zoneId) return;
 

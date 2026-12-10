@@ -3,7 +3,9 @@ import {
   maintenancePageInput,
   type Site,
 } from "@repo/site-builder";
+
 import type { BuilderPublication } from "@/lib/db/schema";
+import { isManagedApex } from "@/lib/server/domains/cloudflare-dns";
 import { getAtlasHostingConfig } from "./config";
 import {
   type DeployTarget,
@@ -123,7 +125,9 @@ async function runOnServer(
   publication: BuilderPublication,
   deploy: DeployTarget
 ) {
-  const includeWww = publication.kind === "domain";
+  // Só a raiz do domínio da conta atende também o www (subdomínio dele, não).
+  const includeWww =
+    publication.kind === "domain" && (await isManagedApex(publication.domain));
   if (args.on) {
     await putSiteInMaintenance({
       domain: publication.domain,
