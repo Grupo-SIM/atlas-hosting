@@ -85,6 +85,7 @@ export type BlockGroup =
   // Catálogo de elementos prontos (painel "Elementos"): ver `blocks/kit.tsx`.
   | "kitConversion"
   | "kitFeatures"
+  | "kitFloat"
   | "kitHeader"
   | "kitHero"
   | "kitInfo"
@@ -123,6 +124,11 @@ export interface BlockDefinition {
   /** Schema das props: a IA valida o que grava, porque prop inválida faz o bloco voltar aos defaults ao renderizar. */
   schema: z.ZodTypeAny;
   fields: FieldDef[];
+  /**
+   * Botão flutuante (fixo num canto da tela, como o do WhatsApp): o editor põe no fim do rodapé do site, onde ele
+   * aparece em todas as páginas e fica preso embaixo do canvas, seja qual for o ponto em que foi solto.
+   */
+  floating?: boolean;
   group: BlockGroup;
   /**
    * Bloco com colunas (ou itens) que puxam posts cada uma da sua categoria: selecionar uma coluna no canvas faz o
@@ -154,6 +160,8 @@ export interface BlockSpec<S extends z.ZodTypeAny> {
   /** Ver `BlockDefinition.derive`. */
   derive?: BlockDefinition["derive"];
   fields: FieldDef[];
+  /** Ver `BlockDefinition.floating`. */
+  floating?: boolean;
   group: BlockGroup;
   /** Ver `BlockDefinition.itemPosts`. */
   itemPosts?: ItemPosts;

@@ -15,6 +15,7 @@ export function defineBlock<S extends z.ZodTypeAny>(
     defaults,
     derive: spec.derive,
     fields: spec.fields,
+    floating: spec.floating,
     group: spec.group,
     itemPosts: spec.itemPosts,
     label: spec.label,

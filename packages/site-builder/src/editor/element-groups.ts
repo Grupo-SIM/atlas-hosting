@@ -14,6 +14,7 @@ export const ELEMENT_GROUPS: { id: BlockGroup; label: string }[] = [
   { id: "kitInfo", label: "Informações e fechamento" },
   { id: "kitNews", label: "Notícias" },
   { id: "kitSocialIcons", label: "Redes sociais" },
+  { id: "kitFloat", label: "Botões flutuantes" },
 ];
 
 /** Nome da categoria padrão de um elemento salvo (sem categoria). */

@@ -108,8 +108,8 @@ export const editorCss = `
 .sbe-zooming .sbq-bar,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
 .sbe-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;border-radius:10px;overflow:clip;box-shadow:0 0 0 1px var(--field),0 10px 30px rgba(30,28,24,.08)}
 .sbe-canvas .sb-block{cursor:default}
-.sbe-frame .sb-block[data-block-type=whatsappFloat]{position:sticky;bottom:0;height:0;z-index:4}
-.sbe-frame .sb-float{position:absolute}
+.sbe-frame .sb-block:is([data-block-type=whatsappFloat],[data-block-type=kitWhatsapp]){position:sticky;bottom:0;height:0;z-index:4}
+.sbe-frame .sb-float,.sbe-frame .sb .sb-wa{position:absolute}
 .sbe-canvas .sb-header .sb-logo,.sbe-canvas .sb-header .sb-logo-img{cursor:grab;touch-action:none;user-select:none}
 .sbe-canvas img{-webkit-user-drag:none;user-select:none}
 .sbe-canvas iframe{pointer-events:none}
@@ -329,6 +329,9 @@ export const editorCss = `
 .sbe-dropline{display:none;position:fixed;z-index:6;height:0;border-top:3px solid var(--violet);margin-top:-1.5px;pointer-events:none;box-shadow:0 0 0 1px #fff}
 .sbe-dropline span{position:absolute;left:0;top:-23px;background:var(--violet);color:#fff;font-size:11px;line-height:18px;padding:0 6px;border-radius:4px;white-space:nowrap}
 .sbe-canvas .sb-block[data-selected]{outline:2px solid var(--violet);outline-offset:-2px}
+/* Botão flutuante: o bloco é uma faixa sem altura presa embaixo; o contorno vai no botão. */
+.sbe-canvas .sb-block[data-block-type=kitWhatsapp][data-selected]{outline:0}
+.sbe-canvas .sb-block[data-block-type=kitWhatsapp][data-selected] .sb-wa{outline:2px solid var(--violet);outline-offset:3px}
 
 .sbe-tabs2{display:flex;gap:4px;flex-wrap:wrap}
 .sbe-tabs2 button{border:1px solid var(--field);background:#fff;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--mute)}
@@ -690,7 +693,8 @@ export const editorCss = `
 .sbe .sbe-postads-list button{padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--mute);font-size:11px;cursor:pointer}
 .sbe .sbe-postads-list button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .sbe-post-live-head select{max-width:60%}
-.sbe-post-frame .sb-block[data-block-type=whatsappFloat]{position:sticky;bottom:0;height:0;z-index:4}
+.sbe-post-frame .sb-block:is([data-block-type=whatsappFloat],[data-block-type=kitWhatsapp]){position:sticky;bottom:0;height:0;z-index:4}
+.sbe-post-frame .sb .sb-wa{position:absolute}
 .sbe-rte{display:flex;flex-direction:column;border:1px solid var(--field);border-radius:10px;background:#fff;overflow:hidden}
 .sbe-rte:focus-within{border-color:#1d1c1a66}
 .sbe-rte-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px;border-bottom:1px solid var(--line2);background:#faf9f6}
@@ -1042,6 +1046,9 @@ export const editorCss = `
 .sbl-soc-solid i{border:0;background:#6a5ad8;color:#fff}
 .sbl-soc-plain i{border:0}
 .sbl-soc-one i{width:40px;height:40px;border:0;background:var(--soc-brand);color:var(--soc-on)}
+.sbl-wa{display:flex;align-items:center;justify-content:center;gap:5px;height:28px;padding:0 9px 0 7px;border-radius:999px;background:#25d366;color:#fff;box-shadow:0 3px 8px rgba(0,0,0,.18)}
+.sbl-wa i{display:block;width:22px;height:4px;border-radius:2px;background:#fff}
+.sbl-wa-round{width:38px;height:38px;padding:0}
 .sbe-dialog.sbe-postdone{width:min(460px,100%)}
 .sbe-postdone-body{padding:4px 20px 8px;display:flex;flex-direction:column;gap:10px}
 .sbe .sbe-postdone-body input{width:100%;font-size:13px}

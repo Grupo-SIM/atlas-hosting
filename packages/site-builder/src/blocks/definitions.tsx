@@ -116,6 +116,7 @@ import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
 import { universoBlocks } from "./universo.js";
 import { viralpackBlocks } from "./viralpack.js";
 import { vslmilionarioBlocks } from "./vslmilionario.js";
+import { kitWhatsapp } from "./whatsapp-float.js";
 import {
   isGifFile,
   isVideoFile,
@@ -3643,6 +3644,7 @@ export const blockDefinitions: BlockDefinition[] = [
   // Catálogo de elementos prontos (painel "Elementos").
   ...kitBlocks,
   kitSocialIcons,
+  kitWhatsapp,
   ...scrollTopBlocks,
   ...shapeBlocks,
   ...graphicsBlocks,

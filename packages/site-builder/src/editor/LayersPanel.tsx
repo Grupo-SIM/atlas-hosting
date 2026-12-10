@@ -20,6 +20,7 @@ const GROUP_LABEL: Record<BlockGroup, string> = {
   graphics: "Elementos gráficos",
   kitConversion: "Conversão e preços",
   kitFeatures: "Recursos e benefícios",
+  kitFloat: "Botões flutuantes",
   kitHeader: "Cabeçalho",
   kitHero: "Hero",
   kitInfo: "Informações e fechamento",

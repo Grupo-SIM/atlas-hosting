@@ -1026,6 +1026,21 @@ const isRepeated = (el: Element) => !!el.closest("[data-repeat-list] > *");
 /** Elemento do painel que entra solto dentro de um bloco (ícones de redes sociais), e não como seção da página. */
 const isLooseElement = (el: SavedElement) => el.block.type === "kitSocialIcons";
 
+/**
+ * Botão flutuante (WhatsApp): fica no canto da tela em qualquer página, então entra no fim do rodapé do site (todas
+ * as páginas), seja qual for o ponto em que foi solto ou o bloco selecionado.
+ */
+const floatingTarget = (type: string, target: DropTarget): DropTarget =>
+  getBlockDefinition(type)?.floating ? { end: true, root: "footer" } : target;
+
+/** Bloco de botão flutuante na tela: a faixa dele não tem altura (fica presa embaixo do canvas); o que se vê é o botão. */
+const floatingButton = (
+  block: HTMLElement | null | undefined
+): HTMLElement | null =>
+  block && getBlockDefinition(block.dataset.blockType ?? "")?.floating
+    ? block.querySelector<HTMLElement>(":scope > :not(style)")
+    : null;
+
 export function SiteEditor({
   access,
   postsOnly = false,
@@ -2305,13 +2320,15 @@ export function SiteEditor({
       box.style.borderRadius = radiusOf(anyItem);
       return;
     }
-    // Bloco selecionado inteiro (sem item de dentro): alças dos lados (largura) e de baixo (altura).
+    // Bloco selecionado inteiro (sem item de dentro): alças dos lados (largura) e de baixo (altura). Botão flutuante
+    // não tem: o bloco dele é uma faixa sem altura e o tamanho vem do campo "Tamanho".
     const wholeBlock =
       !(media || generic) &&
       block &&
       !elPath &&
       !isShape &&
-      block.dataset.blockType !== "postItem"
+      block.dataset.blockType !== "postItem" &&
+      !floatingButton(block)
         ? block
         : null;
     if (wholeBlock) {
@@ -2404,7 +2421,10 @@ export function SiteEditor({
     const block = root.querySelector<HTMLElement>(
       `[data-block-id="${selectedId}"]`
     );
-    const target = block && elPath ? elementAt(block, elPath) : block;
+    const target =
+      block && elPath
+        ? elementAt(block, elPath)
+        : (floatingButton(block) ?? block);
     if (!target) return;
     const c = root.getBoundingClientRect();
     const many = block && multiPaths ? memberRect(block, multiPaths) : null;
@@ -3536,7 +3556,8 @@ export function SiteEditor({
       const canvas = canvasRef.current;
       const block = blockEl(id);
       const target = block && path ? elementAt(block, path) : block;
-      if (!(canvas && target)) return;
+      // Botão flutuante já está à vista (preso embaixo do canvas): não rola.
+      if (!(canvas && target) || (!path && floatingButton(block))) return;
       const c = canvas.getBoundingClientRect();
       const r = target.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) return;
@@ -3599,7 +3620,7 @@ export function SiteEditor({
   };
 
   const addBlock = (type: string, target = insertTarget()) => {
-    let res = insertBlockAt(site, type, target);
+    let res = insertBlockAt(site, type, floatingTarget(type, target));
     // O lugar sumiu (bloco excluído depois do clique): vai para o fim da página.
     if (res.site === site)
       res = insertBlockAt(site, type, { end: true, root: mainRoot });
@@ -3618,7 +3639,11 @@ export function SiteEditor({
     label: string,
     target = insertTarget()
   ): string | null => {
-    let res = insertBlockCopyAt(site, block, target);
+    let res = insertBlockCopyAt(
+      site,
+      block,
+      floatingTarget(block.type, target)
+    );
     if (res.site === site)
       res = insertBlockCopyAt(site, block, { end: true, root: mainRoot });
     if (res.site === site) return null;

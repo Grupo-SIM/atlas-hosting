@@ -713,7 +713,10 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
     case "adicionar_bloco": {
       const type = text(input, "tipo");
       const props = input.props ? record(input, "props") : {};
-      const dest = target(input);
+      // Botão flutuante (WhatsApp): sempre no fim do rodapé do site, para ficar no canto de todas as páginas.
+      const dest: DropTarget = getBlockDefinition(type)?.floating
+        ? { end: true, root: "footer" }
+        : target(input);
       if ("root" in dest) mustRoot(site, dest.root);
       else mustBlock(site, dest.id);
       const probe = createBlock(type);

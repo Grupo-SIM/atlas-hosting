@@ -154,6 +154,16 @@ apelidos ou endereço; `SocialIcon` (todos os templates) e `NetworkGlyph` usam e
 "Redes sociais" mostra o bloco e os prontos (`SOCIAL_PRESETS` em `ElementsPanel`: cada estilo e cada rede), que entram
 pelo `onInsertSaved`. Rede nova: acrescente em `SOCIAL_NETWORKS` (o path do `icons/<slug>.svg` do Simple Icons).
 
+**Botões flutuantes** (`kitWhatsapp`, `blocks/whatsapp-float.tsx`, CSS `.sb-wa` em `renderer/kit.ts`, sem depender das
+regras de `.sb-float` que as variantes reescrevem): o WhatsApp fixo num canto da tela, `shape` `round` (só o ícone) ou
+`pill` (ícone + `label`). Leva a `wa.me/<número>?text=<mensagem>` (`whatsappNumber`: com 10 ou 11 dígitos e sem `+`
+entra o 55) ou, sem número, ao `url`. No painel Elementos, a categoria "Botões flutuantes" (`kitFloat`) mostra os dois
+prontos (`FLOAT_PRESETS` em `ElementsPanel`; `PRESETS` liga cada categoria aos prontos dela e esconde o bloco sozinho).
+`BlockDefinition.floating` faz o editor (`floatingTarget` no `addBlock`/`addCopy`) e a ferramenta `adicionar_bloco`
+da IA porem o bloco no fim de `site.footer`, seja onde for solto: aparece em todas as páginas e, no editor, o
+`.sb-block` dele fica `position:sticky;bottom:0;height:0` (como o `whatsappFloat`), com o botão `absolute`, preso
+embaixo do canvas. No celular (≤ 600px) o tamanho cai para no máximo 54px.
+
 **Ícones de redes do template** (rodapés, barras do topo): o clique num deles mostra na `QuickBar` o mesmo menu "Rede"
 do `kitSocialIcons` (sem as cores só dele), mais Duplicar e Excluir. `socialItemAt` (`editor/template-social.ts`) acha a
 rede pelo link clicado: a posição dele entre os irmãos numa lista `{ label, url }` do bloco do mesmo tamanho, ou num texto

@@ -241,4 +241,18 @@ export const KIT_CSS = `
 .sb .sb-soc-plain .sb-soc-i.has-border,.sb .sb-soc-plain .sb-soc-i.has-hover{width:var(--soc-size,40px);height:var(--soc-size,40px);border-radius:999px}
 .sb .sb-soc-plain .sb-soc-i svg{width:calc(var(--soc-size,40px)*.6);height:calc(var(--soc-size,40px)*.6)}
 .sb .sb-soc-plain .sb-soc-i:hover{color:var(--soc-brand)}
+
+/* WhatsApp flutuante (kitWhatsapp): fixo num canto da tela; a bolinha é um círculo de --wa-size, a pílula tem essa altura. No celular fica um pouco menor. */
+.sb .sb-wa{--wa-s:var(--wa-size,60px);position:fixed;right:var(--wa-gap,20px);bottom:var(--wa-gap,20px);z-index:9990;display:inline-flex;align-items:center;justify-content:center;gap:calc(var(--wa-s)*.18);box-sizing:border-box;height:var(--wa-s);margin:0;border:0;border-radius:999px;background:var(--wa-bg,#25d366);color:var(--wa-fg,#fff)!important;font-family:inherit;font-size:calc(var(--wa-s)*.27);font-weight:700;line-height:1.1;letter-spacing:0;text-decoration:none!important;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.22);transition:transform .2s ease,box-shadow .2s ease,filter .2s ease}
+.sb .sb-wa:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 10px 24px rgba(0,0,0,.28);filter:brightness(1.05)}
+.sb .sb-wa-left{right:auto;left:var(--wa-gap,20px)}
+.sb .sb-wa svg{display:block;flex:none;width:calc(var(--wa-s)*.5);height:calc(var(--wa-s)*.5)}
+.sb .sb-wa-round{width:var(--wa-s);padding:0}
+.sb .sb-wa-round svg{width:calc(var(--wa-s)*.56);height:calc(var(--wa-s)*.56)}
+.sb .sb-wa-pill{max-width:calc(100vw - var(--wa-gap,20px)*2);padding:0 calc(var(--wa-s)*.42) 0 calc(var(--wa-s)*.26)}
+.sb .sb-wa-pill span{overflow:hidden;text-overflow:ellipsis}
+.sb .sb-wa-pulse::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 0 var(--wa-bg,#25d366);animation:sb-wa-pulse 2s ease-out infinite;pointer-events:none}
+@keyframes sb-wa-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--wa-bg,#25d366) 60%,transparent)}100%{box-shadow:0 0 0 calc(var(--wa-s)*.32) transparent}}
+@media (max-width:600px){.sb .sb-wa{--wa-s:min(var(--wa-size,60px),54px)}}
+@media (prefers-reduced-motion:reduce){.sb .sb-wa-pulse::after{animation:none}.sb .sb-wa{transition:none}}
 `;

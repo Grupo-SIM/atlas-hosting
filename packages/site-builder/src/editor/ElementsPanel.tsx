@@ -30,12 +30,14 @@ import type { ElementLibrary, SavedElement } from "./types.js";
  * (círculo com borda). Na página, cada ícone se troca de rede, de cor ou se exclui pela barra flutuante. A busca acha
  * pelo nome de qualquer rede. Entra como um elemento salvo (`onInsertSaved`), com as props prontas.
  */
-const SOCIAL_PRESETS: {
+interface Preset {
   name: string;
   saved: SavedElement;
   search: string;
   thumb: ReactNode;
-}[] = [
+}
+
+const SOCIAL_PRESETS: Preset[] = [
   ...SOCIAL_LOOKS.filter(look => look.value === "outline").map(look => ({
     name: "Redes sociais",
     saved: socialSaved("Redes sociais", {
@@ -65,6 +67,63 @@ const SOCIAL_PRESETS: {
     ),
   })),
 ];
+
+const WHATSAPP_NET = SOCIAL_NETWORKS.find(n => n.id === "whatsapp");
+
+/** O bloco do WhatsApp flutuante com os padrões e o formato do pronto. */
+function floatSaved(
+  name: string,
+  props: Record<string, unknown>
+): SavedElement {
+  return {
+    at: "",
+    block: {
+      id: "kit-whatsapp",
+      props: { ...getBlockDefinition("kitWhatsapp")?.defaults, ...props },
+      type: "kitWhatsapp",
+    },
+    key: `float:${name}`,
+    name,
+  };
+}
+
+/**
+ * Prontos da categoria "Botões flutuantes": o WhatsApp flutuante nos dois formatos — a bolinha só com o ícone e o
+ * maior, com o ícone e um texto ("Entrar em contato"). O formato se troca depois no painel (campo Formato).
+ */
+const FLOAT_PRESETS: Preset[] = [
+  {
+    name: "WhatsApp (bolinha)",
+    saved: floatSaved("WhatsApp (bolinha)", { shape: "round" }),
+    search: "whatsapp zap botao flutuante bolinha circulo icone contato",
+    thumb: (
+      <span className="sbl-wa sbl-wa-round">
+        {WHATSAPP_NET ? <NetworkGlyph net={WHATSAPP_NET} size={20} /> : null}
+      </span>
+    ),
+  },
+  {
+    name: "WhatsApp com texto",
+    saved: floatSaved("WhatsApp com texto", {
+      label: "Entrar em contato",
+      shape: "pill",
+    }),
+    search: "whatsapp zap botao flutuante texto entrar em contato pilula",
+    thumb: (
+      <span className="sbl-wa">
+        {WHATSAPP_NET ? <NetworkGlyph net={WHATSAPP_NET} size={14} /> : null}
+        <i />
+      </span>
+    ),
+  },
+];
+
+/** Prontos por categoria do painel; o bloco deles não aparece sozinho na lista (entra pelos prontos). */
+const PRESETS: Partial<Record<string, Preset[]>> = {
+  kitFloat: FLOAT_PRESETS,
+  kitSocialIcons: SOCIAL_PRESETS,
+};
+const PRESET_TYPES = new Set(["kitSocialIcons", "kitWhatsapp"]);
 
 function socialSaved(
   name: string,
@@ -493,11 +552,12 @@ export function ElementsPanel({
     </div>
   );
 
-  // Redes sociais: além do bloco, os prontos (cada estilo e cada rede); a busca acha pelo nome da rede.
-  const socialShown = SOCIAL_PRESETS.filter(
-    p => !q || plain(p.search).includes(q)
-  );
   const onlyMine = group === "mine";
+  // Redes sociais e botões flutuantes: os prontos no lugar do bloco; a busca acha pelo nome da rede.
+  const presetsIn = (id: string) =>
+    onInsertSaved && !onlyMine
+      ? (PRESETS[id] ?? []).filter(p => !q || plain(p.search).includes(q))
+      : [];
   const sections = ELEMENT_GROUPS.map(g => ({
     ...g,
     // Na aba "Meus elementos", só os da pessoa que estão nesta categoria.
@@ -506,17 +566,15 @@ export function ElementsPanel({
       : defs.filter(
           d =>
             d.group === g.id &&
-            // O bloco de ícones entra pelos prontos (o "Círculo com borda" é ele com o padrão).
-            !(d.type === "kitSocialIcons" && onInsertSaved) &&
+            // Os blocos com prontos entram por eles (o "Círculo com borda" é o de ícones com o padrão).
+            !(PRESET_TYPES.has(d.type) && onInsertSaved) &&
             (!q || plain(d.label).includes(q))
         ),
+    presets: presetsIn(g.id),
     saved: library ? elementsIn(mineShown, g.id) : [],
-    social: !onlyMine && g.id === "kitSocialIcons" && onInsertSaved,
   })).filter(
     s =>
-      (s.items.length > 0 ||
-        s.saved.length > 0 ||
-        (s.social && socialShown.length > 0)) &&
+      (s.items.length > 0 || s.saved.length > 0 || s.presets.length > 0) &&
       (group === "all" || onlyMine || group === s.id)
   );
   const loose = elementsIn(mineShown, undefined);
@@ -634,20 +692,18 @@ export function ElementsPanel({
                   <span className="sbl-name">{d.label}</span>
                 </button>
               ))}
-              {s.social
-                ? socialShown.map(p => (
-                    <button
-                      {...dragProps({ saved: p.saved })}
-                      key={p.saved.key}
-                      onClick={() => onInsertSaved?.(p.saved)}
-                      title={`Adicionar: ${p.name} (clique, ou arraste até a página)`}
-                      type="button"
-                    >
-                      <span className="sbl-thumb">{p.thumb}</span>
-                      <span className="sbl-name">{p.name}</span>
-                    </button>
-                  ))
-                : null}
+              {s.presets.map(p => (
+                <button
+                  {...dragProps({ saved: p.saved })}
+                  key={p.saved.key}
+                  onClick={() => onInsertSaved?.(p.saved)}
+                  title={`Adicionar: ${p.name} (clique, ou arraste até a página)`}
+                  type="button"
+                >
+                  <span className="sbl-thumb">{p.thumb}</span>
+                  <span className="sbl-name">{p.name}</span>
+                </button>
+              ))}
             </div>
           </section>
         ))}
