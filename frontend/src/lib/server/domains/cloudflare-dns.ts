@@ -172,12 +172,24 @@ export async function configureSiteDns(host: string, target: string) {
     );
   if (managed.domain === host.toLowerCase())
     return configureWebHostingDns(host, target);
-  await cloudflareApi.upsertDnsRecord(managed.cloudflareZoneId, {
+  const zoneId = managed.cloudflareZoneId;
+  const type = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(target) ? "A" : "CNAME";
+  // Subdomínio que já apontava para outro lugar (o cliente confirmou substituir): A, AAAA e CNAME de outro tipo
+  // com o mesmo nome saem antes, porque o DNS não aceita um CNAME junto de outro registro.
+  const stale = (await cloudflareApi.listDnsRecords(zoneId)).filter(
+    record =>
+      record.name.toLowerCase() === host.toLowerCase() &&
+      ["A", "AAAA", "CNAME"].includes(record.type) &&
+      record.type !== type
+  );
+  for (const record of stale)
+    await cloudflareApi.deleteDnsRecord(zoneId, record.id);
+  await cloudflareApi.upsertDnsRecord(zoneId, {
     content: target,
     name: host,
     proxied: false,
     ttl: 1,
-    type: /^(?:\d{1,3}\.){3}\d{1,3}$/.test(target) ? "A" : "CNAME",
+    type,
   });
 }
 

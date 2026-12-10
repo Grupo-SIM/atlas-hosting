@@ -22,8 +22,10 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { AccountSubdomain } from "@/lib/site-builder/account-subdomains";
 import { unpublishSite } from "../../../publish-actions";
 import {
+  getAccountSubdomains,
   getPublishJobStatus,
   startPublishCheckout,
 } from "../../../publish-checkout-actions";
@@ -83,6 +85,14 @@ export default function PublishForm({
   const [accountLabel, setAccountLabel] = useState("");
   const accountLabelOk = !accountLabel || LABEL_RE.test(accountLabel);
   const accountHost = accountLabel ? `${accountLabel}.${domain}` : domain;
+  /** Subdomínios que já existem no DNS do domínio escolhido (`null` = carregando ou indisponível). */
+  const [subdomains, setSubdomains] = useState<AccountSubdomain[] | null>(null);
+  const existing = subdomains?.find(sub => sub.label === accountLabel);
+  /** Subdomínio que já aponta para outro lugar: confirmação antes de substituir. */
+  const [dnsConflict, setDnsConflict] = useState<{
+    host: string;
+    points: string;
+  } | null>(null);
   const [offer, setOffer] = useState<DomainOffer | null>(null);
   const [target, setTarget] = useState<"atlas_vm" | "user_vps">(
     servers.length > 0 ? "user_vps" : "atlas_vm"
@@ -126,6 +136,18 @@ export default function PublishForm({
     return () => clearInterval(timer);
   }, [siteId, waitingPayment]);
 
+  useEffect(() => {
+    if (kind !== "domain" || !domain) return;
+    let current = true;
+    setSubdomains(null);
+    getAccountSubdomains(siteId, domain).then(result => {
+      if (current) setSubdomains(result.ok ? result.subdomains : []);
+    });
+    return () => {
+      current = false;
+    };
+  }, [domain, kind, siteId]);
+
   const takeDown = () =>
     startTransition(async () => {
       const result = await unpublishSite({
@@ -147,22 +169,26 @@ export default function PublishForm({
       ? label.length > 0
       : kind === "buy"
         ? Boolean(offer)
-        : domain.length > 0 && accountLabelOk) &&
+        : domain.length > 0 &&
+          accountLabelOk &&
+          existing?.status !== "other_site") &&
     (target === "atlas_vm" ? atlasVmEnabled : vpsNodeId.length > 0);
 
-  const submit = () =>
+  const submit = (replaceDns = false) =>
     startTransition(async () => {
       const result = await startPublishCheckout({
         domain: kind === "buy" ? offer?.domain : accountHost,
         kind,
         label,
         password: target === "user_vps" ? password : undefined,
+        replaceDns,
         siteId,
         target,
         vpsNodeId,
       });
       if (!result.ok) {
-        toast.error(result.error);
+        if ("dnsConflict" in result) setDnsConflict(result.dnsConflict);
+        else toast.error(result.error);
         return;
       }
       setPassword("");
@@ -278,6 +304,37 @@ export default function PublishForm({
         </AlertDialogContent>
       </AlertDialog>
 
+      <AlertDialog
+        onOpenChange={open => {
+          if (!open) setDnsConflict(null);
+        }}
+        open={dnsConflict !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Substituir {dnsConflict?.host}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Hoje {dnsConflict?.host} aponta para {dnsConflict?.points}. Pode
+              ser e-mail, uma VPS ou outro serviço seu. Publicando o site aqui,
+              o endereço passa a abrir o site e o que funciona nele hoje para de
+              funcionar.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                setDnsConflict(null);
+                submit(true);
+              }}
+            >
+              Substituir e publicar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <Card>
         <CardHeader>
           <CardTitle>
@@ -343,19 +400,72 @@ export default function PublishForm({
                       ))}
                     </select>
                   </div>
-                  {accountLabelOk ? (
-                    <p className="text-muted-foreground text-xs">
-                      O site fica em <strong>{accountHost}</strong>
-                      {accountLabel
-                        ? "."
-                        : ` (e www.${domain}). Para usar um subdomínio, como blog.${domain}, preencha o campo ao lado.`}
-                    </p>
-                  ) : (
+                  {!accountLabelOk ? (
                     <p className="text-destructive text-xs">
                       Use só letras minúsculas, números e hífen (até 42
                       caracteres), sem ponto.
                     </p>
+                  ) : existing?.status === "other_site" ? (
+                    <p className="text-destructive text-xs">
+                      {accountHost} já está com outro site do Atlas. Tire aquele
+                      site do ar ou escolha outro subdomínio.
+                    </p>
+                  ) : existing?.status === "in_use" ? (
+                    <p className="text-amber-600 text-xs dark:text-amber-400">
+                      {accountHost} já existe e aponta para {existing.points}{" "}
+                      (pode ser e-mail, uma VPS ou outro serviço). Publicar aqui
+                      substitui esse endereço; vamos pedir confirmação.
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground text-xs">
+                      O site fica em <strong>{accountHost}</strong>
+                      {accountLabel
+                        ? existing?.status === "this_site"
+                          ? " (o endereço atual deste site)."
+                          : " (subdomínio novo)."
+                        : ` (e www.${domain}). Para usar um subdomínio, como blog.${domain}, preencha o campo ao lado ou escolha um abaixo.`}
+                    </p>
                   )}
+                  {subdomains === null ? (
+                    <p className="text-muted-foreground text-xs">
+                      Carregando os subdomínios de {domain}…
+                    </p>
+                  ) : subdomains.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <p className="text-muted-foreground text-xs">
+                        Subdomínios que já existem em {domain}:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {subdomains.map(sub => (
+                          <button
+                            className={`rounded-full border px-2.5 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                              sub.label === accountLabel
+                                ? "border-foreground bg-foreground text-background"
+                                : "hover:bg-muted"
+                            }`}
+                            disabled={sub.status === "other_site"}
+                            key={sub.host}
+                            onClick={() => setAccountLabel(sub.label)}
+                            title={
+                              sub.status === "other_site"
+                                ? "Já está com outro site do Atlas"
+                                : `Aponta para ${sub.points}`
+                            }
+                            type="button"
+                          >
+                            {sub.label}
+                            <span className="ml-1.5 opacity-70">
+                              {sub.status === "this_site"
+                                ? "· este site"
+                                : sub.status === "other_site"
+                                  ? "· outro site"
+                                  : "· em uso"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </>
               ) : (
                 <p className="text-muted-foreground text-sm">
@@ -474,7 +584,7 @@ export default function PublishForm({
             </p>
           ) : null}
 
-          <Button disabled={pending || !canPublish} onClick={submit}>
+          <Button disabled={pending || !canPublish} onClick={() => submit()}>
             {pending
               ? "Enviando..."
               : total > 0

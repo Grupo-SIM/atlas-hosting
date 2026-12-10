@@ -21,6 +21,11 @@ import {
   getBuilderUser,
   hasComplimentaryAtlasHosting,
 } from "@/lib/site-builder/access";
+import {
+  type AccountSubdomain,
+  findSubdomainConflict,
+  listAccountSubdomains,
+} from "@/lib/site-builder/account-subdomains";
 import { assertValidDomain } from "@/lib/site-builder/caddy";
 import { getAtlasHostingConfig } from "@/lib/site-builder/config";
 import {
@@ -46,6 +51,8 @@ export interface PublishCheckoutInput {
   siteId: string;
   target: "atlas_vm" | "user_vps";
   vpsNodeId?: string;
+  /** O cliente confirmou substituir um subdomínio que já aponta para outro lugar. */
+  replaceDns?: boolean;
   /** Anos de registro do domínio comprado (padrão 1). */
   years?: string;
 }
@@ -112,14 +119,20 @@ export async function searchDomainsForPublish(
 export async function startPublishCheckout(
   input: PublishCheckoutInput
 ): Promise<
-  Result<{
-    /** Para onde mandar o cliente quando há algo a pagar. */
-    checkoutUrl?: string;
-    domain: string;
-    invoiceId?: string;
-    /** `true` quando o site já subiu, sem cobrança. */
-    published?: boolean;
-  }>
+  | Result<{
+      /** Para onde mandar o cliente quando há algo a pagar. */
+      checkoutUrl?: string;
+      domain: string;
+      invoiceId?: string;
+      /** `true` quando o site já subiu, sem cobrança. */
+      published?: boolean;
+    }>
+  | {
+      /** Subdomínio que já aponta para outro lugar: pede confirmação e reenvia com `replaceDns`. */
+      dnsConflict: { host: string; points: string; type: string };
+      error: string;
+      ok: false;
+    }
 > {
   const log = publishLogger(input.target);
   const user = await getBuilderUser();
@@ -206,6 +219,37 @@ export async function startPublishCheckout(
           "Esse domínio não está na sua conta com DNS gerenciado pelo Atlas.",
         ok: false,
       };
+    }
+    // Subdomínio que já existe apontando para outra coisa (e-mail, VPS…): só substitui com a confirmação do cliente.
+    if (owned.domain !== domain && !input.replaceDns) {
+      try {
+        const conflict = await findSubdomainConflict({
+          host: domain,
+          organizationId: user.organization.id,
+          siteId: site.id,
+        });
+        if (conflict) {
+          log.warn("Pedido parado: subdomínio já aponta para outro lugar", {
+            aponta: conflict.points,
+            domain,
+          });
+          return {
+            dnsConflict: { host: domain, ...conflict },
+            error: `${domain} já aponta para ${conflict.points}. Publicar o site substitui esse endereço.`,
+            ok: false,
+          };
+        }
+      } catch (error) {
+        log.error("Falha ao conferir o DNS do subdomínio", {
+          domain,
+          erro: describeError(error),
+        });
+        return {
+          error:
+            "Não foi possível conferir o DNS desse subdomínio agora. Tente novamente.",
+          ok: false,
+        };
+      }
     }
   }
 
@@ -436,4 +480,35 @@ export async function getPublishJobStatus(siteId: string): Promise<
     publishedDomain:
       publication?.status === "published" ? publication.domain : null,
   };
+}
+
+/** Subdomínios que já existem num domínio da conta, para o cliente escolher (e ver o que cada um é) ao publicar. */
+export async function getAccountSubdomains(
+  siteId: string,
+  domain: string
+): Promise<Result<{ subdomains: AccountSubdomain[] }>> {
+  const user = await getBuilderUser();
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
+  if (!user.organization) return { ok: true, subdomains: [] };
+  const site = await ownedSite(siteId, user.id);
+  if (!site) return { error: "Site não encontrado.", ok: false };
+  try {
+    const subdomains = await listAccountSubdomains({
+      domain: normalizeDomainName(domain),
+      organizationId: user.organization.id,
+      siteId: site.id,
+    });
+    if (!subdomains)
+      return {
+        error:
+          "Esse domínio não está na sua conta com DNS gerenciado pelo Atlas.",
+        ok: false,
+      };
+    return { ok: true, subdomains };
+  } catch {
+    return {
+      error: "Não foi possível carregar os subdomínios agora.",
+      ok: false,
+    };
+  }
 }

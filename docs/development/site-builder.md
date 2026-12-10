@@ -1057,7 +1057,11 @@ Em "Domínio da minha conta" o cliente pode preencher um subdomínio (`blog` + `
 publicação continua `kind: "domain"`, com o endereço completo em `domain`; `findManagedParentDomain`
 (`lib/server/domains/cloudflare-dns.ts`) acha o domínio da conta que o contém e valida a posse. `configureSiteDns` cria
 só o registro do subdomínio na zona do domínio pai (sem `www`), e despublicar, manutenção e suspensão usam
-`isManagedApex` para decidir se o `www.` entra.
+`isManagedApex` para decidir se o `www.` entra. A tela lista os subdomínios que já existem no DNS do domínio escolhido
+(`getAccountSubdomains` → `listAccountSubdomains`, em `lib/site-builder/account-subdomains.ts`), marcando "este site",
+"outro site" (não dá para escolher) e "em uso" (aponta para outra coisa). Publicar num subdomínio que já aponta para outro
+lugar devolve `dnsConflict` e só segue com `replaceDns: true`, depois que o cliente confirma substituir; aí
+`configureSiteDns` remove o A/AAAA/CNAME antigo de outro tipo antes de apontar.
 As páginas (`*/`, `*.html`) e a 404 saem com `Cache-Control: no-cache` (o navegador guarda, mas revalida pelo ETag e
 recebe 304 se nada mudou). Sem cabeçalho, o navegador usava o cache heurístico: quem abria o link de um post antes de
 ele ser publicado continuava vendo o 404 guardado por vários minutos depois da publicação. As páginas de manutenção e de
