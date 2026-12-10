@@ -479,11 +479,11 @@ export function AdsModal({
     });
   /**
    * O aviso de trocar entre quadrado e retângulo grande. `pick`: na escolha do espaço do avulso (passo 4), de outra forma
-   * que a do anúncio — a troca fica no rascunho e é feita ao publicar. `ids`: os espaços do tipo (grupo) de outra
-   * forma. Sem os dois: clique num espaço da coluna na prévia, que troca na hora (como no editor).
+   * que a do anúncio — a troca fica no rascunho e é feita ao publicar. Sem `pick`: clique num espaço da coluna na
+   * prévia, que troca na hora (como no editor). Os espaços do tipo (grupo) já trocam ao escolher o tipo (`autoShapes`).
    */
   const [shapeAsk, setShapeAsk] = useState<
-    (AdShapeAsk & { ids?: string[]; pick?: boolean }) | null
+    (AdShapeAsk & { pick?: boolean }) | null
   >(null);
   /** Tipo com a confirmação de excluir aberta (só tipo sem anúncio). */
   const [delType, setDelType] = useState<string | null>(null);
@@ -578,6 +578,23 @@ export function AdsModal({
         x.pagesMode === "all" ||
         x.pages.includes(slot(id)?.place ?? slotPlace(id))
     );
+  /** O espaço da coluna da direita pode virar a forma `w`: o último quadrado da coluna não cabe o retângulo grande. */
+  const canTurn = (z: AdSlot, w: SpotShape) =>
+    Boolean(z.shape && z.shape !== w && !(w === "retangulo" && z.tight));
+  /**
+   * Escolhido o tipo, os espaços dele com a outra forma já viram a forma do anúncio (a Lateral é um retângulo grande:
+   * num quadrado apareceria cortada). A prévia mostra como vai ficar; o aviso do passo 4 deixa manter a forma de hoje.
+   */
+  const autoShapes = (ids: string[], format: AdFormat | null) => {
+    const w = formatShape(format);
+    const out: Record<string, SpotShape> = {};
+    if (!w) return out;
+    for (const id of ids) {
+      const z = slot(id);
+      if (z && !z.hidden && canTurn(z, w)) out[id] = w;
+    }
+    return out;
+  };
   /** Formatos que o espaço aceita, na ordem (o 1º é o dele). */
   const acceptsOf = (sid: string) => {
     const z = slot(sid);
@@ -688,6 +705,10 @@ export function AdsModal({
         mode: "grupo",
         pages: [place],
         pagesMode: "some",
+        shapes: autoShapes(
+          t.slots.filter(id => (slot(id)?.place ?? slotPlace(id)) === place),
+          t.format
+        ),
         typeId: t.id,
       };
     return {
@@ -777,10 +798,15 @@ export function AdsModal({
     );
     setView("typeEdit");
   };
-  /** Escolhe o tipo do anúncio (passo 4): a prévia vai para a primeira página dele. */
+  /** Escolhe o tipo do anúncio (passo 4): a prévia vai para a primeira página dele, já com a troca de forma. */
   const pickType = (typeId: string) => {
     if (draft?.typeId === typeId) return;
-    setDraft({ pages: [], pagesMode: "all", typeId });
+    setDraft({
+      pages: [],
+      pagesMode: "all",
+      shapes: autoShapes(type(typeId)?.slots ?? [], d.format),
+      typeId,
+    });
     setPvPage(null);
     setPvFocus(null);
   };
@@ -820,7 +846,12 @@ export function AdsModal({
     setTe(null);
     if (teReturn === "wizard") {
       setView("wizard");
-      setDraft({ pages: [], pagesMode: "all", typeId: id });
+      setDraft({
+        pages: [],
+        pagesMode: "all",
+        shapes: autoShapes(te.slotIds, te.format),
+        typeId: id,
+      });
     } else setView("types");
   };
   /** Envia as imagens escolhidas e põe no fim do slide (até `MAX_AD_SLIDES`). */
@@ -1222,7 +1253,10 @@ export function AdsModal({
       click: canPick && same && room,
       kind: mine ? "mine" : possible ? "possible" : "other",
       tag: mine
-        ? "Seu anúncio"
+        ? // Ficou na outra forma (mantida ou sem lugar para o retângulo): o anúncio aparece cortado nela.
+          cur && cur !== want
+          ? `Seu anúncio · cortado no ${cur === "retangulo" ? "retângulo" : "quadrado"}`
+          : "Seu anúncio"
         : !room && same
           ? `${z.name} · não cabe o retângulo`
           : cur
@@ -2496,16 +2530,44 @@ export function AdsModal({
                             </div>
                           ) : null}
                           {(() => {
-                            // Espaços do tipo na coluna da direita com a outra forma: o anúncio apareceria cortado.
+                            // Espaços do tipo na coluna da direita com a outra forma. Ao escolher o tipo, eles já
+                            // viram a forma do anúncio (`autoShapes`); "Manter" volta à de hoje, com o anúncio cortado.
                             const ids = want
                               ? grupoSlots(d).filter(id => {
                                   const z = slot(id);
                                   return Boolean(z && otherShape(z));
                                 })
                               : [];
-                            if (!ids.length) return null;
+                            if (!(want && ids.length)) return null;
                             const from = slot(ids[0])?.shape ?? "quadrado";
-                            const done = ids.every(id => d.shapes[id] === want);
+                            const fit = ids.filter(id => {
+                              const z = slot(id);
+                              return Boolean(z && canTurn(z, want));
+                            });
+                            const stuck = ids.filter(id => !fit.includes(id));
+                            const done =
+                              fit.length > 0 &&
+                              fit.every(id => d.shapes[id] === want);
+                            const fromName = (n: number) =>
+                              from === "quadrado"
+                                ? n === 1
+                                  ? "quadrado"
+                                  : "quadrados"
+                                : n === 1
+                                  ? "retângulo grande"
+                                  : "retângulos grandes";
+                            const tip = [
+                              want === "retangulo"
+                                ? "O retângulo grande ocupa o lugar de 2 quadrados: os espaços de baixo descem."
+                                : "O quadrado ocupa metade do retângulo grande: os espaços de baixo sobem.",
+                              "Os outros anúncios do tipo também passam a aparecer nessa forma.",
+                              ...(stuck.length
+                                ? [
+                                    `${stuck.map(id => `${placeLabel(slot(id)?.place ?? "")} · ${slot(id)?.name ?? ""}`).join(", ")}: o retângulo não cabe (último quadrado da coluna), o anúncio aparece cortado.`,
+                                  ]
+                                : []),
+                              "A troca é feita quando você publicar o anúncio.",
+                            ];
                             return (
                               <div
                                 style={{
@@ -2527,27 +2589,27 @@ export function AdsModal({
                                   }}
                                 >
                                   {done
-                                    ? `${plural(ids.length, "espaço vira", "espaços viram")} ${wantName} ao publicar`
-                                    : `${plural(ids.length, "espaço")} deste tipo ${ids.length === 1 ? "é" : "são"} ${from === "quadrado" ? (ids.length === 1 ? "quadrado" : "quadrados") : ids.length === 1 ? "retângulo grande" : "retângulos grandes"}`}
+                                    ? `${plural(fit.length, "espaço vira", "espaços viram")} ${wantName} ao publicar`
+                                    : `${plural(ids.length, "espaço")} deste tipo ${ids.length === 1 ? "é" : "são"} ${fromName(ids.length)}: o anúncio aparece cortado`}{" "}
+                                  <Tip items={tip} label="Como fica?" />
                                 </span>
-                                <button
-                                  onClick={() =>
-                                    done
-                                      ? setDraft({ shapes: {} })
-                                      : setShapeAsk({
-                                          hasAd: false,
-                                          ids,
-                                          shape: from,
-                                          slotId: ids[0] ?? "",
-                                        })
-                                  }
-                                  style={{ ...pill(false), flexShrink: 0 }}
-                                  type="button"
-                                >
-                                  {done
-                                    ? "Desfazer troca"
-                                    : `Trocar para ${want === "retangulo" ? "retângulo" : "quadrado"}`}
-                                </button>
+                                {fit.length ? (
+                                  <button
+                                    onClick={() =>
+                                      setDraft({
+                                        shapes: done
+                                          ? {}
+                                          : autoShapes(selType.slots, d.format),
+                                      })
+                                    }
+                                    style={{ ...pill(false), flexShrink: 0 }}
+                                    type="button"
+                                  >
+                                    {done
+                                      ? `Manter ${fromName(fit.length)}`
+                                      : `Trocar para ${want === "retangulo" ? "retângulo" : "quadrado"}`}
+                                  </button>
+                                ) : null}
                               </div>
                             );
                           })()}
@@ -3760,58 +3822,34 @@ export function AdsModal({
               </button>
             </div>
           ) : null}
-          {shapeAsk?.pick || shapeAsk?.ids ? (
-            // Escolha de espaço (avulso) ou espaços do tipo (grupo) com a outra forma: a troca vai junto com o anúncio.
+          {shapeAsk?.pick ? (
+            // Escolha do espaço do avulso com a outra forma: a troca vai junto com o anúncio.
             <AdShapeDialog
               ask={shapeAsk}
-              lead={
-                shapeAsk.ids
-                  ? `${plural(shapeAsk.ids.length, "espaço")} deste tipo ${
-                      shapeAsk.ids.length === 1
-                        ? `é ${shapeAsk.shape === "quadrado" ? "quadrado" : "retângulo grande"}`
-                        : `são ${shapeAsk.shape === "quadrado" ? "quadrados" : "retângulos grandes"}`
-                    }.`
-                  : `“${slot(shapeAsk.slotId)?.name ?? "Este espaço"}” é ${shapeAsk.shape === "quadrado" ? "um quadrado" : "um retângulo grande"}.`
-              }
+              lead={`“${slot(shapeAsk.slotId)?.name ?? "Este espaço"}” é ${shapeAsk.shape === "quadrado" ? "um quadrado" : "um retângulo grande"}.`}
               notes={[
                 `Seu anúncio é ${want === "retangulo" ? "um retângulo grande" : "um quadrado"}: ${shapeAsk.shape === "quadrado" ? "num quadrado" : "no retângulo"} ele aparece cortado.`,
-                ...(shapeAsk.ids
-                  ? [
-                      `Os outros anúncios do tipo também passam a aparecer no ${wantName}.`,
-                    ]
-                  : []),
                 "A troca é feita quando você publicar o anúncio.",
               ]}
               onClose={() => setShapeAsk(null)}
               onKeep={() => {
                 const z = slot(shapeAsk.slotId);
-                if (shapeAsk.pick && z)
-                  setDraft({ avPage: z.place, shapes: {}, slotId: z.id });
+                if (z) setDraft({ avPage: z.place, shapes: {}, slotId: z.id });
               }}
               onSwitch={() => {
-                const to: SpotShape =
-                  shapeAsk.shape === "quadrado" ? "retangulo" : "quadrado";
-                if (shapeAsk.ids) {
-                  setDraft({
-                    shapes: Object.fromEntries(
-                      shapeAsk.ids.map(id => [id, to] as const)
-                    ),
-                  });
-                  return;
-                }
                 const z = slot(shapeAsk.slotId);
                 if (z)
                   setDraft({
                     avPage: z.place,
-                    shapes: { [z.id]: to },
+                    shapes: {
+                      [z.id]:
+                        shapeAsk.shape === "quadrado"
+                          ? "retangulo"
+                          : "quadrado",
+                    },
                     slotId: z.id,
                   });
               }}
-              scope={
-                shapeAsk.ids && shapeAsk.ids.length > 1
-                  ? "Vale para estes espaços do tipo: os outros da coluna continuam como estão."
-                  : undefined
-              }
               theme={site.theme}
             />
           ) : shapeAsk ? (
@@ -4444,6 +4482,8 @@ function LivePreview({
     // Retângulo grande no lugar de dois quadrados: a linha tracejada no meio (a divisa dos dois) e a etiqueta embaixo.
     `.sbe-axm-live [data-axmerge]{background-image:repeating-linear-gradient(90deg,${VIOLET} 0 ${px(6)},transparent ${px(6)} ${px(12)});background-size:100% ${px(2)};background-position:0 50%;background-repeat:no-repeat}`,
     `.sbe-axm-live [data-axmerge]::before{${tag.replace(`top:${px(4)}`, `bottom:${px(4)}`)};content:"No lugar de 2 quadrados";background:${VIOLET};color:#fff}`,
+    // Com o anúncio no espaço, a imagem abre uma fresta no meio: a linha tracejada aparece por cima dela também.
+    `.sbe-axm-live [data-axmerge] .sb-ad-item{${["-webkit-mask", "mask"].map(k => `${k}:linear-gradient(#000 calc(50% - ${px(1)}),transparent 0 calc(50% + ${px(1)}),#000 0)`).join(";")}}`,
     ".sbe-axm-live [data-ad-slot]{cursor:default}",
     `.sbe-axm-live [data-axclick="1"],.sbe-axm-live [data-axclick="1"] *,.sbe-axm-live [data-ad-shape],.sbe-axm-live [data-ad-shape] *{cursor:pointer}`,
   ].join("");

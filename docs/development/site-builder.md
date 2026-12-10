@@ -121,12 +121,16 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
   `AdShapeDialog` (com `lead`/`notes`/`scope`) antes de escolher; "Trocar" grava a troca no rascunho
   (`Draft.shapes`), não no site. `pendingShapes(d)` filtra as que valem (o espaço do avulso ou `grupoSlots` do tipo,
   só para a forma do formato): a prévia usa `pvSite` com elas e `publish` grava `theme.adsShapes` junto com o
-  `adManager` (um Ctrl+Z). No grupo, os espaços do tipo com a outra forma ganham o aviso com "Trocar para …".
+  `adManager` (um Ctrl+Z). No grupo, escolher o tipo (`pickType`, `saveType` voltando ao assistente, `presetForSlot`)
+  já preenche `Draft.shapes` com `autoShapes` — os espaços do tipo com a outra forma que `canTurn` (o último quadrado da
+  coluna fica de fora) —, e o aviso oferece "Manter quadrados" (`shapes: {}`) ou, mantido, "Trocar para …"; a
+  etiqueta do espaço do anúncio na outra forma vira "Seu anúncio · cortado no quadrado".
   `presetForSlot` num espaço da coluna escolhe o formato pela forma dele. Fora disso (passo 3, grupo), clicar num
   espaço da coluna na prévia troca na hora (`setSpotShape`), como no editor. Antes de escolher onde (passo 3; no 4,
   sem espaço do avulso ou tipo), `shapesShown` põe na prévia todos os espaços da coluna da página na forma do formato
   (com a Lateral, quadrados viram retângulos) — escolhido, só `pending`. Os que viram retângulo vão em `merged` e o
-  `LivePreview` marca `data-axmerge`: linha tracejada no meio e a etiqueta "No lugar de 2 quadrados". `noRoom` (o
+  `LivePreview` marca `data-axmerge`: linha tracejada no meio (com o anúncio, uma `mask` abre a fresta na imagem do
+  `.sb-ad-item` para ela aparecer) e a etiqueta "No lugar de 2 quadrados". `noRoom` (o
   `tight` com a Lateral, ainda quadrado) tira o espaço da escolha: fora de `shapesShown`, desativado na lista ("O
   retângulo não cabe: é o último quadrado da coluna") e sem clique na prévia.
 - Prévia dos passos 3 e 4: o `SiteRenderer` com um `adManager` só com o anúncio em edição nos espaços dele; o
