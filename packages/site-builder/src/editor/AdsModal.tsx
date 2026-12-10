@@ -780,10 +780,12 @@ export function AdsModal({
     setLastDone({ ...ad, edited: Boolean(old) });
     setView("done");
   };
+  /** Abre o tipo para editar, ou um tipo novo (`slotIds`: os espaços que ele já traz marcados). */
   const openTypeEdit = (
     t: { format: AdFormat; id: string; name: string; slots: string[] } | null,
     format: AdFormat | null,
-    ret: "types" | "wizard"
+    ret: "types" | "wizard",
+    slotIds: string[] = []
   ) => {
     setTeReturn(ret);
     setTe(
@@ -793,7 +795,7 @@ export function AdsModal({
             format,
             id: null,
             name: `Tipo ${nextTypeNumber(m)}`,
-            slotIds: [],
+            slotIds,
           }
     );
     setView("typeEdit");
@@ -984,6 +986,21 @@ export function AdsModal({
     "Revisar",
   ];
   const selType = type(d.typeId);
+  /** Tipo deste formato que tem o espaço `sid`. */
+  const formatTypeOf = (sid: string | null) =>
+    sid
+      ? m.types.find(t => t.format === d.format && t.slots.includes(sid))
+      : undefined;
+  /**
+   * O espaço do anúncio (clicado no site ou escolhido no "um espaço só") que nenhum tipo deste formato tem: os tipos
+   * da lista do passo 4 não passam por ele. Fica no topo da lista, com "Criar tipo com ele".
+   */
+  const loose = (() => {
+    const z = slot(d.slotId);
+    return z && !z.hidden && slotAccepts(z, d.format) && !formatTypeOf(z.id)
+      ? z
+      : undefined;
+  })();
   // O espaço já escolhido continua na lista, mesmo que não apareça agora (anúncio avulso antigo).
   const fSlots = all.filter(
     z => slotAccepts(z, d.format) && (!z.hidden || z.id === d.slotId)
@@ -2202,7 +2219,21 @@ export function AdsModal({
                           onClick={() => {
                             // O espaço escolhido fica guardado (voltando para "um espaço só", continua lá) e a prévia
                             // fica na página aberta: trocar o jeito de aparecer não muda sozinho o que se está vendo.
-                            setDraft({ mode: "grupo" });
+                            // Espaço que já está num tipo deste formato: o tipo dele vem marcado no passo 4.
+                            const own = d.typeId
+                              ? undefined
+                              : formatTypeOf(d.slotId);
+                            setDraft({
+                              mode: "grupo",
+                              ...(own
+                                ? {
+                                    pages: [],
+                                    pagesMode: "all" as const,
+                                    shapes: autoShapes(own.slots, d.format),
+                                    typeId: own.id,
+                                  }
+                                : {}),
+                            });
                             setPvPage(pv);
                           }}
                           style={card(d.mode === "grupo")}
@@ -2268,6 +2299,84 @@ export function AdsModal({
                           marginTop: 18,
                         }}
                       >
+                        {loose ? (
+                          <div
+                            style={{
+                              ...card(false),
+                              alignItems: "center",
+                              border: `1px dashed ${VIOLET}`,
+                              cursor: "default",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <div style={{ flex: 1, minWidth: 200 }}>
+                              <div
+                                style={{
+                                  alignItems: "baseline",
+                                  display: "flex",
+                                  flexWrap: "wrap",
+                                  gap: 8,
+                                }}
+                              >
+                                <span style={{ fontSize: 16, fontWeight: 500 }}>
+                                  Espaço escolhido
+                                </span>
+                                <span style={{ color: MUT, fontSize: 13 }}>
+                                  sem tipo
+                                </span>
+                              </div>
+                              <button
+                                aria-pressed={pvFocus === loose.id}
+                                onClick={() => {
+                                  setPvPage(loose.place);
+                                  setPvFocus(loose.id);
+                                }}
+                                style={{
+                                  ...chip,
+                                  alignItems: "center",
+                                  background:
+                                    pvFocus === loose.id
+                                      ? VIOLET
+                                      : chip.background,
+                                  border: `1px solid ${pvFocus === loose.id ? VIOLET : "#e2ded6"}`,
+                                  color:
+                                    pvFocus === loose.id ? "#fff" : chip.color,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  gap: 4,
+                                  marginTop: 8,
+                                }}
+                                title="Ver este espaço na prévia"
+                                type="button"
+                              >
+                                <span aria-hidden>⌖</span>
+                                {`${placeLabel(loose.place)} · ${loose.name}`}
+                              </button>
+                              <Tip
+                                items={[
+                                  `Este espaço ainda não faz parte de nenhum tipo de ${f?.name.toLowerCase()}.`,
+                                  "Os tipos abaixo têm outros espaços: escolhendo um deles, o anúncio aparece lá, não neste.",
+                                  "Criar tipo com ele: o tipo novo já vem com este espaço marcado, e dá para marcar outros.",
+                                  "Só neste espaço: volte ao passo 3 e escolha “Em um espaço só”.",
+                                ]}
+                                label="Por que ele não está na lista?"
+                              />
+                            </div>
+                            <button
+                              onClick={() => {
+                                setPvPage(loose.place);
+                                setPvFocus(null);
+                                openTypeEdit(null, d.format, "wizard", [
+                                  loose.id,
+                                ]);
+                              }}
+                              style={{ ...darkBtn, height: 38 }}
+                              type="button"
+                            >
+                              Criar tipo com ele
+                            </button>
+                          </div>
+                        ) : null}
                         {m.types
                           .filter(t => t.format === d.format)
                           .map(t => {
@@ -2441,7 +2550,14 @@ export function AdsModal({
                             );
                           })}
                         <button
-                          onClick={() => openTypeEdit(null, d.format, "wizard")}
+                          onClick={() =>
+                            openTypeEdit(
+                              null,
+                              d.format,
+                              "wizard",
+                              loose ? [loose.id] : []
+                            )
+                          }
                           style={{
                             background: "transparent",
                             border: "1px dashed #c9c5be",

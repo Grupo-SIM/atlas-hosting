@@ -109,7 +109,11 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
 - **Passo 4, tipos**: cada espaço do tipo é um botão (`pvFocus`): escolhe o tipo, leva a prévia (`LivePreview`, prop
   `focus`) para a página dele, rola até ele e o faz piscar (`data-axfocus`). Se o espaço não está à vista na página
   (`shownIn`: sem tamanho ou cortado por caixa com overflow — a lateral que não cabe na altura das matérias), a prévia
-  mostra um aviso fixo no alto em vez de rolar.
+  mostra um aviso fixo no alto em vez de rolar. O espaço do anúncio (`slotId`, clicado no site ou escolhido no avulso)
+  segue para o tipo: ao trocar para "Em todos os espaços de um tipo", o tipo do formato que tem ele (`formatTypeOf`)
+  vem marcado; sem tipo (`loose`), ele fica no topo da lista ("Espaço escolhido · sem tipo", ⓘ "Por que ele não está
+  na lista?") com "Criar tipo com ele" — `openTypeEdit(..., [slotId])`, e o "+ Criar novo tipo" também já vem com ele
+  marcado —, em vez de só oferecer tipos que não passam por ele (a prévia ia para a página de outro tipo).
 - **Vários anúncios e editar**: `goCreate(preset)` abre direto na imagem com formato/lugar escolhidos ("+ Novo anúncio de
   …" em "Meus anúncios", "Criar outro no mesmo lugar"/"de {formato}" no fim); `openEdit` abre um existente na revisão.
   Clicar num espaço no canvas passa `data-ad-slot` (`initialSlot`) e o modal abre na view `slot` ("Este espaço",
