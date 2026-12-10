@@ -798,7 +798,10 @@ export function AdsModal({
     );
     setView("typeEdit");
   };
-  /** Escolhe o tipo do anúncio (passo 4): a prévia vai para a primeira página dele, já com a troca de forma. */
+  /**
+   * Escolhe o tipo do anúncio (passo 4), já com a troca de forma. A prévia fica na página aberta quando o tipo tem
+   * espaço nela; senão vai para a primeira página do tipo.
+   */
   const pickType = (typeId: string) => {
     if (draft?.typeId === typeId) return;
     setDraft({
@@ -807,7 +810,7 @@ export function AdsModal({
       shapes: autoShapes(type(typeId)?.slots ?? [], d.format),
       typeId,
     });
-    setPvPage(null);
+    setPvPage(typeSlots(typeId).some(id => slot(id)?.place === pv) ? pv : null);
     setPvFocus(null);
   };
 
@@ -1113,7 +1116,7 @@ export function AdsModal({
       ? (d.pagesMode === "all" ? uniqPages(selType.slots) : d.pages)
           .map(placeLabel)
           .join(", ")
-      : sl
+      : d.mode === "avulso" && sl
         ? placeLabel(sl.place)
         : "";
   const sumVal = (x: string) => ({
@@ -2196,13 +2199,12 @@ export function AdsModal({
                         }}
                       >
                         <button
-                          onClick={() =>
-                            setDraft({
-                              avPage: null,
-                              mode: "grupo",
-                              slotId: null,
-                            })
-                          }
+                          onClick={() => {
+                            // O espaço escolhido fica guardado (voltando para "um espaço só", continua lá) e a prévia
+                            // fica na página aberta: trocar o jeito de aparecer não muda sozinho o que se está vendo.
+                            setDraft({ mode: "grupo" });
+                            setPvPage(pv);
+                          }}
                           style={card(d.mode === "grupo")}
                           type="button"
                         >
@@ -2220,14 +2222,15 @@ export function AdsModal({
                           </div>
                         </button>
                         <button
-                          onClick={() =>
+                          onClick={() => {
                             setDraft({
                               mode: "avulso",
                               pages: [],
                               pagesMode: "all",
                               typeId: null,
-                            })
-                          }
+                            });
+                            setPvPage(pv);
+                          }}
                           style={card(d.mode === "avulso")}
                           type="button"
                         >

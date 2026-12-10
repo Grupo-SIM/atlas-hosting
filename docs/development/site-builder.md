@@ -133,6 +133,9 @@ posição, `spots`), `adName` e a mídia própria do bloco Anúncio deixam de va
   `.sb-ad-item` para ela aparecer) e a etiqueta "No lugar de 2 quadrados". `noRoom` (o
   `tight` com a Lateral, ainda quadrado) tira o espaço da escolha: fora de `shapesShown`, desativado na lista ("O
   retângulo não cabe: é o último quadrado da coluna") e sem clique na prévia.
+- Trocar entre "Em todos os espaços de um tipo" e "Em um espaço só" (passo 3) fixa a prévia na página aberta
+  (`setPvPage(pv)`) e não apaga o espaço escolhido (`slotId`/`avPage` continuam no rascunho; só valem no avulso), e
+  `pickType` mantém a página quando o tipo tem espaço nela: a prévia não muda sozinha de aba.
 - Prévia dos passos 3 e 4: o `SiteRenderer` com um `adManager` só com o anúncio em edição nos espaços dele; o
   `LivePreview` marca cada `[data-ad-slot]` com `data-axpv` (`mine`/`possible`/`other`) e o CSS desenha contorno,
   tracejado, listras e etiqueta na escala do zoom. No avulso, clicar num espaço tracejado escolhe ele. O "Mostrar mais"
