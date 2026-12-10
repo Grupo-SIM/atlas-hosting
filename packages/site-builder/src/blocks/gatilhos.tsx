@@ -250,7 +250,11 @@ const gmHero = defineBlock(
       { key: "counterValue", kind: "number", label: "Contador: valor" },
       { key: "counterPrefix", kind: "text", label: "Contador: prefixo" },
       { key: "counterLabel", kind: "text", label: "Contador: legenda" },
-      { key: "videoUrl", kind: "url", label: "Vídeo (YouTube ou Vimeo)" },
+      {
+        key: "videoUrl",
+        kind: "url",
+        label: "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
+      },
       { key: "videoLabel", kind: "text", label: "Texto do link do vídeo" },
       { key: "text", kind: "textarea", label: "Texto" },
       { key: "bg", kind: "image", label: "Fundo (computador)" },

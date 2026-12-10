@@ -268,7 +268,7 @@ const siImageCarousel = defineBlock(
 
 /* ───────────────────────── carrossel de vídeos ───────────────────────── */
 
-/** Cada slide é uma miniatura com botão "Play" que abre o vídeo (YouTube ou Vimeo) no popup `data-sb-video`. */
+/** Cada slide é uma miniatura com botão "Play" que abre o vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo) no popup `data-sb-video`. */
 const siVideoCarousel = defineBlock(
   z.object({
     ...carBase,
@@ -301,7 +301,11 @@ const siVideoCarousel = defineBlock(
       {
         itemFields: [
           { key: "thumb", kind: "image", label: "Miniatura" },
-          { key: "video", kind: "text", label: "Vídeo (YouTube ou Vimeo)" },
+          {
+            key: "video",
+            kind: "text",
+            label: "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
+          },
           { key: "title", kind: "text", label: "Descrição (acessibilidade)" },
         ],
         key: "items",

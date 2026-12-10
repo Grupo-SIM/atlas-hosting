@@ -211,7 +211,11 @@ const rvPain = defineBlock(
       { key: "heading", kind: "text", label: "Título" },
       { key: "text", kind: "textarea", label: "Texto" },
       { key: "videoLabel", kind: "text", label: "Chamada do vídeo" },
-      { key: "videoUrl", kind: "url", label: "Vídeo (YouTube ou Vimeo)" },
+      {
+        key: "videoUrl",
+        kind: "url",
+        label: "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
+      },
       { key: "imageA", kind: "image", label: "Foto 1" },
       { key: "imageB", kind: "image", label: "Foto 2" },
     ],

@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
+  inlineVideoEmbed,
   isYouTubeChannelId,
   latestVideoEmbed,
   parseMediaSource,
   parseYouTubeVideoId,
+  playerRatio,
+  popupVideoEmbed,
+  verticalFrameStyle,
   videoEmbed,
 } from "./youtube.js";
 
@@ -88,5 +92,52 @@ describe("parseMediaSource", () => {
     expect(parseMediaSource("https://images.unsplash.com/photo-1")).toBeNull();
     expect(parseMediaSource("https://www.instagram.com/usuario/")).toBeNull();
     expect(parseMediaSource("")).toBeNull();
+  });
+});
+
+describe("vídeo de qualquer rede nos blocos", () => {
+  test("popup e página aceitam YouTube, Vimeo, TikTok, Instagram e Facebook", () => {
+    expect(popupVideoEmbed("https://youtu.be/dQw4w9WgXcQ")).toBe(
+      "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"
+    );
+    expect(popupVideoEmbed("https://vimeo.com/76979871")).toBe(
+      "https://player.vimeo.com/video/76979871"
+    );
+    expect(popupVideoEmbed("https://www.tiktok.com/@a/video/7123456789")).toBe(
+      "https://www.tiktok.com/player/v1/7123456789"
+    );
+    expect(popupVideoEmbed("https://www.instagram.com/reel/Cabc123/")).toBe(
+      "https://www.instagram.com/reel/Cabc123/embed/"
+    );
+    expect(popupVideoEmbed("https://www.facebook.com/a/videos/123")).toContain(
+      "facebook.com/plugins/video.php"
+    );
+    expect(inlineVideoEmbed("https://www.tiktok.com/@a/video/7123456789")).toBe(
+      "https://www.tiktok.com/player/v1/7123456789"
+    );
+  });
+
+  test("X, perfis e links comuns continuam só como link", () => {
+    expect(popupVideoEmbed("https://x.com/a/status/123")).toBeNull();
+    expect(popupVideoEmbed("https://www.instagram.com/usuario/")).toBeNull();
+    expect(popupVideoEmbed("https://exemplo.com/video")).toBeNull();
+    expect(popupVideoEmbed("  ")).toBeNull();
+  });
+
+  test("vídeo em pé ganha moldura em pé; deitado fica com a do bloco", () => {
+    expect(playerRatio("https://www.tiktok.com/@a/video/7123456789")).toBe(
+      "9/16"
+    );
+    expect(playerRatio("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe(
+      "9/16"
+    );
+    expect(playerRatio("https://www.instagram.com/reel/Cabc123/")).toBe("9/19");
+    expect(playerRatio("https://www.instagram.com/p/Cabc123/")).toBe("2/3");
+    expect(playerRatio("https://youtu.be/dQw4w9WgXcQ")).toBeNull();
+    expect(playerRatio("https://www.facebook.com/a/videos/123")).toBeNull();
+    expect(
+      verticalFrameStyle("https://www.tiktok.com/@a/video/7123456789")
+    ).toEqual({ aspectRatio: "9/16", marginInline: "auto", maxWidth: "420px" });
+    expect(verticalFrameStyle("https://youtu.be/dQw4w9WgXcQ")).toBeUndefined();
   });
 });

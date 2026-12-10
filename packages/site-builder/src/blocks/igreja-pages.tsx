@@ -111,7 +111,8 @@ const cvStory = defineBlock(
       {
         key: "videoUrl",
         kind: "url",
-        label: "Vídeo da história (YouTube; vazio = sem botão)",
+        label:
+          "Vídeo da história (YouTube, TikTok, Instagram, Facebook ou Vimeo; vazio = sem botão)",
       },
     ],
     group: "content",

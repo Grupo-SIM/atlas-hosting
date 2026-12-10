@@ -5,7 +5,7 @@ import { defineBlock } from "./define.js";
 import { frameProps } from "./frame.js";
 import { href, Img } from "./helpers.js";
 import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
-import { inlineVideoEmbed } from "./youtube.js";
+import { inlineVideoEmbed, verticalFrameStyle } from "./youtube.js";
 
 /**
  * Blocos do tema Controle Patrimonial. Todo texto, imagem, link e item é prop editável; o visual vem de
@@ -615,7 +615,11 @@ const cpSteps = defineBlock(
 const cpVideo = defineBlock(z.object({ title: str(), videoUrl: str() }), {
   fields: [
     titleField,
-    { key: "videoUrl", kind: "url", label: "Vídeo (YouTube ou Vimeo)" },
+    {
+      key: "videoUrl",
+      kind: "url",
+      label: "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
+    },
   ],
   group: "media",
   label: "Vídeo incorporado (Controle Patrimonial)",
@@ -624,7 +628,7 @@ const cpVideo = defineBlock(z.object({ title: str(), videoUrl: str() }), {
     return (
       <section className="cp-wrap cp-video">
         {p.title ? <h2 className="cp-video-title">{p.title}</h2> : null}
-        <div className="cp-video-frame">
+        <div className="cp-video-frame" style={verticalFrameStyle(p.videoUrl)}>
           {src ? (
             <iframe
               allow="autoplay; fullscreen; picture-in-picture"

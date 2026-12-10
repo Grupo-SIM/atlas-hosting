@@ -5,7 +5,7 @@ import { defineBlock } from "./define.js";
 import { frameProps } from "./frame.js";
 import { href, Img } from "./helpers.js";
 import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
-import { inlineVideoEmbed } from "./youtube.js";
+import { inlineVideoEmbed, verticalFrameStyle } from "./youtube.js";
 
 /**
  * Blocos do tema Controle de Motorista (escopo `.sb-cm`, CSS em `renderer/motorista.ts`). Todo texto, imagem,
@@ -697,7 +697,11 @@ const cmVideo = defineBlock(
     fields: [
       { key: "ornament", kind: "image", label: "Ícone entre as linhas" },
       titleField,
-      { key: "videoUrl", kind: "url", label: "Vídeo (YouTube ou Vimeo)" },
+      {
+        key: "videoUrl",
+        kind: "url",
+        label: "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
+      },
     ],
     group: "media",
     label: "Vídeo com ornamento (Controle de Motorista)",
@@ -710,7 +714,10 @@ const cmVideo = defineBlock(
               {p.ornament ? <Img src={p.ornament} /> : <span />}
             </div>
             {p.title ? <h2 className="cm-video-title">{p.title}</h2> : null}
-            <div className="cm-video-frame">
+            <div
+              className="cm-video-frame"
+              style={verticalFrameStyle(p.videoUrl)}
+            >
               {src ? (
                 <iframe
                   allow="autoplay; fullscreen; picture-in-picture"

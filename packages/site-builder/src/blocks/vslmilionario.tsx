@@ -425,7 +425,11 @@ const vmMethod = defineBlock(
       { key: "buttonLabel", kind: "text", label: "Texto do botão" },
       { key: "buttonUrl", kind: "url", label: "Link do botão" },
       { key: "image", kind: "image", label: "Imagem de fundo da mídia" },
-      { key: "videoUrl", kind: "url", label: "Vídeo (Vimeo ou YouTube)" },
+      {
+        key: "videoUrl",
+        kind: "url",
+        label: "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
+      },
       { key: "poster", kind: "image", label: "Capa do vídeo" },
       {
         key: "videoRatio",

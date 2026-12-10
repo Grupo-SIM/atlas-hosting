@@ -9,7 +9,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * só dentro de `raiz` (miniaturas: `startSiteFx`, uma chamada por cartão em vez de várias varrendo a página).
  * Ao mudar o script, suba `FX_VERSION` (a prévia troca a versão carregada sem recarregar a página).
  */
-export const FX_VERSION = 31;
+export const FX_VERSION = 32;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -424,10 +424,10 @@ off.push(function(){a.removeEventListener("click",pgClose)});
 D.querySelectorAll("[data-ol-video]").forEach(function(a){
 var go=function(e){
 var src=a.getAttribute("data-ol-video")||"";
-if(!/^https:\\/\\/(player\\.vimeo\\.com\\/video\\/|www\\.youtube-nocookie\\.com\\/embed\\/)/.test(src))return;
+if(!/^https:\\/\\/(player\\.vimeo\\.com\\/video\\/|www\\.youtube-nocookie\\.com\\/embed\\/|www\\.tiktok\\.com\\/player\\/v1\\/|www\\.instagram\\.com\\/(p|reel|tv)\\/|www\\.facebook\\.com\\/plugins\\/video\\.php)/.test(src))return;
 e.preventDefault();
-var f=document.createElement("iframe");
-f.src=src+(src.indexOf("?")<0?"?":"&")+"autoplay=1";
+var f=document.createElement("iframe"),auto=src.indexOf("https://www.instagram.com/")===0?"":src.indexOf("https://www.facebook.com/")===0?"autoplay=true":"autoplay=1";
+f.src=auto?src+(src.indexOf("?")<0?"?":"&")+auto:src;
 f.allow="autoplay; fullscreen; picture-in-picture";f.allowFullscreen=true;f.title="Vídeo";
 a.parentNode.replaceChild(f,a);
 off.push(function(){if(f.parentNode)f.parentNode.replaceChild(a,f)});

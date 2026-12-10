@@ -275,7 +275,7 @@ const ctHero = defineBlock(
         key: "videoUrl",
         kind: "url",
         label:
-          "Vídeo do botão de play (YouTube ou Vimeo abre em popup; vazio = sem botão)",
+          "Vídeo do botão de play (YouTube, TikTok, Instagram, Facebook ou Vimeo abre em popup; vazio = sem botão)",
       },
       {
         itemFields: [

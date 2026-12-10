@@ -292,7 +292,8 @@ const cfHero = defineBlock(
       {
         key: "videoUrl",
         kind: "url",
-        label: "Vídeo do botão de play (YouTube ou Vimeo; abre em popup)",
+        label:
+          "Vídeo do botão de play (YouTube, TikTok, Instagram, Facebook ou Vimeo; abre em popup)",
       },
       { key: "playLabel", kind: "text", label: "Texto alternativo do play" },
       { key: "bg", kind: "image", label: "Textura de ondas do fundo" },

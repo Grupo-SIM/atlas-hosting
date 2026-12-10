@@ -469,7 +469,8 @@ const mkVideo = defineBlock(
       {
         key: "videoUrl",
         kind: "url",
-        label: "Vídeo do botão de play (YouTube ou Vimeo; abre em popup)",
+        label:
+          "Vídeo do botão de play (YouTube, TikTok, Instagram, Facebook ou Vimeo; abre em popup)",
       },
       {
         key: "playLabel",

@@ -81,18 +81,70 @@ export function vimeoEmbed(input: string): string | null {
   return `${VIMEO_PLAYER}/${parts[at]}${/^[0-9a-f]{6,20}$/.test(hash) ? `?h=${hash}` : ""}`;
 }
 
-/** Player para abrir num popup: YouTube (sem cookies) ou Vimeo; qualquer outro link fica só como link. */
-export const popupVideoEmbed = (input: string): string | null =>
+/** Redes com player oficial para incorporar (além de YouTube e Vimeo): o mesmo que o portal usa nos vídeos curtos. */
+const SOCIAL_PLAYERS = new Set(["Facebook", "Instagram", "TikTok"]);
+
+/** Player oficial de TikTok, Instagram (Reels, IGTV e posts) ou Facebook para um link dessas redes. */
+function socialEmbed(input: string): string | null {
+  const media = parseMediaSource(input);
+  return media?.kind === "embed" && SOCIAL_PLAYERS.has(media.title)
+    ? media.src
+    : null;
+}
+
+/** Só YouTube e Vimeo (o `parseMediaSource` usa este: as redes ele já reconhece antes). */
+const ownPlayer = (input: string): string | null =>
   input.trim() ? (videoEmbed(input) ?? vimeoEmbed(input)) : null;
+
+/**
+ * Player para abrir num popup ou incorporar: YouTube (sem cookies), Vimeo, TikTok, Instagram ou Facebook. Qualquer
+ * outro link fica só como link.
+ */
+export const popupVideoEmbed = (input: string): string | null =>
+  input.trim() ? (ownPlayer(input) ?? socialEmbed(input)) : null;
+
+/**
+ * Proporção do player de um vídeo em pé (TikTok, Reels, Shorts): `null` para vídeo deitado (as molduras dos blocos já
+ * são 16:9). O Instagram desenha cabeçalho e rodapé em volta do vídeo, então a moldura dele é mais alta.
+ */
+export function playerRatio(input: string): string | null {
+  const value = input.trim();
+  if (!value) return null;
+  if (/^https?:\/\/(www\.|m\.)?youtube\.com\/shorts\//i.test(value))
+    return "9/16";
+  const media = parseMediaSource(value);
+  if (!(media?.kind === "embed" && SOCIAL_PLAYERS.has(media.title)))
+    return null;
+  if (media.title === "Instagram")
+    return media.src.includes("/p/") ? "2/3" : "9/19";
+  return media.ratio === "16/9" ? null : media.ratio;
+}
+
+/**
+ * Estilo da moldura de um player na página quando o vídeo é em pé: a proporção dele, com no máximo 420 px de largura
+ * e no meio. `undefined` para vídeo deitado (fica a moldura do bloco).
+ */
+export function verticalFrameStyle(
+  input: string
+): { aspectRatio: string; marginInline: string; maxWidth: string } | undefined {
+  const ratio = playerRatio(input);
+  return ratio
+    ? { aspectRatio: ratio, marginInline: "auto", maxWidth: "420px" }
+    : undefined;
+}
+
+/** Vimeo na página: sem título, autor nem pausa automática. */
+const inlineParams = (embed: string | null): string | null =>
+  embed?.startsWith("https://player.vimeo.com")
+    ? `${embed}${embed.includes("?") ? "&" : "?"}autopause=0&title=0&portrait=0&byline=0`
+    : embed;
 
 /**
  * Player para incorporar na página (`iframe`): como `popupVideoEmbed`, mas o Vimeo sai sem título, autor nem
  * pausa automática (`autopause=0&title=0&portrait=0&byline=0`), como o widget de vídeo do Elementor.
  */
 export function inlineVideoEmbed(input: string): string | null {
-  const embed = popupVideoEmbed(input);
-  if (!embed?.startsWith("https://player.vimeo.com")) return embed;
-  return `${embed}${embed.includes("?") ? "&" : "?"}autopause=0&title=0&portrait=0&byline=0`;
+  return inlineParams(popupVideoEmbed(input));
 }
 
 /**
@@ -191,7 +243,7 @@ export function parseMediaSource(input: string): MediaSource | null {
       title: "X",
     };
   }
-  const player = inlineVideoEmbed(value);
+  const player = inlineParams(ownPlayer(value));
   if (player)
     return {
       kind: "embed",

@@ -805,7 +805,8 @@ const svProjects = defineBlock(
       {
         key: "videoUrl",
         kind: "url",
-        label: "Vídeo (link do YouTube ou Vimeo; vazio = sem botão de play)",
+        label:
+          "Vídeo (link do YouTube, TikTok, Instagram, Facebook ou Vimeo; vazio = sem botão de play)",
       },
       {
         key: "playLabel",

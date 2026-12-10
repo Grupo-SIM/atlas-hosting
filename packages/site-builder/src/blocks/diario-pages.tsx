@@ -356,7 +356,8 @@ const ddSidebar = defineBlock(
           {
             key: "url",
             kind: "url",
-            label: "Link do vídeo (YouTube ou Vimeo)",
+            label:
+              "Link do vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
           },
           {
             key: "thumb",

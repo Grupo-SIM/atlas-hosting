@@ -208,7 +208,8 @@ const svHowWeWork = defineBlock(
       {
         key: "videoUrl",
         kind: "url",
-        label: "Vídeo (YouTube ou Vimeo; vazio = sem vídeo)",
+        label:
+          "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo; vazio = sem vídeo)",
       },
       { key: "videoLabel", kind: "text", label: "Vídeo — texto sob o play" },
       {

@@ -5,7 +5,7 @@ import { defineBlock } from "./define.js";
 import { frameProps } from "./frame.js";
 import { href, Img, newTab } from "./helpers.js";
 import type { BlockDefinition, RenderContext } from "./types.js";
-import { popupVideoEmbed } from "./youtube.js";
+import { popupVideoEmbed, verticalFrameStyle } from "./youtube.js";
 
 /**
  * Blocos do tema ÁreaFlix (landing escura de plataforma de cursos, gradiente amarelo→laranja). Todo texto,
@@ -290,7 +290,11 @@ const afVideoSplit = defineBlock(
       { key: "text", kind: "textarea", label: "Texto" },
       { key: "buttonLabel", kind: "text", label: "Texto do botão" },
       { key: "buttonUrl", kind: "url", label: "Link do botão" },
-      { key: "videoUrl", kind: "url", label: "Vídeo (YouTube ou Vimeo)" },
+      {
+        key: "videoUrl",
+        kind: "url",
+        label: "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
+      },
       { key: "background", kind: "image", label: "Imagem de fundo" },
     ],
     group: "media",
@@ -311,7 +315,10 @@ const afVideoSplit = defineBlock(
               />
             </div>
             <div className="sb-af-video-side">
-              <div className="sb-af-video-frame">
+              <div
+                className="sb-af-video-frame"
+                style={verticalFrameStyle(p.videoUrl)}
+              >
                 {src ? (
                   <iframe
                     allow="fullscreen; picture-in-picture"

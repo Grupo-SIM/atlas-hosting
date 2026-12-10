@@ -5,7 +5,7 @@ import { defineBlock } from "./define.js";
 import { href, Img } from "./helpers.js";
 import { carFields, carSchema, int, SiCar, str, yesNo } from "./sim-lib.js";
 import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
-import { inlineVideoEmbed } from "./youtube.js";
+import { inlineVideoEmbed, verticalFrameStyle } from "./youtube.js";
 
 /**
  * Blocos da página de vendas "O Outro Lado da Internet" (prefixo `ol`, escopo `.sb-ol`, CSS em
@@ -445,7 +445,11 @@ const olVideo = defineBlock(
     fields: [
       ...screenFields(),
       { key: "poster", kind: "image", label: "Capa do vídeo" },
-      { key: "videoUrl", kind: "url", label: "Vídeo (Vimeo ou YouTube)" },
+      {
+        key: "videoUrl",
+        kind: "url",
+        label: "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
+      },
     ],
     group: "media",
     label: "Vídeo com capa (O Outro Lado da Internet)",
@@ -454,7 +458,7 @@ const olVideo = defineBlock(
       return (
         <section className="ol-sec ol-video" style={screenStyle(p)}>
           <div className="ol-in">
-            <div className="ol-vframe">
+            <div className="ol-vframe" style={verticalFrameStyle(p.videoUrl)}>
               <a
                 aria-label="Reproduzir vídeo"
                 className="ol-vposter"

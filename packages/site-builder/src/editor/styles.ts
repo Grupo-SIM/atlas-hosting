@@ -805,6 +805,9 @@ export const editorCss = `
 .sbe-vpop{background:rgba(11,11,11,.8);padding:56px 12px 16px}
 .sbe-vpop-stage{position:relative;width:min(900px,100%);aspect-ratio:16/9;background:#000;box-shadow:0 0 8px rgba(0,0,0,.6)}
 .sbe-vpop-stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.sbe-vpop-stage.v{width:min(400px,100%,calc((100vh - 96px)*9/16));aspect-ratio:9/16}
+.sbe-vpop-stage.ig{width:min(400px,100%,calc((100vh - 96px)*9/19));aspect-ratio:9/19;background:#fff}
+.sbe-vpop-stage.igp{width:min(480px,100%,calc((100vh - 96px)*2/3));aspect-ratio:2/3;background:#fff}
 .sbe-vpop-close{position:absolute;top:-44px;right:-6px;width:44px;height:44px;padding:0;border:0;background:none;color:#fff;font:28px/44px Arial,sans-serif;cursor:pointer;opacity:.7}
 .sbe-vpop-close:hover,.sbe-vpop-close:focus-visible{opacity:1}
 .sbe-reels{background:rgba(0,0,0,.86);padding:16px 76px}

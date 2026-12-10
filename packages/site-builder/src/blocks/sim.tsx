@@ -208,7 +208,8 @@ const siHero = defineBlock(
       {
         key: "videoUrl",
         kind: "text",
-        label: "Vídeo do botão de play (YouTube ou Vimeo)",
+        label:
+          "Vídeo do botão de play (YouTube, TikTok, Instagram, Facebook ou Vimeo)",
       },
       {
         key: "layout",

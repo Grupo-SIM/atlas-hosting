@@ -122,6 +122,8 @@ import {
   isYouTubeChannelId,
   latestVideoEmbed,
   parseMediaSource,
+  playerRatio,
+  popupVideoEmbed,
   videoEmbed,
 } from "./youtube.js";
 import { zyrionBlocks } from "./zyrion.js";
@@ -1097,7 +1099,7 @@ const videoGrid = defineBlock(
             key: "youtubeId",
             kind: "text",
             label:
-              "Link do vídeo no YouTube (ex.: https://www.youtube.com/watch?v=…; um ID de canal mostra o último vídeo dele)",
+              "Link do vídeo: YouTube, TikTok, Instagram, Facebook ou Vimeo (um ID de canal do YouTube mostra o último vídeo dele)",
           },
         ],
         key: "videos",
@@ -1115,14 +1117,19 @@ const videoGrid = defineBlock(
             const id = v.youtubeId.trim();
             const src = isYouTubeChannelId(id)
               ? latestVideoEmbed(id)
-              : (videoEmbed(id) ?? null);
+              : popupVideoEmbed(id);
+            const ratio = playerRatio(id);
             return src ? (
               <iframe
                 allowFullScreen
                 className="sb-video"
                 key={v.youtubeId}
                 loading="lazy"
-                {...frameProps(ctx, src)}
+                {...frameProps(
+                  ctx,
+                  src,
+                  ratio ? { aspectRatio: ratio } : undefined
+                )}
                 title={v.title || "Vídeo"}
               />
             ) : null;
@@ -1184,7 +1191,7 @@ const channelVideos = defineBlock(
       const players = p.items.flatMap((item, i) => {
         const src =
           item.mode === "specific"
-            ? videoEmbed(item.video)
+            ? popupVideoEmbed(item.video)
             : latestVideoEmbed(item.channel.id);
         const title =
           item.title || item.channel.name || item.channel.input || "Vídeo";
@@ -1196,7 +1203,13 @@ const channelVideos = defineBlock(
                 allowFullScreen
                 className="sb-video"
                 loading="lazy"
-                {...frameProps(ctx, src)}
+                {...frameProps(
+                  ctx,
+                  src,
+                  item.mode === "specific" && playerRatio(item.video)
+                    ? { aspectRatio: playerRatio(item.video) ?? undefined }
+                    : undefined
+                )}
                 title={title}
               />
               {item.title || item.channel.name ? (

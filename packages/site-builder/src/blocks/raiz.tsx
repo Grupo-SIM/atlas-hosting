@@ -19,7 +19,12 @@ import {
   visiblePosts,
 } from "./helpers.js";
 import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
-import { videoEmbed, vimeoEmbed } from "./youtube.js";
+import {
+  popupVideoEmbed,
+  verticalFrameStyle,
+  videoEmbed,
+  vimeoEmbed,
+} from "./youtube.js";
 
 /**
  * Blocos do tema Marketing Raiz (blog de marketing claro, roxo `#6617FF`, funil escuro com botões amarelos). Todo
@@ -1022,7 +1027,7 @@ const bgField: FieldDef = {
   label: "Imagem de fundo (escura)",
 };
 
-/** Vimeo/YouTube → player limpo (sem título, retrato e autor). */
+/** Vimeo/YouTube → player limpo (sem título, retrato e autor); TikTok, Instagram e Facebook → player oficial. */
 function playerSrc(url: string): string | null {
   const vim = vimeoEmbed(url);
   if (vim) {
@@ -1030,7 +1035,7 @@ function playerSrc(url: string): string | null {
     const h = /[?&]h=([\w]+)/.exec(vim);
     return `${u}?title=0&portrait=0&byline=0${h ? `&h=${h[1]}` : ""}`;
   }
-  return videoEmbed(url);
+  return videoEmbed(url) ?? popupVideoEmbed(url);
 }
 
 /**
@@ -1052,7 +1057,11 @@ const mrVsl = defineBlock(
       bgField,
       { key: "title", kind: "text", label: "Título" },
       { key: "subtitle", kind: "text", label: "Subtítulo" },
-      { key: "video", kind: "text", label: "Vídeo (link do Vimeo ou YouTube)" },
+      {
+        key: "video",
+        kind: "text",
+        label: "Vídeo (link do YouTube, TikTok, Instagram, Facebook ou Vimeo)",
+      },
       {
         key: "delaySeconds",
         kind: "number",
@@ -1075,7 +1084,7 @@ const mrVsl = defineBlock(
             <div className="mr-vsl">
               <h1>{p.title}</h1>
               {p.subtitle ? <p>{p.subtitle}</p> : null}
-              <div className="mr-video">
+              <div className="mr-video" style={verticalFrameStyle(p.video)}>
                 {src ? (
                   <iframe
                     allowFullScreen

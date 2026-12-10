@@ -483,7 +483,8 @@ const acVideo = defineBlock(
       {
         key: "videoUrl",
         kind: "url",
-        label: "Vídeo (YouTube ou Vimeo; abre em popup)",
+        label:
+          "Vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo; abre em popup)",
       },
       { key: "cover", kind: "image", label: "Capa" },
     ],

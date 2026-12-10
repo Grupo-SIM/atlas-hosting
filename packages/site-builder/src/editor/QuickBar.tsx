@@ -668,7 +668,7 @@ function LinkMenu({ link }: { link: QuickLink }) {
         onClick={() => setOpen(o => !o)}
         title={
           link.video
-            ? "Link do vídeo (YouTube ou Vimeo)"
+            ? "Link do vídeo (YouTube, TikTok, Instagram, Facebook ou Vimeo)"
             : "Para onde vai quem clicar aqui"
         }
         type="button"
