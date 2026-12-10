@@ -1,5 +1,6 @@
 import {
   canEditSite,
+  editsEverything,
   isPostsOnly,
   maintenanceDefaultText,
   permissionLabel,
@@ -126,8 +127,14 @@ export default async function SiteEditorPage({
     // Só VPS contratadas no Atlas e com assinatura em dia podem receber o site.
     listPublishTargets(actor.owner.id),
   ]);
+  // O template original (comparar e restaurar) só vale para quem edita o site inteiro: para os outros usuários da
+  // equipe ele nem é lido — ia inteiro para o navegador sem uso, pesando a abertura do editor no celular.
+  const usesOriginal =
+    !actor.member || editsEverything(actor.member.permissions);
   const [original, metrics] = await Promise.all([
-    site.templateId ? getEffectiveTemplate(site.templateId) : undefined,
+    site.templateId && usesOriginal
+      ? getEffectiveTemplate(site.templateId)
+      : undefined,
     // Ranking real (mais lidos…) só existe para site no ar.
     publication?.status === "published"
       ? siteMetrics(site.id)
