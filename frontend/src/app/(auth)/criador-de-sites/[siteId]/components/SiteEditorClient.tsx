@@ -6,6 +6,7 @@ import {
   type AiConfig,
   editsEverything,
   isPostsOnly,
+  type MediaSyncResult,
   SiteEditor,
   type SitePermission,
 } from "@repo/site-builder/editor";
@@ -196,6 +197,14 @@ export default function SiteEditorClient({
             { content: site, sync }
           )
         }
+        onSyncMedia={async urls => {
+          const result = await postEditorJson<{
+            ok: true;
+            results: MediaSyncResult[];
+          }>(`/api/site-builder/sites/${siteId}/sync-media`, { urls });
+          if (!result.ok) throw new Error(result.error);
+          return result.results;
+        }}
         onUploadFont={uploadSiteFontFile}
         onUploadImage={file => uploadSiteMedia(file, siteId)}
         onVideoInfo={loadVideoInfo}

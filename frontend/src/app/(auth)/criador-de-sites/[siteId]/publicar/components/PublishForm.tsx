@@ -33,6 +33,7 @@ import DomainSearchPicker, {
   brl,
   type DomainOffer,
 } from "../../components/DomainSearchPicker";
+import SubdomainPicker from "./SubdomainPicker";
 
 interface Props {
   /** Mensalidade da hospedagem na VM do Atlas; `null` = opção desligada. */
@@ -378,13 +379,10 @@ export default function PublishForm({
               domains.length > 0 ? (
                 <>
                   <div className="flex items-center gap-2">
-                    <Input
-                      aria-label="Subdomínio (opcional)"
-                      className="w-2/5 min-w-0"
-                      onChange={e =>
-                        setAccountLabel(e.target.value.trim().toLowerCase())
-                      }
-                      placeholder="subdomínio (opcional)"
+                    <SubdomainPicker
+                      domain={domain}
+                      onChange={setAccountLabel}
+                      subdomains={subdomains}
                       value={accountLabel}
                     />
                     <span className="text-muted-foreground text-sm">.</span>
@@ -423,49 +421,9 @@ export default function PublishForm({
                         ? existing?.status === "this_site"
                           ? " (o endereço atual deste site)."
                           : " (subdomínio novo)."
-                        : ` (e www.${domain}). Para usar um subdomínio, como blog.${domain}, preencha o campo ao lado ou escolha um abaixo.`}
+                        : ` (e www.${domain}). Para usar um subdomínio, como blog.${domain}, escolha um ou digite um novo no campo ao lado.`}
                     </p>
                   )}
-                  {subdomains === null ? (
-                    <p className="text-muted-foreground text-xs">
-                      Carregando os subdomínios de {domain}…
-                    </p>
-                  ) : subdomains.length > 0 ? (
-                    <div className="space-y-1.5">
-                      <p className="text-muted-foreground text-xs">
-                        Subdomínios que já existem em {domain}:
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {subdomains.map(sub => (
-                          <button
-                            className={`rounded-full border px-2.5 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                              sub.label === accountLabel
-                                ? "border-foreground bg-foreground text-background"
-                                : "hover:bg-muted"
-                            }`}
-                            disabled={sub.status === "other_site"}
-                            key={sub.host}
-                            onClick={() => setAccountLabel(sub.label)}
-                            title={
-                              sub.status === "other_site"
-                                ? "Já está com outro site do Atlas"
-                                : `Aponta para ${sub.points}`
-                            }
-                            type="button"
-                          >
-                            {sub.label}
-                            <span className="ml-1.5 opacity-70">
-                              {sub.status === "this_site"
-                                ? "· este site"
-                                : sub.status === "other_site"
-                                  ? "· outro site"
-                                  : "· em uso"}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
                 </>
               ) : (
                 <p className="text-muted-foreground text-sm">

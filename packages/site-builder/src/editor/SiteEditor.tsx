@@ -168,6 +168,11 @@ import { type LiveColors, readLiveColors } from "./live-colors.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
 import { PHONE_MAX_W } from "./Modal.js";
+import {
+  externalImageUrls,
+  type MediaSyncResult,
+  replaceMediaUrls,
+} from "./media-sync.js";
 import { linkTargets } from "./menu-places.js";
 import { stepOrder } from "./move-step.js";
 import { PostModal } from "./PostModal.js";
@@ -329,6 +334,11 @@ export interface SiteEditorProps {
   onPull?: (rev: string) => Promise<{ rev: string; site?: Site } | null>;
   /** Envia o arquivo e devolve a URL pública. Sem isso, imagens aceitam só URL. */
   onUploadImage?: (file: File) => Promise<string>;
+  /**
+   * "Sincronizar fotos": o servidor baixa as imagens que estão em outro site (ex.: o WordPress antigo) e guarda no
+   * Storj; devolve o novo link de cada uma. Sem isso o botão some.
+   */
+  onSyncMedia?: (urls: string[]) => Promise<MediaSyncResult[]>;
   /**
    * Prévia (sem gravar) de uma foto que o navegador não abre (HEIC fora do Safari), para o "Ajustar imagem" do Novo
    * post. Sem isso, essa foto sobe sem ajuste.
@@ -1211,6 +1221,7 @@ export function SiteEditor({
   onResolveChannel,
   onSave,
   onPreviewImage,
+  onSyncMedia,
   onUploadImage,
   onLoadShorts,
   onLoadVideos,
@@ -7391,6 +7402,80 @@ export function SiteEditor({
         }
       : undefined;
 
+  // ---------- Sincronizar fotos ----------
+  /** Progresso do "Sincronizar fotos" (`null` = parado). */
+  const [mediaSync, setMediaSync] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+
+  /** Baixa no Storj as fotos que estão em outro site e troca os links (uma alteração só, que o Ctrl+Z desfaz). */
+  const runMediaSync = async (urls: string[]) => {
+    if (!onSyncMedia) return;
+    const map: Record<string, string> = {};
+    const failed: MediaSyncResult[] = [];
+    setMediaSync({ done: 0, total: urls.length });
+    for (let at = 0; at < urls.length; at += 6) {
+      const batch = urls.slice(at, at + 6);
+      try {
+        for (const result of await onSyncMedia(batch)) {
+          if (result.newUrl) map[result.url] = result.newUrl;
+          else failed.push(result);
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error && error.message
+            ? error.message
+            : "falha ao falar com o servidor";
+        for (const url of batch) failed.push({ error: message, url });
+      }
+      setMediaSync({
+        done: Math.min(at + batch.length, urls.length),
+        total: urls.length,
+      });
+    }
+    setMediaSync(null);
+    const count = Object.keys(map).length;
+    if (count)
+      edit(replaceMediaUrls(siteRef.current, map), {
+        kind: "Editado",
+        label: `Sincronizou ${count} ${count === 1 ? "foto" : "fotos"} para o Atlas`,
+      });
+    if (failed.length) {
+      const sample = failed
+        .slice(0, 5)
+        .map(f => `${f.url} (${f.error ?? "falhou"})`)
+        .join(" · ");
+      setConfirm({
+        confirmLabel: "OK",
+        message: `Não deu para baixar ${failed.length} de ${urls.length}: ${sample}${failed.length > 5 ? " …" : ""}. Elas continuam com o link antigo; tente sincronizar de novo ou troque a imagem à mão.`,
+        onConfirm: () => {},
+        title: count
+          ? `${count} ${count === 1 ? "foto sincronizada" : "fotos sincronizadas"}`
+          : "Nenhuma foto sincronizada",
+      });
+    } else
+      flash(
+        `${count} ${count === 1 ? "foto sincronizada" : "fotos sincronizadas"}. Publique para o site no ar usar as fotos do Atlas.`
+      );
+  };
+
+  const syncMedia = () => {
+    if (!onSyncMedia || mediaSync) return;
+    const urls = externalImageUrls(siteRef.current);
+    if (!urls.length) {
+      flash("Todas as fotos do site já estão no Atlas.");
+      return;
+    }
+    setConfirm({
+      confirmLabel: "Sincronizar",
+      message:
+        "As fotos que estão em outros sites (como o WordPress antigo) serão baixadas, guardadas no Atlas e os links trocados pelos novos, em todo o site e nos posts. Depois é só publicar. Dá para desfazer com Ctrl+Z.",
+      onConfirm: () => void runMediaSync(urls),
+      title: `Sincronizar ${urls.length} ${urls.length === 1 ? "foto" : "fotos"} de outros sites?`,
+    });
+  };
+
   const restoreOriginal = () => {
     if (!originalSite) return;
     setConfirm({
@@ -9229,6 +9314,26 @@ export function SiteEditor({
             ))}
           </div>
           */}
+          {onSyncMedia && !postsOnly && can("content") ? (
+            <button
+              className="sbe-sync"
+              disabled={mediaSync !== null}
+              onClick={syncMedia}
+              title="Baixa as fotos que estão em outros sites (ex.: o WordPress antigo), guarda no Atlas e troca os links"
+              type="button"
+            >
+              <Icon
+                className={mediaSync ? "sbe-spin" : undefined}
+                name={mediaSync ? "loader-circle" : "image"}
+                size={14}
+              />
+              {mediaSync
+                ? `${mediaSync.done}/${mediaSync.total}`
+                : topCompact
+                  ? null
+                  : "Sincronizar fotos"}
+            </button>
+          ) : null}
           <button
             aria-pressed={site.theme.ads === "on"}
             className={site.theme.ads === "on" ? "sbe-ads on" : "sbe-ads off"}
