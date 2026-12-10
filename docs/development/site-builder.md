@@ -51,6 +51,21 @@ campo `textarea` (`text` junta) e aceita reeditar um valor com quebras quando a 
 neles. Não há regra geral: outros templates têm `\n` em textos que hoje aparecem numa linha (ex.: `margem` com `\n` e
 `<br>` juntos), e mudariam.
 
+**Edição no canvas: qual texto e qual campo.** `textHosts` lista os elementos de texto do clique, do maior ao menor
+(sobe por `em`/`strong`/`span`… até o primeiro elemento de bloco, h1/p/botão). Para cada um, `inlineTarget` procura o
+campo que guarda aquele texto: igual, com marcação (`editKeepingMarks`: troca só o trecho editado e mantém `**`, `[…](url)`,
+`{{ }}`), um parágrafo do campo, ou do site (post, categoria, menu). Se o texto inteiro do maior não é de um campo só
+(`<h1>{title} <em>{highlight}</em></h1>`), cada nó filho é uma **parte** com o próprio campo; o elemento inteiro fica
+editável e, ao salvar, `editedParts` diz qual parte mudou — pelos nós, se o navegador os manteve, senão pelo que ficou
+igual em volta. Edição que pega duas partes não grava (aviso). Se nada disso acha o campo (o "190" de um "190K+", uma
+linha de um campo "uma por linha", um de vários botões iguais), a **sonda** (`editor/text-probe.tsx`) desenha a página
+fora da tela (`createRoot` + `flushSync`, só até o bloco) trocando as letras e números de cada candidato (`rotate`, mesmo
+tamanho e tipo) e fica com o único trecho que muda o texto clicado — primeiro por campo, depois por trecho dentro dele.
+Candidatos: campos `text`/`textarea`/`number` do bloco e dos itens das listas, título e resumo dos posts, categorias,
+menu e `site.name`. `textAt` acha o texto por baixo de uma camada transparente (o link que cobre o card). O DOM volta ao de antes (`snapDom`/`restoreDom`) para
+o React atualizar os nós dele; `data-sbe-raw` tira o `text-transform` na leitura (rótulo em maiúsculas grava como foi
+escrito). Espaço dentro de `<button>` é inserido à mão (o navegador o trataria como clique).
+
 **Gerenciador de anúncios** (`blocks/ad-manager.ts`, modal `editor/AdsModal.tsx`, desde 12/2026): o botão "Anúncios"
 abre o menu do protótipo "Anúncios" (criar em 5 passos, meus anúncios, tipos de espaço). Grava em `theme.adManager`
 (JSON `{ v, types, ads }`); **com ele presente, é a única fonte** do que cada `AdBox` mostra — `adsConfig` (rodízio por

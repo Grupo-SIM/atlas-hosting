@@ -152,7 +152,12 @@ import {
 } from "./IdleDialog.js";
 import { type FocusHint, Inspector, matchItem } from "./Inspector.js";
 import { Icon } from "./icons.js";
-import { inlineTarget, textLines } from "./inline-text.js";
+import {
+  editedParts,
+  type InlineTarget,
+  inlineTarget,
+  textLines,
+} from "./inline-text.js";
 import { type BlockBox, pointTarget } from "./insert-point.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { LinkTargetsContext } from "./LinkInput.js";
@@ -214,6 +219,7 @@ import { startSort } from "./sort-drag.js";
 import { splitStackedBlocks } from "./split-sections.js";
 import { editorCss } from "./styles.js";
 import { socialItemAt, swapNetworkUrl } from "./template-social.js";
+import { probeTarget, probeText } from "./text-probe.js";
 import {
   addFreeBlock,
   addFreeMedia,
@@ -744,18 +750,154 @@ function elementAt(block: HTMLElement, path: string): HTMLElement | null {
   return cur;
 }
 
-/** Elemento que só tem texto (um nó de texto e nada mais): o único tipo que dá para editar direto no canvas. */
-function textLeaf(target: HTMLElement, block: HTMLElement): HTMLElement | null {
-  let el: HTMLElement | null = target;
-  for (let i = 0; el && el !== block && i < 3; i++, el = el.parentElement) {
+/** Formatação dentro de um texto (palavra em destaque, negrito, link…): o texto todo continua editável. */
+const INLINE_TAGS = new Set([
+  "A",
+  "ABBR",
+  "B",
+  "BDI",
+  "BDO",
+  "BR",
+  "CITE",
+  "CODE",
+  "DEL",
+  "DFN",
+  "EM",
+  "I",
+  "INS",
+  "KBD",
+  "MARK",
+  "Q",
+  "S",
+  "SAMP",
+  "SMALL",
+  "SPAN",
+  "STRONG",
+  "SUB",
+  "SUP",
+  "TIME",
+  "U",
+  "VAR",
+  "WBR",
+]);
+
+/**
+ * Só texto, formatação e enfeites sem texto (ícone, `<svg>`, `<br>`) dentro: dá para virar editável inteiro — o que
+ * a pessoa apagar de enfeite volta ao terminar, porque só o texto é gravado.
+ */
+function onlyText(el: HTMLElement): boolean {
+  for (const n of el.childNodes) {
+    if (n.nodeType === Node.TEXT_NODE || n.nodeType === Node.COMMENT_NODE)
+      continue;
+    if (!(n instanceof Element)) return false;
+    if (n.matches("input,select,textarea,video,iframe,audio")) return false;
+    if (!(n.textContent ?? "").trim()) continue;
     if (
-      el.childNodes.length === 1 &&
-      el.firstChild?.nodeType === Node.TEXT_NODE &&
-      (el.textContent ?? "").trim()
+      !(n instanceof HTMLElement && INLINE_TAGS.has(n.tagName) && onlyText(n))
     )
-      return el;
+      return false;
+  }
+  return true;
+}
+
+/**
+ * Onde o texto clicado pode ser editado direto no canvas, do maior para o menor: o elemento de texto que o contém
+ * inteiro (o título com a palavra em destaque, o parágrafo com negrito ou link) e, dentro dele, a parte clicada — quem
+ * chama fica com o primeiro que um campo guarda.
+ */
+function textHosts(target: HTMLElement, block: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  let el: HTMLElement | null = target;
+  for (let i = 0; el && el !== block && i < 6; i++, el = el.parentElement) {
+    if (!(el.textContent ?? "").trim()) continue;
+    if (!onlyText(el)) break;
+    out.unshift(el);
+    // Acima de uma parte formatada, o texto de fora dela também entra; acima de um texto inteiro (h1, p, botão), não.
+    if (!INLINE_TAGS.has(el.tagName)) break;
+  }
+  return out;
+}
+
+/** Deixa ver o que está por baixo: sem imagem, vídeo nem fundo (o link de um card que o cobre inteiro, por exemplo). */
+function seeThrough(el: Element): boolean {
+  if (/^(img|video|iframe|svg|canvas|picture)$/i.test(el.tagName)) return false;
+  const view = el.ownerDocument.defaultView;
+  if (!view) return false;
+  const clear = (cs: CSSStyleDeclaration) =>
+    cs.backgroundImage === "none" &&
+    (cs.backgroundColor === "transparent" ||
+      /rgba\([^)]*,\s*0\)$/.test(cs.backgroundColor));
+  return (
+    clear(view.getComputedStyle(el)) &&
+    clear(view.getComputedStyle(el, "::before")) &&
+    clear(view.getComputedStyle(el, "::after"))
+  );
+}
+
+/**
+ * O texto debaixo do ponto, dentro do bloco — também o que fica por baixo de uma camada transparente (a etiqueta e a
+ * data por baixo do link que cobre o card). Uma imagem ou um fundo por cima esconde o texto: aí não há texto.
+ */
+function textAt(block: HTMLElement, x: number, y: number): Text | null {
+  const doc = block.ownerDocument;
+  for (const el of doc.elementsFromPoint(x, y)) {
+    if (!block.contains(el)) return null;
+    for (const n of el.childNodes) {
+      if (n.nodeType !== Node.TEXT_NODE || !(n as Text).data.trim()) continue;
+      const r = doc.createRange();
+      r.selectNodeContents(n);
+      for (const b of r.getClientRects())
+        if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)
+          return n as Text;
+    }
+    if (!seeThrough(el)) return null;
   }
   return null;
+}
+
+/** Posição do cursor no texto mais perto do ponto (quando o navegador não a acha: texto por baixo de uma camada). */
+function offsetAt(node: Text, x: number, y: number): number {
+  const r = node.ownerDocument.createRange();
+  let best = 0;
+  let dist = Number.POSITIVE_INFINITY;
+  for (let i = 0; i <= node.length; i++) {
+    r.setStart(node, i);
+    r.setEnd(node, i);
+    const b = r.getBoundingClientRect();
+    const d = Math.abs(b.left - x) + Math.abs(b.top + b.height / 2 - y) * 4;
+    if (d < dist) {
+      dist = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** Como o DOM estava: o canvas volta a ele depois da edição, para o React seguir reconhecendo cada nó. */
+interface DomSnap {
+  data?: string;
+  kids: DomSnap[];
+  node: Node;
+}
+const snapDom = (node: Node): DomSnap => ({
+  data: node.nodeType === Node.TEXT_NODE ? (node as Text).data : undefined,
+  kids: [...node.childNodes].map(snapDom),
+  node,
+});
+function restoreDom(snap: DomSnap) {
+  if (snap.data !== undefined) {
+    const text = snap.node as Text;
+    if (text.data !== snap.data) text.data = snap.data;
+    return;
+  }
+  const el = snap.node as Element;
+  const kids = snap.kids.map(k => k.node);
+  if (
+    el.childNodes.length !== kids.length ||
+    kids.some((k, i) => el.childNodes[i] !== k)
+  )
+    el.replaceChildren(...kids);
+  for (const k of snap.kids) restoreDom(k);
 }
 
 const squash = (v: string) => v.replace(/[\s\u00a0]+/g, " ").trim();
@@ -6288,50 +6430,156 @@ export function SiteEditor({
     opts: { caret: boolean; notify: boolean }
   ) => {
     const blockId = block.dataset.blockId;
-    const el = textLeaf(e.target as HTMLElement, block);
     const found = blockId ? findBlock(siteRef.current, blockId) : undefined;
     const def = found ? getBlockDefinition(found.type) : undefined;
-    if (!(blockId && el && found && def)) return;
-    // Botões, campos de formulário e a busca têm o próprio comportamento com o teclado.
-    if (el.closest("button,input,select,textarea,.sb-header-search")) return;
-    const node = el.firstChild as Text;
-    const original = node.data;
-    const hint = {
-      n: 0,
-      // A moldura da mídia do post é o item; o campo da mídia se acha pela imagem ou vídeo que ela guarda.
-      ...hintOf(
-        el?.classList.contains("sb-post-media")
-          ? (el.querySelector(MEDIA_IN_FRAME) ?? el)
-          : el,
-        basePath,
-        { x: e.clientX, y: e.clientY }
-      ),
-    };
+    // O texto clicado; por baixo de uma camada transparente (o link que cobre o card), é ele que se edita.
+    const under = textAt(block, e.clientX, e.clientY);
+    const from =
+      under?.parentElement && !(e.target as Node).contains(under)
+        ? under.parentElement
+        : (e.target as HTMLElement);
+    // Campos de formulário e a busca têm o próprio comportamento com o teclado.
+    const typing = (n: Node | null | undefined) =>
+      Boolean(
+        n?.parentElement?.closest("input,select,textarea,.sb-header-search")
+      );
+    const hosts = textHosts(from, block).filter(
+      h => !typing(h.firstChild ?? h)
+    );
+    if (
+      !(blockId && found && def) ||
+      (!hosts.length && !under) ||
+      typing(under)
+    )
+      return;
     const post = route.kind === "post" ? route.post : undefined;
-    const target = (site: Site, props: Record<string, unknown>, text: string) =>
-      inlineTarget({
-        currentPost: post,
-        defaults: def.defaults,
-        fields: def.fields,
-        hint,
-        newText: text,
-        oldText: original,
-        props,
-        site,
-      });
-    if (!target(siteRef.current, found.props, original)) {
+    // Cada candidato com o texto dele e as partes formatadas (a palavra em destaque muda junto, se outro campo a
+    // guarda); fica o primeiro que algum campo guarda.
+    // `text`: só um pedaço do texto do elemento (ver as partes, abaixo).
+    const attempt = (el: HTMLElement, text?: string) => {
+      const original = text ?? el.textContent ?? "";
+      const pieces =
+        text === undefined
+          ? [...el.querySelectorAll("*")]
+              .map(c => c.textContent ?? "")
+              .filter(t => t.trim() && t.trim() !== original.trim())
+          : [];
+      const hint = {
+        n: 0,
+        // A moldura da mídia do post é o item; o campo da mídia se acha pela imagem ou vídeo que ela guarda.
+        ...hintOf(
+          el.classList.contains("sb-post-media")
+            ? (el.querySelector(MEDIA_IN_FRAME) ?? el)
+            : el,
+          basePath,
+          { x: e.clientX, y: e.clientY }
+        ),
+        ...(text === undefined ? {} : { value: text }),
+      };
+      const target = (
+        site: Site,
+        props: Record<string, unknown>,
+        text: string
+      ) =>
+        inlineTarget({
+          currentPost: post,
+          defaults: def.defaults,
+          fields: def.fields,
+          hint,
+          newText: text,
+          oldText: original,
+          pieces,
+          props,
+          site,
+        });
+      return target(siteRef.current, found.props, original)
+        ? { el, original, target }
+        : null;
+    };
+    type Found = NonNullable<ReturnType<typeof attempt>>;
+    // Texto que nenhum campo guarda inteiro (parte de um campo, uma linha dele, um de vários iguais): a sonda desenha
+    // o bloco fora da tela trocando cada candidato e vê qual muda o texto clicado.
+    const probed = (node: Text): Found["target"] | null => {
+      const live = node.parentElement?.closest<HTMLElement>("[data-block-id]");
+      if (live?.dataset.blockId !== blockId) return null;
+      const hit = probeText(
+        siteRef.current,
+        { basePath, metrics, path },
+        blockId,
+        live,
+        node
+      );
+      return hit
+        ? (site: Site, _props: Record<string, unknown>, text: string) =>
+            probeTarget(site, blockId, hit, text)
+        : null;
+    };
+    const inClick = (n: Node) =>
+      under
+        ? n === under || n.contains(under)
+        : n === e.target || n.contains(e.target as Node);
+    const host = hosts[0];
+    let chosen: Found | null = host ? attempt(host) : null;
+    // Texto de campos diferentes lado a lado (o título e, num `<em>`, o destaque guardado em outro campo): cada nó
+    // de dentro é uma parte; o texto todo fica editável e a edição vale para a parte em que caiu.
+    let parts: { node: Node; target: Found["target"] | null }[] = [];
+    if (host && !chosen) {
+      parts = [...host.childNodes].map(node => ({
+        node,
+        target: squash(node.textContent ?? "")
+          ? ((node.nodeType === Node.ELEMENT_NODE
+              ? attempt(node as HTMLElement)
+              : attempt(host, node.textContent ?? "")
+            )?.target ?? null)
+          : null,
+      }));
+      const clicked = parts.find(p => inClick(p.node));
+      if (
+        clicked &&
+        !clicked.target &&
+        under &&
+        squash(clicked.node.textContent ?? "") === squash(under.data)
+      )
+        clicked.target = probed(under);
+      if (
+        parts.filter(p => squash(p.node.textContent ?? "")).length > 1 &&
+        (clicked ? clicked.target : parts.some(p => p.target))
+      )
+        chosen = {
+          el: host,
+          original: host.textContent ?? "",
+          target: () => null,
+        };
+      else parts = [];
+    }
+    for (const h of hosts.slice(1)) {
+      if (chosen) break;
+      chosen = attempt(h);
+    }
+    const alone = !chosen && under?.parentElement ? probed(under) : null;
+    if (alone && under?.parentElement) {
+      const h = under.parentElement;
+      parts = [...h.childNodes].map(node => ({
+        node,
+        target: node === under ? alone : null,
+      }));
+      chosen = { el: h, original: h.textContent ?? "", target: () => null };
+    }
+    if (!chosen) {
       if (opts.notify) {
         e.preventDefault();
         flash(
           layoutRef.current === "dock"
-            ? "Esse texto tem formatação ou aparece em mais de um lugar. Edite pelo painel da direita."
-            : "Esse texto tem formatação ou aparece em mais de um lugar. Edite pelo painel Editar."
+            ? "Esse texto é automático ou vem de mais de um lugar. Veja no painel da direita."
+            : "Esse texto é automático ou vem de mais de um lugar. Veja no painel Editar."
         );
       }
       return;
     }
+    const { el, original, target } = chosen;
     e.preventDefault();
     clearHover();
+    const snap = snapDom(el);
     // O elemento mostra quebras de linha (`white-space: pre-line`…)? Então o texto colado em parágrafos, ou com
     // Shift+Enter, grava com as quebras; senão elas sumiriam na tela e o texto é juntado numa linha, como antes.
     const keepLines = /^(pre|break-spaces)/.test(
@@ -6353,11 +6601,18 @@ export function SiteEditor({
         const r = doc.caretRangeFromPoint?.(e.clientX, e.clientY);
         if (r && el.contains(r.startContainer)) caret = r;
       }
+      // Texto por baixo de uma camada: o navegador põe o cursor na camada; aqui ele vai para o texto.
+      if (!caret && under && el.contains(under)) {
+        caret = doc.createRange();
+        caret.setStart(under, offsetAt(under, e.clientX, e.clientY));
+      }
       caret?.collapse(true);
     }
     el.focus();
     const range = caret ?? doc.createRange();
-    if (!caret) range.selectNodeContents(el);
+    // Com partes, o duplo clique seleciona só a parte clicada: digitar por cima de tudo misturaria os campos.
+    const picked = parts.find(p => p.target && inClick(p.node));
+    if (!caret) range.selectNodeContents(picked?.node ?? el);
     const sel = doc.defaultView?.getSelection();
     sel?.removeAllRanges();
     sel?.addRange(range);
@@ -6368,24 +6623,74 @@ export function SiteEditor({
       done = true;
       el.removeEventListener("blur", onBlur);
       el.removeEventListener("keydown", onKey);
-      // `innerText` conta as quebras do jeito que aparecem (o colar pode criar `<br>`); `textContent` as perderia.
-      const typed = clean(el.innerText ?? el.textContent ?? "");
+      // `innerText` conta as quebras do jeito que aparecem (o colar pode criar `<br>`); `textContent` as perderia. Sem
+      // o `text-transform` do tema: um rótulo em maiúsculas na tela grava como foi escrito.
+      // Com partes, o texto delas (`textContent`, como as partes guardam): o `innerText` deixa de fora o que está
+      // escondido e as compararia errado.
+      el.setAttribute("data-sbe-raw", "");
+      const typed = parts.length
+        ? squash(el.textContent ?? "")
+        : clean(el.innerText ?? el.textContent ?? "");
+      el.removeAttribute("data-sbe-raw");
+      // Texto de cada parte agora, se o navegador manteve os nós dela.
+      const after =
+        parts.length > 0 &&
+        el.childNodes.length === parts.length &&
+        parts.every((p, i) => el.childNodes[i] === p.node)
+          ? parts.map(p => p.node.textContent ?? "")
+          : undefined;
       el.removeAttribute("contenteditable");
       el.removeAttribute("data-sbe-editing");
       inlineEdit.current = null;
       setEditEnded(n => n + 1);
-      // O React ainda guarda o nó de texto original: devolve o texto de antes para ele atualizar do jeito dele.
-      // Se a digitação trocou o nó (apagou tudo, colou HTML), o jeito seguro é refazer o canvas.
-      if (el.childNodes.length === 1 && el.firstChild === node) {
-        node.data = original;
-      } else {
+      // O React ainda guarda os nós de antes: o canvas volta a eles (texto e partes formatadas) para ele atualizar do
+      // jeito dele. Se não der, o jeito seguro é refazer o canvas.
+      try {
+        restoreDom(snap);
+      } catch {
         setFrameKey(k => k + 1);
       }
-      if (!commit || !typed || typed === clean(original)) return;
+      if (
+        !commit ||
+        !typed ||
+        typed === (parts.length ? squash(original) : clean(original))
+      )
+        return;
       const now = siteRef.current;
       const current = findBlock(now, blockId);
-      const where = current ? target(now, current.props, typed) : null;
-      if (!(current && where)) return;
+      if (!current) return;
+      let where: InlineTarget | null;
+      let label = typed;
+      if (parts.length > 0) {
+        const hits = editedParts(
+          snap.kids.map(k => k.node.textContent ?? ""),
+          typed,
+          after
+        ).filter(h => parts[h.index]?.target);
+        const hit = hits.length === 1 ? hits[0] : undefined;
+        where = hit
+          ? (parts[hit.index]?.target?.(now, current.props, hit.text) ?? null)
+          : null;
+        // Uma parte só pode ficar vazia (o destaque apagado); o resto do texto continua na tela.
+        if (hit && !hit.text && where?.kind !== "block") where = null;
+        if (!where) {
+          const panel =
+            layoutRef.current === "dock"
+              ? "painel da direita"
+              : "painel Editar";
+          const before = hit
+            ? squash(snap.kids[hit.index]?.node.textContent ?? "")
+            : "";
+          flash(
+            hit && /\d/.test(before) && !/\p{L}/u.test(before)
+              ? "Esse número aceita só números."
+              : `Edite uma parte do texto por vez, ou pelo ${panel}.`
+          );
+          return;
+        }
+        label = hit?.text || typed;
+      } else where = target(now, current.props, typed);
+      if (!where) return;
       const key = `inline:${blockId}:${squash(original)}`;
       if (where.kind === "block") {
         edit(updateBlockProps(now, blockId, where.patch), {
@@ -6398,14 +6703,29 @@ export function SiteEditor({
         edit(updatePost(now, where.id, where.patch), {
           key,
           kind: "Editado",
-          label: `${where.what} do post · ${typed}`,
+          label: `${where.what} do post · ${label}`,
         });
       } else if (where.kind === "category") {
         edit(renameCategory(now, where.id, where.name), {
           key,
           kind: "Editado",
-          label: `Categoria · ${typed}`,
+          label: `Categoria · ${label}`,
         });
+      } else if (where.kind === "page") {
+        edit(updatePage(now, where.id, { title: where.title }), {
+          key,
+          label: `Renomeou a página · ${where.title}`,
+        });
+      } else if (where.kind === "theme") {
+        edit(setTheme(now, where.patch), {
+          key,
+          label: "Configurações do site",
+        });
+      } else if (where.kind === "site") {
+        edit(
+          { ...now, name: where.name },
+          { key: "site-name", label: "Nome do site" }
+        );
       } else {
         edit(setMenu(now, where.menu), {
           key,
@@ -6416,6 +6736,11 @@ export function SiteEditor({
     };
     const onBlur = () => finish(true);
     const onKey = (ev: globalThis.KeyboardEvent) => {
+      if (ev.key === " " && el.closest("button")) {
+        ev.preventDefault();
+        doc.execCommand("insertText", false, " ");
+        return;
+      }
       if (ev.key !== "Enter" && ev.key !== "Escape") return;
       // Shift+Enter num texto que mostra quebras: nova linha (Enter sozinho confirma).
       if (ev.key === "Enter" && ev.shiftKey && keepLines) return;

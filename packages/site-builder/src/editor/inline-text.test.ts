@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { inlineTarget, inlineTextPatch, textLines } from "./inline-text.js";
+import {
+  editedParts,
+  editKeepingMarks,
+  inlineTarget,
+  inlineTextPatch,
+  textLines,
+} from "./inline-text.js";
 
 const fields = [
   { key: "title", kind: "text", label: "Título" },
@@ -57,10 +63,43 @@ describe("inlineTextPatch", () => {
     });
   });
 
-  test("texto com **negrito** não é editado no canvas (perderia a marcação)", () => {
+  test("texto com **negrito**: troca só o que mudou, o negrito fica", () => {
     expect(
-      patch({ body: "Veja o **guia** agora" }, "Veja o guia agora", "x")
-    ).toBe(null);
+      patch(
+        { body: "Veja o **guia** agora" },
+        "Veja o guia agora",
+        "Veja o guia hoje"
+      )
+    ).toEqual({ body: "Veja o **guia** hoje" });
+  });
+
+  test("palavra em destaque guardada em outro campo muda junto", () => {
+    const hl = [
+      ...(fields as unknown as object[]),
+      { key: "highlight", kind: "text", label: "Destaque" },
+    ] as never;
+    const props = {
+      highlight: "Marketing Digital",
+      title: "Funciona No Marketing Digital",
+    };
+    const run = (next: string) =>
+      inlineTextPatch(
+        hl,
+        props,
+        {},
+        { n: 1, value: props.title },
+        props.title,
+        next,
+        ["Marketing Digital"]
+      );
+    expect(run("Funciona No Marketing Online")).toEqual({
+      highlight: "Marketing Online",
+      title: "Funciona No Marketing Online",
+    });
+    // Fora do destaque: só o título.
+    expect(run("Funciona Sempre No Marketing Digital")).toEqual({
+      title: "Funciona Sempre No Marketing Digital",
+    });
   });
 
   test("campo com várias linhas não é editado no canvas", () => {
@@ -144,8 +183,12 @@ describe("texto de vários parágrafos (o texto do post)", () => {
     );
   });
 
-  test("parágrafo com formatação continua só pelo painel", () => {
-    expect(patch({ body }, "Segundo com negrito.", "Outro")).toBeNull();
+  test("parágrafo com formatação: troca o trecho e mantém o negrito", () => {
+    expect(
+      patch({ body }, "Segundo com negrito.", "Segundo com mais negrito.")
+    ).toEqual({
+      body: "Primeiro parágrafo do post.\n\nSegundo com mais **negrito**.\n\nTerceiro parágrafo.",
+    });
   });
 
   test("parágrafo repetido no campo: na dúvida, não mexe", () => {
@@ -180,5 +223,95 @@ describe("texto colado em parágrafos (quebras de linha)", () => {
 
   test("se a tela não mostra as quebras, não troca o texto inteiro (as quebras se perderiam)", () => {
     expect(patch({ body: "A\nB" }, "A B", "Novo")).toBeNull();
+  });
+});
+
+describe("editKeepingMarks — texto com marcação editado na tela", () => {
+  test("dentro do negrito", () => {
+    expect(editKeepingMarks("ab **cd** ef", "ab cd ef", "ab cX ef")).toBe(
+      "ab **cX** ef"
+    );
+  });
+
+  test("apagando por cima da borda do negrito, as marcas fecham certo", () => {
+    expect(editKeepingMarks("ab **cd** ef", "ab cd ef", "ad ef")).toBe(
+      "a**d** ef"
+    );
+  });
+
+  test("apagando o negrito inteiro, as marcas vazias saem", () => {
+    expect(editKeepingMarks("ab **cd** ef", "ab cd ef", "ab ef")).toBe("ab ef");
+  });
+
+  test("link: troca o texto, o endereço fica", () => {
+    expect(
+      editKeepingMarks(
+        "Leia [o guia](https://x.com/a) já",
+        "Leia o guia já",
+        "Leia o manual já"
+      )
+    ).toBe("Leia [o manual](https://x.com/a) já");
+  });
+
+  test("letra igual a uma do endereço logo depois do link não confunde", () => {
+    expect(editKeepingMarks("[a](https://b.com)b", "ab", "abc")).toBe(
+      "[a](https://b.com)bc"
+    );
+  });
+
+  test("destaques {{ }} e [[ ]]", () => {
+    expect(
+      editKeepingMarks("Ganhe {{50%}} hoje", "Ganhe 50% hoje", "Ganhe 60% hoje")
+    ).toBe("Ganhe {{60%}} hoje");
+  });
+
+  test("texto que não é o da tela: não mexe", () => {
+    expect(editKeepingMarks("**outro**", "nada", "x")).toBeNull();
+  });
+});
+
+describe("editedParts: título e destaque em campos diferentes, lado a lado", () => {
+  const before = ["Marketing Digital Para Quem", " ", "Toca o Negócio"];
+
+  test("pelos nós: só o título mudou", () => {
+    expect(
+      editedParts(before, "Marketing Online Para Quem Toca o Negócio", [
+        "Marketing Online Para Quem",
+        " ",
+        "Toca o Negócio",
+      ])
+    ).toEqual([{ index: 0, text: "Marketing Online Para Quem" }]);
+  });
+
+  test("sem os nós: acha a parte pelo que ficou igual em volta", () => {
+    expect(
+      editedParts(before, "Marketing Digital Para Quem Toca o Próprio Negócio")
+    ).toEqual([{ index: 2, text: "Toca o Próprio Negócio" }]);
+    expect(
+      editedParts(before, "Vendas Digital Para Quem Toca o Negócio")
+    ).toEqual([{ index: 0, text: "Vendas Digital Para Quem" }]);
+  });
+
+  test("destaque apagado inteiro: a parte fica vazia", () => {
+    expect(editedParts(before, "Marketing Digital Para Quem")).toEqual([
+      { index: 2, text: "" },
+    ]);
+  });
+
+  test("edição que pega as duas partes: nenhuma serve", () => {
+    expect(editedParts(before, "Tudo novo")).toEqual([]);
+  });
+
+  test("letra colada na divisa: as duas servem pelo texto, o nó decide", () => {
+    expect(
+      editedParts(before, "Marketing Digital Para QuemX Toca o Negócio")
+    ).toHaveLength(2);
+    expect(
+      editedParts(before, "Marketing Digital Para QuemX Toca o Negócio", [
+        "Marketing Digital Para QuemX",
+        " ",
+        "Toca o Negócio",
+      ])
+    ).toEqual([{ index: 0, text: "Marketing Digital Para QuemX" }]);
   });
 });
