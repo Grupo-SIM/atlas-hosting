@@ -463,9 +463,9 @@ const isEmptyImage = (el: Element | null | undefined): el is HTMLElement =>
 const resizeWidth = (w: number, maxW: number): number =>
   maxW > 0 ? Math.min(100, Math.round((w / maxW) * 1000) / 10) : 100;
 
-/** Proporção largura ÷ altura do corte, entre 0,25 e 4. */
+/** Proporção largura ÷ altura do corte, entre 0,1 e 10 (logos largos passam de 4:1). */
 const resizeRatio = (w: number, h: number): number =>
-  Math.round(Math.min(4, Math.max(0.25, w / Math.max(1, h))) * 100) / 100;
+  Math.round(Math.min(10, Math.max(0.1, w / Math.max(1, h))) * 100) / 100;
 
 /** O bloco de verdade que contém o elemento (um `<a>` em volta da imagem é "inline" e não serve de medida). */
 function layoutParent(el: HTMLElement): HTMLElement | null {
@@ -474,6 +474,58 @@ function layoutParent(el: HTMLElement): HTMLElement | null {
     p = p.parentElement;
   return p;
 }
+
+/**
+ * Base do `%` da largura do item, em px do site: o que o CSS usa de verdade (a célula da grade, a coluna, a caixa de
+ * dentro), medido pondo 25% e 75%. `null` quando a caixa em volta acompanha o próprio item (caixa solta ou absoluta,
+ * como o logo do Portal; item de flex sem largura): aí o `%` é circular — o item pulava de tamanho ao arrastar — e a
+ * largura vai em px. `frameZoom` é o zoom do canvas.
+ */
+function percentBase(el: HTMLElement, frameZoom: number): number | null {
+  const parent = layoutParent(el);
+  if (!parent) return null;
+  const props = ["width", "min-width", "max-width"];
+  const keep = props.map(prop => ({
+    prio: el.style.getPropertyPriority(prop),
+    prop,
+    value: el.style.getPropertyValue(prop),
+  }));
+  const set = (prop: string, value: string) =>
+    el.style.setProperty(prop, value, "important");
+  const pw = parent.getBoundingClientRect().width;
+  set("min-width", "0");
+  set("max-width", "none");
+  set(
+    "width",
+    `${Math.round(el.getBoundingClientRect().width / frameZoom) + 41}px`
+  );
+  const follows = Math.abs(parent.getBoundingClientRect().width - pw) > 0.5;
+  set("width", "25%");
+  const a = el.getBoundingClientRect().width;
+  set("width", "75%");
+  const b = el.getBoundingClientRect().width;
+  for (const { prio, prop, value } of keep) {
+    if (value) el.style.setProperty(prop, value, prio);
+    else el.style.removeProperty(prop);
+  }
+  if (follows) return null;
+  const base = ((b - a) * 2) / frameZoom;
+  return base > 1 ? base : null;
+}
+
+/** Zoom do próprio item (a quina dos itens escala tudo junto): 1 sem zoom. */
+const ownZoom = (el: HTMLElement): number => {
+  const z = Number.parseFloat(getComputedStyle(el).zoom);
+  return Number.isFinite(z) && z > 0 ? z : 1;
+};
+
+/** Proporção natural da imagem ou do vídeo de arquivo (0 se não dá para saber). */
+const naturalRatio = (el: HTMLElement): number =>
+  el instanceof HTMLImageElement && el.naturalWidth && el.naturalHeight
+    ? el.naturalWidth / el.naturalHeight
+    : el instanceof HTMLVideoElement && el.videoWidth && el.videoHeight
+      ? el.videoWidth / el.videoHeight
+      : 0;
 
 /**
  * Elemento "clicável" sob o ponteiro: links e botões valem como um item só — um card de notícia (um `<a>` em volta da
@@ -2299,15 +2351,49 @@ export function SiteEditor({
   };
 
   /** De que lado o elemento está preso no espaço dele: define de onde ele cresce ao arrastar uma alça. */
-  const anchorOf = (el: HTMLElement): "center" | "left" | "right" => {
+  const anchorOf = (
+    el: HTMLElement,
+    /** Ao arrastar: item que ocupa a largura toda é medido com metade dela, para saber de que lado ele fica. */
+    probe = false
+  ): "center" | "left" | "right" => {
     const parent = layoutParent(el);
     if (!parent) return "center";
-    const r = el.getBoundingClientRect();
-    const p = parent.getBoundingClientRect();
-    const left = r.left - p.left;
-    const right = p.right - r.right;
+    const gaps = () => {
+      const r = el.getBoundingClientRect();
+      const p = parent.getBoundingClientRect();
+      return { left: r.left - p.left, right: p.right - r.right };
+    };
+    let { left, right } = gaps();
+    if (probe && Math.abs(left - right) <= 6) {
+      const prio = el.style.getPropertyPriority("width");
+      const value = el.style.getPropertyValue("width");
+      el.style.setProperty(
+        "width",
+        `${Math.max(1, el.getBoundingClientRect().width / zoom / 2)}px`,
+        "important"
+      );
+      ({ left, right } = gaps());
+      if (value) el.style.setProperty("width", value, prio);
+      else el.style.removeProperty("width");
+    }
     if (Math.abs(left - right) <= 6) return "center";
     return left < right ? "left" : "right";
+  };
+
+  /**
+   * Qual borda fica parada ao arrastar a alça do lado `side` (-1 esquerda, 1 direita): no item centrado, o centro (as
+   * duas andam); senão, a do lado oposto à alça. `factor` é quanto a largura muda por px de arrasto, e `shifts`
+   * diz se o item precisa andar junto (alça do lado em que ele está preso: a borda dela segue o ponteiro e a outra
+   * fica, com deslocamento, que vale em tela larga).
+   */
+  const resizeSide = (anchor: "center" | "left" | "right", side: number) => {
+    const fixed: "center" | "left" | "right" =
+      anchor === "center" ? "center" : side === 1 ? "left" : "right";
+    return {
+      factor: anchor === "center" ? 2 * side : side,
+      fixed,
+      shifts: anchor !== "center" && fixed !== anchor,
+    };
   };
 
   /** Põe a barra de edição junto do elemento selecionado: em cima, ou embaixo quando não cabe. */
@@ -2669,15 +2755,17 @@ export function SiteEditor({
 
   /**
    * Arrastar as alças de qualquer imagem ou vídeo (ou do espaço de imagem ainda vazio): a quina muda o tamanho todo,
-   * sem cortar; as alças dos lados e a de baixo mudam a moldura e cortam o que passar. Vídeo de link (player) só
-   * muda de tamanho, porque tem proporção fixa.
+   * sem cortar e sem achatar (fica a proporção que ela mostra agora); as alças dos lados, a de baixo e a de cima mudam
+   * a moldura e cortam o que passar (a de cima cresce para cima: a base fica no lugar em tela larga). Vídeo de link
+   * (player) só muda de tamanho, porque tem proporção fixa.
    *
-   * Responsivo: a largura é gravada em % do espaço do elemento e o corte vira proporção (`aspect-ratio`), nunca
-   * px. Assim o tamanho acompanha a tela: no celular a imagem encolhe junto em vez de estourar a coluna.
+   * Responsivo: a largura é gravada em % do espaço do elemento e o corte vira proporção (`aspect-ratio`): no celular a
+   * imagem encolhe junto em vez de estourar a coluna. Quando a caixa em volta acompanha a imagem (o logo do cabeçalho,
+   * numa caixa solta), o `%` seria circular e a largura vai em px (`percentBase`).
    */
   const startElementResize = (
     blockId: string,
-    mode: "corner" | "height" | "side",
+    mode: "corner" | "height" | "side" | "top",
     corner: string
   ) => {
     const node = blockEl(blockId);
@@ -2687,51 +2775,73 @@ export function SiteEditor({
     const parent = el ? layoutParent(el) : null;
     if (!(node && el && block && start && parent)) return;
     const path = pathWithin(el, node);
-    const cs = getComputedStyle(parent);
-    const maxW =
-      parent.clientWidth -
-      Number.parseFloat(cs.paddingLeft) -
-      Number.parseFloat(cs.paddingRight);
     const iframe = el instanceof HTMLIFrameElement;
-    const w0 = el.offsetWidth;
-    const h0 = el.offsetHeight;
+    if (iframe && (mode === "height" || mode === "top")) return;
+    const pctBase = percentBase(el, zoom);
+    // Sem base de %: até a largura do bloco (o logo pode crescer além da caixa dele, que acompanha).
+    const maxW = pctBase ?? node.getBoundingClientRect().width / zoom;
+    const r0 = el.getBoundingClientRect();
+    const w0 = r0.width / zoom;
+    const h0 = r0.height / zoom;
     const saved = block.elStyles?.[path];
     const hadCrop =
       saved?.height !== undefined || saved?.aspectRatio !== undefined;
+    // A imagem aparece com outra proporção que a do arquivo (altura fixa do template com `cover`): a quina mantém a
+    // proporção que ela mostra, senão ela "achatava" ao soltar.
+    const natural = naturalRatio(el);
+    const reshaped =
+      natural > 0 && Math.abs(w0 / Math.max(1, h0) - natural) / natural > 0.03;
     const side = corner.includes("w") ? -1 : 1;
-    const anchor = anchorOf(el);
-    const factor =
-      anchor === "center"
-        ? 2 * side
-        : anchor === "left"
-          ? side === 1
-            ? 1
-            : 0
-          : side === -1
-            ? -1
-            : 0;
-    // Corte só em imagem e vídeo de arquivo; o player de link e a quina só escalam.
-    const crop = !iframe && (mode === "side" || mode === "height" || hadCrop);
+    const { factor, fixed, shifts } = resizeSide(anchorOf(el, true), side);
+    const vertical = mode === "height" || mode === "top";
+    // Corte só em imagem e vídeo de arquivo; o player de link só escala.
+    const crop = !iframe && (mode !== "corner" || hadCrop || reshaped);
+    const base = parseTranslate(saved?.translate);
+    const widthOf = (w: number) =>
+      pctBase ? `${resizeWidth(w, pctBase)}%` : `${Math.round(w)}px`;
     let w = w0;
     let h = h0;
     let moved = false;
+    // `style` de antes (o bloco pode escrever alguns): volta igual ao soltar, e quem manda passa a ser o estilo gravado.
+    const before = [
+      "width",
+      "height",
+      "aspect-ratio",
+      "min-height",
+      "object-fit",
+      "translate",
+    ].map(prop => ({
+      prio: el.style.getPropertyPriority(prop),
+      prop,
+      value: el.style.getPropertyValue(prop),
+    }));
     shapeDrag.current = true;
-    const minW = Math.max(24, maxW * 0.05);
+    const minW = pctBase ? Math.max(24, pctBase * 0.05) : 24;
     // Encaixe: a borda que anda gruda nas bordas e centros por perto e na borda do template (Alt desliga).
-    const r0 = el.getBoundingClientRect();
     const lines = resizeLines(node, el);
-    const edges = widthEdges(r0, anchor, zoom);
+    const edges = widthEdges(r0, fixed, zoom);
+    /** Deslocamento para a borda parada ficar no lugar: em cima (alça de cima) e do lado preso (alça desse lado). */
+    const fromTop =
+      mode === "top" || (mode === "corner" && corner.startsWith("n"));
+    const shift = () => ({
+      x: Math.round(base.x - (shifts && !vertical ? side * -1 * (w - w0) : 0)),
+      y: Math.round(base.y - (fromTop ? h - h0 : 0)),
+    });
+    const moves = fromTop || (shifts && !vertical);
     const move = (ev: globalThis.PointerEvent) => {
       moved = true;
       const dx = (ev.clientX - start.x) / zoom;
       const dy = (ev.clientY - start.y) / zoom;
       let gx: number | undefined;
       let gy: number | undefined;
-      if (mode === "height") {
-        if (iframe) return;
-        h = Math.min(3000, Math.max(24, h0 + dy));
+      if (vertical) {
+        h = Math.min(3000, Math.max(24, mode === "top" ? h0 - dy : h0 + dy));
         if (!ev.altKey) {
-          const sn = snapSize(h, [{ base: r0.top, slope: zoom }], lines.ys);
+          const edge =
+            mode === "top"
+              ? { base: r0.bottom, slope: -zoom }
+              : { base: r0.top, slope: zoom };
+          const sn = snapSize(h, [edge], lines.ys);
           h = Math.min(3000, Math.max(24, sn.size));
           gy = sn.guide;
         }
@@ -2742,11 +2852,11 @@ export function SiteEditor({
           w = Math.min(maxW, Math.max(minW, sn.size));
           gx = sn.guide;
         }
-        if (mode === "corner" && hadCrop) h = h0 * (w / w0);
+        if (mode === "corner") h = h0 * (w / w0);
       }
       showGuides(gx, gy);
       el.dataset.liveSize = "1";
-      el.style.setProperty("width", `${resizeWidth(w, maxW)}%`, "important");
+      el.style.setProperty("width", widthOf(w), "important");
       el.style.setProperty("height", "auto", "important");
       if (crop) {
         el.style.setProperty(
@@ -2757,6 +2867,12 @@ export function SiteEditor({
         el.style.setProperty("min-height", "0", "important");
         el.style.setProperty("object-fit", "cover", "important");
       }
+      if (moves)
+        el.style.setProperty(
+          "translate",
+          formatTranslate(shift()),
+          "important"
+        );
       paintMedia();
       paintSelectionBox();
     };
@@ -2767,35 +2883,39 @@ export function SiteEditor({
       shapeDrag.current = false;
       showGuides();
       showBounds(null);
+      for (const { prio, prop, value } of before) {
+        if (value) el.style.setProperty(prop, value, prio);
+        else el.style.removeProperty(prop);
+      }
+      el.removeAttribute("data-live-size");
       if (!moved) return;
       justDragged.current = true;
       setTimeout(() => {
         justDragged.current = false;
       }, 0);
-      edit(
-        updateElementStyle(
-          siteRef.current,
-          blockId,
-          path,
-          crop
-            ? {
-                aspectRatio: resizeRatio(w, h),
-                height: "auto",
-                objectFit: "cover",
-                width: `${resizeWidth(w, maxW)}%`,
-              }
-            : {
-                aspectRatio: undefined,
-                height: undefined,
-                width: `${resizeWidth(w, maxW)}%`,
-              }
-        ),
-        {
-          id: blockId,
-          key: `el-size:${blockId}:${path}`,
-          label: `${crop ? "Cortou" : "Redimensionou"} · ${labelOf(block.type)}`,
-        }
-      );
+      const patch: Record<string, string | number | undefined> = crop
+        ? {
+            aspectRatio: resizeRatio(w, h),
+            height: "auto",
+            objectFit: "cover",
+            width: widthOf(w),
+          }
+        : {
+            aspectRatio: undefined,
+            // A altura fixa do template (ex.: o logo) voltaria e achataria a imagem: a altura acompanha a largura.
+            height: iframe ? undefined : "auto",
+            width: widthOf(w),
+          };
+      if (moves) {
+        const t = shift();
+        patch.translate =
+          t.x === 0 && t.y === 0 ? undefined : formatTranslate(t);
+      }
+      edit(updateElementStyle(siteRef.current, blockId, path, patch), {
+        id: blockId,
+        key: `el-size:${blockId}:${path}`,
+        label: `${crop ? "Cortou" : "Redimensionou"} · ${labelOf(block.type)}`,
+      });
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -2944,9 +3064,12 @@ export function SiteEditor({
   };
 
   /**
-   * Alças de qualquer item (card, botão, texto, caixa). Lados: largura em % do espaço do item (acompanha a tela);
-   * em cima/embaixo: altura mínima (o conteúdo nunca é cortado); cantos: as duas juntas. A alça de cima cresce para
-   * cima: a base fica no lugar (com deslocamento, que vale em tela larga). Tudo encaixa nas guias (Alt desliga).
+   * Alças de qualquer item (card, botão, texto, caixa). Lados: largura em % do espaço do item (acompanha a tela) — o
+   * texto quebra em mais linhas e cresce para baixo; em cima/embaixo: altura mínima (o conteúdo nunca é cortado; a de
+   * cima cresce para cima, com a base no lugar em tela larga). Cantos: **escala** o item inteiro (`zoom`): o mesmo
+   * formato, com letra, espaçamento e ícones menores ou maiores juntos — e, como é proporção, vale sobre o tamanho que
+   * o template usa em cada aparelho. Tudo encaixa nas guias (Alt desliga). Caixa em volta que acompanha o item (solta
+   * ou absoluta): largura em px (`percentBase`).
    */
   const startBoxResize = (
     blockId: string,
@@ -2960,41 +3083,16 @@ export function SiteEditor({
     const parent = el ? layoutParent(el) : null;
     if (!(node && el && block && start && parent)) return;
     const path = elPath;
-    const cs = getComputedStyle(parent);
-    const maxW =
-      parent.clientWidth -
-      Number.parseFloat(cs.paddingLeft) -
-      Number.parseFloat(cs.paddingRight);
-    if (maxW <= 0) return;
-    const w0 = el.offsetWidth;
-    const h0 = el.offsetHeight;
-    const anchor = anchorOf(el);
     const side = corner.includes("w") ? -1 : 1;
-    const factor =
-      anchor === "center"
-        ? 2 * side
-        : anchor === "left"
-          ? side === 1
-            ? 1
-            : 0
-          : side === -1
-            ? -1
-            : 0;
-    const horizontal = mode === "side" || mode === "corner";
-    const fromTop =
-      mode === "top" || (mode === "corner" && corner.startsWith("n"));
-    const vertical = mode === "height" || mode === "top" || mode === "corner";
+    const scale = mode === "corner";
+    const horizontal = mode === "side" || scale;
+    const fromTop = mode === "top" || (scale && corner.startsWith("n"));
+    const vertical = mode === "height" || mode === "top";
     const inline = getComputedStyle(el).display === "inline";
-    const base = parseTranslate(block.elStyles?.[path]?.translate);
-    const r0 = el.getBoundingClientRect();
-    const lines = resizeLines(node, el);
-    const edges = widthEdges(r0, anchor, zoom);
-    const minW = Math.max(16, maxW * 0.04);
-    let w = w0;
-    let h = h0;
-    let moved = false;
+    const saved = block.elStyles?.[path];
+    const base = parseTranslate(saved?.translate);
     // Valores do `style` de antes (alguns itens têm largura escrita pelo próprio bloco): voltam iguais ao soltar.
-    const before = ["width", "min-height", "translate", "display"].map(
+    const before = ["width", "min-height", "translate", "display", "zoom"].map(
       prop => ({
         prio: el.style.getPropertyPriority(prop),
         prop,
@@ -3002,6 +3100,39 @@ export function SiteEditor({
       })
     );
     if (inline) el.style.setProperty("display", "inline-block", "important");
+    const { factor, fixed, shifts } = resizeSide(anchorOf(el, true), side);
+    const pctBase = percentBase(el, zoom);
+    const maxW = pctBase ?? node.getBoundingClientRect().width / zoom;
+    if (maxW <= 0) {
+      for (const { prio, prop, value } of before)
+        if (value) el.style.setProperty(prop, value, prio);
+        else el.style.removeProperty(prop);
+      return;
+    }
+    // Medidas na tela (px do site, já com o zoom do próprio item); px gravados valem multiplicados por ele (`z0`).
+    const z0 = ownZoom(el);
+    const r0 = el.getBoundingClientRect();
+    const w0 = r0.width / zoom;
+    const h0 = r0.height / zoom;
+    const lines = resizeLines(node, el);
+    const edges = widthEdges(r0, fixed, zoom);
+    const minW = Math.max(16, (pctBase ?? 400) * 0.04);
+    let w = w0;
+    let h = h0;
+    let z = z0;
+    let moved = false;
+    /** Largura gravada para aparecer com `wv` px na tela, com o zoom `zz` do item. */
+    const widthOf = (wv: number, zz: number) =>
+      pctBase ? `${resizeWidth(wv, pctBase)}%` : `${Math.round(wv / zz)}px`;
+    /** Deslocamento gravado (px do item, multiplicados pelo zoom dele) para a base ficar no lugar. */
+    const shift = (zz: number) => ({
+      x: Math.round(
+        (base.x * z0 - (shifts && horizontal ? side * -1 * (w - w0) : 0)) / zz
+      ),
+      y: Math.round((base.y * z0 - (fromTop ? h - h0 : 0)) / zz),
+    });
+    const moves =
+      fromTop || (shifts && horizontal) || (scale && (base.x || base.y));
     el.dataset.liveSize = "1";
     shapeDrag.current = true;
     const move = (ev: globalThis.PointerEvent) => {
@@ -3018,7 +3149,13 @@ export function SiteEditor({
           w = Math.min(maxW, Math.max(minW, sn.size));
           gx = sn.guide;
         }
-        el.style.setProperty("width", `${resizeWidth(w, maxW)}%`, "important");
+        if (scale) {
+          // Mesmo formato: tudo escala junto com a largura (a altura vem junto).
+          z = Math.min(5, Math.max(0.2, z0 * (w / w0)));
+          h = h0 * (w / w0);
+          el.style.setProperty("zoom", String(z), "important");
+        }
+        el.style.setProperty("width", widthOf(w, z), "important");
       }
       if (vertical) {
         const dy = (ev.clientY - start.y) / zoom;
@@ -3032,14 +3169,18 @@ export function SiteEditor({
           h = Math.max(12, sn.size);
           gy = sn.guide;
         }
-        el.style.setProperty("min-height", `${Math.round(h)}px`, "important");
-        if (fromTop)
-          el.style.setProperty(
-            "translate",
-            formatTranslate({ x: base.x, y: base.y - (h - h0) }),
-            "important"
-          );
+        el.style.setProperty(
+          "min-height",
+          `${Math.round(h / z0)}px`,
+          "important"
+        );
       }
+      if (moves)
+        el.style.setProperty(
+          "translate",
+          formatTranslate(shift(z)),
+          "important"
+        );
       showGuides(gx, gy);
       paintMedia();
       paintSelectionBox();
@@ -3061,12 +3202,21 @@ export function SiteEditor({
       setTimeout(() => {
         justDragged.current = false;
       }, 0);
-      const pct = resizeWidth(w, maxW);
       const patch: Record<string, string | number | undefined> = {};
-      if (horizontal) patch.width = pct >= 99.5 ? undefined : `${pct}%`;
-      if (vertical) patch.minHeight = Math.round(h);
-      if (fromTop) {
-        const t = { x: base.x, y: Math.round(base.y - (h - h0)) };
+      if (horizontal) {
+        const value = widthOf(w, z);
+        patch.width =
+          pctBase && resizeWidth(w, pctBase) >= 99.5 && !scale
+            ? undefined
+            : value;
+      }
+      if (scale) {
+        const zr = Math.round(z * 1000) / 1000;
+        patch.zoom = Math.abs(zr - 1) < 0.005 ? undefined : zr;
+      }
+      if (vertical) patch.minHeight = Math.round(h / z0);
+      if (moves) {
+        const t = shift(z);
         patch.translate =
           t.x === 0 && t.y === 0 ? undefined : formatTranslate(t);
       }
@@ -3074,7 +3224,7 @@ export function SiteEditor({
       edit(updateElementStyle(siteRef.current, blockId, path, patch), {
         id: blockId,
         key: `box-size:${blockId}:${path}`,
-        label: `Tamanho · ${labelOf(block.type)}`,
+        label: `${scale ? "Escala" : "Tamanho"} · ${labelOf(block.type)}`,
       });
     };
     window.addEventListener("pointermove", move);
@@ -3096,7 +3246,12 @@ export function SiteEditor({
       startBoxResize(blockId, mode, corner);
       return;
     }
-    if (mode === "top") return;
+    if (mode === "top") {
+      // Alça de cima das imagens e vídeos (a dos itens foi acima); formas, blocos e mídia de post não têm.
+      if (mediaBoxRef.current?.dataset.kind === "el" && elPath)
+        startElementResize(blockId, mode, corner);
+      return;
+    }
     if (findBlock(siteRef.current, blockId)?.type.startsWith("shape")) {
       startShapeResize(blockId, mode, corner);
       return;

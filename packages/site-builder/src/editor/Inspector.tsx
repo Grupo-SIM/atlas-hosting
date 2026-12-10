@@ -2265,11 +2265,39 @@ export function Inspector({
               </div>
             );
           })}
+          {elPath ? (
+            <div className="sbe-line">
+              <span>Escala</span>
+              <input
+                max={300}
+                min={20}
+                onChange={e => {
+                  const z = Number(e.target.value) / 100;
+                  onStyle({ zoom: z === 1 ? "" : z }, "Escala");
+                }}
+                type="range"
+                value={Math.round((Number(st.zoom) || 1) * 100)}
+              />
+              <span className="sbe-num">
+                {Math.round((Number(st.zoom) || 1) * 100)}%
+              </span>
+              <button
+                className="sbe-ibtn"
+                disabled={st.zoom === undefined}
+                onClick={() => onStyle({ zoom: "" }, "Escala")}
+                title="Tamanho do template (100%)"
+                type="button"
+              >
+                <Icon name="x" size={12} />
+              </button>
+            </div>
+          ) : null}
           <Tip
             items={[
               "Número = pixels; também aceita %, rem…",
               "Deixe um dos dois em auto para não deformar a imagem.",
-              "No canvas, as alças nas bordas e nos cantos também mudam o tamanho.",
+              "No canvas: lados mudam a largura (o texto quebra em mais linhas), em cima e embaixo a altura, e os cantos a escala.",
+              "Escala: o item inteiro (letra, espaçamento, ícones) fica menor ou maior no mesmo formato, em proporção ao tamanho de cada aparelho.",
             ]}
           />
         </Section>

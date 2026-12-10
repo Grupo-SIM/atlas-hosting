@@ -41,6 +41,8 @@ export const BLOCK_STYLE_KEYS = [
   "translate",
   "width",
   "zIndex",
+  // Escala do item inteiro (quina das alças): letra, espaçamento e ícones juntos, sobre o tamanho de cada aparelho.
+  "zoom",
 ] as const;
 
 export type BlockStyleKey = (typeof BLOCK_STYLE_KEYS)[number];
@@ -96,6 +98,7 @@ const UNITLESS = new Set([
   "fontWeight",
   "order",
   "zIndex",
+  "zoom",
 ]);
 
 /** O valor é um degradê CSS (`linear-gradient(…)`, `radial-gradient(…)`…). */
