@@ -1023,6 +1023,10 @@ export const editorCss = `
 
 /* ---------- Modo manutenção: switch no topo (cinza desligado, azul ligado), modal com prévia e aviso azul ---------- */
 .sbe-maint{display:flex;flex-shrink:0;align-items:center;gap:2px}
+.sbe .sbe-sync{display:flex;flex-shrink:0;align-items:center;gap:7px;padding:6px 13px 6px 11px;border:1px solid var(--field);border-radius:999px;background:#fff;color:var(--ink);font-size:13px;font-weight:500;white-space:nowrap}
+.sbe .sbe-sync:hover:not(:disabled){background:var(--chip)}
+.sbe .sbe-sync:disabled{color:var(--mute);cursor:progress}
+.sbe-spin{animation:sbe-spin 1s linear infinite}
 .sbe .sbe-mswitch{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 6px;border:1px solid var(--field);border-radius:999px;background:#fff;color:var(--ink);font-size:13px;font-weight:500;white-space:nowrap}
 .sbe-mswitch .track{flex:none;display:flex;width:36px;height:20px;padding:2px;border-radius:999px;background:#c5c9d0;transition:background-color .18s}
 .sbe-mswitch .track span{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .18s}
