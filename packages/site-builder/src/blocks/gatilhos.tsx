@@ -242,6 +242,7 @@ const gmHero = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       { key: "title", kind: "text", label: "Título: parte inicial (ciano)" },
       { key: "highlight", kind: "text", label: "Título: destaque (branco)" },

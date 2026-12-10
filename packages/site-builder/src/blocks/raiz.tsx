@@ -1053,6 +1053,7 @@ const mrVsl = defineBlock(
     video: str(),
   }),
   {
+    autoVideo: { url: "video" },
     fields: [
       bgField,
       { key: "title", kind: "text", label: "Título" },

@@ -201,6 +201,7 @@ const svHowWeWork = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       { key: "eyebrow", kind: "text", label: "Rótulo" },
       { key: "title", kind: "text", label: "Título" },

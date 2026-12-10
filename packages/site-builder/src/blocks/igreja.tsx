@@ -224,8 +224,11 @@ const cvHero = defineBlock(
     ratings: flag("no"),
     thumb: str(),
     videoLabel: str("Assistir à mensagem de boas-vindas"),
+    /** Vídeo do canal com o automático ligado; vazio = o vídeo de boas-vindas do tema. */
+    videoUrl: str(),
   }),
   {
+    autoVideo: { cover: "thumb", url: "videoUrl" },
     fields: [
       { key: "logo", kind: "image", label: "Logo horizontal (~330 × 60px)" },
       {
@@ -269,7 +272,7 @@ const cvHero = defineBlock(
     label: "Hero com foto em recorte (Comunidade Viva)",
     render: (p, ctx) => {
       const name = churchName(ctx);
-      const video = th(ctx, "welcomeVideo");
+      const video = p.videoUrl || th(ctx, "welcomeVideo");
       const podcast = th(ctx, "podcastUrl");
       const stores = hasStores(ctx);
       const rates =
@@ -365,9 +368,12 @@ const cvExplore = defineBlock(
     title: str("Explore mais conteúdo."),
     videoImage: str(),
     videoLabel: str("Assistir à mensagem de boas-vindas"),
+    /** Vídeo do canal com o automático ligado; vazio = o vídeo de boas-vindas do tema. */
+    videoUrl: str(),
     watermark: str("VIVA"),
   }),
   {
+    autoVideo: { cover: "videoImage", url: "videoUrl" },
     fields: [
       { key: "title", kind: "text", label: "Título" },
       {
@@ -415,7 +421,7 @@ const cvExplore = defineBlock(
     render: (p, ctx) => {
       const hidden = splitList(p.hideOn).map(s => s.replace(/^\/+|\/+$/g, ""));
       if (ctx.mode === "view" && hidden.includes(slugOf(ctx))) return null;
-      const video = th(ctx, "welcomeVideo");
+      const video = p.videoUrl || th(ctx, "welcomeVideo");
       return (
         <section className="cv-explore">
           <div aria-hidden="true" className="cv-wm">

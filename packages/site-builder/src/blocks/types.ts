@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { z } from "zod";
 import type { Block, Category, Post, Site } from "../model/index.js";
 import type { SiteMetrics } from "../renderer/metrics.js";
+import type { AutoVideoSpec } from "./auto-videos.js";
 
 export interface RenderContext {
   /** Bloco sendo desenhado (o renderer põe em cada um): identifica os espaços de anúncio dele (`adSpotId`). */
@@ -111,6 +112,11 @@ export type RenderFn<P> = (
 export interface BlockDefinition {
   /** Âncora que o bloco ganha ao ser inserido, se o site ainda não tiver uma igual (links `#…` já funcionam). */
   anchor?: string;
+  /**
+   * Vídeo automático do canal do YouTube (como o "Vídeos em alta"): onde o vídeo do canal entra. O schema, os campos
+   * e o render já vêm com o automático; o editor e a publicação buscam os vídeos (ver `blocks/auto-videos.ts`).
+   */
+  autoVideo?: AutoVideoSpec;
   defaults: Record<string, unknown>;
   /**
    * Ao mudar um campo no painel: props a gravar junto (ex.: ao desligar "Usar as categorias do site", copiar as
@@ -157,6 +163,8 @@ export interface ItemPosts {
 export interface BlockSpec<S extends z.ZodTypeAny> {
   /** Ver `BlockDefinition.anchor`. */
   anchor?: string;
+  /** Ver `BlockDefinition.autoVideo`. */
+  autoVideo?: AutoVideoSpec;
   /** Ver `BlockDefinition.derive`. */
   derive?: BlockDefinition["derive"];
   fields: FieldDef[];

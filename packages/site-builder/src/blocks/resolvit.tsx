@@ -205,6 +205,7 @@ const rvPain = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       { key: "title1", kind: "text", label: "Faixa — linha 1" },
       { key: "title2", kind: "text", label: "Faixa — linha 2 (azul)" },

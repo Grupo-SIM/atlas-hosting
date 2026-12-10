@@ -798,6 +798,7 @@ const svProjects = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       { key: "title1", kind: "text", label: "Título — 1ª linha" },
       { key: "title2", kind: "text", label: "Título — 2ª linha" },

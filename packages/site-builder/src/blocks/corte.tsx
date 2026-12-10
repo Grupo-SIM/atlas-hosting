@@ -236,6 +236,7 @@ const acHero = defineBlock(
     ...veilSchema({ color: "#002715", opacity: 100 }),
   }),
   {
+    autoVideo: { cover: "poster", url: "videoUrl" },
     fields: [
       { key: "title", kind: "text", label: "Título (h1)" },
       { key: "subtitle", kind: "text", label: "Subtítulo (h2)" },
@@ -478,6 +479,7 @@ const acVideo = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { cover: "cover", url: "videoUrl" },
     fields: [
       { key: "title", kind: "text", label: "Título (verde)" },
       {

@@ -694,6 +694,7 @@ const cmPlatform = defineBlock(
 const cmVideo = defineBlock(
   z.object({ ornament: str(), title: str(), videoUrl: str() }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       { key: "ornament", kind: "image", label: "Ícone entre as linhas" },
       titleField,

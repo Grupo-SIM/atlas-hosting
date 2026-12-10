@@ -258,6 +258,20 @@ A regra pura fica em `blocks/hub-videos.ts` (`hubVideoList`, `hubFeedStale`, `vi
 pelo `FieldInput` com `values`/`onProp`). Automático por página: `editor/hub-videos-places.ts`, na aba Automático do botão
 "Vídeos".
 
+**Vídeo automático em qualquer bloco de vídeo** (`blocks/auto-videos.ts`): o bloco declara `autoVideo` no `defineBlock`
+— `{ url, cover? }` (um vídeo: a prop do link recebe o mais recente do canal, `cover` a capa dele) ou `{ list, item, max }`
+(lista: até `count` vídeos, cada um montado por `item`). O `defineBlock` estende o schema com `AUTO_VIDEO_SHAPE` (as
+mesmas props do "Vídeos em alta": `auto`, `channel`, `count`, `feed`, `kind`), põe no topo os campos fixos (switch,
+canal e o modal "Mais detalhes", `autoVideoFields`), esconde o campo manual e o da capa com o automático ligado
+(`showWhen`, se o campo ainda não tem um) e troca as props no render (`withAutoVideos`, que passa pelo schema de novo para
+os itens da lista ganharem os padrões). Sem vídeo guardado do mesmo canal e tipo, vale o manual. `hasAutoVideos(type)`
+(`blocks/registry.ts`) junta o `hubVideos` e os blocos com `autoVideo`: é o que o editor (efeito que busca pelo
+`onLoadVideos`), a publicação (`withFreshHubVideos`) e a aba Automático do botão "Vídeos" (`hubVideosPlaces`) percorrem;
+guardam até `AUTO_FEED_MAX` (12). Na Igreja (`cvHero`, `cvExplore`) o manual é o vídeo de boas-vindas do tema: o bloco só
+tem `videoUrl` para o automático. Bloco de vídeo novo: declare `autoVideo` e ponha o tipo em `VIDEO_BLOCKS` do
+`auto-videos.test.ts` (o teste renderiza cada um no template e confere o vídeo do canal). TikTok e Instagram não entram no
+automático (precisam de conexão com a conta, como no "Vídeos curtos"): ficam no link colado à mão.
+
 **Novo post** (`editor/PostModal.tsx` + regras em `editor/post-draft.ts`): o modal é um navegador do site. A prévia
 (`SiteRenderer` em modo `edit`, igual ao canvas, `frameQueries`, sem `FxRuntime`) começa na página aberta no editor
 (`currentPath`); os cliques nela não navegam o editor: aba do menu troca a página da prévia (o seletor de aba

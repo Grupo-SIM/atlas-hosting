@@ -1203,6 +1203,7 @@ const kitVideoList = defineBlock(
     whatsapp: str(),
   }),
   {
+    autoVideo: { cover: "poster", url: "video" },
     fields: [
       {
         help: "Envie o vídeo ou cole o link (YouTube, Shorts, Instagram, TikTok ou arquivo .mp4). O quadro é feito para vídeo em pé, mas aceita deitado.",

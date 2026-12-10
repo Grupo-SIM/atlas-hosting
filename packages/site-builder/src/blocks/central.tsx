@@ -240,6 +240,7 @@ const ctHero = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       { key: "title", kind: "text", label: "Título" },
       {

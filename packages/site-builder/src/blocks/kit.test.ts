@@ -46,9 +46,18 @@ describe("catálogo de elementos prontos", () => {
 
   test("todo texto, link e imagem do bloco é campo do painel", () => {
     for (const def of kitBlocks) {
-      const keys = new Set(def.fields.map(f => f.key));
-      for (const key of Object.keys(def.defaults))
+      // Campos de um modal ("Mais detalhes") também são do painel.
+      const keys = new Set(
+        def.fields.flatMap(f => [
+          f.key,
+          ...(f.kind === "modal" ? (f.itemFields ?? []).map(i => i.key) : []),
+        ])
+      );
+      for (const key of Object.keys(def.defaults)) {
+        // Os vídeos guardados do canal (vídeo automático) não são campo: o editor busca.
+        if (def.autoVideo && key === "feed") continue;
         expect(keys.has(key)).toBe(true);
+      }
     }
   });
 

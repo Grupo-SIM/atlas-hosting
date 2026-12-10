@@ -9,6 +9,10 @@ export {
   runAiTool,
 } from "./ai/index.js";
 export {
+  AUTO_FEED_MAX,
+  autoFeedItems,
+} from "./blocks/auto-videos.js";
+export {
   CHANNEL_PAGE_SIZE,
   CHANNEL_VIDEO_KINDS,
   type ChannelVideo,
@@ -51,6 +55,7 @@ export {
 export {
   createBlock,
   getBlockDefinition,
+  hasAutoVideos,
   listBlockDefinitions,
   newBlockId,
 } from "./blocks/registry.js";

@@ -1,4 +1,10 @@
-import { type Block, isChannelVideoKind, type Site } from "@repo/site-builder";
+import {
+  AUTO_FEED_MAX,
+  type Block,
+  hasAutoVideos,
+  isChannelVideoKind,
+  type Site,
+} from "@repo/site-builder";
 import { fetchChannelVideos } from "./youtube";
 
 function* everyBlock(site: Site): Generator<Block> {
@@ -20,8 +26,8 @@ function* everyBlock(site: Site): Generator<Block> {
 }
 
 /**
- * Antes de publicar: busca de novo os últimos vídeos, Shorts ou lives dos blocos "Vídeos em alta" no automático, para
- * o site no ar sair com os mais recentes. Falha ao buscar mantém o que já estava (nunca derruba a publicação).
+ * Antes de publicar: busca de novo os últimos vídeos, Shorts ou lives dos blocos de vídeo no automático ("Vídeos em
+ * alta" e os blocos de vídeo de qualquer template), para o site no ar sair com os mais recentes. Falha ao buscar mantém o que já estava (nunca derruba a publicação).
  */
 export async function withFreshHubVideos(
   site: Site,
@@ -31,7 +37,7 @@ export async function withFreshHubVideos(
   const next = structuredClone(site);
   const cache = new Map<string, ReturnType<typeof fetchVideos>>();
   for (const block of everyBlock(next)) {
-    if (block.type !== "hubVideos" || block.props.auto !== "yes") continue;
+    if (!hasAutoVideos(block.type) || block.props.auto !== "yes") continue;
     const id = (block.props.channel as { id?: string } | undefined)?.id ?? "";
     const kind = String(block.props.kind ?? "videos");
     if (!(id && isChannelVideoKind(kind))) continue;
@@ -40,7 +46,7 @@ export async function withFreshHubVideos(
     try {
       const page = await (cache.get(key) as ReturnType<typeof fetchVideos>);
       const items = page.items
-        .slice(0, 6)
+        .slice(0, AUTO_FEED_MAX)
         .map(v => ({ image: v.image, title: v.title, url: v.url }));
       if (items.length)
         block.props = {
@@ -48,7 +54,7 @@ export async function withFreshHubVideos(
           feed: { at: new Date(now).toISOString(), channel: id, items, kind },
         };
     } catch (error) {
-      console.warn("[vídeos em alta] não atualizou antes de publicar:", error);
+      console.warn("[vídeos do canal] não atualizou antes de publicar:", error);
     }
   }
   return next;

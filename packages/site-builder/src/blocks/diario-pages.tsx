@@ -310,6 +310,12 @@ const ddSidebar = defineBlock(
     vlogTitle: str("Último vlog"),
   }),
   {
+    autoVideo: {
+      item: v => ({ thumb: v.image, title: v.title, url: v.url }),
+      label: "Último vlog automático (do canal do YouTube)",
+      list: "videos",
+      max: 12,
+    },
     fields: [
       {
         key: "aboutTitle",

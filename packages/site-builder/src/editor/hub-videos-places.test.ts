@@ -44,9 +44,10 @@ const site = (): Site =>
 
 describe("Vídeos em alta por página", () => {
   test("lista cada página com o seu modo", () => {
+    const label = "Vídeos em alta (destaque + lista)";
     expect(hubVideosPlaces(site())).toEqual([
-      { auto: false, blockId: "a", channel: "", where: "Portal" },
-      { auto: true, blockId: "b", channel: "TV", where: "TV" },
+      { auto: false, blockId: "a", channel: "", label, where: "Portal" },
+      { auto: true, blockId: "b", channel: "TV", label, where: "TV" },
     ]);
   });
 
@@ -63,5 +64,21 @@ describe("Vídeos em alta por página", () => {
     expect(hubVideosPlaces(one).map(p => p.auto)).toEqual([true, true]);
     const off = setHubVideosAuto(one, [], false);
     expect(hubVideosPlaces(off).map(p => p.auto)).toEqual([false, false]);
+  });
+});
+
+describe("Blocos de vídeo de qualquer template", () => {
+  test("entram na lista e ligam juntos; bloco sem vídeo fica de fora", () => {
+    const s = site();
+    s.pages[0]?.blocks.push(
+      { id: "v", props: {}, type: "olVideo" },
+      { id: "t", props: {}, type: "text" }
+    );
+    const places = hubVideosPlaces(s);
+    expect(places.map(p => p.blockId)).toEqual(["a", "v", "b"]);
+    expect(places[1]?.label).toBe("Vídeo com capa (O Outro Lado da Internet)");
+    const on = setHubVideosAuto(s, [], true, channel);
+    expect(hubVideosPlaces(on).every(p => p.auto)).toBe(true);
+    expect(hubVideosPlaces(on)[1]?.channel).toBe("Canal do site");
   });
 });

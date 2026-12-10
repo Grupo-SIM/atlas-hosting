@@ -442,6 +442,7 @@ const olVideo = defineBlock(
     videoUrl: str("https://player.vimeo.com/video/830588189"),
   }),
   {
+    autoVideo: { cover: "poster", url: "videoUrl" },
     fields: [
       ...screenFields(),
       { key: "poster", kind: "image", label: "Capa do vídeo" },

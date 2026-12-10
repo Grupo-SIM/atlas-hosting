@@ -94,6 +94,7 @@ const cvStory = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       { key: "lead", kind: "text", label: "Frase de abertura (centralizada)" },
       {

@@ -613,6 +613,7 @@ const cpSteps = defineBlock(
 /* ───────────────────────── vídeo ───────────────────────── */
 
 const cpVideo = defineBlock(z.object({ title: str(), videoUrl: str() }), {
+  autoVideo: { url: "videoUrl" },
   fields: [
     titleField,
     {

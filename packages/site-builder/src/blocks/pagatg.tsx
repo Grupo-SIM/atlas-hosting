@@ -157,6 +157,7 @@ const pgHero = defineBlock(
     }),
   }),
   {
+    autoVideo: { cover: "poster", url: "video" },
     fields: [
       { key: "title", kind: "text", label: "Título" },
       { key: "highlight", kind: "text", label: "Trecho vazado do título" },

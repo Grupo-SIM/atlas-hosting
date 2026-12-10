@@ -464,6 +464,7 @@ const mkVideo = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { cover: "image", url: "videoUrl" },
     fields: [
       { key: "image", kind: "image", label: "Imagem de capa" },
       {

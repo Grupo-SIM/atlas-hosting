@@ -287,6 +287,11 @@ const siVideoCarousel = defineBlock(
     ratio: z.enum(["16:9", "9:16"]).default("16:9").catch("16:9"),
   }),
   {
+    autoVideo: {
+      item: v => ({ thumb: v.image, title: v.title, video: v.url }),
+      list: "items",
+      max: 12,
+    },
     fields: [
       ...carBaseFields,
       {

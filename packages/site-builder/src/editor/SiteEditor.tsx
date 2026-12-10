@@ -18,6 +18,7 @@ import {
   type SpotShape,
   withAdShape,
 } from "../blocks/ads.js";
+import { AUTO_FEED_MAX } from "../blocks/auto-videos.js";
 import { isChannelVideoKind } from "../blocks/channel-videos.js";
 import { postPath, visiblePosts } from "../blocks/helpers.js";
 import { hubFeedStale } from "../blocks/hub-videos.js";
@@ -26,7 +27,7 @@ import {
   widgetsKey,
   widgetsStale,
 } from "../blocks/hub-widgets.js";
-import { getBlockDefinition } from "../blocks/registry.js";
+import { getBlockDefinition, hasAutoVideos } from "../blocks/registry.js";
 import {
   SHORT_FEED_TTL_MS,
   type ShortFeedItem,
@@ -1929,10 +1930,10 @@ export function SiteEditor({
     }
   }, [site, edit, flash]);
 
-  // "Vídeos em alta" no automático: os últimos vídeos, Shorts ou lives do canal (mesmo carregador do botão "Vídeos"),
-  // quando o canal ou o tipo muda ou o guardado tem mais de 6 h. O bloco guarda um tipo por vez, então o editor lembra
-  // o que já buscou de cada canal e tipo (`hubCache`): alternar Vídeos → Lives → Shorts → Vídeos é na hora, sem buscar
-  // de novo. Resposta que chega depois de o bloco mudar de canal ou tipo não é gravada. Erro: não tenta de novo sozinho.
+  // Blocos de vídeo no automático ("Vídeos em alta" e todo bloco com `autoVideo`): os últimos vídeos, Shorts ou lives
+  // do canal (mesmo carregador do botão "Vídeos"), quando o canal ou o tipo muda ou o guardado tem mais de 6 h. O bloco
+  // guarda um tipo por vez, então o editor lembra o que já buscou de cada canal e tipo (`hubCache`): alternar Vídeos →
+  // Lives → Shorts → Vídeos é na hora, sem buscar de novo. Resposta que chega depois de o bloco mudar de canal ou tipo não é gravada. Erro: não tenta de novo sozinho.
   const onLoadVideosRef = useRef(onLoadVideos);
   onLoadVideosRef.current = onLoadVideos;
   const hubCache = useRef(
@@ -1950,7 +1951,7 @@ export function SiteEditor({
       blocks.flatMap(b => [b, ...walk(b.children ?? [])]);
     for (const [, blocks] of allRoots(site)) {
       for (const b of walk(blocks)) {
-        if (b.type !== "hubVideos" || b.props.auto !== "yes") continue;
+        if (!hasAutoVideos(b.type) || b.props.auto !== "yes") continue;
         const id = (b.props.channel as { id?: string } | undefined)?.id ?? "";
         const kind = String(b.props.kind ?? "videos");
         if (
@@ -1988,7 +1989,7 @@ export function SiteEditor({
             {
               id: b.id,
               key: `hub-feed:${b.id}`,
-              label: "Vídeos em alta · últimos vídeos do canal",
+              label: `${getBlockDefinition(b.type)?.label ?? "Vídeos"} · últimos vídeos do canal`,
             }
           );
         };
@@ -2006,7 +2007,7 @@ export function SiteEditor({
         load(id, kind)
           .then(page => {
             const items = page.items
-              .slice(0, 6)
+              .slice(0, AUTO_FEED_MAX)
               .map(v => ({ image: v.image, title: v.title, url: v.url }));
             const at = Date.now();
             hubCache.current.set(source, { at, items });

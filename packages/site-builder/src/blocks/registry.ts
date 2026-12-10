@@ -9,6 +9,13 @@ export const getBlockDefinition = (type: string): BlockDefinition | undefined =>
 
 export const listBlockDefinitions = (): BlockDefinition[] => blockDefinitions;
 
+/**
+ * Bloco que mostra vídeos do canal do YouTube no automático (o editor e a publicação buscam os vídeos): o "Vídeos em
+ * alta" do Portal e todo bloco com `autoVideo`.
+ */
+export const hasAutoVideos = (type: string): boolean =>
+  type === "hubVideos" || Boolean(byType.get(type)?.autoVideo);
+
 let counter = 0;
 export const newBlockId = () =>
   `b_${Date.now().toString(36)}${(counter++).toString(36)}`;

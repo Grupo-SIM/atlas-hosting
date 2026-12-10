@@ -69,15 +69,18 @@ export function VideoBotPanel({
   const save = (next: VideoBot, label: string) =>
     onApply(writeVideoBot(site, next), label);
 
-  // "Vídeos em alta" de cada página: automático ou manual, uma a uma ou todas de uma vez.
+  // Blocos de vídeo de cada página ("Vídeos em alta" e os de qualquer template): automático ou manual, um a um ou
+  // todos de uma vez.
   const hubs = hubVideosPlaces(site);
-  const setHubs = (ids: string[], on: boolean) =>
+  const setHubs = (ids: string[], on: boolean) => {
+    const one = hubs.find(h => h.blockId === ids[0]);
     onApply(
       setHubVideosAuto(site, ids, on, readVideoChannel(site.theme)),
-      ids.length
-        ? `Vídeos em alta · ${on ? "automático" : "manual"}`
-        : `Vídeos em alta · todas ${on ? "automáticas" : "manuais"}`
+      one && ids.length === 1
+        ? `${one.label} · ${on ? "automático" : "manual"}`
+        : `Blocos de vídeo · todos ${on ? "automáticos" : "manuais"}`
     );
+  };
   const patchRule = (id: string, patch: Partial<VideoBotRule>, label: string) =>
     save(
       {
@@ -261,11 +264,12 @@ export function VideoBotPanel({
 
         {hubs.length ? (
           <section className="sbe-vd-hubs">
-            <b className="sbe-vd-h">“Vídeos em alta” das páginas</b>
+            <b className="sbe-vd-h">Blocos de vídeo das páginas</b>
             <Tip
               items={[
-                "Cada página escolhe: automático (os últimos vídeos do canal entram sozinhos) ou manual (os links que você colou).",
-                "Os detalhes de cada uma (canal, vídeos, Shorts ou lives) ficam no painel da direita, com o bloco selecionado.",
+                "Cada bloco de vídeo escolhe: automático (os últimos vídeos do canal do YouTube entram sozinhos) ou manual (os links que você colou).",
+                "Ao ligar um bloco sem canal, ele usa o canal do site (o da aba Colocar agora).",
+                "Os detalhes de cada um (canal, vídeos, Shorts ou lives) ficam no painel da direita, com o bloco selecionado.",
               ]}
             />
             <div className="sbe-row">
@@ -274,14 +278,14 @@ export function VideoBotPanel({
                 onClick={() => setHubs([], true)}
                 type="button"
               >
-                Todas automáticas
+                Todos automáticos
               </button>
               <button
                 className="sbe-btn"
                 onClick={() => setHubs([], false)}
                 type="button"
               >
-                Todas manuais
+                Todos manuais
               </button>
             </div>
             <ul>
@@ -289,6 +293,7 @@ export function VideoBotPanel({
                 <li key={h.blockId}>
                   <span>
                     <b>{h.where}</b>
+                    <small>{h.label}</small>
                     <small>
                       {h.auto
                         ? h.channel

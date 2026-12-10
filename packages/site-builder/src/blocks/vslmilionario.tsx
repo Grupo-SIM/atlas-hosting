@@ -415,6 +415,7 @@ const vmMethod = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { cover: "poster", url: "videoUrl" },
     fields: [
       ...headFields,
       {

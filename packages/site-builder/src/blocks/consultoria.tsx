@@ -281,6 +281,7 @@ const cfHero = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       {
         key: "title",

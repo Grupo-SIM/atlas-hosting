@@ -1,12 +1,15 @@
+import { getBlockDefinition, hasAutoVideos } from "../blocks/registry.js";
 import type { Block, Site } from "../model/index.js";
 import { allRoots, rootLabel, updateBlockProps } from "./tree.js";
 
-/** Um bloco "Vídeos em alta" do site: onde está e se está no automático. */
+/** Um bloco de vídeo que pode puxar do canal ("Vídeos em alta" ou bloco com `autoVideo`): onde está e se está no automático. */
 export interface HubVideosPlace {
   auto: boolean;
   blockId: string;
   /** Nome do canal do bloco (vazio = ainda sem canal). */
   channel: string;
+  /** Nome do bloco ("Vídeos em alta (destaque + lista)", "Vídeo com capa"…). */
+  label: string;
   /** Página (ou parte do site) onde o bloco está. */
   where: string;
 }
@@ -14,11 +17,11 @@ export interface HubVideosPlace {
 const walk = (blocks: Block[]): Block[] =>
   blocks.flatMap(b => [b, ...walk(b.children ?? [])]);
 
-/** Todos os "Vídeos em alta" do site, na ordem das páginas (botão Vídeos → Automático). */
+/** Todos os blocos de vídeo do site que podem puxar do canal, na ordem das páginas (botão Vídeos → Automático). */
 export function hubVideosPlaces(site: Site): HubVideosPlace[] {
   return allRoots(site).flatMap(([key, blocks]) =>
     walk(blocks)
-      .filter(b => b.type === "hubVideos")
+      .filter(b => hasAutoVideos(b.type))
       .map(b => {
         const channel = (b.props.channel ?? {}) as {
           input?: string;
@@ -28,6 +31,7 @@ export function hubVideosPlaces(site: Site): HubVideosPlace[] {
           auto: b.props.auto === "yes",
           blockId: b.id,
           channel: channel.name || channel.input || "",
+          label: getBlockDefinition(b.type)?.label ?? b.type,
           where: rootLabel(site, key),
         };
       })
@@ -35,7 +39,7 @@ export function hubVideosPlaces(site: Site): HubVideosPlace[] {
 }
 
 /**
- * Liga ou desliga o automático dos "Vídeos em alta" escolhidos (`ids`; vazio = todos). Ao ligar um bloco sem canal,
+ * Liga ou desliga o automático dos blocos de vídeo escolhidos (`ids`; vazio = todos). Ao ligar um bloco sem canal,
  * ele usa o canal do site (`channel`, o do botão "Vídeos"), se houver.
  */
 export function setHubVideosAuto(

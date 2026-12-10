@@ -1091,6 +1091,11 @@ const videoGrid = defineBlock(
     videos: z.array(z.object({ title: str(), youtubeId: str() })).default([]),
   }),
   {
+    autoVideo: {
+      item: v => ({ title: v.title, youtubeId: v.url }),
+      list: "videos",
+      max: 12,
+    },
     fields: [
       { key: "title", kind: "text", label: "Título" },
       {

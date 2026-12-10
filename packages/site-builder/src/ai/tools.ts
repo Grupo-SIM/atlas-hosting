@@ -5,6 +5,10 @@ import {
   listBlockDefinitions,
 } from "../blocks/registry.js";
 import {
+  hubVideosPlaces,
+  setHubVideosAuto,
+} from "../editor/hub-videos-places.js";
+import {
   addCategory,
   addPage,
   addPost,
@@ -37,6 +41,7 @@ import {
   updateElementStyle,
   withGeneralStyle,
 } from "../editor/tree.js";
+import { readVideoChannel } from "../editor/video-bot.js";
 import {
   placeVideo,
   type VideoPlace,
@@ -296,9 +301,27 @@ export const AI_TOOLS: AiToolDef[] = [
   },
   {
     description:
-      'Onde um vídeo pode entrar (botão "Vídeos" do editor): destinos de post (abas), blocos "Vídeos curtos" e espaços de anúncio, com os ids para colocar_video.',
+      'Onde um vídeo pode entrar (botão "Vídeos" do editor): destinos de post (abas), blocos "Vídeos curtos" e espaços de anúncio, com os ids para colocar_video; e os blocos de vídeo das páginas (blocos_de_video: "Vídeos em alta" e os blocos de vídeo de qualquer template), com o modo de cada um, para video_automatico.',
     inputSchema: obj(""),
     name: "lugares_de_video",
+  },
+  {
+    description:
+      'Liga ou desliga o vídeo automático (o mais recente do canal do YouTube; nas listas, os últimos) dos blocos de vídeo — "Vídeos em alta" e os blocos de vídeo de qualquer template. Sem ids = todos. Ao ligar, bloco sem canal usa o canal do site (o do botão "Vídeos"); sem canal nenhum, o bloco continua mostrando o vídeo colado até o usuário escolher o canal (botão "Vídeos" ou o campo "Canal do YouTube" no painel do bloco). Vídeos, Shorts ou lives e quantos mostrar: props kind ("videos" | "shorts" | "lives") e count via editar_bloco. TikTok e Instagram não entram no automático.',
+    inputSchema: obj(
+      "",
+      {
+        ids: {
+          description:
+            "Ids dos blocos (de lugares_de_video → blocos_de_video). Vazio = todos.",
+          items: { type: "string" },
+          type: "array",
+        },
+        ligar: bool("true liga o automático, false volta ao vídeo colado."),
+      },
+      ["ligar"]
+    ),
+    name: "video_automatico",
   },
   {
     description:
@@ -938,6 +961,13 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
       const o = videoPlaceOptions(site);
       return read({
         anuncios: o.ads,
+        blocos_de_video: hubVideosPlaces(site).map(x => ({
+          automatico: x.auto,
+          canal: x.channel,
+          id: x.blockId,
+          nome: x.label,
+          onde: x.where,
+        })),
         manchete: o.front,
         post: o.posts,
         videos_curtos: o.shorts.map(x => ({
@@ -946,6 +976,36 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
           puxa_do_canal: x.auto,
         })),
       });
+    }
+
+    case "video_automatico": {
+      const on = input.ligar === true;
+      const ids = Array.isArray(input.ids) ? input.ids.map(String) : [];
+      const places = hubVideosPlaces(site);
+      if (!places.length) throw new ToolError("O site não tem bloco de vídeo.");
+      const missing = ids.filter(id => !places.some(p => p.blockId === id));
+      if (missing.length)
+        throw new ToolError(
+          `Bloco de vídeo não encontrado: ${missing.join(", ")}. Veja os ids em lugares_de_video (blocos_de_video).`
+        );
+      const next = setHubVideosAuto(
+        site,
+        ids,
+        on,
+        readVideoChannel(site.theme)
+      );
+      const touched = hubVideosPlaces(next).filter(
+        p => !ids.length || ids.includes(p.blockId)
+      );
+      return done(
+        next,
+        on ? "Ligou o vídeo automático" : "Desligou o vídeo automático",
+        on
+          ? {
+              sem_canal: touched.filter(p => !p.channel).map(p => p.blockId),
+            }
+          : "ok"
+      );
     }
 
     case "colocar_video": {

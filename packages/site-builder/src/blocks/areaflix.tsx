@@ -285,6 +285,7 @@ const afVideoSplit = defineBlock(
     videoUrl: str(),
   }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       { key: "title", kind: "textarea", label: "Título" },
       { key: "text", kind: "textarea", label: "Texto" },

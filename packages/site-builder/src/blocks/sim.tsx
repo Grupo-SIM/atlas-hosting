@@ -199,6 +199,7 @@ const siHero = defineBlock(
     texturePosition: int(-600, 600, -223),
   }),
   {
+    autoVideo: { url: "videoUrl" },
     fields: [
       { key: "badge", kind: "text", label: "Selo (texto)" },
       iconField("badgeIcon", "Selo (ícone)"),
