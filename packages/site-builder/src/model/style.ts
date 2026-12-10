@@ -26,6 +26,8 @@ export const BLOCK_STYLE_KEYS = [
   "hoverBackground",
   "hoverBorderColor",
   "hoverColor",
+  // "isolate": camada própria para um item ir para trás de tudo dentro dela (Camadas → Enviar para trás).
+  "isolation",
   // Alinhamento dos itens de uma fileira (ex.: os ícones das redes sociais): esquerda, centro ou direita.
   "justifyContent",
   "margin",
@@ -34,6 +36,8 @@ export const BLOCK_STYLE_KEYS = [
   "objectFit",
   "opacity",
   "order",
+  // "visible" no que cortava um item arrastado para fora dele (Camadas → Trazer para frente).
+  "overflow",
   "padding",
   "position",
   "textAlign",
