@@ -1,7 +1,11 @@
 "use client";
 
 import type { Site } from "@repo/site-builder";
-import { type EditorControl, SiteEditor } from "@repo/site-builder/editor";
+import {
+  type EditorControl,
+  type MediaSyncResult,
+  SiteEditor,
+} from "@repo/site-builder/editor";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -298,6 +302,14 @@ export default function TemplateEditorClient({
           );
           if (result.ok) setHasDraft(true);
           return result;
+        }}
+        onSyncMedia={async urls => {
+          const result = await postEditorJson<{
+            ok: true;
+            results: MediaSyncResult[];
+          }>(`/api/site-builder/templates/${templateId}/sync-media`, { urls });
+          if (!result.ok) throw new Error(result.error);
+          return result.results;
         }}
         onUnsavedChange={setUnsaved}
         onUploadFont={uploadSiteFontFile}

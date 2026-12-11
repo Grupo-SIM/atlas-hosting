@@ -1207,7 +1207,8 @@ Código: `frontend/src/lib/template-exclusivity/` (`rules.ts` é puro e testado)
 
 ## Sincronizar fotos
 
-Botão "Sincronizar fotos" no topo do editor (só com `onSyncMedia`, que o editor de sites do usuário passa). Serve para
+Botão "Sincronizar fotos" no topo do editor (só com `onSyncMedia`, que o editor de sites e o de
+templates passam). Serve para
 sites importados de um WordPress que vai sair do ar: `externalImageUrls` (`packages/site-builder/src/editor/media-sync.ts`)
 acha no JSON do site inteiro (blocos, tema, páginas e o HTML dos posts) os links http(s) de imagem que não são do Atlas
 (`isOwnMediaUrl`: `*.storjshare.io` e `*.atlashosting.com.br`). O editor manda em lotes de 6 para
@@ -1215,5 +1216,8 @@ acha no JSON do site inteiro (blocos, tema, páginas e o HTML dos posts) os link
 `lib/site-builder/media-import.ts`: só endereços públicos — `isPrivateAddress` barra rede interna, também nos
 redirecionamentos —, até 20 MB, 20 s) e grava no Storj na biblioteca do dono do site (GIF fica GIF, o resto vira WebP).
 No fim, `replaceMediaUrls` troca os links numa alteração só (salva sozinha; Ctrl+Z desfaz). As que falharam ficam com o
-link antigo e aparecem num aviso. O site no ar só muda depois de publicar.
+link antigo e aparecem num aviso. O site no ar só muda depois de publicar. No modo Dev o editor de templates usa
+`POST /api/site-builder/templates/[templateId]/sync-media` (só `getTemplateEditor`; biblioteca de quem edita) e a troca
+vai para o rascunho — vale para novos sites depois de "Publicar no template". As duas rotas usam `syncMediaResponse`
+(`lib/site-builder/sync-media.ts`).
 
