@@ -78,6 +78,7 @@ const FONT_WEIGHTS: Record<string, string> = {
   Anybody: "400;900",
   "Be Vietnam Pro": "300;400;500;600;700;800;900",
   "Cherry Cream Soda": "400",
+  "Cinzel Decorative": "400;700;900",
   Content: "400;700",
   Electrolize: "400",
   Hind: "300;400;500;600;700",

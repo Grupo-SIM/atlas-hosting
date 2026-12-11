@@ -16,14 +16,9 @@ import {
 } from "./data.js";
 
 /**
- * Template "Universo — Hub de Links em Cartas" (variante `universo`): o hub do Lucas Acre (olucasacre.marketingraiz.com)
- * com mecânica, fluxo, tempos e textos da referência e **arte própria**. A home da referência recria a interface de um
- * jogo de navegador de terceiros; aqui coluna, cartas, selo, fita, cronômetro e ícones foram redesenhados ("portal /
- * órbita"), os ícones de cabeça saíram e o granulado é CSS. Um teste impede que nomes, textos e caminhos SVG do jogo
- * voltem. O vídeo do carregamento é do grupo (o mesmo do hub) e fica em `frontend/public/universo/carregamento.mp4`.
- *
- * Rotas: `/` (bloco `uvStage`), `/pago/`, `/gratuito/`, `/lucas-acre/`, `/marcas/` e 404 (bloco `uvPanel`), todas sem
- * cabeçalho nem rodapé. Não há rota `/redirect`: a contagem é uma camada aberta pelo runtime com o destino vindo das props.
+ * Template Universo: arte, efeitos, conteúdo e links do projeto `C:/Users/breno/Desktop/JB/linktree`.
+ * Os blocos mantêm textos, cores e destinos editáveis e exportam HTML independente do Next/Framer Motion.
+ * A contagem abre sobre a página com o destino nas props do link.
  */
 
 let seq = 0;
@@ -70,6 +65,8 @@ const panel = (
   banner: string,
   list: Item[],
   extra: {
+    layout?: "standard" | "paid" | "free";
+    note?: string;
     phrase?: string;
     photo?: string;
     scrollHeight?: number;
@@ -85,7 +82,8 @@ const panel = (
     ...COUNTDOWN,
     editorState: "panel",
     items: items(list),
-    note: NOTE,
+    layout: extra.layout ?? "standard",
+    note: extra.note ?? NOTE,
     photo: extra.photo ?? "",
     phrase: extra.phrase ?? "",
     scrollHeight: extra.scrollHeight ?? 0,
@@ -118,10 +116,12 @@ const home = page("", SEO.title, [
   }),
 ]);
 
-const pago = page("pago", "Conteúdo pago", [panel("CONTEÚDO PAGO", PAGO)]);
+const pago = page("pago", "Conteúdo pago", [
+  panel("CONTEÚDO PAGO", PAGO, { layout: "paid" }),
+]);
 
 const gratuito = page("gratuito", "Gratuito", [
-  panel("GRATUITO", GRATUITO, { title: "BEM-VINDO AO ECOSSISTEMA" }),
+  panel("CONTEÚDO GRATUITO", GRATUITO, { layout: "free", note: "" }),
 ]);
 
 const lucasAcre = page("lucas-acre", "Lucas Acre", [

@@ -1,40 +1,17 @@
-import { MKT_INFLUENCERS } from "../sim-intermediacoes/data.js";
-
-/**
- * Conteúdo do template "Universo" (hub do Lucas Acre). Textos, marcas e links são do grupo (Lucas Acre / SIM INT) e vêm
- * do bundle do olucasacre.marketingraiz.com, conferido em 2026-11-11. As redes do Lucas Acre saem do mesmo registro que
- * o template `sim-intermediacoes` usa (`MKT_INFLUENCERS`), para não haver duas fontes; o Telegram só existe aqui.
- */
-
-const lucas = MKT_INFLUENCERS.find(i => i.name === "Lucas Acre");
-if (!lucas) throw new Error("Lucas Acre sumiu de sim-intermediacoes/data.ts");
-
-/** `rede | endereço`, uma por linha (formato do `sim-intermediacoes`). */
-const socials = Object.fromEntries(
-  lucas.links.split("\n").map(line => {
-    const [k = "", v = ""] = line.split("|").map(s => s.trim());
-    return [k.toLowerCase(), v];
-  })
-);
-
-/** Instagram com barra final, como no hub. */
-const withSlash = (u: string) => (u.endsWith("/") ? u : `${u}/`);
-
+/** Conteúdo e destinos do projeto local `linktree` (components/*Screen.tsx e ScopeCreep/GameScreen.tsx). */
 export const LUCAS = {
-  instagram: withSlash(
-    socials.instagram ?? "https://www.instagram.com/olucasacre/"
-  ),
-  photo: lucas.image,
+  instagram: "https://www.instagram.com/olucasacre/",
+  photo: "",
   telegram: "https://t.me/canaldoluketa",
-  tiktok: socials.tiktok ?? "https://www.tiktok.com/@lucasacre",
-  youtube: socials.youtube ?? "https://www.youtube.com/@lucasacre",
+  tiktok: "https://www.tiktok.com/@lucasacre",
+  youtube: "https://www.youtube.com/@lucasacre",
 };
 
 /** Vídeo do carregamento (do grupo, o mesmo do hub), servido pelo `frontend/public/universo/`. */
 export const LOADER_VIDEO =
   "https://atlashosting.com.br/universo/carregamento.mp4";
 
-export const CREDIT = "FEITO POR SIM INT";
+export const CREDIT = "Created by SIM INT";
 export const CNPJ = "38.486.051/0001-48";
 export const NOTE =
   "DAQUI PRA FRENTE, CADA CLIQUE ABRE UMA NOVA POSSIBILIDADE.";
@@ -110,37 +87,18 @@ interface Item {
 
 export const PAGO: Item[] = [
   { name: "E-BOOKS", url: "https://ebooksim.com/" },
-  // Na referência o link é `#` com o selo: aqui fica "em breve" de verdade, sem clique.
-  { name: "CURSOS", soon: true, url: "" },
+  // O botão CURSOS do original é desativado, com selo "EM BREVE".
+  { name: "CURSOS", soon: true, url: "#" },
   { name: "MARKETPLACE", url: "https://marketplace.centraldomarketing.com/" },
 ];
 
+// O projeto original ainda usa # nestes cinco links; preservar os destinos fornecidos.
 export const GRATUITO: Item[] = [
-  {
-    name: "Marketing Raiz",
-    niche: "Nicho de Marketing",
-    url: "https://marketingraiz.com/",
-  },
-  {
-    name: "Central do Marketing",
-    niche: "Nicho de Marketing",
-    url: "https://centraldomarketing.com/",
-  },
-  {
-    name: "Seguidores em Alta",
-    niche: "Nicho de Redes Sociais",
-    url: "https://seguidoresemalta.com/",
-  },
-  {
-    name: "007SpyHacker",
-    niche: "Nicho de Tecnologia",
-    url: "https://007spyhacker.com/",
-  },
-  {
-    name: "Zyrion Brazil",
-    niche: "Jornal Digital",
-    url: "https://zyrionbrazil.com/",
-  },
+  { name: "MARKETING RAIZ", niche: "Nicho de Marketing", url: "#" },
+  { name: "CENTRAL DO MARKETING", niche: "Nicho de Marketing", url: "#" },
+  { name: "SEGUIDORES EM ALTA", niche: "Nicho de Redes Sociais", url: "#" },
+  { name: "007SPYHACKER", niche: "Nicho de Tecnologia", url: "#" },
+  { name: "ZYRION BRAZIL", niche: "Jornal Digital", url: "#" },
 ];
 
 export const REDES: Item[] = [
@@ -228,10 +186,8 @@ export const MARCAS: Item[] = [
 
 const svg = (s: string) => `data:image/svg+xml,${encodeURIComponent(s)}`;
 
-/** Favicon: planeta com anel, vermelho sobre preto (sem `;` para passar no `cssUrl`). */
-export const FAVICON = svg(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#050000"/><g fill="none" stroke="#e11d3a" stroke-width="3"><circle cx="32" cy="32" r="13"/><ellipse cx="32" cy="32" rx="27" ry="8" transform="rotate(-22 32 32)"/></g></svg>`
-);
+/** Mesmo favicon do projeto linktree, servido junto com o vídeo original. */
+export const FAVICON = "https://atlashosting.com.br/universo/favicon.ico";
 
 /** Miniatura do template: três cartas em leque sob a coluna em arco. */
 export const PREVIEW = svg(

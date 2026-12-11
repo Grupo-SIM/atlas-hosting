@@ -3,12 +3,21 @@ import { z } from "zod";
 import { defineBlock } from "./define.js";
 import { href, newTab, safeUrl } from "./helpers.js";
 import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
+import {
+  FanCard,
+  FanGeometry,
+  FanLabel,
+  Heads,
+  HexBadge,
+  OptionFrame,
+  PageFrame,
+} from "./universo-art.js";
 
 /**
  * Blocos do template "Universo" (hub de links em cartas): `uvStage` (home inteira — carregamento, leque de cartas,
  * carrossel de opções com cronômetro e verso, camada de contagem) e `uvPanel` (página interna com lista de links).
  * Visual em `renderer/universo.ts` (escopo `.sb-uv`), movimento em `renderer/universo-runtime.ts`, que acha cada bloco
- * por `data-uv`. Toda a arte é SVG/CSS própria ("portal / órbita"); só a mecânica e as medidas vêm da referência.
+ * por `data-uv`. A arte SVG, as medidas e os efeitos vêm do projeto local `linktree`.
  *
  * O `uvStage` renderiza todos os estados no HTML. Sem JS ou com movimento reduzido fica a lista estática; no editor a
  * prop "Estado no editor" escolhe uma tela parada. Links que passam pela contagem levam `data-uv-go` e um `href`
@@ -51,7 +60,7 @@ function linkAttrs(
   return { href: href(ctx, u), ...newTab(u) };
 }
 
-/* ───────────────────────── arte (própria) ───────────────────────── */
+/* ───────────────────────── ícones de navegação ───────────────────────── */
 
 const Chevron = ({ className }: { className?: string }) => (
   <svg
@@ -82,184 +91,12 @@ const BackArrow = () => (
   </svg>
 );
 
-/** Órbitas elípticas finas com estrelas, atrás do texto da coluna. */
-const Orbits = () => (
-  <svg
-    aria-hidden="true"
-    className="uv-orbits"
-    fill="none"
-    preserveAspectRatio="xMidYMin slice"
-    stroke="currentColor"
-    viewBox="0 0 400 800"
-  >
-    <ellipse
-      cx="200"
-      cy="300"
-      rx="250"
-      ry="70"
-      strokeWidth="1"
-      transform="rotate(-16 200 300)"
-      vectorEffect="non-scaling-stroke"
-    />
-    <ellipse
-      cx="200"
-      cy="430"
-      rx="232"
-      ry="54"
-      strokeWidth="1"
-      transform="rotate(11 200 430)"
-      vectorEffect="non-scaling-stroke"
-    />
-    <ellipse
-      cx="200"
-      cy="205"
-      rx="150"
-      ry="34"
-      strokeWidth=".8"
-      transform="rotate(-5 200 205)"
-      vectorEffect="non-scaling-stroke"
-    />
-    <circle className="uv-star" cx="72" cy="356" r="2.2" stroke="none" />
-    <circle className="uv-star" cx="331" cy="246" r="1.6" stroke="none" />
-    <circle className="uv-star" cx="118" cy="466" r="1.8" stroke="none" />
-    <circle className="uv-star" cx="301" cy="395" r="2.4" stroke="none" />
-    <circle className="uv-star" cx="262" cy="176" r="1.5" stroke="none" />
-  </svg>
-);
-
-/** Moldura com cantos em arco (côncavos) da carta do leque, no viewBox 200 × 300. */
-const cardFrame = (i: number) =>
-  `M${4 + i + 10} ${4 + i}H${196 - i - 10}A10 10 0 0 0 ${196 - i} ${4 + i + 10}V${296 - i - 10}A10 10 0 0 0 ${196 - i - 10} ${296 - i}H${4 + i + 10}A10 10 0 0 0 ${4 + i} ${296 - i - 10}V${4 + i + 10}A10 10 0 0 0 ${4 + i + 10} ${4 + i}Z`;
-
-/** Verso da carta do leque: planeta com anel inclinado, constelações e o numeral num círculo. */
-const CardBack = () => (
-  <svg
-    aria-hidden="true"
-    className="uv-card-art"
-    fill="none"
-    stroke="currentColor"
-    viewBox="0 0 200 300"
-  >
-    <path d={cardFrame(0)} strokeWidth="1.6" />
-    <path d={cardFrame(6)} opacity=".5" strokeWidth=".8" />
-    <circle cx="100" cy="34" opacity=".4" r="21" strokeWidth=".8" />
-    <circle className="p" cx="100" cy="34" r="16" strokeWidth="1.4" />
-    <polyline
-      opacity=".7"
-      points="42,92 60,74 84,84 74,108 52,114"
-      strokeWidth=".8"
-    />
-    <polyline
-      opacity=".7"
-      points="130,236 148,222 167,231 158,252"
-      strokeWidth=".8"
-    />
-    {[
-      [42, 92],
-      [60, 74],
-      [84, 84],
-      [74, 108],
-      [52, 114],
-      [130, 236],
-      [148, 222],
-      [167, 231],
-      [158, 252],
-    ].map(([x, y]) => (
-      <circle
-        className="f"
-        cx={x}
-        cy={y}
-        key={`${x}-${y}`}
-        r="1.8"
-        stroke="none"
-      />
-    ))}
-    <g transform="rotate(-18 100 170)">
-      <ellipse
-        cx="100"
-        cy="170"
-        opacity=".45"
-        rx="58"
-        ry="13"
-        strokeWidth="1.2"
-      />
-      <circle className="p" cx="100" cy="170" r="30" strokeWidth="1.4" />
-      <path d="M76 178a26 26 0 0 0 48 0" opacity=".45" strokeWidth=".8" />
-      <path d="M42 170a58 13 0 0 0 116 0" strokeWidth="1.6" />
-    </g>
-    <circle className="f" cx="152" cy="128" r="3.5" stroke="none" />
-    <path d="M68 270a44 11 0 0 1 64 0" opacity=".6" strokeWidth=".8" />
-    <circle className="f" cx="100" cy="259" r="1.6" stroke="none" />
-  </svg>
-);
-
-/** Face de baixo (aparece ao virar): anéis concêntricos com núcleo. */
-const CardFace = () => (
-  <svg
-    aria-hidden="true"
-    className="uv-card-art"
-    fill="none"
-    stroke="currentColor"
-    viewBox="0 0 200 300"
-  >
-    <path d={cardFrame(0)} strokeWidth="1.6" />
-    <path d={cardFrame(6)} opacity=".5" strokeWidth=".8" />
-    <circle cx="100" cy="150" opacity=".35" r="70" strokeDasharray="2 6" />
-    <circle cx="100" cy="150" opacity=".6" r="48" />
-    <circle cx="100" cy="150" r="26" strokeWidth="1.6" />
-    <circle className="f" cx="100" cy="150" r="7" stroke="none" />
-  </svg>
-);
-
-/** Arcos finos acima do título da opção. */
-const Arcs = () => (
-  <svg
-    aria-hidden="true"
-    className="uv-arcs"
-    fill="none"
-    stroke="currentColor"
-    viewBox="0 0 120 28"
-  >
-    <path d="M6 25a56 17 0 0 1 108 0" strokeWidth="1" />
-    <path d="M24 27a38 10 0 0 1 72 0" strokeWidth=".8" />
-    <circle className="f" cx="60" cy="8" r="1.8" stroke="none" />
-  </svg>
-);
-
-/** Ícone das páginas internas: círculo com anel orbital e avatar genérico (ou a foto). */
+/** O ícone hexagonal original pode receber uma foto personalizada. */
 function OrbitIcon({ photo }: { photo: string }) {
   const src = imgSrc(photo);
   return (
     <span className="uv-icon">
-      <svg
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 60 60"
-      >
-        <circle cx="30" cy="30" r="18" strokeWidth="1.6" />
-        <circle className="d" cx="30" cy="30" r="14" strokeWidth="1" />
-        {src ? null : (
-          <>
-            <circle cx="30" cy="26" r="4.6" strokeWidth="1.5" />
-            <path
-              d="M22.6 38.6a7.4 6.6 0 0 1 14.8 0"
-              strokeLinecap="round"
-              strokeWidth="1.5"
-            />
-          </>
-        )}
-        <ellipse
-          className="d"
-          cx="30"
-          cy="30"
-          rx="28"
-          ry="7.5"
-          strokeWidth="1"
-          transform="rotate(-24 30 30)"
-        />
-        <circle cx="54.4" cy="19" fill="currentColor" r="2" stroke="none" />
-      </svg>
+      <HexBadge />
       {src ? <img alt="" src={src} /> : null}
     </span>
   );
@@ -375,7 +212,11 @@ function Countdown({
   p,
   photo,
   title,
+  credit = "Created by SIM INT",
+  cnpj = "38.486.051/0001-48",
 }: {
+  credit?: string;
+  cnpj?: string;
   open: boolean;
   p: CdProps;
   photo: string;
@@ -392,7 +233,8 @@ function Countdown({
       role="dialog"
     >
       <div aria-hidden="true" className="uv-vig" />
-      <div aria-hidden="true" className="uv-frame" />
+      <PageFrame />
+      <div aria-hidden="true" className="uv-grain" />
       <div className="uv-pg-col">
         <div className="uv-pg-main">
           <div className="uv-banner">
@@ -428,7 +270,10 @@ function Countdown({
             </button>
           </div>
         </div>
-        <div aria-hidden="true" className="uv-foot" />
+        <footer className="uv-foot">
+          <span className="uv-by">{credit}</span>
+          <span className="uv-code">{cnpj}</span>
+        </footer>
       </div>
     </div>
   );
@@ -662,13 +507,16 @@ const uvStage = defineBlock(
     label: "Hub de cartas (Universo)",
     render: (p, ctx) => {
       const edit = ctx.mode === "edit";
-      const state = edit
-        ? p.editorState === "back" || p.editorState === "countdown"
-          ? p.editorState === "back"
-            ? "carousel"
-            : "fan"
-          : p.editorState
-        : undefined;
+      const still = edit || ctx.thumbnail;
+      const state = ctx.thumbnail
+        ? "fan"
+        : edit
+          ? p.editorState === "back" || p.editorState === "countdown"
+            ? p.editorState === "back"
+              ? "carousel"
+              : "fan"
+            : p.editorState
+          : undefined;
       const options = p.options;
       const pick =
         Math.min(Math.max(p.editorOption, 1), Math.max(options.length, 1)) - 1;
@@ -713,7 +561,7 @@ const uvStage = defineBlock(
 
       return (
         <section
-          className={["uv-stage", edit ? "uv-live uv-still" : ""]
+          className={["uv-stage", still ? "uv-live uv-still" : ""]
             .filter(Boolean)
             .join(" ")}
           data-count={p.countdownSeconds}
@@ -722,7 +570,11 @@ const uvStage = defineBlock(
           data-timer={p.timerSeconds}
           data-uv="stage"
         >
-          <div aria-hidden="true" className="uv-grain" />
+          <canvas
+            aria-hidden="true"
+            className="uv-grain uv-noise"
+            tabIndex={-1}
+          />
 
           <div
             aria-hidden={edit && state === "loader" ? undefined : true}
@@ -758,14 +610,19 @@ const uvStage = defineBlock(
           <div className="uv-fan">
             <div className="uv-col">
               <div aria-hidden="true" className="uv-col-bg">
-                <Orbits />
+                <canvas
+                  aria-hidden="true"
+                  className="uv-grain uv-noise"
+                  tabIndex={-1}
+                />
+                <FanGeometry />
               </div>
               <div className="uv-label">
-                <i />
+                <FanLabel />
                 <span>{p.label}</span>
-                <i />
               </div>
               <div className="uv-copy">
+                <Heads />
                 <div className="uv-copy-main">
                   <div aria-hidden="true" className="uv-halo" />
                   <h1 className="uv-title">{p.title}</h1>
@@ -784,7 +641,7 @@ const uvStage = defineBlock(
                   <Chevron className="uv-chev" />
                 </div>
               </div>
-              <div className={edit ? "uv-cards is-in" : "uv-cards"}>
+              <div className={still ? "uv-cards is-in" : "uv-cards"}>
                 {(["l", "c", "r"] as const).map((pos, i) => (
                   <button
                     aria-label={`Carta ${uvNumeral(i)}`}
@@ -795,11 +652,7 @@ const uvStage = defineBlock(
                   >
                     <span className="uv-card-in">
                       <span className="uv-card-a">
-                        <CardBack />
-                        <b className="uv-card-num">{uvNumeral(i)}</b>
-                      </span>
-                      <span className="uv-card-b">
-                        <CardFace />
+                        <FanCard numeral={uvNumeral(i)} />
                       </span>
                     </span>
                   </button>
@@ -809,13 +662,20 @@ const uvStage = defineBlock(
           </div>
 
           <section aria-label={p.heading} className="uv-car" tabIndex={-1}>
+            <canvas
+              aria-hidden="true"
+              className="uv-grain uv-noise"
+              tabIndex={-1}
+            />
             <div aria-hidden="true" className="uv-vig" />
             <div className="uv-car-stage">
               <div className="uv-timer">
                 <div className="uv-timer-pill">
+                  <i className="uv-timer-nub l" />
                   <span aria-live="off" className="uv-timer-t">
                     {`${String(Math.floor(p.timerSeconds / 60)).padStart(2, "0")}:${String(p.timerSeconds % 60).padStart(2, "0")}`}
                   </span>
+                  <i className="uv-timer-nub r" />
                 </div>
                 <div aria-hidden="true" className="uv-timer-bar">
                   <i />
@@ -847,14 +707,18 @@ const uvStage = defineBlock(
                           className={i === backOf ? "uv-opt is-back" : "uv-opt"}
                         >
                           <div className="uv-face uv-front">
-                            <Corners />
+                            <OptionFrame />
                             <span aria-hidden="true" className="uv-badge">
                               <span>{num}</span>
                             </span>
                             <div className="uv-opt-in">
-                              <Arcs />
                               <div className="uv-ribbon">
-                                <span>{o.title}</span>
+                                <i />
+                                <span className="uv-pill">
+                                  <i />
+                                  <span>{o.title}</span>
+                                </span>
+                                <i />
                               </div>
                               <p className="uv-body">{o.description}</p>
                               {hasBack ? (
@@ -874,14 +738,18 @@ const uvStage = defineBlock(
                           </div>
                           {hasBack ? (
                             <div className="uv-face uv-verso">
-                              <Corners />
+                              <OptionFrame />
                               <span aria-hidden="true" className="uv-badge">
                                 <span>{num}</span>
                               </span>
                               <div className="uv-opt-in">
-                                <Arcs />
                                 <div className="uv-ribbon">
-                                  <span>{o.title}</span>
+                                  <i />
+                                  <span className="uv-pill">
+                                    <i />
+                                    <span>{o.title}</span>
+                                  </span>
+                                  <i />
                                 </div>
                                 {o.kind === "confirm" ? (
                                   <>
@@ -947,15 +815,6 @@ const uvStage = defineBlock(
   }
 );
 
-const Corners = () => (
-  <>
-    <i aria-hidden="true" className="uv-corner tl" />
-    <i aria-hidden="true" className="uv-corner tr" />
-    <i aria-hidden="true" className="uv-corner bl" />
-    <i aria-hidden="true" className="uv-corner br" />
-  </>
-);
-
 /* ───────────────────────── uvPanel ───────────────────────── */
 
 const itemSchema = z.object({
@@ -976,6 +835,10 @@ const uvPanel = defineBlock(
     ...cdShape,
     editorState: z.enum(["panel", "countdown"]).default("panel").catch("panel"),
     items: z.array(itemSchema).default([]).catch([]),
+    layout: z
+      .enum(["standard", "paid", "free"])
+      .default("standard")
+      .catch("standard"),
     note: str("DAQUI PRA FRENTE, CADA CLIQUE ABRE UMA NOVA POSSIBILIDADE."),
     photo: str(),
     phrase: str(),
@@ -992,6 +855,16 @@ const uvPanel = defineBlock(
         options: [
           { label: "Painel", value: "panel" },
           { label: "Contagem", value: "countdown" },
+        ],
+      },
+      {
+        key: "layout",
+        kind: "select",
+        label: "Estilo do painel",
+        options: [
+          { label: "Padrão", value: "standard" },
+          { label: "Conteúdo pago", value: "paid" },
+          { label: "Conteúdo gratuito", value: "free" },
         ],
       },
       { key: "banner", kind: "text", label: "Faixa do topo" },
@@ -1073,7 +946,7 @@ const uvPanel = defineBlock(
                       ctx,
                       it.url,
                       it.countdown === "yes",
-                      p.banner
+                      p.layout === "paid" ? "REDIRECIONANDO" : p.banner
                     )}
                   >
                     {body}
@@ -1095,10 +968,11 @@ const uvPanel = defineBlock(
         <section
           className={edit ? "uv-page uv-still" : "uv-page"}
           data-count={p.countdownSeconds}
+          data-layout={p.layout}
           data-uv="panel"
         >
           <div aria-hidden="true" className="uv-vig" />
-          <div aria-hidden="true" className="uv-frame" />
+          <PageFrame />
           <div aria-hidden="true" className="uv-grain" />
           <div className="uv-pg-col">
             <div className="uv-pg-main">
@@ -1109,7 +983,7 @@ const uvPanel = defineBlock(
                 </h1>
                 <i />
               </div>
-              <IconRow photo={p.photo} />
+              {p.layout !== "free" ? <IconRow photo={p.photo} /> : null}
               <div className="uv-panel-wrap">
                 <div className={`uv-panel ${kind}`.trim()}>
                   {p.title ? <p className="uv-pn-title">{p.title}</p> : null}
@@ -1131,6 +1005,7 @@ const uvPanel = defineBlock(
                 <a
                   aria-label={p.backLabel}
                   className="uv-back"
+                  data-uv-back=""
                   href={href(ctx, p.backUrl || "/")}
                 >
                   <BackArrow />
@@ -1143,10 +1018,12 @@ const uvPanel = defineBlock(
             </footer>
           </div>
           <Countdown
+            cnpj={p.cnpj}
+            credit={p.credit}
             open={edit && p.editorState === "countdown"}
             p={p}
-            photo={p.photo}
-            title={p.banner}
+            photo=""
+            title={p.layout === "paid" ? "REDIRECIONANDO" : p.banner}
           />
         </section>
       );
