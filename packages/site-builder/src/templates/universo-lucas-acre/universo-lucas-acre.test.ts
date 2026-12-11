@@ -292,6 +292,12 @@ describe("template universo-lucas-acre", () => {
         expect(home).toContain(geometry);
       expect(home).toContain('class="uv-grain uv-noise"');
       expect(home).not.toContain("uv-card-grain");
+      expect(home).toContain(
+        "canvas.uv-noise{display:block;width:100%;height:100%;max-width:none;max-height:none}"
+      );
+      expect(home).toContain(
+        "isolation:isolate;border-radius:12px 12px 6px 6px;background:#080304;transform-style:flat"
+      );
       const free = await fileOf("gratuito/index.html");
       expect(free).toContain('data-layout="free"');
       expect(count(free, 'class="uv-item" href="#"')).toBe(5);

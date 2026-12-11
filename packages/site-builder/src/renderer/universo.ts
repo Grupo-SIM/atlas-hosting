@@ -81,6 +81,8 @@ ${S} .uv-stage{min-height:100dvh;background:var(--uv-bg)}
 ${S} .uv-live{height:100dvh;min-height:0}
 ${S} :is(.uv-stage,.uv-page) :where(p,h1,h2){margin:0}
 ${S} .uv-grain{position:absolute;inset:0;z-index:0;pointer-events:none;image-rendering:pixelated}
+/* O tamanho interno do ruído é 1024²; o canvas deve cobrir a caixa inteira, inclusive em ultrawide. */
+${S} canvas.uv-noise{display:block;width:100%;height:100%;max-width:none;max-height:none}
 ${S} .uv-page>.uv-grain{z-index:5;opacity:.07;mix-blend-mode:screen;background:${GRAIN}}
 ${S} .uv-vig{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(125% 90% at 50% 38%,#0000 55%,#0000008c 100%)}
 ${S} .uv-still .uv-grain{animation:none}
@@ -164,7 +166,8 @@ ${S} .uv-cards.is-in .uv-card.is-sel{--y:-20px;--s:1.08;z-index:50;color:#a83040
 ${S} .uv-cards.is-in .uv-card.is-sel:not([data-pos=c]){--y:110px;--r:0deg}
 ${LIVE}:not(.uv-still) .uv-cards:not(.is-in) .uv-card{--y:300px}
 ${S} .uv-fan.is-flip .uv-card{--x:0px!important;--y:-180px!important;--r:0deg!important;--s:.8!important;transition:translate .4s ease-out var(--fd),rotate .3s ease var(--fd),scale .3s ease var(--fd)}
-${S} .uv-card-in{position:absolute;inset:0;display:block;transform-style:preserve-3d;transition:transform .45s ease}
+/* Uma face só: manter a composição plana e uma base opaca também durante escala, seleção e virada. */
+${S} .uv-card-in{position:absolute;inset:0;display:block;isolation:isolate;border-radius:12px 12px 6px 6px;background:#080304;transform-style:flat;transition:transform .45s ease}
 ${S} .uv-fan.is-flip .uv-card-in{transform:rotateY(180deg);transition-delay:calc(var(--fd) + .25s)}
 ${S} .uv-card-a{--uv-card-glow:#9e3340;position:absolute;inset:0;display:block;overflow:hidden;border:1px solid currentColor;border-radius:12px 12px 6px 6px;background:radial-gradient(120% 95% at 50% 49%,#2b0c11 0%,#190809 38%,#0d0506 70%,#080304 100%);backface-visibility:visible;-webkit-backface-visibility:visible;box-shadow:0 0 18px #000000d9;transition:color .5s,box-shadow .5s}
 ${S} .uv-card-num{position:absolute;top:0;left:0;right:0;display:flex;justify-content:center;color:#d1d5db;transition:color .5s,text-shadow .5s}
