@@ -13,6 +13,7 @@ import {
   type PresenceWire,
   presenceHub,
   sanitizeCursor,
+  sanitizeView,
 } from "@/lib/site-builder/presence-hub";
 
 export const dynamic = "force-dynamic";
@@ -112,8 +113,9 @@ export async function GET(request: Request) {
 }
 
 /**
- * Posição do cursor (`c`, ou `null` quando saiu do site) ou saída (`bye`). Sem banco: vale a chave que o canal deu.
- * `410` quando a conexão não existe mais (o editor espera o canal reconectar).
+ * Posição do cursor (`c`, ou `null` quando saiu do site), o que a pessoa está vendo (`v`: centro da tela e item
+ * selecionado) ou saída (`bye`). Sem banco: vale a chave que o canal deu. `410` quando a conexão não existe mais (o
+ * editor espera o canal reconectar).
  */
 export async function POST(request: Request) {
   if (!isSameOrigin(request.headers)) return forbiddenOrigin();
@@ -130,10 +132,17 @@ export async function POST(request: Request) {
     presenceHub.leave(id, token);
     return new Response(null, { status: 204 });
   }
-  const ok = presenceHub.move(
-    id,
-    token,
-    body.c === null ? null : sanitizeCursor(body.c)
-  );
+  const ok =
+    "v" in body
+      ? presenceHub.look(
+          id,
+          token,
+          body.v === null ? null : sanitizeView(body.v)
+        )
+      : presenceHub.move(
+          id,
+          token,
+          body.c === null ? null : sanitizeCursor(body.c)
+        );
   return new Response(null, { status: ok ? 204 : 410 });
 }

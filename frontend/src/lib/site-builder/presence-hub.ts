@@ -3,6 +3,7 @@ import type {
   PresenceCursor,
   PresenceEvent,
   PresencePeer,
+  PresenceView,
 } from "@repo/site-builder/editor";
 import {
   LIVE_CURSORS_OFF,
@@ -33,6 +34,8 @@ export const PRESENCE_COLORS = [
 
 /** Menor intervalo entre duas posições aceitas de uma conexão (o editor manda no máximo ~14 por segundo). */
 const MOVE_MIN_MS = 40;
+/** O mesmo para o que a pessoa está vendo (rolar a tela manda no máximo ~8 por segundo). */
+const VIEW_MIN_MS = 80;
 
 export interface PresenceUser {
   email: string;
@@ -45,12 +48,14 @@ interface Conn {
   cursor: PresenceCursor | null;
   id: string;
   lastMove: number;
+  lastView: number;
   name: string;
   on: boolean;
   room: string;
   send: (event: PresenceWire) => void;
   token: string;
   user: PresenceUser;
+  view: PresenceView | null;
 }
 
 const DEVICES = new Set(["desktop", "mobile", "tablet"]);
@@ -86,6 +91,27 @@ export function sanitizeCursor(input: unknown): PresenceCursor | null {
   return out;
 }
 
+/** Confere e limpa o que a pessoa está vendo (o centro da tela e o item selecionado); `null` se não serve. */
+export function sanitizeView(input: unknown): PresenceView | null {
+  if (!input || typeof input !== "object") return null;
+  const v = input as Record<string, unknown>;
+  const c = sanitizeCursor(v.c);
+  if (!c) return null;
+  const out: PresenceView = { c };
+  const s = v.s as Record<string, unknown> | null | undefined;
+  if (
+    s &&
+    typeof s === "object" &&
+    typeof s.b === "string" &&
+    /^[\w:.-]{1,120}$/.test(s.b) &&
+    typeof s.e === "string" &&
+    /^(\d{1,4}(\.\d{1,4}){0,40})?$/.test(s.e) &&
+    typeof s.n === "string"
+  )
+    out.s = { b: s.b, e: s.e, n: s.n.replace(/\s+/g, " ").trim().slice(0, 60) };
+  return out;
+}
+
 const sameToken = (a: string, b: string) => {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
@@ -114,6 +140,7 @@ export class PresenceHub {
       cursor: conn.cursor,
       id: conn.id,
       name: conn.name,
+      view: conn.view,
     };
   }
 
@@ -140,6 +167,7 @@ export class PresenceHub {
       for (const c of this.peersOf(conn)) c.send({ id: conn.id, t: "leave" });
     conn.on = false;
     conn.cursor = null;
+    conn.view = null;
     if (notifySelf) conn.send({ t: "off" });
   }
 
@@ -166,12 +194,14 @@ export class PresenceHub {
       cursor: null,
       id: randomUUID(),
       lastMove: 0,
+      lastView: 0,
       name: input.name,
       on: false,
       room: input.room,
       send: input.send,
       token: randomBytes(24).toString("base64url"),
       user: input.user,
+      view: null,
     };
     this.conns.set(conn.id, conn);
     const room = this.rooms.get(conn.room) ?? new Set<Conn>();
@@ -208,6 +238,27 @@ export class PresenceHub {
     conn.cursor = cursor;
     for (const c of this.peersOf(conn))
       c.send({ c: cursor, id: conn.id, t: "move" });
+    return true;
+  }
+
+  /**
+   * O que a pessoa está vendo e o item selecionado (ou `null`: saiu do canvas). Repassa para a sala, que mostra na
+   * lista de pessoas e usa em "Ir até" e "Seguir". `false` se a conexão não existe mais.
+   */
+  look(
+    id: string,
+    token: string,
+    view: PresenceView | null,
+    now = Date.now()
+  ): boolean {
+    const conn = this.conns.get(id);
+    if (!(conn && sameToken(token, conn.token))) return false;
+    if (!conn.on) return true;
+    if (view && now - conn.lastView < VIEW_MIN_MS) return true;
+    conn.lastView = now;
+    conn.view = view;
+    for (const c of this.peersOf(conn))
+      c.send({ id: conn.id, t: "view", v: view });
     return true;
   }
 

@@ -2,7 +2,9 @@ import { expect, mock, test } from "bun:test";
 
 mock.module("@/lib/db", () => ({ db: {} }));
 
-const { PresenceHub, sanitizeCursor } = await import("./presence-hub");
+const { PresenceHub, sanitizeCursor, sanitizeView } = await import(
+  "./presence-hub"
+);
 const { liveCursorsFor, presenceName } = await import("./live-cursors");
 
 const admin = { email: "a@x.com", id: "u-a", isAdmin: true };
@@ -120,4 +122,59 @@ test("posição vinda do navegador é conferida", () => {
       y: 2,
     })
   ).toEqual({ d: "mobile", p: "/", x: 1, y: 2 });
+});
+
+test("o que cada um vê vai para a sala e entra no estado de quem chega depois", () => {
+  const hub = new PresenceHub();
+  hub.setSettings({ mode: "all", userIds: [] });
+  const a = join(hub, admin);
+  const b = join(hub, client);
+  const view = {
+    c: {
+      b: "tpl-2",
+      d: "mobile" as const,
+      fx: 0.5,
+      fy: 0.3,
+      p: "/",
+      x: 10,
+      y: 900,
+    },
+    s: { b: "tpl-2", e: "1.2", n: "título · Olá" },
+  };
+  expect(hub.look(a.id, a.token, view, 1_000)).toBe(true);
+  expect(b.events.at(-1)).toEqual({ id: a.id, t: "view", v: view });
+  // Rápido demais: fica com o último aceito (o editor já espaça os envios).
+  hub.look(a.id, a.token, { c: { ...view.c, y: 1 } }, 1_010);
+  expect(b.events.at(-1)).toEqual({ id: a.id, t: "view", v: view });
+  const c = join(hub, client);
+  expect(c.events.find(e => e.t === "on")).toMatchObject({
+    peers: [
+      { id: a.id, view },
+      { id: b.id, view: null },
+    ],
+  });
+  expect(hub.look(a.id, "chave-errada", null)).toBe(false);
+  hub.setSettings({ mode: "off", userIds: [] });
+  hub.setSettings({ mode: "all", userIds: [] });
+  const d = join(hub, client);
+  expect(d.events.find(e => e.t === "on")).toMatchObject({
+    peers: expect.arrayContaining([
+      expect.objectContaining({ id: a.id, view: null }),
+    ]),
+  });
+});
+
+test("o que o navegador diz que vê é conferido", () => {
+  const c = { d: "desktop" as const, p: "/", x: 1, y: 2 };
+  expect(sanitizeView({ c })).toEqual({ c });
+  expect(sanitizeView({ c: { ...c, d: "tv" } })).toBeNull();
+  expect(
+    sanitizeView({ c, s: { b: "tpl-1", e: "1.3.2", n: "  título\n· Olá  " } })
+  ).toEqual({ c, s: { b: "tpl-1", e: "1.3.2", n: "título · Olá" } });
+  expect(sanitizeView({ c, s: { b: "tpl-1", e: "1;drop", n: "x" } })).toEqual({
+    c,
+  });
+  expect(
+    sanitizeView({ c, s: { b: "tpl-1", e: "", n: "x".repeat(200) } })?.s?.n
+  ).toHaveLength(60);
 });

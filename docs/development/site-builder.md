@@ -637,6 +637,17 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    para reconferir o acesso. No editor, `presence` (`PresenceConfig`) liga o `LiveCursors` (`editor/LiveCursors.tsx`): o cursor vai
    preso ao bloco embaixo dele (`data-block-id` + fração da largura/altura), então cai no mesmo ponto com telas e zooms
    diferentes; só aparece para quem está na mesma página, acompanha a rolagem e fica escondido fora do canvas.
+   **Quem está no editor, Ir até e Seguir:** além do cursor, cada editor manda o que vê (`PresenceView`: o centro da área
+   visível do canvas, preso ao bloco como o cursor — `viewAt` —, e o item selecionado `{ b, e, n }`) por `POST { v }`, no
+   máximo ~7/s (`VIEW_MS`), ao rolar, mudar a janela, a página, o aparelho, o zoom ou a seleção; com a aba escondida vale o
+   último. O hub guarda (`look`, `sanitizeView`) e repassa `{ t: "view" }`; quem entra depois recebe a `view` de cada um no
+   `on`/`join`. O `LiveCursors` desenha a moldura do item selecionado de cada pessoa (`.sbe-peer-sel`, só na mesma página
+   e aparelho) e avisa a lista (`onPeers` → `PeerInfo`) quando alguém entra, sai ou troca de página ou item. A `PeopleMenu`
+   (barra de cima, `editor/PeopleMenu.tsx`) mostra as pessoas; **Ir até** (`focus`) e **Seguir** (`follow`) usam o mesmo
+   alvo: outra página ou aparelho → `onGo` (`goTo` + `setDevice`) uma vez e espera o canvas redesenhar; depois rola o
+   canvas para o ponto ficar no centro (Ir até de uma vez, com o cursor dela se estiver na página; Seguir aos poucos a
+   cada quadro). Seguir para com `wheel`/`pointerdown`/`touchstart` no canvas, Esc, o X da faixa (`FollowBadge`, sticky
+   no topo do canvas) ou a pessoa saindo; enquanto segue, a borda do canvas fica na cor dela.
 
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,

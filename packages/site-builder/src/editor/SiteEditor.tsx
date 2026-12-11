@@ -167,7 +167,7 @@ import {
 import { type BlockBox, pointTarget } from "./insert-point.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { LinkTargetsContext } from "./LinkInput.js";
-import { LiveCursors } from "./LiveCursors.js";
+import { LiveCursors, type PeerInfo } from "./LiveCursors.js";
 import type { LayerCheck, LayerOp } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
@@ -180,6 +180,7 @@ import {
 } from "./media-sync.js";
 import { linkTargets } from "./menu-places.js";
 import { stepOrder } from "./move-step.js";
+import { FollowBadge, PeopleMenu } from "./PeopleMenu.js";
 import { PostModal } from "./PostModal.js";
 import { PostShareBar } from "./PostShareBar.js";
 import {
@@ -3696,6 +3697,41 @@ export function SiteEditor({
   const goTo = (next: string) => {
     setPath(next);
     setSelectedId(null);
+  };
+
+  // Quem mais está no editor (cursores ao vivo ligados): a lista da barra de cima, "Ir até" e "Seguir".
+  const [people, setPeople] = useState<PeerInfo[]>([]);
+  const [following, setFollowing] = useState<string | null>(null);
+  const [focusPeer, setFocusPeer] = useState<{ id: string; n: number } | null>(
+    null
+  );
+  const leader = following ? people.find(p => p.id === following) : undefined;
+  const presenceSel = useMemo(
+    () =>
+      selected
+        ? {
+            b: selected.id,
+            e: elPath,
+            n: (elPath && elName) || labelOf(selected.type),
+          }
+        : null,
+    [selected?.id, selected?.type, elPath, elName]
+  );
+  /** Nome da página (ou post, ou categoria) de um caminho, para a lista de pessoas. */
+  const pageNameOf = (p: string) => {
+    const r = resolveRoute(site, p, "edit");
+    return r.kind === "page"
+      ? r.page.title
+      : r.kind === "post"
+        ? r.post.title
+        : r.kind === "category"
+          ? r.category.name
+          : p;
+  };
+  /** Abre a página e o aparelho de outra pessoa (Ir até, Seguir). */
+  const goWhere = (p: string, d: Device) => {
+    if (p !== path) goTo(p);
+    if (d !== device) setDevice(d);
   };
 
   /** Abre uma parte que se repete (aba Páginas → Modelos): vai para uma rota que a mostra e seleciona o 1º bloco. */
@@ -10149,6 +10185,15 @@ export function SiteEditor({
               ) : null}
             </div>
           ) : null}
+          {presence ? (
+            <PeopleMenu
+              following={following}
+              onFocus={id => setFocusPeer(f => ({ id, n: (f?.n ?? 0) + 1 }))}
+              onFollow={setFollowing}
+              pageName={pageNameOf}
+              people={people}
+            />
+          ) : null}
           {topRoomy && publish?.domain && publish.liveStatus ? (
             <span
               className={`sbe-pill ${LIVE_PILL[publish.liveStatus].cls}`}
@@ -10357,6 +10402,11 @@ export function SiteEditor({
           onSubmitCapture={e => e.preventDefault()}
           ref={canvasRef}
         >
+          {leader ? (
+            <div className="sbe-following-at">
+              <FollowBadge leader={leader} onStop={() => setFollowing(null)} />
+            </div>
+          ) : null}
           <div className="sbe-hoverbox" ref={hoverBoxRef}>
             <span />
           </div>
@@ -10405,8 +10455,14 @@ export function SiteEditor({
             <LiveCursors
               canvasRef={canvasRef}
               device={device}
+              focus={focusPeer}
+              follow={following}
+              onFollowEnd={() => setFollowing(null)}
+              onGo={goWhere}
+              onPeers={setPeople}
               path={path}
               presence={presence}
+              selection={presenceSel}
               zoom={zoom}
             />
           ) : null}

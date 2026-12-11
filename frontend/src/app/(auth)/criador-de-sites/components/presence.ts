@@ -2,6 +2,7 @@ import type {
   PresenceConfig,
   PresenceCursor,
   PresenceEvent,
+  PresenceView,
 } from "@repo/site-builder/editor";
 
 const URL_BASE = "/api/site-builder/presence";
@@ -21,9 +22,10 @@ export function presenceConfig(room: string): PresenceConfig {
       let conn: { id: string; token: string } | null = null;
       let retry: ReturnType<typeof setTimeout> | undefined;
       let closed = false;
-      // Uma posição por vez no fio: chegando outra antes de a anterior voltar, só a mais nova vai.
+      // Uma mensagem por vez no fio: chegando outra antes de a anterior voltar, só a mais nova de cada tipo vai.
       let busy = false;
       let queued: { c: PresenceCursor | null } | null = null;
+      let queuedView: { v: PresenceView | null } | null = null;
 
       const post = (body: object) =>
         fetch(URL_BASE, {
@@ -34,11 +36,13 @@ export function presenceConfig(room: string): PresenceConfig {
         });
 
       const flush = () => {
-        if (busy || !queued || !conn) return;
-        const { c } = queued;
-        queued = null;
+        if (busy || !conn) return;
+        const body = queued ?? queuedView;
+        if (!body) return;
+        if (body === queued) queued = null;
+        else queuedView = null;
         busy = true;
-        post({ c, ...conn })
+        post({ ...body, ...conn })
           .catch(() => undefined)
           .finally(() => {
             busy = false;
@@ -86,6 +90,11 @@ export function presenceConfig(room: string): PresenceConfig {
         move(cursor) {
           if (!conn) return;
           queued = { c: cursor };
+          flush();
+        },
+        view(view) {
+          if (!conn) return;
+          queuedView = { v: view };
           flush();
         },
       };

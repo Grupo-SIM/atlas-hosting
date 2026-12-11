@@ -31,6 +31,8 @@ export type {
   PresenceDevice,
   PresenceEvent,
   PresencePeer,
+  PresenceSelection,
+  PresenceView,
   SavedElement,
 } from "./types.js";
 export type { LoadChannelVideos, LoadVideoInfo } from "./VideoModal.js";

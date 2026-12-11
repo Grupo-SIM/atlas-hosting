@@ -54,12 +54,29 @@ export interface PresenceCursor {
   y: number;
 }
 
+/** Item selecionado por alguém: o bloco, o caminho do elemento nele (vazio = o bloco todo) e o nome dele na lista. */
+export interface PresenceSelection {
+  b: string;
+  e: string;
+  n: string;
+}
+
+/**
+ * O que a pessoa está vendo e mexendo: o centro da área visível do canvas (preso ao bloco, como o cursor — traz a
+ * página e o aparelho) e o item selecionado. É o que "Ir até" e "Seguir" usam.
+ */
+export interface PresenceView {
+  c: PresenceCursor;
+  s?: PresenceSelection | null;
+}
+
 export interface PresencePeer {
   color: string;
   cursor?: PresenceCursor | null;
   id: string;
   /** "Anônimo" para os admins do Atlas; o nome para os demais. */
   name: string;
+  view?: PresenceView | null;
 }
 
 export type PresenceEvent =
@@ -67,13 +84,16 @@ export type PresenceEvent =
   | { t: "off" }
   | { peer: PresencePeer; t: "join" }
   | { id: string; t: "leave" }
-  | { c: PresenceCursor | null; id: string; t: "move" };
+  | { c: PresenceCursor | null; id: string; t: "move" }
+  | { id: string; t: "view"; v: PresenceView | null };
 
 /** Ligação com o servidor dos cursores ao vivo; quem hospeda o editor implementa. Sem isso, nada de cursores. */
 export interface PresenceConfig {
   connect: (onEvent: (event: PresenceEvent) => void) => {
     close: () => void;
     move: (cursor: PresenceCursor | null) => void;
+    /** O que estou vendo e o item selecionado (para quem quiser ir até mim ou me seguir). */
+    view?: (view: PresenceView | null) => void;
   };
 }
 
