@@ -331,20 +331,31 @@ async function publishNow(
     // 5) Gera o HTML estático e envia. Só o conteúdo salvo é publicado.
     const { exportSiteToStatic } = await import("@repo/site-builder/static");
     // Vídeos curtos e "Vídeos em alta" ligados a um canal do YouTube: buscam os últimos vídeos na hora de publicar.
-    // "Mais lidos": o HTML sai com o ranking de agora e o script conta as visitas e atualiza a ordem ao vivo.
-    const files = await exportSiteToStatic(
-      await withFreshWidgets(
-        await withFreshHubVideos(await withFreshShorts(site.content))
-      ),
-      {
-        live: metricsLive(site.id),
-        metrics: await siteMetrics(site.id),
-        // Prévia do link (WhatsApp, Facebook…): capa do post em JPEG 1200×630 pela rota do Atlas e o endereço do site.
-        shareImage: shareImageFor(process.env.PUBLIC_URL, storjBucket()),
-        siteUrl: `https://${domain}`,
-      }
-    );
-    log.info("HTML estático gerado", { arquivos: files.length, domain });
+    // "Mais lidos": o HTML sai com o ranking de agora e o script conta as visitas e atualiza a ordem ao vivo. As duas
+    // buscas correm juntas.
+    const fetchStartedAt = Date.now();
+    const [content, metrics] = await Promise.all([
+      withFreshShorts(site.content)
+        .then(withFreshHubVideos)
+        .then(withFreshWidgets),
+      siteMetrics(site.id),
+    ]);
+    const exportStartedAt = Date.now();
+    const files = await exportSiteToStatic(content, {
+      live: metricsLive(site.id),
+      metrics,
+      // CSS base e script dos efeitos num arquivo só, em vez de ~200 KB repetidos em cada página.
+      sharedAssets: true,
+      // Prévia do link (WhatsApp, Facebook…): capa do post em JPEG 1200×630 pela rota do Atlas e o endereço do site.
+      shareImage: shareImageFor(process.env.PUBLIC_URL, storjBucket()),
+      siteUrl: `https://${domain}`,
+    });
+    log.info("HTML estático gerado", {
+      arquivos: files.length,
+      domain,
+      msBuscas: exportStartedAt - fetchStartedAt,
+      msHtml: Date.now() - exportStartedAt,
+    });
     const deployStartedAt = Date.now();
     await deploySite({
       domain,

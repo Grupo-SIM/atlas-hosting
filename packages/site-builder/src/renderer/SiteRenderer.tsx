@@ -88,6 +88,11 @@ export interface SiteRendererProps {
   mode?: "edit" | "view";
   /** O HTML publicado liga os efeitos com um script inline; aí o componente cliente não é necessário. */
   skipFxRuntime?: boolean;
+  /**
+   * O CSS base (`siteBaseCss`) vai num arquivo à parte, ligado no `<head>` do HTML publicado: sem o `<style>` de
+   * ~150 KB repetido em cada página.
+   */
+  externalCss?: boolean;
   /** Força o layout de tela estreita (preview de celular/tablet no editor, onde a media query não enxerga o quadro). */
   narrow?: boolean;
   /**
@@ -125,7 +130,7 @@ function layoutFor(site: Site, route: Route): Block[] {
 }
 
 /** Hash curto (FNV-1a) do CSS de uma variante: nome estável do `<style href>` compartilhado entre miniaturas. */
-function cssKey(css: string): string {
+export function cssKey(css: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < css.length; i++) {
     h ^= css.charCodeAt(i);
@@ -349,8 +354,22 @@ export function lookOf(theme: Record<string, string>): {
   } as Record<string, string>;
   return { central, classes, css: variantCss, journal, vars };
 }
+/**
+ * CSS base do site: fontes enviadas, blocos e visual do template (e dos elementos de outro template). É o mesmo em
+ * todas as páginas do site — o HTML publicado o leva num arquivo só (`externalCss`).
+ */
+export function siteBaseCss(site: Site): string {
+  return (
+    fontFaceCss(customFonts(site.theme)) +
+    siteCss +
+    lookOf(site.theme).css +
+    originCss(site)
+  );
+}
+
 export function SiteRenderer({
   basePath = "",
+  externalCss = false,
   frameQueries = false,
   metrics,
   mode = "view",
@@ -431,7 +450,7 @@ export function SiteRenderer({
           ) : null}
           {fontFaces ? <style>{fontFaces}</style> : null}
         </>
-      ) : (
+      ) : externalCss ? null : (
         <style>{forFrame(fontFaces + siteCss + variantCss)}</style>
       )}
       {/* Cor do site inteiro (tema) e desta página: antes dos blocos, que vencem com a cor própria deles. Na

@@ -10,7 +10,7 @@ import { MARGEM_RUNTIME } from "../renderer/margem-runtime.js";
 import type { MetricsLive, SiteMetrics } from "../renderer/metrics.js";
 import { metricsScript } from "../renderer/metrics-runtime.js";
 import { NAV_RUNTIME } from "../renderer/nav-runtime.js";
-import { SiteRenderer } from "../renderer/SiteRenderer.js";
+import { cssKey, SiteRenderer, siteBaseCss } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
 import { UNIVERSO_RUNTIME } from "../renderer/universo-runtime.js";
 import { widgetsScript } from "../renderer/widgets-runtime.js";
@@ -68,6 +68,18 @@ export interface ExportOptions {
   ) => { height: number; url: string; width: number } | null;
   /** `https://dominio` do site publicado: o endereço de cada página na prévia do link (`og:url`). */
   siteUrl?: string;
+  /**
+   * CSS base do site e script dos efeitos em arquivos à parte (`_sb/…`, com o hash do conteúdo no nome), ligados em
+   * cada página — em vez de ~200 KB iguais dentro de cada uma. A publicação usa: grava bem menos (mais rápido) e as
+   * páginas abrem mais leves (o navegador guarda o CSS e o script de uma página para a outra).
+   */
+  sharedAssets?: boolean;
+}
+
+/** Endereços dos arquivos compartilhados (`sharedAssets`). */
+interface SharedAssets {
+  css: string;
+  fx: string;
 }
 
 /**
@@ -136,10 +148,17 @@ function shareTags(
 async function render(
   path: string,
   site: Site,
-  metrics?: SiteMetrics
+  metrics?: SiteMetrics,
+  externalCss = false
 ): Promise<string> {
   const { prelude } = await prerender(
-    createElement(SiteRenderer, { metrics, path, site, skipFxRuntime: true })
+    createElement(SiteRenderer, {
+      externalCss,
+      metrics,
+      path,
+      site,
+      skipFxRuntime: true,
+    })
   );
   return new Response(prelude).text();
 }
@@ -149,12 +168,13 @@ async function document(
   path: string,
   title: string,
   description: string,
-  options: ExportOptions = {},
+  options: ExportOptions & { assets?: SharedAssets } = {},
   /** Página de um post: o script conta a visita dele e a prévia do link mostra a capa. */
   post?: Post
 ): Promise<string> {
   const postId = post?.id;
-  const body = await render(path, site, options.metrics);
+  const { assets } = options;
+  const body = await render(path, site, options.metrics, Boolean(assets));
   // Métricas ao vivo: nas páginas de post (conta a visita) e nas que têm uma lista automática ("Mais lidos").
   const live =
     options.live && (postId || body.includes(" data-sb-metric="))
@@ -189,11 +209,15 @@ async function document(
       post
     ),
     `<style>body{margin:0;background:${bg}}</style>`,
+    // Depois do estilo do body, como o `<style>` que ficava no começo do corpo (a ordem das regras é a mesma).
+    assets ? `<link rel="stylesheet" href="${assets.css}" data-sb-css>` : "",
     "</head>",
     "<body>",
     body,
     `<script>${filterScript}</script>`,
-    `<script>${FX_RUNTIME};window.sbFx()</script>`,
+    assets
+      ? `<script src="${assets.fx}"></script><script>window.sbFx()</script>`
+      : `<script>${FX_RUNTIME};window.sbFx()</script>`,
     `<script>${NAV_RUNTIME}</script>`,
     // "Economia, agenda e horóscopo" automático: atualiza os dados ao abrir (rota do Atlas, ao lado das métricas).
     // Em todas as páginas do site que tem o bloco: chegar por outra página e navegar sem recarregar até ele também liga.
@@ -220,13 +244,30 @@ async function document(
 
 /**
  * Gera o site publicado: uma pasta por rota com `index.html` (URLs com barra final, como no
- * WordPress), mais `404.html`. Só entra o que está publicado — rascunhos ficam de fora.
+ * WordPress), mais `404.html`. Só entra o que está publicado — rascunhos ficam de fora. Com `sharedAssets`, também
+ * `_sb/site-<hash>.css` e `_sb/fx-<hash>.js`.
  */
 export async function exportSiteToStatic(
   site: Site,
-  options: ExportOptions = {}
+  exportOptions: ExportOptions = {}
 ): Promise<StaticFile[]> {
   const files: StaticFile[] = [];
+  let options: ExportOptions & { assets?: SharedAssets } = exportOptions;
+  if (exportOptions.sharedAssets) {
+    const css = siteBaseCss(site);
+    const assets = {
+      css: `_sb/site-${cssKey(css)}.css`,
+      fx: `_sb/fx-${cssKey(FX_RUNTIME)}.js`,
+    };
+    files.push(
+      { content: css, path: assets.css },
+      { content: FX_RUNTIME, path: assets.fx }
+    );
+    options = {
+      ...exportOptions,
+      assets: { css: `/${assets.css}`, fx: `/${assets.fx}` },
+    };
+  }
 
   for (const page of site.pages) {
     if (page.status !== "published") continue;

@@ -248,6 +248,16 @@ as alterações que já estavam salvas quando a publicação começou (`logRef`)
 No servidor, `runPublish` passa pela fila por site de `lib/site-builder/publish-queue.ts`: duas publicações do mesmo
 site corriam e a que leu o site antes podia terminar depois, trocando a pasta no ar por uma sem o post novo.
 
+**Publicação mais leve** (`sharedAssets` do `exportSiteToStatic`, ligado no `runPublish`): o CSS base do site
+(`siteBaseCss`: fontes enviadas, `siteCss` dos blocos e o visual do template, ~150 KB) e o `FX_RUNTIME` (~60 KB) iam
+inteiros em cada página. Agora vão em `_sb/site-<hash>.css` (ligado no `<head>`, depois do estilo do `body`, com
+`data-sb-css`) e `_sb/fx-<hash>.js`; o `SiteRenderer` com `externalCss` não emite o `<style>`. Num portal de ~280
+posts a geração do HTML ficou ~1/3 mais rápida e os arquivos gravados caíram de ~70 MB para ~27 MB. O HTML de cada
+página é o mesmo de antes tirando essas duas partes (`static/shared-assets.test.ts` confere em todos os templates).
+A navegação sem recarregar (`NAV_RUNTIME`) recarrega a página inteira quando o `link[data-sb-css]` da página nova é
+outro (o site foi publicado de novo com outro CSS). O log "HTML estático gerado" traz `msBuscas` (vídeos e métricas,
+agora em paralelo) e `msHtml`.
+
 **Divulgar** (`editor/PostShareBar.tsx`): com o canvas num post, a barra abaixo do zoom copia a matéria no formato do
 WhatsApp (`*título*`, primeiro parágrafo, link — `postShareText` em `blocks/post-share.ts`), o link, a capa (vira PNG
 num canvas para o `ClipboardItem`; se o navegador recusar ou o CORS barrar, mostra "Abrir a capa") e abre

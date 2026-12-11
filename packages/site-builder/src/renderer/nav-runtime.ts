@@ -1,13 +1,14 @@
 /**
  * Navegação sem recarregar a página (e cliques do carrossel de vídeos curtos, do popup de vídeo `[data-sb-video]` e do "Mostrar mais"): links internos do site são interceptados. Na prévia (app
  * router do Next) usa `window.next.router`; no site estático busca o HTML da rota e troca só a
- * raiz `.sb`, mantendo o histórico e o título. Qualquer falha cai na navegação normal.
+ * raiz `.sb`, mantendo o histórico e o título. Qualquer falha cai na navegação normal — inclusive quando o CSS
+ * compartilhado do site (`link[data-sb-css]`) mudou entre as duas páginas (o site foi publicado de novo no meio).
  * Mesmo esquema do `FX_RUNTIME`: inline no HTML publicado e injetado pelo `FxRuntime` na prévia.
  */
 export const NAV_RUNTIME = `(function(){
-if(window.__sbNav===10)return;
+if(window.__sbNav===11)return;
 if(window.__sbNavOff)window.__sbNavOff();
-window.__sbNav=10;
+window.__sbNav=11;
 var off=null,shown=location.pathname+location.search;
 function rebind(){
 if(window.__sbWidgets)window.__sbWidgets();
@@ -23,6 +24,8 @@ return r.text();
 var d=new DOMParser().parseFromString(h,"text/html");
 var n=d.querySelector(".sb"),o=document.querySelector(".sb");
 if(!n||!o)throw 0;
+var nc=d.querySelector("link[data-sb-css]"),oc=document.querySelector("link[data-sb-css]");
+if((nc&&nc.getAttribute("href"))!==(oc&&oc.getAttribute("href")))throw 0;
 if(push)history.pushState(null,"",u);
 shown=location.pathname+location.search;
 document.title=d.title;
