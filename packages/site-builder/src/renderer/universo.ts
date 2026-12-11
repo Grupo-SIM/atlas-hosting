@@ -77,8 +77,8 @@ ${S} .uv-loader{position:absolute;inset:0;z-index:50;display:none;background:var
 ${LIVE}[data-state=loader] .uv-loader{display:block}
 ${S} .uv-loader.is-out{opacity:0}
 ${S} .uv-loader-art{position:absolute;inset:0 0 25%;display:grid;place-items:center;overflow:hidden}
-${S} .uv-loader-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;filter:contrast(2) brightness(.9) saturate(4)}
-@supports (-webkit-touch-callout:none){${S} .uv-loader-video{mix-blend-mode:normal;filter:brightness(.7);opacity:.92}${S} .uv-loader-art:has(.uv-loader-video)::after{content:"";position:absolute;inset:0;background:radial-gradient(closest-side,#0000 60%,var(--uv-bg))}}
+${S} .uv-loader-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 0;mix-blend-mode:screen;filter:contrast(2) brightness(.9) saturate(4)}
+@supports (-webkit-touch-callout:none){${S} .uv-loader-video{mix-blend-mode:normal;filter:contrast(2) brightness(.7) saturate(4);opacity:.92}${S} .uv-loader:has(.uv-loader-video)::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 70% 55% at 50% 38%,#0000 35%,var(--uv-bg) 72%)}}
 ${S} .uv-portal{width:min(82%,540px);height:auto;max-height:92%;color:var(--uv-red);overflow:visible;filter:drop-shadow(0 0 14px ${red(55)})}
 ${LIVE}[data-state=loader] .uv-portal{animation:uv-portal 2.5s cubic-bezier(.2,.7,.2,1) both}
 ${S} .uv-portal .uv-spin{animation:uv-spin 14s linear infinite}
@@ -88,7 +88,7 @@ ${S} .uv-portal .uv-spin.s4{animation-duration:9s;animation-direction:reverse}
 ${S} .uv-portal .uv-flow{animation:uv-flow 3s linear infinite}
 ${S} .uv-portal .uv-core{fill:var(--uv-neon);animation:uv-core 1.6s ease-in-out infinite alternate}
 ${S} .uv-still .uv-portal *{animation:none!important}
-${S} .uv-loader-fade{position:absolute;inset:0;background:linear-gradient(to bottom,#0000 35%,var(--uv-bg) 60%)}
+${S} .uv-loader-fade{position:absolute;inset:0;z-index:1;background:linear-gradient(to bottom,#0000 35%,var(--uv-bg) 60%)}
 ${S} .uv-loader-txt{position:absolute;left:0;right:0;top:50%;z-index:2;padding:0 16px;text-align:center;transform:translateY(10%)}
 ${LIVE}:not(.uv-still)[data-state=loader] .uv-loader-in{animation:uv-rise 1s ease .6s both}
 ${S} .uv-loader-title{font-size:26px;font-weight:900;line-height:1.25;letter-spacing:.1em;color:var(--uv-neon);white-space:pre-line;text-shadow:0 0 12px color-mix(in srgb,var(--uv-neon) 90%,transparent),0 0 30px color-mix(in srgb,var(--uv-neon) 50%,transparent),0 0 60px color-mix(in srgb,var(--uv-neon) 30%,transparent)}
