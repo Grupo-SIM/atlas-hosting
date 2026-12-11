@@ -8371,10 +8371,37 @@ export function SiteEditor({
     const unclipped = clippers.length > 0;
 
     /**
-     * Fundo do bloco: imagem, vídeo ou véu sem texto cobrindo (quase) o bloco todo. "Enviar para trás" e "Recuar" não
-     * passam dele — o item sumiria atrás do fundo; "Avançar" e "Trazer para frente" sim (para voltar).
+     * Fundo do bloco: imagem, vídeo ou véu sem texto cobrindo (quase) o bloco todo, ou o próprio fundo da seção. "Enviar
+     * para trás" e "Recuar" não passam dele — o item sumiria atrás do fundo; "Avançar" e "Trazer para frente" sim.
      */
+    const fills = (el: HTMLElement) => {
+      const block = el.closest<HTMLElement>("[data-block-id]");
+      if (!block) return false;
+      const r = el.getBoundingClientRect();
+      const b = block.getBoundingClientRect();
+      const w = Math.min(r.right, b.right) - Math.max(r.left, b.left);
+      const h = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
+      return w > 0 && h > 0 && w * h >= 0.85 * b.width * b.height;
+    };
+    /** O item fica (quase) todo dentro da caixa: atrás dela, sumiria. */
+    const hides = (h: HTMLElement) => {
+      const r = h.getBoundingClientRect();
+      const w = Math.min(r.right, box.right) - Math.max(r.left, box.left);
+      const v = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
+      return w > 0 && v > 0 && w * v >= 0.85 * box.width * box.height;
+    };
     const backdrop = (el: HTMLElement) => {
+      // A cor ou imagem de fundo da seção de outro bloco, com o item todo em cima dela (o título arrastado para dentro
+      // do hero do Grana na Hora): nos pontos do item, o rival só pinta o fundo de uma caixa que ocupa o bloco e tem o
+      // conteúdo dele dentro. Só encostando (a foto do PagaTG sob a seção de baixo), não — Recuar volta para trás dela.
+      const hits = [...(hitsOf.get(el) ?? [])];
+      if (
+        hits.length &&
+        hits.every(
+          h => boxPaints(h) && h.children.length > 0 && fills(h) && hides(h)
+        )
+      )
+        return true;
       if ((el.textContent ?? "").trim()) return false;
       const cs = getComputedStyle(el);
       if (
@@ -8384,13 +8411,7 @@ export function SiteEditor({
         )
       )
         return false;
-      const block = el.closest<HTMLElement>("[data-block-id]");
-      if (!block) return false;
-      const r = el.getBoundingClientRect();
-      const b = block.getBoundingClientRect();
-      const w = Math.min(r.right, b.right) - Math.max(r.left, b.left);
-      const h = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
-      return w > 0 && h > 0 && w * h >= 0.85 * b.width * b.height;
+      return fills(el);
     };
     /** Para trás parou no fundo do bloco (que ficaria por cima do item). */
     let floored = false;

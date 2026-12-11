@@ -971,6 +971,10 @@ Chrome headless em 390/820/1280/1440 px.
   - o que está embaixo do fundo de um contêiner do item que não vai junto com ele (sem camada própria no caminho até o
     rival) não conta (`buried`): o item só chegaria lá sumindo atrás desse fundo — o botão do hero escondido sob a
     faixa escura de números do Controle Patrimonial. Sem mais nada, Recuar avisa "Já está atrás do que dá";
+  - fundo do bloco (`backdrop`) é também a cor ou imagem de fundo da seção de outro bloco quando, nos pontos do item,
+    o rival só pinta esse fundo e o item está (quase) todo dentro dela (`hides`): o título arrastado para dentro do
+    hero do Grana na Hora não some atrás dele no Enviar para trás/Recuar. Só encostando (a foto do PagaTG sob a seção
+    de baixo), não é fundo — Recuar volta para trás dela;
   - Avançar/Recuar nunca sobem outro item no lugar do selecionado (o último recurso de `place` vale só para Trazer
     para frente / Enviar para trás): sem lugar para ele sozinho, nada muda e o editor avisa (`blocked`);
   - conferido em todos os templates com itens que já se sobrepõem no layout (Avançar, Recuar, Recuar, Avançar): pelas
