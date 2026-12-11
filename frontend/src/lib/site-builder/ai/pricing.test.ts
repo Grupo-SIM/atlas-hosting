@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { type AiPlan, type AiPlansConfig, aiQuote } from "./pricing";
+import {
+  type AiPlan,
+  type AiPlansConfig,
+  aiQuote,
+  billableInputTokens,
+} from "./pricing";
 
 const plans: AiPlansConfig = {
   business: [{ annual: 2590, credits: 100, monthly: 259 }],
@@ -20,4 +25,12 @@ test("não aceita faixas, ciclos e planos manipulados pelo cliente", () => {
   expect(aiQuote(plans, "business", -100, "annual")).toBeNull();
   expect(aiQuote(plans, "toString" as AiPlan, 20, "monthly")).toBeNull();
   expect(aiQuote(plans, "pro", 20, "weekly" as "monthly")).toBeNull();
+});
+
+test("tokens lidos do cache contam 10% nos créditos", () => {
+  expect(billableInputTokens(10_000)).toBe(10_000);
+  expect(billableInputTokens(10_000, 8000)).toBe(2800);
+  // Cache nunca passa da entrada total nem fica negativo.
+  expect(billableInputTokens(1000, 5000)).toBe(100);
+  expect(billableInputTokens(1000, -5)).toBe(1000);
 });

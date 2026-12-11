@@ -116,13 +116,15 @@ describe("template universo-lucas-acre", () => {
     expect(site.theme.variant).toBe("universo");
     const css = fontStylesheet(site) ?? "";
     expect(css).toContain("family=Oswald:wght@400;500;600;700");
-    expect(css).not.toContain("Cinzel");
+    expect(css).toContain("family=Cinzel+Decorative:wght@400;700;900");
     expect(site.name).toBe(SEO.title);
-    expect(site.theme.favicon?.startsWith("data:image/svg+xml,")).toBe(true);
+    expect(site.theme.favicon).toBe(
+      "https://atlashosting.com.br/universo/favicon.ico"
+    );
     expect(site.theme.favicon).not.toContain(";");
   });
 
-  test("as redes do Lucas Acre vêm do mesmo registro do sim-intermediacoes", () => {
+  test("as redes do Lucas Acre preservam os destinos do linktree", () => {
     expect(LUCAS.instagram).toBe("https://www.instagram.com/olucasacre/");
     expect(LUCAS.tiktok).toBe("https://www.tiktok.com/@lucasacre");
     expect(LUCAS.youtube).toBe("https://www.youtube.com/@lucasacre");
@@ -198,7 +200,7 @@ describe("template universo-lucas-acre", () => {
       expect(MARCAS.find(m => m.soon)?.name).toBe("Fraternidade SIM");
       expect(marcas).toContain("BEM-VINDO AO ECOSSISTEMA");
       expect(marcas).toContain("38.486.051/0001-48");
-      expect(marcas).toContain("FEITO POR SIM INT");
+      expect(marcas).toContain("Created by SIM INT");
 
       const pago = await fileOf("pago/index.html");
       expect(pago).toMatch(/is-soon"><span class="uv-nm">CURSOS</);
@@ -219,7 +221,7 @@ describe("template universo-lucas-acre", () => {
         const out = await fileOf(path);
         expect(out, path).toContain('data-uv="panel"');
         expect(out, path).toContain("window.sbUniverso()");
-        expect(out, path).toContain('class="uv-back" href="/"');
+        expect(out, path).toContain('class="uv-back" data-uv-back="" href="/"');
       }
       expect(await fileOf("404.html")).toContain("PÁGINA NÃO ENCONTRADA");
     },
@@ -268,7 +270,7 @@ describe("template universo-lucas-acre", () => {
   );
 
   test(
-    "anticópia: nada do jogo de terceiros nem da arte da referência volta",
+    "as telas preservam as artes do linktree sem textos do jogo de demonstração",
     async () => {
       const banned = [
         "Scope Creep",
@@ -277,18 +279,29 @@ describe("template universo-lucas-acre", () => {
         "Project Manager",
         "WHAT DO YOU DO",
         "YOU FEEL",
-        "M 10,42 A 46,46 0 0 1 90,42",
-        "M6,34 L34,6",
-        "M15,60 L15,24 L24,15 L60,15",
-        "M 20 1 L 180 1 L 190 11",
-        "M27,3 L49,15.5",
-        "M12 4C9 4 7 6 7 9c0 1.5",
-        "M58,78 Q150,40 242,78",
-        "clip-path:polygon(0 0,100% 0,100% 58%,50% 100%,0 58%)",
-        "Cinzel Decorative",
         "Go to option",
         "sim_visited",
       ];
+      const home = await fileOf("index.html");
+      for (const geometry of [
+        "M 10,42 A 46,46 0 0 1 90,42",
+        "M6,34 L34,6",
+        "M58,78 Q150,40 242,78",
+        "M12 4C9 4 7 6 7 9c0 1.5",
+      ])
+        expect(home).toContain(geometry);
+      expect(home).toContain('class="uv-grain uv-noise"');
+      expect(home).not.toContain("uv-card-grain");
+      expect(home).toContain(
+        "canvas.uv-noise{display:block;width:100%;height:100%;max-width:none;max-height:none}"
+      );
+      expect(home).toContain(
+        "isolation:isolate;border-radius:12px 12px 6px 6px;background:#080304;transform-style:flat"
+      );
+      const free = await fileOf("gratuito/index.html");
+      expect(free).toContain('data-layout="free"');
+      expect(count(free, 'class="uv-item" href="#"')).toBe(5);
+      expect(free).not.toContain("BEM-VINDO AO ECOSSISTEMA");
       const files = await exportOnce();
       const edit = await html(
         withProps(site, "uvStage", { editorState: "back" }),
@@ -306,6 +319,27 @@ describe("template universo-lucas-acre", () => {
     },
     EXPORT_TIMEOUT
   );
+
+  test("miniatura: leque parado, cartas sem granulado e vídeo sem download", async () => {
+    const { prelude } = await prerender(
+      createElement(SiteRenderer, {
+        mode: "view",
+        path: "/",
+        site,
+        skipFxRuntime: true,
+        thumbnail: true,
+      })
+    );
+    const out = await new Response(prelude).text();
+    expect(out).toMatch(
+      /class="uv-stage uv-live uv-still"[^>]*data-state="fan"/
+    );
+    expect(out).toContain("uv-cards is-in");
+    expect(out).not.toContain("uv-card-grain");
+    expect(out).not.toContain(
+      'src="https://atlashosting.com.br/universo/carregamento.mp4"'
+    );
+  });
 
   test("editor: estados parados, sem o runtime", async () => {
     const fan = await html(site, "/", "edit");

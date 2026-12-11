@@ -12,7 +12,7 @@
  * Em miniatura escalada (galeria de templates) mostra o leque parado. Não roda no editor (`mode="edit"`).
  * Ao mudar o script, suba `UV_VERSION` (a prévia troca a versão carregada sem recarregar).
  */
-export const UV_VERSION = 2;
+export const UV_VERSION = 3;
 
 export const UNIVERSO_RUNTIME = `(function(){
 if(window.sbUniverso&&window.__sbUvV===${UV_VERSION})return;
@@ -27,6 +27,22 @@ var later=function(fn,ms){var t=setTimeout(fn,ms);off.push(function(){clearTimeo
 var pad=function(n){return(n<10?"0":"")+n};
 var scaled=function(el){var w=el.offsetWidth;return w>0&&Math.abs(el.getBoundingClientRect().width/w-1)>.02};
 var store=function(k,v){try{if(arguments.length<2)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch(e){}return null};
+
+/* Mesmo ruído do Noise.tsx original: canvas 1024², alfa 30, novo quadro a cada 2 frames. */
+function noise(b){
+var canvases=arr(b.querySelectorAll("canvas.uv-noise")),frame=0,raf=0;
+var ctxs=canvases.map(function(c){c.width=1024;c.height=1024;return c.getContext("2d",{alpha:true})});
+function draw(){
+if(frame%2===0)ctxs.forEach(function(ctx,i){
+if(!ctx||!canvases[i].getClientRects().length)return;
+var data=ctx.createImageData(1024,1024),pixels=data.data;
+for(var j=0;j<pixels.length;j+=4){var v=Math.random()*255;pixels[j]=v;pixels[j+1]=v;pixels[j+2]=v;pixels[j+3]=30}
+ctx.putImageData(data,0,0);
+});
+frame++;if(!reduce)raf=requestAnimationFrame(draw);
+}
+draw();off.push(function(){cancelAnimationFrame(raf)});
+}
 
 function countdown(b){
 var cd=b.querySelector(".uv-cd");if(!cd)return;
@@ -207,9 +223,14 @@ later(function(){if(loader)loader.classList.remove("is-out");store("uv_seen","1"
 },2500);
 }
 
+arr((root||document).querySelectorAll("[data-uv-back]")).forEach(function(a){on(a,"click",function(e){
+if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+try{if(document.referrer&&new URL(document.referrer).origin===location.origin&&history.length>1){e.preventDefault();history.back()}}catch(x){}
+})});
 arr((root||document).querySelectorAll("[data-uv]")).forEach(function(b){
 if(b.classList.contains("uv-still"))return;
 countdown(b);
+noise(b);
 if(b.getAttribute("data-uv")==="stage"&&!reduce)stage(b);
 });
 return function(){off.splice(0).forEach(function(f){f()})};

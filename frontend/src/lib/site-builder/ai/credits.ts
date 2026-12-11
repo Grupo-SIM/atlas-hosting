@@ -2,6 +2,7 @@ import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { pgAiBuilderCreditLedger, pgAiBuilderCreditLot } from "@/lib/db/schema";
 import { atlasCreditsConfig } from "./config";
+import { billableInputTokens } from "./pricing";
 
 export const CREDIT_SCALE = 100;
 const units = (credits: number) =>
@@ -21,10 +22,12 @@ export function estimateCreditCost(prompt: string) {
   );
 }
 
+/** Custo real de uma mensagem. `cachedInputTokens`: parte da entrada lida do cache, que conta só 10%. */
 export function actualCreditCost(
   inputTokens: number,
   outputTokens: number,
-  toolCalls: number
+  toolCalls: number,
+  cachedInputTokens = 0
 ) {
   const { cost } = atlasCreditsConfig();
   return Math.min(
@@ -32,7 +35,8 @@ export function actualCreditCost(
     Math.max(
       cost.min,
       cost.min +
-        inputTokens / cost.inputTokensPerCredit +
+        billableInputTokens(inputTokens, cachedInputTokens) /
+          cost.inputTokensPerCredit +
         outputTokens / cost.outputTokensPerCredit +
         toolCalls * cost.perToolCall
     )

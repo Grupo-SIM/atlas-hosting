@@ -38,3 +38,18 @@ export function aiQuote(
     plan,
   };
 }
+
+/**
+ * Peso, nos créditos, dos tokens de entrada lidos do cache do Claude: a API cobra a leitura do cache a ~10% do preço
+ * da entrada normal, e o usuário paga na mesma proporção.
+ */
+export const CACHED_INPUT_WEIGHT = 0.1;
+
+/** Entrada que conta para os créditos: a parte lida do cache entra com `CACHED_INPUT_WEIGHT`. */
+export function billableInputTokens(
+  inputTokens: number,
+  cachedInputTokens = 0
+) {
+  const cached = Math.min(Math.max(0, cachedInputTokens), inputTokens);
+  return inputTokens - cached + cached * CACHED_INPUT_WEIGHT;
+}

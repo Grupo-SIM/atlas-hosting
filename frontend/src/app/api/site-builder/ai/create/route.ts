@@ -241,7 +241,8 @@ export async function POST(request: Request) {
           const cost = actualCreditCost(
             inputTokens,
             outputTokens,
-            toolCallsCount
+            toolCallsCount,
+            cachedInputTokens
           );
           charged = reserved;
           if (cost > reserved) {
