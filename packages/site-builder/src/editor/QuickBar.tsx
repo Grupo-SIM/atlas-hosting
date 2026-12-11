@@ -24,7 +24,7 @@ import { FieldInput, Tip } from "./fields.js";
 import type { AlignScope, AlignTo } from "./groups.js";
 import { Icon } from "./icons.js";
 import { LinkInput } from "./LinkInput.js";
-import { LAYER_OPS, type LayerOp } from "./layer-order.js";
+import { LAYER_OPS, type LayerCheck, type LayerOp } from "./layer-order.js";
 import { linkProblem, normalizeLink } from "./link-rules.js";
 import type { LiveColors } from "./live-colors.js";
 import { PostSourceControls } from "./PostSourceControls.js";
@@ -646,22 +646,66 @@ function MediaMenu({ media }: { media: QuickMedia }) {
 
 export interface LayerHit {
   blockId: string;
+  /** Caixa em que o item selecionado está (a coluna, o rodapé): o fundo dela fica atrás dele, não troca de camada. */
+  holds?: boolean;
   label: string;
   on: boolean;
   path: string;
 }
 
-/** Camadas: ver o que está empilhado onde se clicou (e escolher) e mandar o elemento para frente ou para trás. */
+/**
+ * Camadas: ver o que está empilhado onde se clicou (e escolher) e mandar o elemento para frente ou para trás. Ao abrir
+ * (e depois de cada troca), `check` diz o que cada botão faria: o que não mudaria nada fica apagado, e o ⓘ diz por quê.
+ */
 function LayersMenu({
+  check,
   layers,
   onLayer,
   onPick,
 }: {
+  check?: (op: LayerOp) => LayerCheck;
   layers: LayerHit[];
   onLayer: (op: LayerOp) => void;
   onPick: (blockId: string, path: string, label: string) => void;
 }) {
   const { open, ref, setOpen } = usePopover();
+  const [checks, setChecks] = useState<Partial<
+    Record<LayerOp, LayerCheck>
+  > | null>(null);
+  const checkRef = useRef(check);
+  checkRef.current = check;
+  const recheck = () => {
+    const run = checkRef.current;
+    setChecks(
+      run ? Object.fromEntries(LAYER_OPS.map(o => [o.op, run(o.op)])) : null
+    );
+  };
+  // O que está no ponto (outro item escolhido na lista, o mesmo item depois de mexer) muda o que cada botão faria.
+  const at = layers.map(l => `${l.blockId}:${l.path}:${l.on}`).join("|");
+  // Mede de novo ao abrir e quando a seleção ou o ponto mudam.
+  useLayoutEffect(() => {
+    if (open) recheck();
+    else setChecks(null);
+  }, [open, at]);
+  const stack = layers.filter(l => !l.holds);
+  const around = layers.filter(l => l.holds);
+  const notes = [
+    ...new Set(
+      LAYER_OPS.map(o => checks?.[o.op])
+        .filter((c): c is LayerCheck => Boolean(c && !c.changes && c.note))
+        .map(c => c.note)
+    ),
+  ];
+  const row = (l: LayerHit) => (
+    <button
+      className={l.on ? "on" : ""}
+      key={`${l.blockId}:${l.path}`}
+      onClick={() => onPick(l.blockId, l.path, l.label)}
+      type="button"
+    >
+      {l.label}
+    </button>
+  );
   return (
     <div className="sbq-menu" ref={ref}>
       <button
@@ -679,27 +723,47 @@ function LayersMenu({
         <div className="sbq-pop sbq-layers">
           <b>Ordem do elemento</b>
           <div className="sbq-ops">
-            {LAYER_OPS.map(o => (
-              <button key={o.op} onClick={() => onLayer(o.op)} type="button">
-                {o.label}
-              </button>
-            ))}
+            {LAYER_OPS.map(o => {
+              const c = checks?.[o.op];
+              const off = Boolean(c && !c.changes);
+              return (
+                <button
+                  disabled={off}
+                  key={o.op}
+                  onClick={() => {
+                    onLayer(o.op);
+                    // Depois que o canvas redesenha com a nova ordem.
+                    requestAnimationFrame(() => requestAnimationFrame(recheck));
+                  }}
+                  title={off ? c?.note : undefined}
+                  type="button"
+                >
+                  {o.label}
+                </button>
+              );
+            })}
           </div>
-          {layers.length > 0 ? (
+          {notes.length > 0 ? (
+            <Tip
+              items={notes}
+              label={
+                notes.length === 1 &&
+                LAYER_OPS.every(o => checks?.[o.op]?.changes === false)
+                  ? "Por que está apagado"
+                  : "Por que alguns estão apagados"
+              }
+            />
+          ) : null}
+          {stack.length > 0 ? (
             <>
               <b>Neste ponto (de cima para baixo)</b>
-              <div className="sbq-stack-list">
-                {layers.map(l => (
-                  <button
-                    className={l.on ? "on" : ""}
-                    key={`${l.blockId}:${l.path}`}
-                    onClick={() => onPick(l.blockId, l.path, l.label)}
-                    type="button"
-                  >
-                    {l.label}
-                  </button>
-                ))}
-              </div>
+              <div className="sbq-stack-list">{stack.map(row)}</div>
+            </>
+          ) : null}
+          {around.length > 0 ? (
+            <>
+              <b>Dentro de</b>
+              <div className="sbq-stack-list">{around.map(row)}</div>
             </>
           ) : null}
         </div>
@@ -1044,6 +1108,7 @@ export function QuickBar({
   arrange,
   barRef,
   blockColors,
+  checkLayer,
   customFonts,
   effectStyle,
   hasText,
@@ -1070,6 +1135,8 @@ export function QuickBar({
   barRef: (el: HTMLDivElement | null) => void;
   /** Cores do bloco que o item clicado mostra (anel do ícone do signo, fundo dos signos ao passar o mouse). */
   blockColors?: QuickBlockColor[];
+  /** O que cada botão de Camadas faria agora, sem fazer (o que não mudaria nada fica apagado). */
+  checkLayer?: (op: LayerOp) => LayerCheck;
   customFonts: { name: string; url: string }[];
   /** Estilo do elemento que a borda e a sombra mudam (a moldura da mídia, quando ela tem). */
   effectStyle: Record<string, string | number | undefined>;
@@ -1508,7 +1575,12 @@ export function QuickBar({
       )}
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />
       <ArrangeMenu arrange={arrange} />
-      <LayersMenu layers={layers} onLayer={onLayer} onPick={onPickLayer} />
+      <LayersMenu
+        check={checkLayer}
+        layers={layers}
+        onLayer={onLayer}
+        onPick={onPickLayer}
+      />
       {moreBtn}
       {closeBtn}
     </div>

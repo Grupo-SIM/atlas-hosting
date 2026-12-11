@@ -909,7 +909,12 @@ Chrome headless em 390/820/1280/1440 px.
   assume que ordem no HTML é ordem na tela: mede a pilha com `elementsFromPoint` numa grade sobre o item (com
   `pointer-events` ligado em tudo e os cortes liberados) e decide como o CSS decide — cada rival disputa com o item dentro
   do contexto de empilhamento que tem os dois, representado pela camada mais alta dele ali (o item, se não houver camada
-  no caminho). Regras que a varredura de todos os templates exigiu:
+  no caminho). `changeLayer(op, true)` só calcula (`LayerCheck`: muda algo? senão, o aviso) sem `edit` nem `flash` —
+  as mudanças de DOM da análise são desfeitas no fim, como no clique. O `LayersMenu` da `QuickBar` (prop `checkLayer`)
+  roda os quatro ao abrir, quando a seleção ou a pilha do ponto mudam e dois quadros depois de cada clique: o botão que
+  não mudaria nada fica `disabled` (aviso no `title`) e os avisos vão para o ⓘ (`Tip`). Na lista do ponto,
+  `LayerHit.holds` marca os contêineres do item, que vão para "Dentro de". Regras que a varredura de todos os templates
+  exigiu:
   - só o representante do item recebe `zIndex` (+ `position:relative` se estático e fora de flex/grid), no menor valor
     que dá a ordem pedida sem trocar de lado com quem o cobre e não está na disputa (o véu sob o conteúdo do hero);
   - contêiner do item que é camada só pelo z-index e que fica na mesma ordem sem ele vira `zIndex:auto` (senão o

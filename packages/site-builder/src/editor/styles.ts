@@ -267,6 +267,8 @@ export const editorCss = `
 .sbq-ops{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .sbq-ops button{padding:7px 6px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px}
 .sbq-ops button:hover{background:var(--chip)}
+.sbq-ops button:disabled,.sbq-ops button:disabled:hover{background:#fafafa;color:var(--mute);opacity:.6;cursor:not-allowed}
+.sbq-layers .sbe-tip ol{margin:6px 0 0;padding-left:18px;white-space:normal}
 .sbq-stack-list{display:flex;flex-direction:column;gap:2px;max-height:200px;overflow:auto}
 .sbq-stack-list button{padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--ink);font-size:12px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sbq-stack-list button:hover{background:var(--chip)}

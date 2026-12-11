@@ -168,7 +168,7 @@ import { type BlockBox, pointTarget } from "./insert-point.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { LinkTargetsContext } from "./LinkInput.js";
 import { LiveCursors } from "./LiveCursors.js";
-import type { LayerOp } from "./layer-order.js";
+import type { LayerCheck, LayerOp } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
@@ -189,6 +189,7 @@ import {
 } from "./publish-time.js";
 import {
   type Arrange,
+  type LayerHit,
   type LiveText,
   QuickBar,
   type QuickBlockColor,
@@ -7830,17 +7831,24 @@ export function SiteEditor({
    * 3. Em cada nível onde o item disputa com alguém (o ancestral comum dos dois), o lado do item e os rivais viram
    *    camadas próprias (`z-index`, e `position:relative` se preciso) na nova ordem — nada de dentro deles escapa mais.
    */
-  const changeLayer = (op: LayerOp) => {
+  const changeLayer = (op: LayerOp, dry = false): LayerCheck => {
+    // `dry`: só diz se mudaria algo e o aviso (o menu de Camadas apaga antes do clique o que não faria nada).
+    let note = "";
+    const say = (message: string) => {
+      note = message;
+      if (!dry) flash(message);
+    };
+    const none = (): LayerCheck => ({ changes: false, note });
     if (!selected) {
-      flash("Clique num item ou bloco para mudar a camada.");
-      return;
+      say("Clique num item ou bloco para mudar a camada.");
+      return none();
     }
     const node = blockEl(selected.id);
     const target = node && elPath ? elementAt(node, elPath) : node;
     const page = node?.closest<HTMLElement>(".sb") ?? null;
-    if (!(node && target && page)) return;
+    if (!(node && target && page)) return none();
     const box = target.getBoundingClientRect();
-    if (box.width < 1 || box.height < 1) return;
+    if (box.width < 1 || box.height < 1) return none();
 
     // Estilo de um elemento: o do bloco, se ele é um; senão o do item, no bloco mais próximo que o contém.
     type Styler = (
@@ -9028,12 +9036,12 @@ export function SiteEditor({
         if (want) place(level, want, ctx);
       }
     if (blocked) {
-      flash(
+      say(
         op === "forward"
           ? "Não dá para avançar só este item: o que está logo acima dele só fica embaixo se outros itens mudarem de camada."
           : "Não dá para recuar só este item: o que está logo abaixo dele só fica em cima se outros itens mudarem de camada."
       );
-      return;
+      return none();
     }
 
     // Cortado por uma caixa que não dá para abrir: a parte de fora não aparece, por cima de nada.
@@ -9045,7 +9053,7 @@ export function SiteEditor({
           : "";
     if (!(changed || unclipped)) {
       // Para frente com a parte cortada: o que falta é a borda, não a camada.
-      flash(
+      say(
         stuckNote && (raise || levels.size === 0)
           ? stuckNote
           : levels.size === 0 && !walled
@@ -9060,8 +9068,9 @@ export function SiteEditor({
                     ? "Já está atrás do que dá: mais para trás, ele sumiria atrás do fundo da caixa em que está."
                     : "Já está atrás."
       );
-      return;
+      return none();
     }
+    if (dry) return { changes: true, note: "" };
     edit(next, {
       id: selected.id,
       key: `layer:${selected.id}:${elPath}`,
@@ -9091,6 +9100,7 @@ export function SiteEditor({
           ? "Passou de mais de uma camada: não há como parar entre as que estavam logo acima dele sem mudar outros itens de lugar (uma caixa presa ao que tem dentro, ou itens no mesmo nível)."
           : "Passou de mais de uma camada: não há como parar entre as que estavam logo abaixo dele sem mudar outros itens de lugar (uma caixa presa ao que tem dentro, ou itens no mesmo nível)."
       );
+    return { changes: true, note: "" };
   };
 
   // Barra de edição junto do que foi clicado: o que ela mostra depende do elemento (texto, caixa, imagem ou vídeo).
@@ -9323,12 +9333,7 @@ export function SiteEditor({
       media = undefined;
     }
     // Tudo o que está empilhado no ponto do último clique, de cima para baixo.
-    const layers: {
-      blockId: string;
-      label: string;
-      on: boolean;
-      path: string;
-    }[] = [];
+    const layers: LayerHit[] = [];
     const pt = lastPoint.current;
     if (pt && canvasRef.current) {
       const seen = new Set<string>();
@@ -9344,6 +9349,7 @@ export function SiteEditor({
         const text = (hit.textContent ?? "").trim().slice(0, 22);
         layers.push({
           blockId,
+          holds: hit !== el && hit.contains(el),
           label: path
             ? `${itemName(hit)}${text ? ` · ${text}` : ""}`
             : labelOf(owner.dataset.blockType ?? ""),
@@ -10494,6 +10500,7 @@ export function SiteEditor({
               el?.addEventListener("mousedown", keepInlineEdit);
             }}
             blockColors={quick.blockColors}
+            checkLayer={op => changeLayer(op, true)}
             customFonts={customFonts(site.theme)}
             effectStyle={quick.effectStyle}
             hasText={quick.hasText}

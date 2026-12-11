@@ -1,6 +1,12 @@
 /** Mudanças de camada que o editor oferece (como no Figma). */
 export type LayerOp = "back" | "backward" | "forward" | "front";
 
+/** O que uma mudança de camada faria agora: se muda algo e, se não muda, o porquê (o aviso que apareceria). */
+export interface LayerCheck {
+  changes: boolean;
+  note: string;
+}
+
 export const LAYER_OPS: { label: string; op: LayerOp }[] = [
   { label: "Trazer para frente", op: "front" },
   { label: "Avançar", op: "forward" },
