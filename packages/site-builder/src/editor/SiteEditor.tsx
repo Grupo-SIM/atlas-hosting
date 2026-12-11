@@ -7722,6 +7722,45 @@ export function SiteEditor({
      * que passa da borda e já esconde outros enfeites por lá (abrir mostraria tudo). Fora dela o item não aparece.
      */
     let stuck: "box" | "scroll" | null = null;
+    // A página corta o que passa das laterais (`overflow-x:clip`): o que sobra do item além delas não aparece nunca.
+    const sheet = page.getBoundingClientRect();
+    const onPage = new DOMRect(
+      Math.max(box.left, sheet.left),
+      box.top,
+      Math.max(
+        0,
+        Math.min(box.right, sheet.right) - Math.max(box.left, sheet.left)
+      ),
+      box.height
+    );
+    // Cortado assim já no template (o título de duas linhas com reticências dos cartões do Seguidores em Alta): é o
+    // desenho e fica como está. Só abre o corte que as edições criaram — com os estilos gravados do bloco (as tags
+    // dele) desligados por um instante, o item fica no mesmo lugar dentro da caixa e já passava dela. Arrastado
+    // (saiu do lugar), abre como sempre.
+    const tags = [
+      ...(target.closest<HTMLElement>("[data-block-id]")?.children ?? []),
+    ].filter((c): c is HTMLStyleElement => c instanceof HTMLStyleElement);
+    const byDesign = (up: HTMLElement) => {
+      if (!tags.length) return true;
+      const now = up.getBoundingClientRect();
+      for (const t of tags) t.disabled = true;
+      const r = target.getBoundingClientRect();
+      const b = up.getBoundingClientRect();
+      for (const t of tags) t.disabled = false;
+      const moved = [
+        [box.left - now.left, r.left - b.left],
+        [box.top - now.top, r.top - b.top],
+        [box.right - now.right, r.right - b.right],
+        [box.bottom - now.bottom, r.bottom - b.bottom],
+      ].some(([x, y]) => Math.abs((x as number) - (y as number)) > 1);
+      if (moved) return false;
+      const left = Math.max(r.left, sheet.left);
+      const right = Math.min(r.right, sheet.right);
+      return (
+        right > left &&
+        exceeds(new DOMRect(left, r.top, right - left, r.height), b)
+      );
+    };
     for (
       let up = target.parentElement;
       up && up !== page && page.contains(up);
@@ -7730,7 +7769,9 @@ export function SiteEditor({
       const cs = getComputedStyle(up);
       if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
       const b = up.getBoundingClientRect();
-      if (!(exceeds(box, b) && stylerOf(up))) continue;
+      // Só abre se aparece algo a mais: o ícone do Igreja que passa da borda direita da página continua como está.
+      if (!(onPage.width > 0 && exceeds(onPage, b) && stylerOf(up))) continue;
+      if (byDesign(up)) continue;
       const clamp = cs.getPropertyValue("-webkit-line-clamp");
       const ownText =
         (up.textContent ?? "").replace(target.textContent ?? "", "").trim() !==
@@ -7792,22 +7833,74 @@ export function SiteEditor({
     for (const c of clippers)
       c.style.setProperty("overflow", "visible", "important");
     const view = canvasRef.current?.getBoundingClientRect();
-    const left = Math.max(box.left + 1, view?.left ?? 0);
-    const right = Math.min(box.right - 1, view?.right ?? innerWidth);
-    const top = Math.max(box.top + 1, view?.top ?? 0);
-    const bottom = Math.min(box.bottom - 1, view?.bottom ?? innerHeight);
+    // O que vaza da caixa do item também é dele (os enfeites da seção do Instafan descem sobre a seção de baixo): os
+    // pontos cobrem a caixa e tudo o que tem dentro.
+    const area = { b: box.bottom, l: box.left, r: box.right, t: box.top };
+    for (const d of target.querySelectorAll("*")) {
+      const q = d.getBoundingClientRect();
+      if (q.width < 1 || q.height < 1) continue;
+      area.l = Math.min(area.l, q.left);
+      area.r = Math.max(area.r, q.right);
+      area.t = Math.min(area.t, q.top);
+      area.b = Math.max(area.b, q.bottom);
+    }
+    const left = Math.max(area.l + 1, view?.left ?? 0);
+    const right = Math.min(area.r - 1, view?.right ?? innerWidth);
+    const top = Math.max(area.t + 1, view?.top ?? 0);
+    const bottom = Math.min(area.b - 1, view?.bottom ?? innerHeight);
+    // Ícone em SVG conta como um item só: o `<svg>` de fora (as formas de dentro não são itens).
+    const isItem = (c: Element): c is HTMLElement =>
+      c instanceof HTMLElement || c instanceof SVGSVGElement;
+    const itemOf = (e: Element): HTMLElement | null => {
+      if (e instanceof HTMLElement) return e;
+      if (!(e instanceof SVGElement)) return null;
+      let root: SVGElement = e;
+      for (let o = e.ownerSVGElement; o; o = o.ownerSVGElement) root = o;
+      return root as unknown as HTMLElement;
+    };
+    const range = document.createRange();
+    /**
+     * Pinta algo neste ponto: caixa que aparece, `::before`/`::after` ou o próprio texto ali. O vão de uma caixa só com
+     * texto (o respiro em cima de um rótulo) não cobre nada — passar dele não muda o que se vê.
+     */
+    const inkAt = (el: HTMLElement, x: number, y: number) => {
+      if (boxPaints(el)) return true;
+      if (
+        ["::before", "::after"].some(pseudo => {
+          const content = getComputedStyle(el, pseudo).content;
+          return content !== "none" && content !== "normal";
+        })
+      )
+        return true;
+      for (const n of el.childNodes) {
+        if (n.nodeType !== Node.TEXT_NODE || !n.textContent?.trim()) continue;
+        range.selectNodeContents(n);
+        // Por dentro da linha (a caixa do texto já sobra acima e abaixo das letras): encostar na beirada não conta.
+        for (const q of range.getClientRects())
+          if (x > q.left && x < q.right && y > q.top + 1 && y < q.bottom - 1)
+            return true;
+      }
+      return false;
+    };
     const stacks: HTMLElement[][] = [];
     if (right > left && bottom > top) {
-      const steps = 6;
-      for (let i = 0; i <= steps; i++)
-        for (let j = 0; j <= steps; j++) {
-          const x = left + ((right - left) * i) / steps;
-          const y = top + ((bottom - top) * j) / steps;
-          stacks.push(
-            (document.elementsFromPoint(x, y) as HTMLElement[]).filter(
-              e => e instanceof HTMLElement && page.contains(e) && e !== page
-            )
-          );
+      // Um ponto a cada ~40 px (de 7 a 21 por lado): numa seção inteira, o enfeite que só encosta num canto também conta.
+      const across = Math.min(20, Math.max(6, Math.ceil((right - left) / 40)));
+      const down = Math.min(20, Math.max(6, Math.ceil((bottom - top) / 40)));
+      for (let i = 0; i <= across; i++)
+        for (let j = 0; j <= down; j++) {
+          const x = left + ((right - left) * i) / across;
+          const y = top + ((bottom - top) * j) / down;
+          const stack: HTMLElement[] = [];
+          for (const hit of document.elementsFromPoint(x, y)) {
+            const e = itemOf(hit);
+            if (!e || stack.includes(e) || !page.contains(e) || e === page)
+              continue;
+            // Os contêineres do item ficam (só servem de caminho); o item e os outros, só onde pintam.
+            if ((e !== target && e.contains(target)) || inkAt(e, x, y))
+              stack.push(e);
+          }
+          stacks.push(stack);
         }
     }
     for (const c of clippers) c.style.removeProperty("overflow");
@@ -7854,15 +7947,31 @@ export function SiteEditor({
     };
     const zOf = (el: HTMLElement) =>
       Number.parseInt(getComputedStyle(el).zIndex, 10) || 0;
-    // Camada de pintura de cada um entre os da mesma disputa: o z-index de quem é camada, 0 de quem tem posição,
-    // -0,5 do que está no fluxo normal (pintado antes de tudo que tem posição).
+    /**
+     * Quem pinta um elemento do fluxo: o contêiner com posição (e sem camada) mais perto dele. Ele leva junto o que está
+     * no fluxo dentro dele, na camada 0 e no lugar dele no HTML (a faixa de destaques do PagaTG, que sobe sobre o hero).
+     */
+    const holder = (el: HTMLElement): HTMLElement | null => {
+      for (
+        let u = el.parentElement;
+        u && u !== page && !layerNow(u);
+        u = u.parentElement
+      )
+        if (getComputedStyle(u).position !== "static") return u;
+      return null;
+    };
+    // Camada de pintura de cada um entre os da mesma disputa: o z-index de quem é camada, 0 de quem tem posição (ou
+    // está no fluxo dentro de quem tem), -0,5 do que está no fluxo normal (pintado antes de tudo que tem posição).
     const bases = new Map<HTMLElement, number>();
     const base = (el: HTMLElement) => {
+      // Caixa que deixa de ser camada nesta troca (ver `canOpen`): o lugar dela sem a camada.
+      const loose = opens.has(el) ? ownOf.get(el) : undefined;
+      if (loose !== undefined) return loose;
       let z = bases.get(el);
       if (z === undefined) {
         const cs = getComputedStyle(el);
         if (isLayer(el)) z = cs.zIndex === "auto" ? 0 : zOf(el);
-        else z = cs.position === "static" ? -0.5 : 0;
+        else z = cs.position === "static" && !holder(el) ? -0.5 : 0;
         bases.set(el, z);
       }
       return z;
@@ -7873,25 +7982,44 @@ export function SiteEditor({
       let top = peaks.get(el);
       if (top !== undefined) return top;
       top = base(el);
-      if (!isLayer(el))
+      if (!layerNow(el))
         for (const c of el.children)
-          if (c instanceof HTMLElement) top = Math.max(top, peak(c));
+          if (isItem(c)) top = Math.max(top, peak(c));
       peaks.set(el, top);
       return top;
     };
+    /**
+     * O item no lugar que está sendo testado: com um z-index gravado (`written`, camada própria mesmo com o número de
+     * hoje) ou sem nada gravado (`bared`, de volta ao contêiner que o pinta, se no template ele fica no fluxo).
+     */
+    const written = new Set<HTMLElement>();
+    const bared = new Set<HTMLElement>();
+    /** Quem decide o empate no HTML: o próprio, ou, no fluxo, o contêiner que o pinta. */
+    const anchorOf = (x: HTMLElement, zx: number) => {
+      if (written.has(x)) return x;
+      if (bared.has(x)) return holder(x) ?? x;
+      return zx === base(x) &&
+        !layerNow(x) &&
+        getComputedStyle(x).position === "static"
+        ? (holder(x) ?? x)
+        : x;
+    };
     /** `x` (camada zx) pinta por cima de `y` (camada zy)? Empate: quem vem depois no HTML. */
-    const above = (x: HTMLElement, zx: number, y: HTMLElement, zy: number) =>
-      zx > zy ||
-      (zx === zy &&
-        Boolean(
-          y.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING
-        ));
+    const above = (x: HTMLElement, zx: number, y: HTMLElement, zy: number) => {
+      if (zx !== zy) return zx > zy;
+      const ax = anchorOf(x, zx);
+      const ay = anchorOf(y, zy);
+      const [p, q] = ax === ay ? [x, y] : [ax, ay];
+      return Boolean(
+        q.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    };
     /** Quem pinta por conta própria dentro da camada `ctx`: as camadas e o que tem posição (sem entrar nas camadas). */
     const members = (ctx: HTMLElement) => {
       const out: HTMLElement[] = [];
       const walk = (el: HTMLElement) => {
         for (const c of el.children) {
-          if (!(c instanceof HTMLElement)) continue;
+          if (!isItem(c)) continue;
           if (layerNow(c)) {
             out.push(c);
             continue;
@@ -7919,7 +8047,8 @@ export function SiteEditor({
       for (const n of el.childNodes) {
         if (n.nodeType === Node.TEXT_NODE && n.textContent?.trim()) return true;
         if (
-          n instanceof HTMLElement &&
+          n instanceof Element &&
+          isItem(n) &&
           getComputedStyle(n).position === "static" &&
           paints(n)
         )
@@ -7929,10 +8058,7 @@ export function SiteEditor({
     };
     /** Ordem de pintura entre membros da mesma camada: z-index, depois a ordem no HTML. */
     const byPaint = (x: HTMLElement, y: HTMLElement) =>
-      base(x) - base(y) ||
-      (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING
-        ? -1
-        : 1);
+      base(x) - base(y) || (above(x, base(x), y, base(y)) ? 1 : -1);
     /**
      * A disputa entre o item e um rival, como o navegador decide: dentro da camada mais próxima que tem os dois
      * (`ctx`), cada um é representado pela camada mais alta dele ali dentro. Sem camada no caminho, o item é ele mesmo
@@ -7948,6 +8074,8 @@ export function SiteEditor({
     const opens = new Set<HTMLElement>();
     const layerNow = (el: HTMLElement) => !opens.has(el) && isLayer(el);
     const opened = new Map<HTMLElement, boolean>();
+    /** Camada de pintura de cada contêiner sem a camada dele. */
+    const ownOf = new Map<HTMLElement, number>();
     const canOpen = (el: HTMLElement, ctx: HTMLElement) => {
       const known = opened.get(el);
       if (known !== undefined) return known;
@@ -7959,9 +8087,19 @@ export function SiteEditor({
         !/fixed|sticky/.test(cs.position) &&
         stylerOf(el)
       ) {
+        // O z-index pode estar no próprio elemento (estilo do bloco): volta como estava.
+        const was = [
+          el.style.getPropertyValue("z-index"),
+          el.style.getPropertyPriority("z-index"),
+        ] as const;
         el.style.setProperty("z-index", "auto", "important");
         const still = isLayer(el);
-        el.style.removeProperty("z-index");
+        // Sem a camada: no fluxo (item de flex sem posição) ou com posição.
+        const own =
+          getComputedStyle(el).position === "static" && !holder(el) ? -0.5 : 0;
+        if (was[0]) el.style.setProperty("z-index", was[0], was[1]);
+        else el.style.removeProperty("z-index");
+        ownOf.set(el, own);
         if (!still) {
           const k = base(el);
           const meet = (x: HTMLElement, y: HTMLElement) => {
@@ -7975,17 +8113,47 @@ export function SiteEditor({
           const inner = [el, ...members(el)].filter(
             d => d !== target && !target.contains(d) && paints(d)
           );
+          // O item não conta: a ordem dele é a que muda.
           const outer = members(ctx).filter(
-            m => !(m.contains(el) || el.contains(m)) && paints(m)
+            m =>
+              !(
+                m.contains(el) ||
+                el.contains(m) ||
+                m.contains(target) ||
+                target.contains(m)
+              ) && paints(m)
           );
           ok = inner.every(d =>
             outer.every(
               m =>
                 !meet(d, m) ||
                 above(el, k, m, base(m)) ===
-                  above(d, d === el ? 0 : base(d), m, base(m))
+                  above(d, d === el ? own : base(d), m, base(m))
             )
           );
+          // Volta para o fluxo (item de flex sem posição): o que está no fluxo depois dele no HTML e encosta nele
+          // passaria a cobri-lo.
+          if (ok && own === -0.5)
+            ok = ![...ctx.querySelectorAll<HTMLElement>("*")].some(
+              d =>
+                !(
+                  el.contains(d) ||
+                  d.contains(el) ||
+                  d.contains(target) ||
+                  target.contains(d)
+                ) &&
+                Boolean(
+                  el.compareDocumentPosition(d) &
+                    Node.DOCUMENT_POSITION_FOLLOWING
+                ) &&
+                getComputedStyle(d).position === "static" &&
+                !isLayer(d) &&
+                (boxPaints(d) ||
+                  [...d.childNodes].some(
+                    n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()
+                  )) &&
+                meet(d, el)
+            );
         }
       }
       opened.set(el, ok);
@@ -8019,7 +8187,7 @@ export function SiteEditor({
         e && e !== lca;
         e = e.parentElement
       )
-        if (isLayer(e)) layer = e;
+        if (layerNow(e)) layer = e;
         else if (getComputedStyle(e).position !== "static") placed = e;
       return { a, b: layer ?? placed ?? rival, ctx };
     };
@@ -8037,6 +8205,8 @@ export function SiteEditor({
     /** Quem está logo acima e logo abaixo do item em algum ponto: os candidatos de Avançar e Recuar. */
     const nextUp = new Set<HTMLElement>();
     const nextDown = new Set<HTMLElement>();
+    /** O que cada rival representa nos pontos do item (ele e o que tem dentro e pinta junto com ele). */
+    const hitsOf = new Map<HTMLElement, Set<HTMLElement>>();
     /**
      * Textura ou brilho por cima de tudo (o grão do Universo): sem texto, não recebe o ponteiro e quase transparente ou
      * misturado. Não cobre o item — o design o quer por cima de tudo, e passar dele levaria o resto junto.
@@ -8089,6 +8259,70 @@ export function SiteEditor({
         }
       if (canOpen(e, ctx)) opens.add(e);
     }
+    // Avançar/Recuar passam de uma camada só. Caixa de fora que é camada pelo z-index (a "área" trazida para frente,
+    // com o título dentro): sem abrir, passar do fundo dela é passar do título junto. Abre quando tem mais de uma
+    // coisa ali (ela e o de dentro) e, sem a camada, nada além do item troca de lado.
+    if (op === "forward" || op === "backward") {
+      const rivals = new Set<HTMLElement>();
+      for (const stack of stacks)
+        if (stack.some(e => target.contains(e)))
+          stack.forEach((e, k) => {
+            if (counts(stack, e, k)) rivals.add(e);
+          });
+      for (const e of rivals) {
+        let lca: HTMLElement | null = target.parentElement;
+        while (lca && !lca.contains(e)) lca = lca.parentElement;
+        const chain: HTMLElement[] = [];
+        for (let up = e.parentElement; up && up !== lca; up = up.parentElement)
+          chain.push(up);
+        for (const up of chain) {
+          if (!layerNow(up)) continue;
+          // Abrir só separa o que tem posição ou camada própria lá dentro; o que está no fluxo continua pintado junto
+          // com ela (a legenda do Holofote, com o texto dentro, passa inteira — sem mexer nela).
+          const inner = [...rivals].filter(r => r !== up && up.contains(r));
+          const apart = inner.filter(
+            r => getComputedStyle(r).position !== "static" || isLayer(r)
+          );
+          const together = boxPaints(up) || inner.some(r => !apart.includes(r));
+          if (apart.length + (together ? 1 : 0) < 2) continue;
+          let ctx: HTMLElement = page;
+          for (let c = up.parentElement; c && c !== page; c = c.parentElement)
+            if (layerNow(c)) {
+              ctx = c;
+              break;
+            }
+          if (canOpen(up, ctx)) opens.add(up);
+        }
+      }
+    }
+    // Com as caixas abertas já decididas, a camada de cada um pode ter mudado (o de dentro passa a ser pintado fora).
+    bases.clear();
+    peaks.clear();
+    /**
+     * Embaixo do fundo de um contêiner do item que fica onde está (não vai junto com o item contra `e`): o item só
+     * chegaria lá sumindo atrás desse fundo — o botão do hero escondido sob a faixa escura de números não conta.
+     */
+    const buried = (
+      stack: HTMLElement[],
+      at: number,
+      e: HTMLElement,
+      k: number
+    ) =>
+      stack.slice(at + 1, k).some(f => {
+        if (
+          f === target ||
+          !f.contains(target) ||
+          f.contains(e) ||
+          layerNow(f) ||
+          !boxPaints(f)
+        )
+          return false;
+        for (let u = f.parentElement; u && !u.contains(e); u = u.parentElement)
+          if (layerNow(u)) return false;
+        return true;
+      });
+    /** Algo ficou de fora por estar embaixo do fundo da caixa do item (ver `buried`). */
+    let walled = false;
     for (const stack of stacks) {
       const at = stack.findIndex(e => target.contains(e));
       if (at < 0) continue;
@@ -8100,8 +8334,15 @@ export function SiteEditor({
           return;
         }
         if (!counts(stack, e, k)) return;
+        if (k > at && buried(stack, at, e, k)) {
+          walled = true;
+          return;
+        }
         const pair = duel(e);
-        if (!pair || seq.includes(pair.b)) return;
+        if (!pair) return;
+        const hits = hitsOf.get(pair.b) ?? new Set<HTMLElement>();
+        hitsOf.set(pair.b, hits.add(e));
+        if (seq.includes(pair.b)) return;
         const level = levels.get(pair.ctx) ?? {
           a: pair.a,
           rivals: new Set<HTMLElement>(),
@@ -8155,6 +8396,11 @@ export function SiteEditor({
     let floored = false;
     /** Algum rival não subiu: subindo, cobriria outra coisa (ver `place`). */
     let held = false;
+    /** Avançar/Recuar: o vizinho que o item passa, e se passou de mais de uma camada (sem lugar exato entre elas). */
+    let passed: HTMLElement | undefined;
+    let extra = false;
+    /** Avançar/Recuar: não há lugar para o item passar do vizinho sem outro item mudar de camada. */
+    let blocked = false;
     for (const el of [...nextDown])
       if (backdrop(el)) {
         nextDown.delete(el);
@@ -8280,6 +8526,7 @@ export function SiteEditor({
           ),
           op === "forward"
         );
+        passed = step;
         const level = step ? levelOf.get(step) : undefined;
         const want = level ? out.get(level) : undefined;
         if (step && level && want) {
@@ -8322,6 +8569,54 @@ export function SiteEditor({
         }) ?? next;
     };
     /**
+     * Sem o z-index (e a posição) que as Camadas gravaram no item: o lugar que o template dá a ele. É o único jeito de
+     * voltar para trás do que vem depois no HTML sem passar do fundo da página — o "Recuar" depois de um "Avançar".
+     * O estilo do template se lê desligando por um instante os estilos gravados do bloco (as tags dele).
+     */
+    const bareOf = (el: HTMLElement) => {
+      const owner = el.parentElement?.closest<HTMLElement>("[data-block-id]");
+      if (!owner || el.dataset.blockId || !page.contains(owner)) return null;
+      const tags = [...owner.children].filter(
+        (c): c is HTMLStyleElement => c instanceof HTMLStyleElement
+      );
+      if (!tags.length) return null;
+      const cs = getComputedStyle(el);
+      const now = { position: cs.position, z: cs.zIndex };
+      for (const t of tags) t.disabled = true;
+      const tpl = {
+        position: getComputedStyle(el).position,
+        z: getComputedStyle(el).zIndex,
+      };
+      for (const t of tags) t.disabled = false;
+      if (tpl.position === now.position && tpl.z === now.z) return null;
+      const st = el.style;
+      const kept = ["z-index", "position"].map(
+        p => [p, st.getPropertyValue(p), st.getPropertyPriority(p)] as const
+      );
+      st.setProperty("z-index", tpl.z, "important");
+      st.setProperty("position", tpl.position, "important");
+      // No fluxo: pintado pelo contêiner com posição em volta (ou com o fluxo da página, -0,5).
+      const flow = !isLayer(el) && tpl.position === "static";
+      const z = isLayer(el)
+        ? tpl.z === "auto"
+          ? 0
+          : zOf(el)
+        : flow && !holder(el)
+          ? -0.5
+          : 0;
+      for (const [p, v, prio] of kept)
+        if (v) st.setProperty(p, v, prio);
+        else st.removeProperty(p);
+      return {
+        flow,
+        patch: {
+          zIndex: undefined,
+          ...(tpl.position === now.position ? {} : { position: undefined }),
+        },
+        z,
+      };
+    };
+    /**
      * Grava a ordem da disputa mexendo só no representante do item: o z-index que o põe acima de tudo o que fica
      * embaixo e abaixo do que fica em cima — e que não o faz trocar de lado com quem o cobre e não está na disputa (o
      * véu do hero sob o conteúdo dele). Negativo só dentro de uma camada, que segura o fundo dela embaixo.
@@ -8331,6 +8626,14 @@ export function SiteEditor({
      * desenhado por cima da foto continua por cima). Senão o item fica no menor possível e só sobe quem precisa.
      */
     const place = (level: Level, want: HTMLElement[], ctx: HTMLElement) => {
+      try {
+        placeIn(level, want, ctx);
+      } finally {
+        written.clear();
+        bared.clear();
+      }
+    };
+    const placeIn = (level: Level, want: HTMLElement[], ctx: HTMLElement) => {
       const a = level.a;
       const at = want.indexOf(a);
       const under = want.slice(0, at);
@@ -8365,21 +8668,68 @@ export function SiteEditor({
         ...overs,
         ...others.filter(el => above(el, base(el), a, now)),
       ];
-      const fits = (z: number) =>
-        low.every(r => above(a, z, r, peak(r))) &&
-        high.every(r => above(r, base(r), a, z));
+      /**
+       * O mais alto que um rival de baixo pinta em cima do item: ele e o que tem dentro que encosta no item — menos o
+       * que fica em cima (o título com z-index dentro da caixa escura do PagaTG: passar da caixa não é passar dele).
+       */
+      const bare = bareOf(a);
+      const crests = new Map<HTMLElement, number>();
+      const crest = (el: HTMLElement): number => {
+        let top = crests.get(el);
+        if (top !== undefined) return top;
+        // O rival conta sempre (encosta no item em algum ponto, mesmo que só na beirada); o de dentro, se encosta.
+        const r = el.getBoundingClientRect();
+        const meets =
+          low.includes(el) ||
+          (Math.min(r.right, box.right) > Math.max(r.left, box.left) &&
+            Math.min(r.bottom, box.bottom) > Math.max(r.top, box.top));
+        top = meets ? base(el) : Number.NEGATIVE_INFINITY;
+        if (!layerNow(el))
+          for (const c of el.children)
+            if (isItem(c) && !high.includes(c)) top = Math.max(top, crest(c));
+        crests.set(el, top);
+        return top;
+      };
+      /** Um lugar para o item: um z-index gravado (camada própria) ou sem nada gravado (`bare`, ver `bareOf`). */
+      interface Try {
+        bare?: true;
+        z: number;
+      }
+      const as = (t: Try) => {
+        bared.delete(a);
+        written.delete(a);
+        if (t.bare && bare?.flow) bared.add(a);
+        else written.add(a);
+      };
+      const fits = (t: Try) => {
+        as(t);
+        return (
+          low.every(r => above(a, t.z, r, crest(r))) &&
+          high.every(r => above(r, base(r), a, t.z))
+        );
+      };
       const lowest = isLayer(ctx)
         ? Math.min(0, ...high.map(r => Math.floor(base(r)) - 1))
         : 0;
-      const highest = Math.max(0, ...low.map(r => Math.ceil(peak(r)) + 1));
-      const tries: number[] = [];
-      for (let z = lowest; z <= highest; z++) tries.push(z);
+      const highest = Math.max(0, ...low.map(r => Math.ceil(crest(r)) + 1));
+      const tries: Try[] = [];
+      for (let z = lowest; z <= highest; z++) tries.push({ z });
+      // Sem o que as Camadas gravaram: às vezes o único lugar (no fluxo, -0,5; ou no contêiner que o pinta, antes
+      // de quem vem depois dele no HTML), mesmo com um número igual a um dos outros.
+      if (bare) tries.push({ bare: true, z: bare.z });
+      const put = (t: Try) => {
+        if (t.bare && bare) next = stylerOf(a)?.(next, bare.patch) ?? next;
+        else write(a, t.z);
+      };
+      // De baixo para cima (no mesmo número, sem nada gravado pinta antes: no lugar do contêiner).
+      const up = (x: Try, y: Try) =>
+        x.z - y.z || (x.bare ? -1 : 0) - (y.bare ? -1 : 0);
       // No topo: o menor que basta; embaixo: o maior que basta; no meio, qualquer um entre os vizinhos.
-      if (!high.length || low.length) tries.sort((x, y) => x - y);
-      else tries.sort((x, y) => y - x);
+      if (!high.length || low.length) tries.sort(up);
+      else tries.sort((x, y) => up(y, x));
       const fit = tries.find(fits);
       if (fit !== undefined) {
-        write(a, fit);
+        put(fit);
         return;
       }
       // Avançar/Recuar sem lugar entre os dois vizinhos (eles pintam juntos — a faixa e as fotos dentro da mesma
@@ -8389,18 +8739,26 @@ export function SiteEditor({
       const step = !stepped
         ? undefined
         : op === "forward"
-          ? [...tries]
-              .sort((x, y) => x - y)
-              .find(z => low.every(r => above(a, z, r, peak(r))))
+          ? [...tries].sort(up).find(t => {
+              as(t);
+              return low.every(r => above(a, t.z, r, crest(r)));
+            })
           : op === "backward"
             ? [...tries]
-                .sort((x, y) => y - x)
-                .find(z => high.every(r => above(r, base(r), a, z)))
+                .sort((x, y) => up(y, x))
+                .find(t => {
+                  as(t);
+                  return high.every(r => above(r, base(r), a, t.z));
+                })
             : undefined;
       if (step !== undefined) {
-        write(a, step);
+        put(step);
+        extra = true;
         return;
       }
+      bared.delete(a);
+      // Daqui em diante o item sempre recebe um z-index (camada própria).
+      written.add(a);
       // O contêiner de tudo o que fica em cima, abaixo da camada da disputa.
       let box2: HTMLElement | null = a.parentElement;
       while (box2 && !high.every(r => box2?.contains(r)))
@@ -8411,16 +8769,21 @@ export function SiteEditor({
         ctx.contains(box2) &&
         stylerOf(box2) &&
         !low.some(r => box2?.contains(r)) &&
-        low.every(r => above(box2 as HTMLElement, 0, r, peak(r)))
+        low.every(r => above(box2 as HTMLElement, 0, r, crest(r)))
       ) {
         next = stylerOf(box2)?.(next, { isolation: "isolate" }) ?? next;
         write(a, Math.min(-1, ...high.map(r => Math.floor(base(r)) - 1)));
         return;
       }
+      // Avançar/Recuar mexem só no item: sem lugar para ele sozinho, ninguém sobe no lugar dele (ver `blocked`).
+      if (op === "forward" || op === "backward") {
+        if (stepped) blocked = true;
+        return;
+      }
       const z = Math.max(
         0,
         ...low.map(r => {
-          const top = peak(r);
+          const top = crest(r);
           return above(a, Math.ceil(top), r, top)
             ? Math.ceil(top)
             : Math.ceil(top) + 1;
@@ -8474,6 +8837,14 @@ export function SiteEditor({
         const want = orders.get(level);
         if (want) place(level, want, ctx);
       }
+    if (blocked) {
+      flash(
+        op === "forward"
+          ? "Não dá para avançar só este item: o que está logo acima dele só fica embaixo se outros itens mudarem de camada."
+          : "Não dá para recuar só este item: o que está logo abaixo dele só fica em cima se outros itens mudarem de camada."
+      );
+      return;
+    }
 
     // Cortado por uma caixa que não dá para abrir: a parte de fora não aparece, por cima de nada.
     const stuckNote =
@@ -8487,7 +8858,7 @@ export function SiteEditor({
       flash(
         stuckNote && (raise || levels.size === 0)
           ? stuckNote
-          : levels.size === 0
+          : levels.size === 0 && !walled
             ? "Nada se sobrepõe a este item, então não há camada para trocar. Arraste-o até encostar em outro e tente de novo."
             : raise
               ? "Já está na frente."
@@ -8495,7 +8866,9 @@ export function SiteEditor({
                 ? "Já está atrás do que dá sem mexer no resto: mais para trás, o grupo em que ele está (com os textos e botões em volta) iria junto."
                 : floored
                   ? "Já está atrás de tudo, menos do fundo do bloco: atrás da imagem ou do véu que cobre o bloco, o item sumiria."
-                  : "Já está atrás."
+                  : walled
+                    ? "Já está atrás do que dá: mais para trás, ele sumiria atrás do fundo da caixa em que está."
+                    : "Já está atrás."
       );
       return;
     }
@@ -8504,10 +8877,29 @@ export function SiteEditor({
       key: `layer:${selected.id}:${elPath}`,
       label: `Camada · ${labelOf(selected.type)}`,
     });
+    // O vizinho é uma caixa que é camada e tem dentro outra camada (o título com z-index na "área" trazida para
+    // frente): passou das duas. Texto comum dentro da caixa não conta — é parte dela.
+    const step = passed;
+    const hits = [...((step && hitsOf.get(step)) ?? [])];
+    if (
+      hits.length > 1 &&
+      hits.some(
+        h =>
+          h !== step &&
+          (getComputedStyle(h).position !== "static" || isLayer(h))
+      )
+    )
+      extra = true;
     if (stuckNote && raise) flash(stuckNote);
     else if (held && !raise)
       flash(
         "Foi para trás do que dava sem mexer no resto: mais para trás, o que está embaixo dele teria de subir e cobriria outros textos ou botões."
+      );
+    else if (extra && (op === "forward" || op === "backward"))
+      flash(
+        op === "forward"
+          ? "Passou de mais de uma camada: não há como parar entre as que estavam logo acima dele sem mudar outros itens de lugar (uma caixa presa ao que tem dentro, ou itens no mesmo nível)."
+          : "Passou de mais de uma camada: não há como parar entre as que estavam logo abaixo dele sem mudar outros itens de lugar (uma caixa presa ao que tem dentro, ou itens no mesmo nível)."
       );
   };
 

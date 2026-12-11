@@ -936,11 +936,46 @@ Chrome headless em 390/820/1280/1440 px.
   - o último recurso de `place` (subir os rivais de cima) não sobe um rival que passaria a cobrir quem hoje fica por
     cima dele e não está na disputa (as manchas de luz do hero do Instafan sobre o texto e o botão): o item fica na
     frente desse rival (`held`), com o aviso "Foi para trás do que dava sem mexer no resto";
-  - contêiner com `overflow` de onde o item saiu vira `overflow:visible` só se mais nada dele vazaria; com
+  - contêiner com `overflow` de onde o item saiu vira `overflow:visible` só se aparece algo a mais (o que passa das
+    laterais da página não conta: a `.sb` corta com `overflow-x:clip` — o ícone do hero do Igreja, além da borda
+    direita, fica como está), só se o corte veio das edições (`byDesign`: com as `<style>` do bloco desligadas por um
+    instante, o item que fica no mesmo lugar dentro da caixa e já passava dela é desenho do template — o título de duas
+    linhas com reticências dos cartões do Seguidores em Alta não abre; arrastado para fora, abre) e só se mais nada
+    dele vazaria; com
     `border-radius`, quem pinta a própria caixa até a quina recebe o mesmo arredondado. Se outra coisa vazaria
     (`stuck`): `scroll` (overflow `auto`/`scroll`: carrossel, lista com rolagem) ou `box` (seção com `hidden` que já
     esconde enfeites na borda) — cada um com o seu aviso, e nada muda. Para frente com a parte cortada, o aviso do
     corte vem antes de "Já está na frente." (e junto da troca, quando ela acontece na parte que aparece).
+  - Avançar/Recuar passam de **uma** camada por clique e só o item muda (vídeo do PagaTG: a foto passava do título e da
+    caixa juntos). Para isso: o rival de baixo conta só o que pinta e encosta no item (`crest`), sem o que fica em
+    cima — passar da caixa escura não obriga a passar do título com `z-index` dentro dela; o empate no HTML de quem
+    está no fluxo dentro de um contêiner com posição é o lugar do contêiner (`holder`/`anchorOf`: o navegador pinta o
+    contêiner e o que está no fluxo dele juntos, na camada 0); e o item pode voltar a não ter nada gravado (`bareOf`
+    lê o estilo do template desligando por um instante as `<style>` do bloco) — é o único lugar atrás de quem vem
+    depois dele no HTML, o Recuar que desfaz o primeiro Avançar. Os candidatos de `place` são `{ z, bare? }`
+    (o mesmo número com e sem nada gravado são lugares diferentes);
+  - caixa de fora que é camada pelo `z-index` (a "área" trazida para frente com o título dentro) vira `zIndex:auto`
+    quando tem mais de uma coisa nos pontos do item e, sem a camada, nada além do item troca de lado (`canOpen`, agora
+    também para rivais e com a camada certa do contêiner sem o z: no fluxo ou com posição). Se não dá (ela foi trazida
+    para frente de outra seção), o passo leva a caixa inteira e avisa "Passou de mais de uma camada" — também quando
+    não há lugar exato entre os dois vizinhos;
+  - os pontos do item vão de ~40 em ~40 px (de 7 a 21 por lado) e cobrem a caixa dele e tudo o que tem dentro — o
+    enfeite que só encosta num canto, ou que vaza da seção selecionada sobre a de baixo (Instafan), também conta;
+  - rival que é camada com coisas dentro só abre (`canOpen`) se isso separa algo: o que tem posição ou camada própria
+    lá dentro (o título com `z-index` na caixa escura do PagaTG). O que está no fluxo continua pintado junto com ela —
+    a legenda do Holofote, com o texto dentro, passa inteira e não é tocada;
+  - a pilha de cada ponto só tem o que pinta ali (`inkAt`): caixa que aparece (fundo, borda, sombra, mídia),
+    `::before`/`::after` ou o próprio texto naquele ponto — o vão de uma caixa só com texto (o respiro em cima de um
+    rótulo) não é camada, e passar dele não mudaria nada na tela. Ícone em SVG entra como um item só (o `<svg>` de
+    fora, `itemOf`/`isItem`);
+  - o que está embaixo do fundo de um contêiner do item que não vai junto com ele (sem camada própria no caminho até o
+    rival) não conta (`buried`): o item só chegaria lá sumindo atrás desse fundo — o botão do hero escondido sob a
+    faixa escura de números do Controle Patrimonial. Sem mais nada, Recuar avisa "Já está atrás do que dá";
+  - Avançar/Recuar nunca sobem outro item no lugar do selecionado (o último recurso de `place` vale só para Trazer
+    para frente / Enviar para trás): sem lugar para ele sozinho, nada muda e o editor avisa (`blocked`);
+  - conferido em todos os templates com itens que já se sobrepõem no layout (Avançar, Recuar, Recuar, Avançar): pelas
+    pilhas pintadas, cada clique passa de um item (ou avisa), nenhum par de outros troca de ordem e a ida e volta
+    restaura a tela.
   `overflow` e `isolation` entraram em `BLOCK_STYLE_KEYS` para isso.
 - Arrastar no canvas tem 3 modos no código, mas o seletor "Item | Bloco | Livre" da barra está **comentado** em `SiteEditor.tsx` e `dragMode` fica fixo em **Livre** (em tablet/celular, onde o livre não existe, o arrasto reordena como Item; Shift ainda inverte Item/Bloco): **Item** e **Bloco** reordenam ao vivo (`editor/sort-drag.ts`): ao passar sobre um irmão, os dois trocam de lugar com animação FLIP. A ordem é CSS `order` (inline no arrasto; depois `elStyles[...].order` via `setElementOrders`, com `display:flex` no pai se ele era bloco). Bloco grava a ordem na árvore (`moveBlockTo`). Item sobe até um nível com irmãos. Rola sozinho perto da borda. **Livre** desloca sem trocar (abaixo).
 - **Item independente no arrasto** (`startFreeMove`/`startSortMove` em `SiteEditor.tsx`): o arrasto leva o item que o
