@@ -19,6 +19,7 @@ import { deploySite, IPV4_RE, putSiteInMaintenance } from "./deploySite";
 import { withFreshHubVideos } from "./hub-videos";
 import { maintenanceHtml } from "./maintenance";
 import { metricsLive, siteMetrics } from "./metrics";
+import { createPublishQueue } from "./publish-queue";
 import { describeError, publishLogger } from "./publishLog";
 import { shareImageFor } from "./share-image";
 import { withFreshShorts } from "./shorts";
@@ -60,6 +61,16 @@ export async function currentPublication(siteId: string) {
   });
 }
 
+interface PublishOptions {
+  /**
+   * Pula a conferência da assinatura de hospedagem. Só o fulfillment usa,
+   * porque ele acabou de criar a assinatura na mesma transação de entrega.
+   */
+  skipHostingCheck?: boolean;
+}
+
+const publishQueue = createPublishQueue<PublishResult>();
+
 /**
  * Publica o site de fato: valida endereço e servidor, gera o HTML estático,
  * envia para o servidor (pasta + bloco no Caddy), aponta o DNS e grava
@@ -68,17 +79,44 @@ export async function currentPublication(siteId: string) {
  * Fica fora das server actions porque dois caminhos usam o mesmo corpo: o
  * publicar direto (VPS do cliente, sem cobrança) e a entrega depois do
  * pagamento (`fulfillSitePublishInvoice`). Autenticação é de quem chama.
+ *
+ * Uma publicação por site de cada vez (`publish-queue.ts`): a que chega durante outra espera e lê o site depois dela.
  */
-export async function runPublish(
+export function runPublish(
   user: { id: string; organizationId?: string | null },
   input: PublishInput,
-  options: {
-    /**
-     * Pula a conferência da assinatura de hospedagem. Só o fulfillment usa,
-     * porque ele acabou de criar a assinatura na mesma transação de entrega.
-     */
-    skipHostingCheck?: boolean;
-  } = {}
+  options: PublishOptions = {}
+): Promise<PublishResult> {
+  // Com senha SSH não junta pedidos (a senha não vira chave em memória): cada um espera a vez e roda.
+  const key = input.password
+    ? crypto.randomUUID()
+    : JSON.stringify([
+        user.id,
+        input.kind,
+        input.domain ?? "",
+        input.label ?? "",
+        input.target,
+        input.vpsNodeId ?? "",
+        Boolean(options.skipHostingCheck),
+      ]);
+  return publishQueue(
+    input.siteId,
+    key,
+    () => publishNow(user, input, options),
+    joined =>
+      publishLogger(input.target).info(
+        joined
+          ? "Publicação juntada à que já estava na fila deste site"
+          : "Publicação na fila: espera a outra deste site terminar",
+        { siteId: input.siteId, userId: user.id }
+      )
+  );
+}
+
+async function publishNow(
+  user: { id: string; organizationId?: string | null },
+  input: PublishInput,
+  options: PublishOptions
 ): Promise<PublishResult> {
   const log = publishLogger(input.target);
   const startedAt = Date.now();
