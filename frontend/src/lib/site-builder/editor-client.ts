@@ -65,6 +65,11 @@ export async function postEditorJson<T extends { ok: boolean }>(
 
 export type UploadKind = "font" | "image" | "video";
 
+/** Respostas do proxy quando o servidor não respondeu (reiniciando, sobrecarregado): o envio não chegou a acontecer. */
+const GATEWAY = [502, 503, 504];
+const RETRY_MS = 1500;
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
 /** Envia o arquivo pela rota de upload do editor. */
 export async function uploadEditorFile<T extends { ok: boolean }>(
   kind: UploadKind,
@@ -76,15 +81,32 @@ export async function uploadEditorFile<T extends { ok: boolean }>(
   data.append("kind", kind);
   data.append("file", file);
   if (siteId) data.append("site", siteId);
-  let res: Response;
-  try {
-    res = await fetch("/api/site-builder/upload", {
+  const send = () =>
+    fetch("/api/site-builder/upload", {
       body: data,
       credentials: "same-origin",
       method: "POST",
     });
+  let res: Response;
+  try {
+    res = await send();
   } catch {
-    return { error: OFFLINE, ok: false };
+    // Rede oscilou no meio do envio: tenta de novo uma vez antes de mostrar o erro.
+    await wait(RETRY_MS);
+    try {
+      res = await send();
+    } catch {
+      return { error: OFFLINE, ok: false };
+    }
+  }
+  // Servidor reiniciando (deploy) ou proxy sem resposta: mais uma tentativa.
+  if (GATEWAY.includes(res.status)) {
+    await wait(RETRY_MS);
+    try {
+      res = await send();
+    } catch {
+      return { error: OFFLINE, ok: false };
+    }
   }
   return readEditorResponse<T>(res);
 }

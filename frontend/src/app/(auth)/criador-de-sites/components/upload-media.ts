@@ -1,6 +1,6 @@
 "use client";
 
-import { mediaKindOf } from "@repo/site-builder";
+import { mediaKindOf, shrinkImage } from "@repo/site-builder";
 import {
   deleteMedia,
   listMedia,
@@ -27,6 +27,8 @@ async function sendMedia(
   siteId?: string
 ): Promise<{ item?: MediaItem; url: string }> {
   const kind = mediaKindOf(file) === "video" ? "video" : "image";
+  // Foto grande do celular sobe já reduzida para a largura que o servidor grava: segundos em vez de minutos no 4G.
+  const sent = kind === "image" ? await shrinkImage(file) : file;
   let result:
     | { error: string; ok: false }
     | { item?: MediaItem; ok: true; url: string };
@@ -35,7 +37,7 @@ async function sendMedia(
       item?: MediaItem;
       ok: true;
       url: string;
-    }>(kind, file, siteId);
+    }>(kind, sent, siteId);
   } catch (error) {
     throw new Error(uploadFailureMessage(error, kind));
   }

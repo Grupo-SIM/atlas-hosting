@@ -9,6 +9,32 @@ export type UploadKind = keyof typeof UPLOAD_LIMIT_MB;
 export const uploadLimitBytes = (kind: UploadKind): number =>
   UPLOAD_LIMIT_MB[kind] * 1024 * 1024;
 
+/**
+ * Foto JPEG, PNG ou WebP: o navegador reduz antes de enviar (`upload-shrink.ts`), então o arquivo escolhido pode ser
+ * bem maior que o limite do servidor — o que sobe é a foto reduzida, com algumas centenas de KB.
+ */
+export const SHRINK_SOURCE_MB = 40;
+
+/** Imagem que o navegador abre e regrava menor (JPEG, PNG, WebP). GIF (animação), SVG, HEIC e AVIF vão como vieram. */
+export function browserShrinks(file: {
+  name?: string;
+  type?: string;
+}): boolean {
+  const type = (file.type ?? "").toLowerCase();
+  if (type) return /^image\/(?:jpeg|png|webp)$/.test(type);
+  return /\.(?:jpe?g|png|webp)$/i.test(file.name ?? "");
+}
+
+/** Limite (MB) que vale para este arquivo: o de `UPLOAD_LIMIT_MB`, ou `SHRINK_SOURCE_MB` para foto que é reduzida. */
+export function uploadLimitMb(
+  file: { name?: string; type?: string },
+  kind: UploadKind
+): number {
+  return kind === "image" && browserShrinks(file)
+    ? SHRINK_SOURCE_MB
+    : UPLOAD_LIMIT_MB[kind];
+}
+
 export const IMAGE_FORMATS = "JPG, PNG, WebP, GIF, SVG ou HEIC (iPhone)";
 export const VIDEO_FORMATS = "MP4 ou WebM";
 
@@ -28,11 +54,12 @@ const SUBJECT: Record<UploadKind, string> = {
 
 /** Mensagem para a pessoa quando o arquivo passa do limite; `null` se está dentro. */
 export function uploadSizeError(
-  file: { size: number },
+  file: { name?: string; size: number; type?: string },
   kind: UploadKind
 ): string | null {
-  if (file.size <= uploadLimitBytes(kind)) return null;
-  return `${SUBJECT[kind]} tem ${formatSize(file.size)}; o limite é de ${UPLOAD_LIMIT_MB[kind]} MB. Reduza o tamanho (ou comprima) e envie de novo.`;
+  const mb = uploadLimitMb(file, kind);
+  if (file.size <= mb * 1024 * 1024) return null;
+  return `${SUBJECT[kind]} tem ${formatSize(file.size)}; o limite é de ${mb} MB. Reduza o tamanho (ou comprima) e envie de novo.`;
 }
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif|svg|avif|heic|heif)$/i;

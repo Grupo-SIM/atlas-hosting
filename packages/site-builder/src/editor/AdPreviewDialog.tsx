@@ -31,6 +31,7 @@ const clamp = (v: number, lo: number, hi: number) =>
  */
 export function AdPreviewDialog({
   busy = false,
+  fileLimitMb,
   fileSize,
   frame: initialFrame,
   isVideo,
@@ -42,6 +43,8 @@ export function AdPreviewDialog({
   src,
 }: {
   busy?: boolean;
+  /** Limite (MB) que vale para o arquivo escolhido (foto reduzida antes de enviar aceita mais). */
+  fileLimitMb?: number;
   /** Tamanho do arquivo escolhido (só no modo "confirm"). */
   fileSize?: number;
   /** Enquadramento atual da mídia (zoom e posição). */
@@ -354,7 +357,10 @@ export function AdPreviewDialog({
                 {fileSize ? (
                   <li>
                     Arquivo: {formatSize(fileSize)} (limite{" "}
-                    {isVideo ? UPLOAD_LIMIT_MB.video : UPLOAD_LIMIT_MB.image}{" "}
+                    {fileLimitMb ??
+                      (isVideo
+                        ? UPLOAD_LIMIT_MB.video
+                        : UPLOAD_LIMIT_MB.image)}{" "}
                     MB).
                   </li>
                 ) : null}

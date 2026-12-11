@@ -11,6 +11,14 @@ Leia também [o guia de scaffolding](project-scaffolding.md) antes de mexer em e
 (`criador-de-sites/actions.ts`) usam `uploadLimitBytes` e a interface usa `uploadSizeError` para barrar antes de enviar e
 mostrar o limite sob o campo (`ImageField`, fontes). Para mudar um limite, é só esse arquivo.
 
+Foto JPEG, PNG ou WebP é **reduzida no navegador** antes de enviar (`src/upload-shrink.ts`, `shrinkImage`, chamado no
+`uploadSiteMedia` do Atlas): até 1600 px de largura (`SHRINK_WIDTH`, a mesma que o servidor grava), JPEG em JPEG e
+PNG/WebP em WebP (ou PNG, se o navegador não gera WebP), aberta num `<img>` para respeitar a rotação da foto. Arquivo
+leve (até 400 KB) vai como veio; falha ou resultado maior, vai o original. Por isso a interface aceita essas fotos até
+`SHRINK_SOURCE_MB` (40 MB; `uploadLimitMb`/`browserShrinks`), e o servidor continua recusando acima de 8 MB o que
+chegar sem reduzir. GIF, SVG, HEIC e AVIF não passam por aqui. O envio (`uploadEditorFile`) tenta de novo uma vez
+quando a rede cai ou o proxy responde 502/503/504 (servidor reiniciando no deploy).
+
 Mídia de **anúncio**: `adSpec(size, theme, sideCount)` (`blocks/ads.tsx`) dá o tamanho ideal de cada espaço (as proporções
 espelham o CSS: banner 970×150, 728×90 em Holofote/Zyrion; quadrado 300×250; coluna lateral 300×600/300×300/300×250 conforme a
 quantidade de anúncios, `sideAdCount`). O `FieldInput` recebe `adSpec` (o `Inspector` passa nas listas `adItemFields`, em

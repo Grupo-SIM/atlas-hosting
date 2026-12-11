@@ -14,10 +14,13 @@ import {
   imageFormatError,
   isHeicFile,
   mediaKindOf,
+  SHRINK_SOURCE_MB,
   UPLOAD_LIMIT_MB,
+  uploadLimitMb,
   uploadSizeError,
   VIDEO_FORMATS,
 } from "../upload-limits.js";
+import { SHRINK_WIDTH } from "../upload-shrink.js";
 import { AdPreviewDialog } from "./AdPreviewDialog.js";
 import { ratioLabel } from "./ad-crop.js";
 import { ColorPickerButton } from "./ColorPicker.js";
@@ -834,7 +837,8 @@ function ImageField({
                     "O que passar das bordas é cortado, a partir do centro.",
                   ]
                 : []),
-              `Imagens: até ${UPLOAD_LIMIT_MB.image} MB · ${IMAGE_FORMATS}`,
+              `Imagens: ${IMAGE_FORMATS}`,
+              `Fotos JPG, PNG e WebP: até ${SHRINK_SOURCE_MB} MB (sobem reduzidas para ${SHRINK_WIDTH}px de largura, como ficam no site) · GIF, SVG e HEIC: até ${UPLOAD_LIMIT_MB.image} MB`,
               ...(media
                 ? [`Vídeos: até ${UPLOAD_LIMIT_MB.video} MB · ${VIDEO_FORMATS}`]
                 : []),
@@ -882,6 +886,10 @@ function ImageField({
       {adSpec && staged ? (
         <AdPreviewDialog
           busy={uploading}
+          fileLimitMb={uploadLimitMb(
+            staged.file,
+            mediaKindOf(staged.file) === "video" ? "video" : "image"
+          )}
           fileSize={staged.file.size}
           isVideo={mediaKindOf(staged.file) === "video"}
           mode="confirm"

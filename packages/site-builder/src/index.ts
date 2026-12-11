@@ -178,14 +178,18 @@ export {
   wordpressSourceId,
 } from "./templates/index.js";
 export {
+  browserShrinks,
   formatSize,
   IMAGE_FORMATS,
   imageFormatError,
   isHeicFile,
   mediaKindOf,
+  SHRINK_SOURCE_MB,
   UPLOAD_LIMIT_MB,
   type UploadKind,
   uploadLimitBytes,
+  uploadLimitMb,
   uploadSizeError,
   VIDEO_FORMATS,
 } from "./upload-limits.js";
+export { SHRINK_WIDTH, shrinkImage } from "./upload-shrink.js";

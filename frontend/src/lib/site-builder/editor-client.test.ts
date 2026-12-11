@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { postEditorJson, readEditorResponse } from "./editor-client";
+import {
+  postEditorJson,
+  readEditorResponse,
+  uploadEditorFile,
+} from "./editor-client";
 import { SESSION_EXPIRED_MESSAGE } from "./editor-route";
 
 const realFetch = globalThis.fetch;
@@ -46,5 +50,45 @@ describe("postEditorJson", () => {
     const out = await postEditorJson("/api/x", {});
     expect(out.ok).toBe(false);
     expect(errorOf(out)).toContain("Sem conexão");
+  });
+});
+
+describe("uploadEditorFile", () => {
+  const file = () => new File(["x"], "a.jpg", { type: "image/jpeg" });
+
+  test("servidor reiniciando (502): tenta de novo e o envio passa", async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return calls === 1
+        ? new Response("bad gateway", { status: 502 })
+        : Response.json({ ok: true, url: "https://x/a.webp" });
+    }) as unknown as typeof fetch;
+    const out = await uploadEditorFile("image", file());
+    expect(calls).toBe(2);
+    expect(out.ok).toBe(true);
+  });
+
+  test("rede caiu duas vezes: falha com mensagem, sem exceção", async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    const out = await uploadEditorFile("image", file());
+    expect(calls).toBe(2);
+    expect(out.ok).toBe(false);
+    expect(errorOf(out)).toContain("Sem conexão");
+  });
+
+  test("erro com resposta da rota (formato, tamanho): não repete", async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return Response.json({ error: "Envie um arquivo de imagem.", ok: false });
+    }) as unknown as typeof fetch;
+    const out = await uploadEditorFile("image", file());
+    expect(calls).toBe(1);
+    expect(errorOf(out)).toBe("Envie um arquivo de imagem.");
   });
 });
