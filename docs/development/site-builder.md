@@ -226,6 +226,20 @@ esperado, no máximo 95% até a resposta), calibrada pela média das últimas pu
 (entradas do histórico sem o rótulo `Post ·`): aí o aviso mostra "Publicar agora" dizendo quantas vão junto. Site sem
 endereço ou com `askPassword` (VPS do usuário): comportamento antigo, link com o aviso de publicar.
 
+"Salvar post" (post aberto ou post solto da página) também publica sozinho, pelo mesmo `publishPost` (num efeito,
+depois da renderização, para o salvar antes de publicar já levar a alteração); o rodapé do `PostModal` mostra
+"Publicando… X%" (`PublishingLabel`/`usePublishProgress` do `PostCreatedDialog`), "✓ No ar." ou o erro com "Tentar de
+novo". Enquanto uma imagem do modal sobe (contador `sending`), o botão de salvar fica "Enviando imagem…": antes, salvar
+no meio do envio gravava o post sem a imagem.
+
+Publicar no editor (`doPublish` do `SiteEditor`) é **uma de cada vez**: pedida no meio de outra, roda uma vez depois
+dela (pedidos seguidos viram uma só), e o "Publicando… X%" (`publishClock`) aparece no botão "Revisar e publicar" e
+na barra "Divulgar" — que segura Copiar matéria, Copiar link e WhatsApp até terminar. Antes de salvar, espera as
+imagens que ainda estão subindo (`uploadsRef`, contado no `onUploadImage`). Ao terminar, tira da lista de pendentes só
+as alterações que já estavam salvas quando a publicação começou (`logRef`): o que mudou durante ela continua pendente.
+No servidor, `runPublish` passa pela fila por site de `lib/site-builder/publish-queue.ts`: duas publicações do mesmo
+site corriam e a que leu o site antes podia terminar depois, trocando a pasta no ar por uma sem o post novo.
+
 **Divulgar** (`editor/PostShareBar.tsx`): com o canvas num post, a barra abaixo do zoom copia a matéria no formato do
 WhatsApp (`*título*`, primeiro parágrafo, link — `postShareText` em `blocks/post-share.ts`), o link, a capa (vira PNG
 num canvas para o `ClipboardItem`; se o navegador recusar ou o CORS barrar, mostra "Abrir a capa") e abre

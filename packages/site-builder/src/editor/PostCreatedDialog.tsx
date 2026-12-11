@@ -13,6 +13,39 @@ export interface PublishRun {
   state: "error" | "ok" | "run";
 }
 
+/** Porcentagem da publicação em andamento (anda pelo tempo: o servidor não manda o andamento). */
+export function usePublishProgress(
+  run: { expectedMs: number; startedAt: number } | null | undefined,
+  running = Boolean(run)
+): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [running]);
+  return run ? publishProgress(now - run.startedAt, run.expectedMs) : 0;
+}
+
+/** "Publicando… 45%" com o ícone girando (barra de cima, barra "Divulgar", rodapé do Novo post). */
+export function PublishingLabel({
+  run,
+  short = false,
+}: {
+  run: { expectedMs: number; startedAt: number };
+  /** Só a porcentagem (tela estreita). */
+  short?: boolean;
+}) {
+  const progress = usePublishProgress(run);
+  return (
+    <>
+      <Icon className="sbe-spin" name="loader-circle" size={14} />
+      {short ? `${progress}%` : `Publicando… ${progress}%`}
+    </>
+  );
+}
+
 /**
  * Aviso de post criado (Novo post → "Criar post"): o site é publicado na hora, com a porcentagem, e só então aparecem o
  * **link** e o **Copiar link** (antes disso o link dava "página não encontrada"). **Pré-visualizar o post** abre o post
@@ -47,16 +80,7 @@ export function PostCreatedDialog({
   const [copied, setCopied] = useState<"" | "ok" | "select">("");
   const inputRef = useRef<HTMLInputElement>(null);
   const running = published?.state === "run";
-  // A barra anda pelo tempo (o servidor não manda o andamento).
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => setNow(Date.now()), 200);
-    return () => clearInterval(timer);
-  }, [running]);
-  const progress = published
-    ? publishProgress(now - published.startedAt, published.expectedMs)
-    : 0;
+  const progress = usePublishProgress(published, running);
   // Com publicação automática, o link só aparece depois de a matéria estar no ar.
   const showLink = Boolean(url) && (!onPublish || published?.state === "ok");
   // "Publicar agora" / "Tentar de novo" na tela: ele é o botão principal.

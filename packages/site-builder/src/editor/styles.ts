@@ -677,6 +677,8 @@ export const editorCss = `
 .sbe-post-hint{margin:0;padding:9px 11px;border-radius:10px;background:#faf9f6;border:1px dashed var(--line);color:var(--mute);font-size:12px;line-height:1.4}
 .sbe-post-editing-actions{display:flex;gap:6px}
 .sbe-post-saved{margin-right:auto;align-self:center;color:#1f7a3d;font-size:12.5px;font-weight:500}
+.sbe-post-saved .sbe-link{margin-left:8px;color:var(--violet);font-weight:600}
+.sbe-post-saved.sbe-post-pub{display:flex;align-items:center;gap:6px;color:var(--violet);font-weight:600;font-variant-numeric:tabular-nums}
 .sbe-post-form input[aria-invalid=true]{border-color:var(--danger);box-shadow:0 0 0 3px #d92d2026}
 .sbe-layout-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sbe .sbe-layout-pick>button{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:10px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);text-align:left;cursor:pointer}
@@ -1111,6 +1113,7 @@ export const editorCss = `
 .sbe .sbe-share .sbe-share-wa:hover{background:#1ebe5a;border-color:#1ebe5a}
 .sbe-share-msg{flex:1 1 240px;min-width:0;font-size:12px;color:var(--mute)}
 .sbe-share-msg>span{display:block;line-height:1.45}
+.sbe-share-msg>.sbe-share-pub{display:flex;align-items:center;gap:6px;color:var(--violet);font-weight:600;font-variant-numeric:tabular-nums}
 .sbe-share-msg>span>svg{display:inline-block;vertical-align:-3px;margin-right:4px}
 .sbe-share-msg .ok{color:#2f7a3c}
 .sbe-share-msg .warn{color:#8a5a00}

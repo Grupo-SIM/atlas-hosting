@@ -181,6 +181,7 @@ import {
 import { linkTargets } from "./menu-places.js";
 import { stepOrder } from "./move-step.js";
 import { FollowBadge, PeopleMenu } from "./PeopleMenu.js";
+import { PublishingLabel } from "./PostCreatedDialog.js";
 import { PostModal } from "./PostModal.js";
 import { PostShareBar } from "./PostShareBar.js";
 import {
@@ -1391,6 +1392,11 @@ export function SiteEditor({
   const [recoverable, setRecoverable] = useState<Site | null>(null);
   const [review, setReview] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  /** Início e tempo esperado da publicação em andamento: a porcentagem do "Publicando…" na barra de cima e no "Divulgar". */
+  const [publishClock, setPublishClock] = useState<{
+    expectedMs: number;
+    startedAt: number;
+  } | null>(null);
   const [publishError, setPublishError] = useState("");
   const [toast, setToast] = useState("");
   const [log, setLog] = useState<ChangeEntry[]>(() => {
@@ -1402,6 +1408,9 @@ export function SiteEditor({
       return [];
     }
   });
+
+  const logRef = useRef(log);
+  logRef.current = log;
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const hoverRef = useRef<HTMLElement | null>(null);
@@ -7577,18 +7586,25 @@ export function SiteEditor({
     paintHover();
   };
 
-  const doPublish = async (
-    password?: string
-  ): Promise<{ ok: true } | { error: string; ok: false }> => {
+  type PublishOutcome = { ok: true } | { error: string; ok: false };
+  /** Publicação em andamento e a que espera a vez (pedida no meio de outra): uma de cada vez, como no servidor. */
+  const publishRunRef = useRef<Promise<PublishOutcome> | null>(null);
+  const publishNextRef = useRef<Promise<PublishOutcome> | null>(null);
+
+  const publishOnce = async (password?: string): Promise<PublishOutcome> => {
     if (!onPublish)
       return { error: "Publicar não está disponível.", ok: false };
+    const startedAt = Date.now();
     setPublishing(true);
+    setPublishClock({
+      expectedMs: expectedPublishTime(publish?.domain),
+      startedAt,
+    });
     setPublishError("");
     const fail = (error: string) => {
       setPublishError(error);
       return { error, ok: false as const };
     };
-    const startedAt = Date.now();
     try {
       // Capa trocada no canvas ainda subindo: espera ela chegar (e o editor gravá-la no site) antes de salvar.
       if (uploadsRef.current > 0) {
@@ -7598,10 +7614,12 @@ export function SiteEditor({
       }
       if (!(await save()))
         return fail("Não foi possível salvar antes de publicar.");
+      // O que foi salvo agora é o que vai ao ar; o que mudar durante a publicação continua na lista de pendentes.
+      const sent = logRef.current;
       const result = await onPublish(siteRef.current, password);
       if (!result.ok) return fail(result.error);
       rememberPublishTime(publish?.domain, Date.now() - startedAt);
-      setLog([]);
+      setLog(l => l.filter(e => !sent.includes(e)));
       setReview(false);
       flash(
         publish?.domain ? `Publicado em ${publish.domain}` : "Site publicado"
@@ -7610,8 +7628,32 @@ export function SiteEditor({
     } catch {
       return fail("Não foi possível publicar. Tente novamente.");
     } finally {
-      setPublishing(false);
+      // Outra na fila: o "Publicando…" continua até ela terminar.
+      if (!publishNextRef.current) {
+        setPublishing(false);
+        setPublishClock(null);
+      }
     }
+  };
+
+  /**
+   * Publica; se já houver uma publicação rodando (post criado enquanto o anterior ainda subia), publica de novo assim
+   * que ela terminar, com o que mudou nesse meio-tempo. Pedidos seguidos viram uma publicação só.
+   */
+  const doPublish = (password?: string): Promise<PublishOutcome> => {
+    const running = publishRunRef.current;
+    if (running) {
+      publishNextRef.current ??= running.then(() => {
+        publishNextRef.current = null;
+        return doPublish(password);
+      });
+      return publishNextRef.current;
+    }
+    const run = publishOnce(password).finally(() => {
+      if (publishRunRef.current === run) publishRunRef.current = null;
+    });
+    publishRunRef.current = run;
+    return run;
   };
 
   // "Criar post" publica sozinho (o link só aparece com o post no ar). Só quando o site já tem endereço e não pede a
@@ -10240,15 +10282,28 @@ export function SiteEditor({
                 // Alteração replicável pendente: pergunta antes; o próximo clique já abre a revisão.
                 pendingReplica ? askReplica(pendingReplica) : setReview(true)
               }
-              title="Revisar e publicar"
+              title={
+                publishClock
+                  ? "Publicando o site: o que foi salvo vai ao ar em instantes (links de posts novos abrem quando terminar)"
+                  : "Revisar e publicar"
+              }
               type="button"
             >
-              <Icon name="rocket" size={14} />
-              {layout === "phone"
-                ? null
-                : topCompact
-                  ? "Publicar"
-                  : "Revisar e publicar"}
+              {publishClock ? (
+                <PublishingLabel
+                  run={publishClock}
+                  short={layout === "phone" || topCompact}
+                />
+              ) : (
+                <>
+                  <Icon name="rocket" size={14} />
+                  {layout === "phone"
+                    ? null
+                    : topCompact
+                      ? "Publicar"
+                      : "Revisar e publicar"}
+                </>
+              )}
             </button>
           ) : null}
           {exitHref ? (
@@ -10342,6 +10397,7 @@ export function SiteEditor({
             }
             pending={changes}
             post={currentPost}
+            publishing={publishClock}
             siteUrl={publish?.domain ? `https://${publish.domain}` : undefined}
           />
         ) : null}

@@ -28,7 +28,11 @@ import { FieldInput, Tip } from "./fields.js";
 import { croppableSource, ImageCropDialog } from "./ImageCropDialog.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
-import { PostCreatedDialog, type PublishRun } from "./PostCreatedDialog.js";
+import {
+  PostCreatedDialog,
+  PublishingLabel,
+  type PublishRun,
+} from "./PostCreatedDialog.js";
 import {
   applyContent,
   applyDraft,
@@ -169,8 +173,9 @@ type PreviewDraft =
  * 2. Clicando num post da prévia, entra nele e **edita aquele post**: título, aba, modelo, mídia e o texto inteiro,
  *    já preenchidos.
  *
- * Cada salvar vai direto para o site (e para o desfazer do editor) e o modal continua aberto. Site sem categorias:
- * as abas são as páginas e o post é um bloco "Post" no fim dela (clicar num deles na prévia altera).
+ * Cada salvar vai direto para o site (e para o desfazer do editor) e o modal continua aberto. Com o site no ar, criar
+ * ou salvar um post também publica (porcentagem no rodapé); enquanto uma imagem sobe, o botão de salvar espera. Site
+ * sem categorias: as abas são as páginas e o post é um bloco "Post" no fim dela (clicar num deles na prévia altera).
  */
 export function PostModal({
   container,
@@ -218,20 +223,34 @@ export function PostModal({
   const startPublish = async () => {
     const pub = publishRef.current;
     if (!pub) return;
-    setPublished({
+    const mine: PublishRun = {
       expectedMs: pub.expectedMs,
       startedAt: Date.now(),
       state: "run",
-    });
+    };
+    setPublished(mine);
     const result = await pub.run();
+    // Só fecha a desta chamada (salvou de novo no meio: a nova continua "Publicando…").
     setPublished(p =>
-      p
+      p === mine
         ? result.ok
           ? { ...p, state: "ok" }
           : { ...p, error: result.error, state: "error" }
         : p
     );
   };
+  /**
+   * Post alterado: vai ao ar sozinho, como o criado (com outras alterações pendentes, só pelo "Publicar agora"). Depois
+   * da renderização, como o do post criado: aí o editor já tem a alteração e o salvar antes de publicar a leva junto.
+   */
+  const [editSaved, setEditSaved] = useState(0);
+  const publishEdit = () => setEditSaved(n => n + 1);
+  useEffect(() => {
+    if (!editSaved) return;
+    setPublished(null);
+    if (publishRef.current && publishRef.current.others === 0)
+      void startPublish();
+  }, [editSaved]);
   // Post criado: publica sozinho (salva e publica), a não ser que haja outras alterações pendentes que iriam junto.
   const autoFor = useRef("");
   useEffect(() => {
@@ -510,6 +529,7 @@ export function PostModal({
         "Post salvo."
       );
       setTried(false);
+      publishEdit();
       return;
     }
     if (pageHost) {
@@ -524,6 +544,7 @@ export function PostModal({
         blockId ? "Post salvo." : "Post adicionado no fim da página."
       );
       resetContent();
+      publishEdit();
       return;
     }
     // Post novo na categoria: cria e entra nele (o formulário passa a ser ele).
@@ -924,8 +945,43 @@ export function PostModal({
               <span className="sbe-post-saved sbe-error" role="alert">
                 {error}
               </span>
+            ) : published?.state === "run" ? (
+              <span
+                className="sbe-post-saved sbe-post-pub"
+                role="status"
+                title="Publicando o site: o link do post abre quando terminar"
+              >
+                <PublishingLabel run={published} />
+              </span>
+            ) : published?.state === "error" ? (
+              <span className="sbe-post-saved sbe-error" role="alert">
+                {published.error}
+                <button
+                  className="sbe-link"
+                  onClick={() => void startPublish()}
+                  type="button"
+                >
+                  Tentar de novo
+                </button>
+              </span>
             ) : saved ? (
-              <span className="sbe-post-saved">✓ {saved}</span>
+              <span className="sbe-post-saved">
+                ✓ {published?.state === "ok" ? "No ar." : saved}
+                {publishPost && !published ? (
+                  <button
+                    className="sbe-link"
+                    onClick={() => void startPublish()}
+                    title={
+                      publishPost.others
+                        ? `Vão junto ${publishPost.others === 1 ? "1 outra alteração" : `${publishPost.others} outras alterações`} que ainda não foram publicadas`
+                        : "Publica o site com o post"
+                    }
+                    type="button"
+                  >
+                    Publicar agora
+                  </button>
+                ) : null}
+              </span>
             ) : null}
             <button className="sbe-btn" onClick={close} type="button">
               Fechar

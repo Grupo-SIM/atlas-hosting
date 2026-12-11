@@ -10,6 +10,7 @@ import {
 import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
 import type { Post } from "../model/index.js";
 import { Icon } from "./icons.js";
+import { PublishingLabel } from "./PostCreatedDialog.js";
 
 const WHATSAPP = SOCIAL_NETWORKS.find(n => n.id === "whatsapp");
 
@@ -36,13 +37,15 @@ async function pngOf(src: string): Promise<Blob> {
 /**
  * Barra "Divulgar" na página de um post (canvas do editor): copia a matéria no formato do WhatsApp (título em
  * negrito, primeiro parágrafo e link), o link, a capa, ou abre o WhatsApp com o texto. Avisa quando há alterações
- * não publicadas — o link só mostra o post (ou o que mudou nele) depois de "Revisar e publicar".
+ * não publicadas — o link só mostra o post (ou o que mudou nele) depois de "Revisar e publicar". Publicando, mostra a
+ * porcentagem e segura o link (copiar, WhatsApp) até terminar: um post novo daria "página não encontrada" antes.
  */
 export function PostShareBar({
   compact,
   onReview,
   pending,
   post,
+  publishing,
   siteUrl,
 }: {
   /** Tela estreita: só os ícones nos botões. */
@@ -52,6 +55,8 @@ export function PostShareBar({
   /** Alterações ainda não publicadas no site. */
   pending: number;
   post: Post;
+  /** Publicação em andamento (início e tempo esperado), para a porcentagem. */
+  publishing?: { expectedMs: number; startedAt: number } | null;
   /** `https://dominio` do site publicado. */
   siteUrl?: string;
 }) {
@@ -86,12 +91,16 @@ export function PostShareBar({
   };
 
   const label = (full: string) => (compact ? null : full);
+  const wait = publishing
+    ? "Publicando: o link abre quando terminar (em instantes)"
+    : "";
 
   return (
     <div aria-label="Divulgar o post" className="sbe-share" role="toolbar">
       <strong className="sbe-share-title">Divulgar</strong>
       <button
         className="sbe-btn"
+        disabled={Boolean(publishing)}
         onClick={() =>
           void copyText(
             text,
@@ -100,7 +109,10 @@ export function PostShareBar({
               : "Matéria copiada (título e primeiro parágrafo; o link entra quando o site tiver domínio)."
           )
         }
-        title="Copia o título em negrito, o primeiro parágrafo e o link, no formato do WhatsApp"
+        title={
+          wait ||
+          "Copia o título em negrito, o primeiro parágrafo e o link, no formato do WhatsApp"
+        }
         type="button"
       >
         <Icon name="file-text" size={14} />
@@ -108,12 +120,13 @@ export function PostShareBar({
       </button>
       <button
         className="sbe-btn"
-        disabled={!url}
+        disabled={!url || Boolean(publishing)}
         onClick={() => void copyText(url, "Link copiado.")}
         title={
-          url
+          wait ||
+          (url
             ? url
-            : "O link aparece quando o site estiver publicado num domínio"
+            : "O link aparece quando o site estiver publicado num domínio")
         }
         type="button"
       >
@@ -130,19 +143,35 @@ export function PostShareBar({
         <Icon name="image" size={14} />
         {label("Copiar capa")}
       </button>
-      <a
-        className="sbe-btn sbe-share-wa"
-        href={whatsappShareUrl(text)}
-        rel="noopener noreferrer"
-        target="_blank"
-        title="Abre o WhatsApp com a matéria escrita, para escolher a conversa ou o canal"
-      >
-        {WHATSAPP ? <NetworkGlyph net={WHATSAPP} size={14} /> : null}
-        {label("Enviar no WhatsApp")}
-      </a>
+      {publishing ? (
+        <button
+          className="sbe-btn sbe-share-wa"
+          disabled
+          title={wait}
+          type="button"
+        >
+          {WHATSAPP ? <NetworkGlyph net={WHATSAPP} size={14} /> : null}
+          {label("Enviar no WhatsApp")}
+        </button>
+      ) : (
+        <a
+          className="sbe-btn sbe-share-wa"
+          href={whatsappShareUrl(text)}
+          rel="noopener noreferrer"
+          target="_blank"
+          title="Abre o WhatsApp com a matéria escrita, para escolher a conversa ou o canal"
+        >
+          {WHATSAPP ? <NetworkGlyph net={WHATSAPP} size={14} /> : null}
+          {label("Enviar no WhatsApp")}
+        </a>
+      )}
 
       <span className="sbe-share-msg" role="status">
-        {status?.kind === "ok" ? (
+        {publishing ? (
+          <span className="sbe-share-pub" title={wait}>
+            <PublishingLabel run={publishing} />
+          </span>
+        ) : status?.kind === "ok" ? (
           <span className="ok">
             <Icon name="circle-check" size={14} />
             {status.text}
