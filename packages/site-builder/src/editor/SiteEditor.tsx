@@ -128,11 +128,16 @@ import {
   formatTranslate,
   type MovingEdge,
   measureTranslateBasis,
+  type Offset,
   paintsOwnBox,
   parseTranslate,
   type SnapLines,
   snap,
   snapSize,
+  type ToTranslate,
+  type TranslateUse,
+  translateTaken,
+  translateUses,
 } from "./free-move.js";
 import {
   type AlignScope,
@@ -622,6 +627,39 @@ function dragsSelected(
   if (!selected?.contains(start)) return false;
   if (picked === selected || !selected.contains(picked)) return true;
   return pickElement(start, null) === selected;
+}
+
+/** Item solto de dentro do que está sendo movido, que fica no lugar (ver `looseKids`). */
+interface StayingKid {
+  base: Offset;
+  basis: ToTranslate;
+  block: string;
+  el: HTMLElement;
+  off: Offset;
+  /** Caminho no bloco; vazio quando o item é um bloco (a coluna de um bloco de colunas). */
+  path: string;
+}
+
+/**
+ * Itens de dentro de `el` que ficam no lugar quando ele é movido: os filhos que o clique pega sozinhos (o título, os
+ * cartões e o botão de uma caixa). Arrastar a caixa leva só a caixa — itens só andam juntos agrupados (Agrupar) ou
+ * na seleção múltipla, como no Canva. Vão junto o que é parte do item: o texto e a formatação de um texto ou link, o
+ * ícone de um botão, o conteúdo de um card que é link, a caixa que só embrulha outra (o clique pega a de fora), e o
+ * que está em linha no texto (o `translate` não vale nele). Um bloco movido leva tudo o que tem. Quem usa o `translate`
+ * para outra coisa (centralizar, subir no hover, parallax) também vai junto: ver `stayingKids`.
+ */
+function looseKids(el: HTMLElement): HTMLElement[] {
+  if (el.hasAttribute("data-block-id") || ownText(el)) return [];
+  // Caixa que corta o que sai dela (cartão de cantos arredondados, carrossel): é a moldura do que tem dentro, e o que
+  // ficasse para trás sumiria cortado.
+  const cs = getComputedStyle(el);
+  if (cs.overflowX !== "visible" || cs.overflowY !== "visible") return [];
+  return visualKids(el).filter(k => {
+    const display = getComputedStyle(k).display;
+    if (display === "inline" || display === "contents") return false;
+    const pick = pickElement(k, null);
+    return Boolean(pick && (pick === k || k.contains(pick)));
+  });
 }
 
 /** O primeiro elemento com texto próprio dentro de `el` (ou o próprio `el`, se não houver). */
@@ -4669,7 +4707,17 @@ export function SiteEditor({
         return el ? getComputedStyle(el).display === "inline" : false;
       })
     );
-    edit(shiftElements(siteRef.current, id, paths, dx, dy, inline), {
+    // O que está dentro deles e não é do grupo fica no lugar.
+    const els = memberEls(node, paths);
+    const kids = stayingKids(node, els, els);
+    const first = els[0];
+    if (first && kids.length) {
+      const base = parseTranslate(block.elStyles?.[paths[0] ?? ""]?.translate);
+      const d = screenShift(first, base, { x: base.x + dx, y: base.y + dy });
+      aimKids(kids, d.x, d.y);
+    }
+    const next = shiftElements(siteRef.current, id, paths, dx, dy, inline);
+    edit(keepKids(next, kids), {
       id,
       key,
       label: `${paths.length > 1 ? `Moveu ${paths.length} itens` : "Moveu"} · ${labelOf(block.type)}`,
@@ -5748,14 +5796,113 @@ export function SiteEditor({
     return true;
   };
 
-  /** Grava o deslocamento (bloco ou elemento) e, em texto em linha, garante que o `translate` valha. */
+  /**
+   * Os itens soltos de dentro de `els` (`looseKids`), medidos para ficarem no lugar enquanto eles andam. Os que já
+   * andam por conta própria (`skip`: os outros itens do grupo) ficam de fora.
+   */
+  const stayingKids = (
+    node: HTMLElement,
+    els: HTMLElement[],
+    skip: HTMLElement[] = []
+  ): StayingKid[] => {
+    const nodeId = node.dataset.blockId ?? "";
+    const out: StayingKid[] = [];
+    let use: TranslateUse | undefined;
+    for (const el of els) {
+      if (el === node) continue;
+      for (const k of looseKids(el)) {
+        if (skip.includes(k) || out.some(o => o.el === k)) continue;
+        // Bloco dentro da caixa (a coluna de um bloco de colunas): o deslocamento é o do próprio bloco.
+        const own = k.dataset.blockId;
+        const block = findBlock(siteRef.current, own ?? nodeId);
+        if (!block) continue;
+        const path = own ? "" : pathWithin(k, node);
+        const base = parseTranslate(
+          path ? block.elStyles?.[path]?.translate : block.style?.translate
+        );
+        // O parallax e o "segue o mouse" andam pelo `translate` (o script grava inline); o deslocamento livre o
+        // apagaria. O mesmo vale para o que o template ou o efeito de hover fazem com ele: vai junto com a caixa.
+        const f = block.fx?.[path];
+        if (f && ((f.parallax ?? 0) !== 0 || (f.mouse ?? 0) !== 0)) continue;
+        use ??= translateUses(k.ownerDocument);
+        if (translateTaken(k, use, base)) continue;
+        out.push({
+          base,
+          basis: measureTranslateBasis(k, base, zoom),
+          block: block.id,
+          el: k,
+          off: base,
+          path,
+        });
+      }
+    }
+    return out;
+  };
+
+  /** O deslocamento que desfaz nos itens soltos o deslocamento de tela (dx, dy) de quem os contém. */
+  const aimKids = (kids: StayingKid[], dx: number, dy: number) => {
+    for (const k of kids) {
+      const t = k.basis(-dx, -dy);
+      k.off = { x: k.base.x + t.x, y: k.base.y + t.y };
+    }
+  };
+
+  /** Ao vivo, no arrasto: na tela, os itens soltos ficam onde estavam. */
+  const holdKids = (kids: StayingKid[], dx: number, dy: number) => {
+    aimKids(kids, dx, dy);
+    for (const k of kids)
+      k.el.style.setProperty("translate", formatTranslate(k.off), "important");
+  };
+
+  const releaseKids = (kids: StayingKid[]) => {
+    for (const k of kids) k.el.style.removeProperty("translate");
+  };
+
+  /** Grava em `site` o deslocamento com que cada item solto ficou no lugar. */
+  const keepKids = (site: Site, kids: StayingKid[]): Site => {
+    let next = site;
+    for (const k of kids) {
+      const x = Math.round(k.off.x);
+      const y = Math.round(k.off.y);
+      const patch = {
+        translate: x === 0 && y === 0 ? undefined : formatTranslate({ x, y }),
+      };
+      next = k.path
+        ? updateElementStyle(next, k.block, k.path, patch)
+        : updateBlockStyle(next, k.block, patch);
+    }
+    return next;
+  };
+
+  /** Quanto `el` anda na tela quando o `translate` dele vai de `from` para `to`. */
+  const screenShift = (el: HTMLElement, from: Offset, to: Offset): Offset => {
+    const s = el.style;
+    const keep = ["translate", "transition"].map(
+      p => [p, s.getPropertyValue(p), s.getPropertyPriority(p)] as const
+    );
+    s.setProperty("transition", "none", "important");
+    s.setProperty("translate", formatTranslate(from), "important");
+    const a = el.getBoundingClientRect();
+    s.setProperty("translate", formatTranslate(to), "important");
+    const b = el.getBoundingClientRect();
+    for (const [p, v, pri] of keep)
+      if (v) s.setProperty(p, v, pri);
+      else s.removeProperty(p);
+    return { x: b.left - a.left, y: b.top - a.top };
+  };
+
+  /**
+   * Grava o deslocamento (bloco ou elemento) e, em texto em linha, garante que o `translate` valha. `kids`: os itens
+   * soltos de dentro dele, que ficam no lugar (na mesma alteração).
+   */
   const commitOffset = (
     blockId: string,
     elP: string,
     x: number,
     y: number,
     inline: boolean,
-    key: string
+    key: string,
+    kids: StayingKid[] = []
   ) => {
     const block = findBlock(siteRef.current, blockId);
     if (!block) return;
@@ -5765,9 +5912,12 @@ export function SiteEditor({
       translate: zero ? undefined : formatTranslate({ x, y }),
     };
     edit(
-      elP
-        ? updateElementStyle(siteRef.current, blockId, elP, patch)
-        : updateBlockStyle(siteRef.current, blockId, patch),
+      keepKids(
+        elP
+          ? updateElementStyle(siteRef.current, blockId, elP, patch)
+          : updateBlockStyle(siteRef.current, blockId, patch),
+        kids
+      ),
       { id: blockId, key, label: `Moveu · ${labelOf(block.type)}` }
     );
   };
@@ -5852,6 +6002,7 @@ export function SiteEditor({
     let off = { ...base };
     // Tela → translate (medido ao começar): dentro de algo girado ou escalado o item continua seguindo o ponteiro.
     let toTranslate = (x: number, y: number) => ({ x: x / zoom, y: y / zoom });
+    let kids: StayingKid[] = [];
 
     const move = (ev: globalThis.PointerEvent) => {
       let dx = ev.clientX - startX;
@@ -5865,6 +6016,7 @@ export function SiteEditor({
         if (inline)
           el.style.setProperty("display", "inline-block", "important");
         toTranslate = measureTranslateBasis(el, base, zoom);
+        kids = stayingKids(node, [el]);
         document.body.style.cursor = "grabbing";
         document.body.style.userSelect = "none";
         setSelectedId(blockId);
@@ -5889,6 +6041,7 @@ export function SiteEditor({
       const t = toTranslate(dx, dy);
       off = { x: base.x + t.x, y: base.y + t.y };
       el.style.setProperty("translate", formatTranslate(off), "important");
+      holdKids(kids, dx, dy);
       showGuides(gx, gy);
       paintSelection();
     };
@@ -5905,6 +6058,7 @@ export function SiteEditor({
       // Onde a imagem pousou (ainda com o deslocamento do arrasto), para prendê-la ao bloco que ficou embaixo.
       const landing = el.getBoundingClientRect();
       el.style.removeProperty("translate");
+      releaseKids(kids);
       if (inline) el.style.removeProperty("display");
       justDragged.current = true;
       setTimeout(() => {
@@ -5917,7 +6071,8 @@ export function SiteEditor({
         Math.round(off.x),
         Math.round(off.y),
         inline,
-        `move:${blockId}:${elP}`
+        `move:${blockId}:${elP}`,
+        kids
       );
     };
     window.addEventListener("pointermove", move);
@@ -5960,6 +6115,7 @@ export function SiteEditor({
     let lines: SnapLines | null = null;
     let delta = { x: 0, y: 0 };
     let toTranslate = (x: number, y: number) => ({ x: x / zoom, y: y / zoom });
+    let kids: StayingKid[] = [];
 
     const move = (ev: globalThis.PointerEvent) => {
       let dx = ev.clientX - startX;
@@ -5984,6 +6140,8 @@ export function SiteEditor({
         const first = items[0];
         if (first)
           toTranslate = measureTranslateBasis(first.el, first.base, zoom);
+        const els = items.map(i => i.el);
+        kids = stayingKids(node, els, els);
         document.body.style.cursor = "grabbing";
         document.body.style.userSelect = "none";
         selectMany(node, paths, primary);
@@ -6008,6 +6166,7 @@ export function SiteEditor({
           formatTranslate({ x: i.base.x + delta.x, y: i.base.y + delta.y }),
           "important"
         );
+      holdKids(kids, dx, dy);
       showGuides(gx, gy);
       paintSelection();
     };
@@ -6025,18 +6184,22 @@ export function SiteEditor({
         i.el.style.removeProperty("translate");
         if (i.inline) i.el.style.removeProperty("display");
       }
+      releaseKids(kids);
       justDragged.current = true;
       setTimeout(() => {
         justDragged.current = false;
       }, 0);
       edit(
-        shiftElements(
-          siteRef.current,
-          blockId,
-          items.map(i => i.path),
-          delta.x,
-          delta.y,
-          new Set(items.filter(i => i.inline).map(i => i.path))
+        keepKids(
+          shiftElements(
+            siteRef.current,
+            blockId,
+            items.map(i => i.path),
+            delta.x,
+            delta.y,
+            new Set(items.filter(i => i.inline).map(i => i.path))
+          ),
+          kids
         ),
         {
           id: blockId,
@@ -7260,13 +7423,19 @@ export function SiteEditor({
     const inline = target
       ? getComputedStyle(target).display === "inline"
       : false;
+    const kids = target ? stayingKids(node, [target]) : [];
+    if (target && kids.length) {
+      const d = screenShift(target, base, { x: base.x + dx, y: base.y + dy });
+      aimKids(kids, d.x, d.y);
+    }
     commitOffset(
       selectedId,
       elPath,
       base.x + dx,
       base.y + dy,
       inline,
-      `nudge:${selectedId}:${elPath}`
+      `nudge:${selectedId}:${elPath}`,
+      kids
     );
   };
 

@@ -996,6 +996,17 @@ Chrome headless em 390/820/1280/1440 px.
   ignorado (`pressInEdit`). Grupos (`block.groups`) e seleção múltipla só se
   movem juntos agarrando um membro exato (`groupOfMember` em `editor/groups.ts`, e `multiPaths.includes`); o que está
   dentro de um membro é independente no clique e no arrasto. A barra do grupo (`QuickBar`) mostra **Desagrupar**.
+- **Caixa anda sozinha** (`looseKids`/`stayingKids` em `SiteEditor.tsx`): o `translate` da caixa levaria tudo o que
+  está dentro dela, então os filhos que o clique pega sozinhos (`pickElement(filho, null)` cai nele ou dentro dele)
+  ganham o deslocamento contrário — ao vivo no arrasto (`holdKids`, medido com `measureTranslateBasis` de cada filho, o
+  que vale dentro de algo girado) e na mesma alteração ao soltar (`keepKids`). Vale no arrasto livre, no de grupo ou
+  seleção múltipla (`startGroupMove`, menos os membros), nas setas (`nudge`) e em Alinhar (`shiftMembers`), que medem
+  na tela quanto o item andou (`screenShift`). Vão junto: o que é parte do item (texto e formatação, ícone de botão,
+  conteúdo de card-link, caixa que só embrulha outra), filhos em linha (`translate` não vale), tudo de uma caixa que corta
+  o que sai (`overflow` diferente de `visible`: cartão arredondado, carrossel), e filho cujo `translate` já é usado
+  por outra coisa — o template (`-50% -50%`, hover que sobe, animação) ou parallax/segue o mouse do bloco
+  (`translateTaken`/`translateUses` em `editor/free-move.ts`, que leem as regras da página; o livre é `!important` e
+  apagaria isso). Um bloco arrastado leva tudo. Filho que é bloco (coluna) recebe no `block.style.translate`.
 - **Vídeo é um item só** (`wrappedVideo` em `editor/dom-tree.ts`): iframe/`<video>` mais as caixas de um filho só em
   volta dele viram um item — `pickElement` sobe do vídeo até a caixa de fora (`outerBox`), a árvore de Camadas mostra
   "vídeo" no caminho da caixa de fora, e `hintOf`/`itemName` descem até o vídeo para achar o campo e o nome. Na

@@ -18,6 +18,88 @@ export function parseTranslate(value: unknown): Offset {
 export const formatTranslate = (o: Offset): string =>
   `${Math.round(o.x)}px ${Math.round(o.y)}px`;
 
+/** Estados do ponteiro e do foco: a regra vale para o item quando o mouse passa ou ele ganha foco. */
+const DYNAMIC = /:(?:hover|focus-visible|focus-within|focus|active)\b/;
+const DYNAMIC_ALL = new RegExp(DYNAMIC.source, "g");
+/** O deslocamento livre que o editor grava (`translateCss`) ou o parallax só no desktop: `translate` em px ou `none`. */
+const FREE_VALUE = /^(?:none|-?\d+(?:\.\d+)?px(?:\s+-?\d+(?:\.\d+)?px)?)$/;
+
+/** As regras da página que usam `translate` (direto ou por animação), juntadas uma vez por arrasto. */
+export interface TranslateUse {
+  anims: Set<string>;
+  animRules: CSSStyleRule[];
+  rules: CSSStyleRule[];
+}
+
+export function translateUses(doc: Document): TranslateUse {
+  const use: TranslateUse = { animRules: [], anims: new Set(), rules: [] };
+  const walk = (list: CSSRuleList) => {
+    for (const r of Array.from(list)) {
+      if (r instanceof CSSKeyframesRule) {
+        const moves = Array.from(r.cssRules).some(k =>
+          (k as CSSKeyframeRule).style.getPropertyValue("translate")
+        );
+        if (moves) use.anims.add(r.name);
+      } else if (r instanceof CSSStyleRule) {
+        if (r.style.getPropertyValue("translate")) use.rules.push(r);
+        if (r.style.getPropertyValue("animation-name")) use.animRules.push(r);
+        if (r.cssRules.length) walk(r.cssRules);
+      } else if ("cssRules" in r) walk((r as CSSGroupingRule).cssRules);
+    }
+  };
+  for (const sheet of Array.from(doc.styleSheets)) {
+    try {
+      walk(sheet.cssRules);
+    } catch {
+      // Folha de outro domínio (fonte externa): não dá para ler, e não é do site.
+    }
+  }
+  return use;
+}
+
+/**
+ * O `translate` de `el` já é usado por outra coisa além do deslocamento livre (`base`)? O template centraliza com
+ * `translate: -50% -50%`, sobe o cartão ao passar o mouse, anima a entrada ou o parallax mexe nele. Dar a ele um
+ * deslocamento livre apagaria isso (o livre é `!important`).
+ */
+export function translateTaken(
+  el: Element,
+  use: TranslateUse,
+  base: Offset
+): boolean {
+  const cs = getComputedStyle(el);
+  if (cs.translate && cs.translate !== "none") {
+    const [x = "0px", y = "0px"] = cs.translate.trim().split(/\s+/);
+    const px = (v: string) =>
+      /^-?\d+(?:\.\d+)?px$/.test(v) ? Number.parseFloat(v) : Number.NaN;
+    if (!(Math.abs(px(x) - base.x) < 0.5 && Math.abs(px(y) - base.y) < 0.5))
+      return true;
+  }
+  const animated = (names: string) =>
+    names.split(",").some(n => use.anims.has(n.trim()));
+  if (animated(cs.animationName)) return true;
+  const matches = (selector: string) => {
+    try {
+      return el.matches(selector.replace(DYNAMIC_ALL, ""));
+    } catch {
+      return false;
+    }
+  };
+  for (const r of use.rules) {
+    const free =
+      !DYNAMIC.test(r.selectorText) &&
+      r.style.getPropertyPriority("translate") === "important" &&
+      FREE_VALUE.test(r.style.getPropertyValue("translate").trim()) &&
+      r.selectorText.includes("data-block-id");
+    if (!free && matches(r.selectorText)) return true;
+  }
+  return use.animRules.some(
+    r =>
+      animated(r.style.getPropertyValue("animation-name")) &&
+      matches(r.selectorText)
+  );
+}
+
 /** Linhas (em px de tela) às quais o item "gruda": bordas e centros dos vizinhos. */
 export interface SnapLines {
   xs: number[];
