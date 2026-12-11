@@ -256,6 +256,19 @@ export function PostModal({
     src: string;
     title: string;
   } | null>(null);
+  /**
+   * Envios em andamento (capa, mídia, imagens do texto). Enquanto houver um, "Criar post"/"Salvar post" esperam: antes
+   * o post ia sem a imagem e ela, ao chegar, caía num formulário que já tinha sido trocado.
+   */
+  const [sending, setSending] = useState(0);
+  const send = async (upload: (file: File) => Promise<string>, file: File) => {
+    setSending(n => n + 1);
+    try {
+      return await upload(file);
+    } finally {
+      setSending(n => Math.max(0, n - 1));
+    }
+  };
   const makeUpload = (cover: boolean) =>
     onUploadImage
       ? async (file: File): Promise<string> => {
@@ -264,7 +277,7 @@ export function PostModal({
             /gif|svg/i.test(file.type) ||
             /\.(gif|svg)$/i.test(file.name);
           const src = skip ? null : await croppableSource(file, onPreviewImage);
-          if (!src) return onUploadImage(file);
+          if (!src) return send(onUploadImage, file);
           try {
             const chosen = await new Promise<{
               file: File;
@@ -288,7 +301,7 @@ export function PostModal({
                     )
                   );
             });
-            const url = await onUploadImage(chosen.file);
+            const url = await send(onUploadImage, chosen.file);
             // Capa: o ponto escolhido para o outro cartão (ex.: o da lista) vai no endereço (`withCoverFocus`).
             return cover ? withCoverFocus(url, chosen.focus) : url;
           } finally {
@@ -474,6 +487,7 @@ export function PostModal({
   })();
 
   const save = () => {
+    if (sending) return;
     setTried(true);
     if (error) {
       // O aviso fica ao lado do botão; o título vazio ganha o cursor (e a borda vermelha).
@@ -916,12 +930,19 @@ export function PostModal({
             <button className="sbe-btn" onClick={close} type="button">
               Fechar
             </button>
-            <button className="sbe-btn dark" onClick={save} type="button">
-              {post
-                ? "Salvar post"
-                : blockId
-                  ? "Salvar alterações"
-                  : "Criar post"}
+            <button
+              className="sbe-btn dark"
+              disabled={sending > 0}
+              onClick={save}
+              type="button"
+            >
+              {sending > 0
+                ? "Enviando imagem…"
+                : post
+                  ? "Salvar post"
+                  : blockId
+                    ? "Salvar alterações"
+                    : "Criar post"}
             </button>
           </footer>
         </>

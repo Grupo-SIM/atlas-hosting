@@ -1262,7 +1262,7 @@ export function SiteEditor({
   onSave,
   onPreviewImage,
   onSyncMedia,
-  onUploadImage,
+  onUploadImage: uploadImageProp,
   onLoadShorts,
   onLoadVideos,
   onLoadWidgets,
@@ -1284,6 +1284,18 @@ export function SiteEditor({
   const site = history.present;
   const siteRef = useRef(site);
   siteRef.current = site;
+  /** Imagens subindo agora (de qualquer painel): publicar espera elas entrarem no site, senão o site iria sem elas. */
+  const uploadsRef = useRef(0);
+  const onUploadImage = uploadImageProp
+    ? async (file: File) => {
+        uploadsRef.current++;
+        try {
+          return await uploadImageProp(file);
+        } finally {
+          uploadsRef.current--;
+        }
+      }
+    : undefined;
   const savedRef = useRef(initialSite);
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
@@ -7578,6 +7590,12 @@ export function SiteEditor({
     };
     const startedAt = Date.now();
     try {
+      // Capa trocada no canvas ainda subindo: espera ela chegar (e o editor gravá-la no site) antes de salvar.
+      if (uploadsRef.current > 0) {
+        while (uploadsRef.current > 0)
+          await new Promise(resolve => setTimeout(resolve, 250));
+        await new Promise(resolve => setTimeout(resolve, 150));
+      }
       if (!(await save()))
         return fail("Não foi possível salvar antes de publicar.");
       const result = await onPublish(siteRef.current, password);
