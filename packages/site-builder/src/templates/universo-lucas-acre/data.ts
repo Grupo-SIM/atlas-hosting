@@ -30,6 +30,10 @@ export const LUCAS = {
   youtube: socials.youtube ?? "https://www.youtube.com/@lucasacre",
 };
 
+/** Vídeo do carregamento (do grupo, o mesmo do hub), servido pelo `frontend/public/universo/`. */
+export const LOADER_VIDEO =
+  "https://atlashosting.com.br/universo/carregamento.mp4";
+
 export const CREDIT = "FEITO POR SIM INT";
 export const CNPJ = "38.486.051/0001-48";
 export const NOTE =

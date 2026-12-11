@@ -162,6 +162,9 @@ describe("template universo-lucas-acre", () => {
       expect(out).toContain('data-uv="stage"');
       expect(out).toContain("uv-loader");
       expect(out).toContain("MEU UNIVERSO");
+      expect(out).toContain(
+        'src="https://atlashosting.com.br/universo/carregamento.mp4"'
+      );
       for (const n of ["I", "II", "III"])
         expect(out).toContain(`aria-label="Carta ${n}"`);
       expect(count(out, 'class="uv-card"')).toBe(3);
@@ -274,7 +277,6 @@ describe("template universo-lucas-acre", () => {
         "Project Manager",
         "WHAT DO YOU DO",
         "YOU FEEL",
-        "eyes.mp4",
         "M 10,42 A 46,46 0 0 1 90,42",
         "M6,34 L34,6",
         "M15,60 L15,24 L24,15 L60,15",

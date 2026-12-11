@@ -4,6 +4,7 @@ import {
   CREDIT,
   FAVICON,
   GRATUITO,
+  LOADER_VIDEO,
   LUCAS,
   MARCAS,
   NOTE,
@@ -18,8 +19,8 @@ import {
  * Template "Universo — Hub de Links em Cartas" (variante `universo`): o hub do Lucas Acre (olucasacre.marketingraiz.com)
  * com mecânica, fluxo, tempos e textos da referência e **arte própria**. A home da referência recria a interface de um
  * jogo de navegador de terceiros; aqui coluna, cartas, selo, fita, cronômetro e ícones foram redesenhados ("portal /
- * órbita"), os ícones de cabeça e o vídeo `eyes.mp4` saíram e o granulado é CSS. Um teste impede que nomes, textos e
- * caminhos SVG do jogo voltem.
+ * órbita"), os ícones de cabeça saíram e o granulado é CSS. Um teste impede que nomes, textos e caminhos SVG do jogo
+ * voltem. O vídeo do carregamento é do grupo (o mesmo do hub) e fica em `frontend/public/universo/carregamento.mp4`.
  *
  * Rotas: `/` (bloco `uvStage`), `/pago/`, `/gratuito/`, `/lucas-acre/`, `/marcas/` e 404 (bloco `uvPanel`), todas sem
  * cabeçalho nem rodapé. Não há rota `/redirect`: a contagem é uma camada aberta pelo runtime com o destino vindo das props.
@@ -108,7 +109,7 @@ const home = page("", SEO.title, [
     loaderSubAccent: "OBSESSÕES.",
     loaderSubLead: "PODE CAUSAR NOVAS ",
     loaderTitle: "CARREGANDO\nMEU UNIVERSO",
-    loaderVideo: "",
+    loaderVideo: LOADER_VIDEO,
     noLabel: "NÃO",
     options: OPTIONS,
     timerSeconds: 30,
