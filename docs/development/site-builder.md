@@ -977,6 +977,10 @@ Chrome headless em 390/820/1280/1440 px.
     pilhas pintadas, cada clique passa de um item (ou avisa), nenhum par de outros troca de ordem e a ida e volta
     restaura a tela.
   `overflow` e `isolation` entraram em `BLOCK_STYLE_KEYS` para isso.
+- Janelas da barra flutuante (`.sbq-pop` em `QuickBar.tsx`): `usePopover` chama `fitPop` ao abrir e de novo quando a
+  janela muda de tamanho, a barra anda ou a página rola. Abre para o lado que a barra pede (`data-pop`, para cima sem
+  cobrir o item) se couber; senão para o lado em que cabe ou que tem mais espaço, com `max-height` e rolagem por
+  dentro; na horizontal encosta na borda da tela (Camadas, no fim da barra, saía pela direita).
 - Arrastar no canvas tem 3 modos no código, mas o seletor "Item | Bloco | Livre" da barra está **comentado** em `SiteEditor.tsx` e `dragMode` fica fixo em **Livre** (em tablet/celular, onde o livre não existe, o arrasto reordena como Item; Shift ainda inverte Item/Bloco): **Item** e **Bloco** reordenam ao vivo (`editor/sort-drag.ts`): ao passar sobre um irmão, os dois trocam de lugar com animação FLIP. A ordem é CSS `order` (inline no arrasto; depois `elStyles[...].order` via `setElementOrders`, com `display:flex` no pai se ele era bloco). Bloco grava a ordem na árvore (`moveBlockTo`). Item sobe até um nível com irmãos. Rola sozinho perto da borda. **Livre** desloca sem trocar (abaixo).
 - **Item independente no arrasto** (`startFreeMove`/`startSortMove` em `SiteEditor.tsx`): o arrasto leva o item que o
   clique selecionaria (`pickElement`). O selecionado só vai quando o ponteiro está nele mesmo — no fundo, ou num link/card em

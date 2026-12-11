@@ -209,7 +209,75 @@ function usePopover(startOpen = false) {
       window.removeEventListener("keydown", key);
     };
   }, [open]);
+  // Aberta, a janela fica inteira na tela onde quer que esteja o item: mede de novo quando ela muda de tamanho (dica
+  // aberta, aba trocada), quando a barra anda (a camada mudou e o item foi redesenhado) e ao rolar.
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    if (!(open && menu)) return;
+    const fit = () => {
+      const pop = menu.querySelector<HTMLElement>(":scope > .sbq-pop");
+      if (pop) fitPop(pop, menu);
+    };
+    fit();
+    const pop = menu.querySelector<HTMLElement>(":scope > .sbq-pop");
+    const sized =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    if (pop) sized?.observe(pop);
+    const bar = menu.closest<HTMLElement>(".sbq-bar");
+    const moved =
+      typeof MutationObserver === "undefined"
+        ? null
+        : new MutationObserver(fit);
+    if (bar)
+      moved?.observe(bar, {
+        attributeFilter: ["style", "data-pop"],
+        attributes: true,
+      });
+    moved?.observe(menu, { childList: true });
+    window.addEventListener("resize", fit);
+    window.addEventListener("scroll", fit, true);
+    return () => {
+      sized?.disconnect();
+      moved?.disconnect();
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("scroll", fit, true);
+    };
+  }, [open]);
   return { open, ref, setOpen };
+}
+
+/** Espaço entre a janela e o botão, e da janela até a borda da tela. */
+const POP_GAP = 6;
+const POP_EDGE = 8;
+
+/**
+ * Põe a janela de um botão da barra dentro da tela: abre para o lado que a barra pede (para cima, sem cobrir o item)
+ * se couber; senão para o lado em que cabe, ou o que tem mais espaço — e aí rola por dentro. Na horizontal, encosta
+ * na borda em vez de passar dela (Camadas, no fim da barra, saía pela direita).
+ */
+function fitPop(pop: HTMLElement, menu: HTMLElement) {
+  const s = pop.style;
+  s.maxHeight = "";
+  s.overflowY = "";
+  s.left = "";
+  const m = menu.getBoundingClientRect();
+  const h = pop.offsetHeight;
+  const w = pop.offsetWidth;
+  const below = window.innerHeight - m.bottom - POP_GAP - POP_EDGE;
+  const above = m.top - POP_GAP - POP_EDGE;
+  const wantsUp = menu.closest<HTMLElement>(".sbq-bar")?.dataset.pop === "up";
+  const up = wantsUp
+    ? h <= above || (h > below && above > below)
+    : h > below && (h <= above || above > below);
+  s.top = up ? "auto" : `calc(100% + ${POP_GAP}px)`;
+  s.bottom = up ? `calc(100% + ${POP_GAP}px)` : "auto";
+  const room = Math.max(120, up ? above : below);
+  if (h > room) {
+    s.maxHeight = `${room}px`;
+    s.overflowY = "auto";
+  }
+  const right = window.innerWidth - POP_EDGE - (m.left + w);
+  s.left = `${Math.max(Math.min(0, right), POP_EDGE - m.left)}px`;
 }
 
 /** Botão de cor com a lista: últimas cores, cores do site e uma cor qualquer (seletor ou código). */
