@@ -917,11 +917,30 @@ Chrome headless em 390/820/1280/1440 px.
   - sem z-index que sirva, o contêiner comum ganha `isolation:isolate` e o item vai para z negativo dentro dele — não
     sobe o rival (um `::after` de degradê por cima da foto, invisível na pilha, continuaria embaixo dela); só em último
     caso os rivais de cima sobem, o mínimo e sem descer nada;
-  - Enviar para trás / Recuar param acima do fundo do bloco (mídia ou véu sem texto cobrindo ≥ 85% do bloco);
+  - Enviar para trás / Recuar param acima do fundo do bloco (mídia ou véu sem texto cobrindo ≥ 85% do bloco), com o
+    aviso "menos do fundo do bloco";
+  - textura por cima de tudo (`overlay`: sem texto, `pointer-events:none`, opacidade < 0,35 ou `mix-blend-mode`, como o
+    grão do Universo) não é rival — passar dela levaria o grupo inteiro por cima da textura;
+  - representante que é um contêiner do item (camada que não dá para desfazer, como o `.pg-wrap` com `z-index` do
+    PagaTG): rival que encosta em outra coisa de dentro dele fica do mesmo lado (`pinnedOf`; a onda do hero não passa
+    por cima do texto e do outro botão). Se assim nada muda, Trazer para frente / Avançar fazem mesmo levando o grupo
+    (pôr o item por cima é o pedido); Enviar para trás / Recuar não, e avisam que o grupo iria junto;
+  - camada própria (`isLayer`) inclui `perspective` e `transform-style: preserve-3d` (o produto em 3D da Sorveteria
+    prende o `z-index` da imagem), `content-visibility: auto` e `will-change` de transform/opacity/filter/clip/mask;
+  - Avançar/Recuar: entre vizinhos que nunca se cruzam nos pontos do item (o cabeçalho fixo que só encosta no alto),
+    vale o mais perto na ordem de pintura (`byPaint`). Sem lugar exato entre os dois vizinhos (pintam juntos, como a
+    faixa e as fotos dentro da mesma mídia do hero do Marketplace), o item passa do vizinho mesmo passando de outros —
+    sem subir nenhum rival;
+  - quem não aparece (slide escondido do carrossel, opacidade 0) não entra entre os que cobrem o item em `place` — e
+    nunca ganha `z-index`;
+  - o último recurso de `place` (subir os rivais de cima) não sobe um rival que passaria a cobrir quem hoje fica por
+    cima dele e não está na disputa (as manchas de luz do hero do Instafan sobre o texto e o botão): o item fica na
+    frente desse rival (`held`), com o aviso "Foi para trás do que dava sem mexer no resto";
   - contêiner com `overflow` de onde o item saiu vira `overflow:visible` só se mais nada dele vazaria; com
     `border-radius`, quem pinta a própria caixa até a quina recebe o mesmo arredondado. Se outra coisa vazaria
     (`stuck`): `scroll` (overflow `auto`/`scroll`: carrossel, lista com rolagem) ou `box` (seção com `hidden` que já
-    esconde enfeites na borda) — cada um com o seu aviso, e nada muda.
+    esconde enfeites na borda) — cada um com o seu aviso, e nada muda. Para frente com a parte cortada, o aviso do
+    corte vem antes de "Já está na frente." (e junto da troca, quando ela acontece na parte que aparece).
   `overflow` e `isolation` entraram em `BLOCK_STYLE_KEYS` para isso.
 - Arrastar no canvas tem 3 modos no código, mas o seletor "Item | Bloco | Livre" da barra está **comentado** em `SiteEditor.tsx` e `dragMode` fica fixo em **Livre** (em tablet/celular, onde o livre não existe, o arrasto reordena como Item; Shift ainda inverte Item/Bloco): **Item** e **Bloco** reordenam ao vivo (`editor/sort-drag.ts`): ao passar sobre um irmão, os dois trocam de lugar com animação FLIP. A ordem é CSS `order` (inline no arrasto; depois `elStyles[...].order` via `setElementOrders`, com `display:flex` no pai se ele era bloco). Bloco grava a ordem na árvore (`moveBlockTo`). Item sobe até um nível com irmãos. Rola sozinho perto da borda. **Livre** desloca sem trocar (abaixo).
 - **Item independente no arrasto** (`startFreeMove`/`startSortMove` em `SiteEditor.tsx`): o arrasto leva o item que o

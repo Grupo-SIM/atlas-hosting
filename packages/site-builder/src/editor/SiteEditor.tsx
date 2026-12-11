@@ -7835,14 +7835,20 @@ export function SiteEditor({
         cs.translate !== "none" ||
         cs.rotate !== "none" ||
         cs.scale !== "none" ||
+        // 3D (o produto que gira da Sorveteria): o que tem dentro fica preso nela, como no transform.
+        cs.perspective !== "none" ||
+        cs.transformStyle === "preserve-3d" ||
         cs.filter !== "none" ||
         cs.backdropFilter !== "none" ||
         cs.clipPath !== "none" ||
         cs.maskImage !== "none" ||
         cs.isolation === "isolate" ||
         cs.mixBlendMode !== "normal" ||
-        /transform|opacity|filter/.test(cs.willChange) ||
+        /transform|translate|rotate|scale|perspective|opacity|filter|clip-path|mask/.test(
+          cs.willChange
+        ) ||
         /paint|layout|strict|content/.test(cs.contain) ||
+        cs.contentVisibility === "auto" ||
         cs.containerType !== "normal"
       );
     };
@@ -8031,11 +8037,29 @@ export function SiteEditor({
     /** Quem está logo acima e logo abaixo do item em algum ponto: os candidatos de Avançar e Recuar. */
     const nextUp = new Set<HTMLElement>();
     const nextDown = new Set<HTMLElement>();
+    /**
+     * Textura ou brilho por cima de tudo (o grão do Universo): sem texto, não recebe o ponteiro e quase transparente ou
+     * misturado. Não cobre o item — o design o quer por cima de tudo, e passar dele levaria o resto junto.
+     */
+    const overlays = new Map<HTMLElement, boolean>();
+    const overlay = (el: HTMLElement) => {
+      let is = overlays.get(el);
+      if (is === undefined) {
+        const cs = getComputedStyle(el);
+        is =
+          !(el.textContent ?? "").trim() &&
+          cs.pointerEvents === "none" &&
+          (Number(cs.opacity) < 0.35 || cs.mixBlendMode !== "normal");
+        overlays.set(el, is);
+      }
+      return is;
+    };
     // Quem conta como rival num ponto: fora do item e dos contêineres dele, visível, e não um contêiner de algo que
     // já apareceu ali (o fundo dele fica embaixo; quem conta é o de dentro).
     const counts = (stack: HTMLElement[], e: HTMLElement, k: number) =>
       !(target.contains(e) || e.contains(target)) &&
       seen(e) &&
+      !overlay(e) &&
       !stack.slice(0, k).some(x => x !== e && e.contains(x));
     // Antes de tudo, de fora para dentro, os contêineres do item que dá para desfazer (valem para todas as disputas).
     let reach: HTMLElement | null = null;
@@ -8127,7 +8151,15 @@ export function SiteEditor({
       const h = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
       return w > 0 && h > 0 && w * h >= 0.85 * b.width * b.height;
     };
-    for (const el of [...nextDown]) if (backdrop(el)) nextDown.delete(el);
+    /** Para trás parou no fundo do bloco (que ficaria por cima do item). */
+    let floored = false;
+    /** Algum rival não subiu: subindo, cobriria outra coisa (ver `place`). */
+    let held = false;
+    for (const el of [...nextDown])
+      if (backdrop(el)) {
+        nextDown.delete(el);
+        floored = true;
+      }
 
     const me = (level: Level, el: HTMLElement) =>
       el === level.a ? target : el;
@@ -8156,46 +8188,128 @@ export function SiteEditor({
       }
       return out;
     };
-    /** Avançar/Recuar: o vizinho mais perto do item entre os candidatos (o que fica entre ele e os outros). */
+    /**
+     * Avançar/Recuar: o vizinho mais perto do item entre os candidatos (o que fica entre ele e os outros). Os que nunca
+     * se cruzam nos pontos do item (o cabeçalho fixo que só encosta no alto) se ordenam pela camada de pintura.
+     */
     const nearest = (cands: Set<HTMLElement>, up: boolean) =>
-      [...cands].sort((x, y) => (up ? over(x, y) : over(y, x)))[0];
+      [...cands].sort((x, y) =>
+        up ? over(x, y) || byPaint(x, y) : over(y, x) || byPaint(y, x)
+      )[0];
 
-    const orders = new Map<Level, HTMLElement[]>();
-    for (const level of levels.values()) {
-      const now = orderOf(level);
-      const mine = now.indexOf(level.a);
-      const rest = now.filter(el => el !== level.a);
-      let want = now;
-      if (op === "front") want = [...rest, level.a];
-      if (op === "back") {
-        // Para trás de tudo, menos do fundo do bloco que já estava embaixo dele.
-        const floor = rest.reduce(
-          (m, el, i) => (backdrop(el) && now.indexOf(el) < mine ? i : m),
-          -1
-        );
-        want = [...rest.slice(0, floor + 1), level.a, ...rest.slice(floor + 1)];
-      }
-      orders.set(level, want);
-    }
-    if (op === "forward" || op === "backward") {
-      const step = nearest(
-        op === "forward" ? nextUp : nextDown,
-        op === "forward"
+    /**
+     * Representante que é um contêiner do item (camada que não deu para desfazer, como o conteúdo do hero com
+     * `z-index`): mudar a ordem dele leva junto tudo o que tem dentro. Rival que encosta em outra coisa de dentro (a
+     * onda do rodapé do hero sob o texto e o outro botão) fica do mesmo lado — só o item devia mudar.
+     */
+    const pinnedOf = (level: Level) => {
+      const out = new Set<HTMLElement>();
+      if (level.a === target) return out;
+      const inner = [
+        level.a,
+        ...level.a.querySelectorAll<HTMLElement>("*"),
+      ].filter(
+        e =>
+          !(target.contains(e) || e.contains(target)) &&
+          (boxPaints(e) ||
+            [...e.childNodes].some(
+              n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()
+            )) &&
+          seen(e)
       );
-      const level = step ? levelOf.get(step) : undefined;
-      const want = level ? orders.get(level) : undefined;
-      if (step && level && want) {
-        const rest = want.filter(el => el !== level.a);
-        const at = rest.indexOf(step);
-        rest.splice(op === "forward" ? at + 1 : at, 0, level.a);
-        orders.set(level, rest);
+      const meets = (x: DOMRect, y: DOMRect) =>
+        Math.min(x.right, y.right) - Math.max(x.left, y.left) > 3 &&
+        Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 3;
+      const boxes = inner.map(e => e.getBoundingClientRect());
+      for (const r of level.rivals) {
+        const q = r.getBoundingClientRect();
+        if (boxes.some(b => meets(b, q))) out.add(r);
+      }
+      return out;
+    };
+    /** A ordem que cada disputa quer; `pin` = sem passar dos rivais presos (ver `pinnedOf`). */
+    const ordersFor = (pin: boolean) => {
+      const out = new Map<Level, HTMLElement[]>();
+      for (const level of levels.values()) {
+        const now = orderOf(level);
+        const mine = now.indexOf(level.a);
+        const rest = now.filter(el => el !== level.a);
+        const pinned = pin ? pinnedOf(level) : new Set<HTMLElement>();
+        let want = now;
+        if (op === "front") {
+          // Logo abaixo do primeiro rival preso que já estava em cima dele (sem preso: no topo).
+          const stop = rest.findIndex(
+            el => pinned.has(el) && now.indexOf(el) > mine
+          );
+          want =
+            stop < 0
+              ? [...rest, level.a]
+              : [...rest.slice(0, stop), level.a, ...rest.slice(stop)];
+        }
+        if (op === "back") {
+          // Para trás de tudo, menos do fundo do bloco (e dos presos) que já estava embaixo dele.
+          const floor = rest.reduce(
+            (m, el, i) =>
+              (backdrop(el) || pinned.has(el)) && now.indexOf(el) < mine
+                ? i
+                : m,
+            -1
+          );
+          want = [
+            ...rest.slice(0, floor + 1),
+            level.a,
+            ...rest.slice(floor + 1),
+          ];
+          if (rest.some(el => backdrop(el) && now.indexOf(el) < mine))
+            floored = true;
+        }
+        out.set(level, want);
+      }
+      if (op === "forward" || op === "backward") {
+        // Recuar não passa de um rival preso (o grupo iria junto); Avançar passa (ver abaixo).
+        const held = new Set(
+          pin && op === "backward"
+            ? [...levels.values()].flatMap(level => [...pinnedOf(level)])
+            : []
+        );
+        const step = nearest(
+          new Set(
+            [...(op === "forward" ? nextUp : nextDown)].filter(
+              el => !held.has(el)
+            )
+          ),
+          op === "forward"
+        );
+        const level = step ? levelOf.get(step) : undefined;
+        const want = level ? out.get(level) : undefined;
+        if (step && level && want) {
+          const rest = want.filter(el => el !== level.a);
+          const at = rest.indexOf(step);
+          rest.splice(op === "forward" ? at + 1 : at, 0, level.a);
+          out.set(level, rest);
+        }
+      }
+      return out;
+    };
+    // Muda algo? Em alguma disputa o item troca de lado com alguém.
+    const differs = (o: Map<Level, HTMLElement[]>) =>
+      [...o].some(([level, want]) => {
+        const now = orderOf(level);
+        return want.some((el, i) => el !== now[i]);
+      });
+    // Primeiro sem levar o resto do contêiner junto. Se assim nada muda: para frente, vale mesmo levando (pôr o item
+    // por cima é o pedido); para trás, não — o grupo inteiro iria para trás de quem encosta nele.
+    const raise = op === "front" || op === "forward";
+    let orders = ordersFor(true);
+    let grouped = false;
+    if (!differs(orders)) {
+      const all = ordersFor(false);
+      if (differs(all)) {
+        if (raise) orders = all;
+        else grouped = true;
       }
     }
-    // Muda algo? Em alguma disputa o item troca de lado com alguém.
-    const changed = [...orders].some(([level, want]) => {
-      const now = orderOf(level);
-      return want.some((el, i) => el !== now[i]);
-    });
+    const changed = differs(orders);
 
     const write = (el: HTMLElement, z: number) => {
       const cs = getComputedStyle(el);
@@ -8229,7 +8343,8 @@ export function SiteEditor({
           Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > 3
         );
       };
-      // Quem cobre o representante e não está na disputa (nem é parte de um rival, nem contêiner dele) e pinta algo.
+      // Quem cobre o representante e não está na disputa (nem é parte de um rival, nem contêiner dele) e pinta algo
+      // que aparece (os slides escondidos do carrossel, com opacidade 0, não contam — nem sobem).
       const others = members(ctx).filter(
         el =>
           !(
@@ -8238,7 +8353,8 @@ export function SiteEditor({
             [...level.rivals].some(r => r.contains(el) || el.contains(r))
           ) &&
           touches(el) &&
-          paints(el)
+          paints(el) &&
+          seen(el)
       );
       const now = base(a);
       const low = [
@@ -8264,6 +8380,25 @@ export function SiteEditor({
       const fit = tries.find(fits);
       if (fit !== undefined) {
         write(a, fit);
+        return;
+      }
+      // Avançar/Recuar sem lugar entre os dois vizinhos (eles pintam juntos — a faixa e as fotos dentro da mesma
+      // mídia do hero): passa do vizinho, mesmo passando de outros, sem mexer em ninguém. Só na disputa do passo.
+      const was = orderOf(level);
+      const stepped = want.some((el, i) => el !== was[i]);
+      const step = !stepped
+        ? undefined
+        : op === "forward"
+          ? [...tries]
+              .sort((x, y) => x - y)
+              .find(z => low.every(r => above(a, z, r, peak(r))))
+          : op === "backward"
+            ? [...tries]
+                .sort((x, y) => y - x)
+                .find(z => high.every(r => above(r, base(r), a, z)))
+            : undefined;
+      if (step !== undefined) {
+        write(a, step);
         return;
       }
       // O contêiner de tudo o que fica em cima, abaixo da camada da disputa.
@@ -8293,12 +8428,40 @@ export function SiteEditor({
       );
       write(a, z);
       let prev = { el: a, z };
+      const all = members(ctx);
       for (const r of [...high].sort(byPaint)) {
         const own = base(r);
         if (above(r, own, a, z) && above(r, own, prev.el, prev.z)) continue;
         // Vira camada própria sem baixar nada do que tem dentro.
         let rz = Math.max(Math.ceil(peak(r)), prev.z);
         if (!above(r, rz, prev.el, prev.z)) rz++;
+        // Subindo, o rival não pode cobrir quem hoje fica por cima dele e não está na disputa (as manchas de luz do
+        // hero do Instafan por cima do texto e do botão): aí o item fica na frente dele.
+        const rb = r.getBoundingClientRect();
+        const covers = all.some(m => {
+          if (
+            m === r ||
+            m.contains(r) ||
+            r.contains(m) ||
+            m.contains(a) ||
+            a.contains(m) ||
+            high.includes(m) ||
+            low.includes(m) ||
+            !(paints(m) && seen(m))
+          )
+            return false;
+          const q = m.getBoundingClientRect();
+          return (
+            Math.min(q.right, rb.right) - Math.max(q.left, rb.left) > 3 &&
+            Math.min(q.bottom, rb.bottom) - Math.max(q.top, rb.top) > 3 &&
+            above(m, base(m), r, own) &&
+            !above(m, base(m), r, rz)
+          );
+        });
+        if (covers) {
+          held = true;
+          continue;
+        }
         write(r, rz);
         prev = { el: r, z: rz };
       }
@@ -8312,17 +8475,27 @@ export function SiteEditor({
         if (want) place(level, want, ctx);
       }
 
+    // Cortado por uma caixa que não dá para abrir: a parte de fora não aparece, por cima de nada.
+    const stuckNote =
+      stuck === "scroll"
+        ? "Este item está dentro de um carrossel ou caixa com rolagem, que corta o que sai dela: fora dali ele não aparece. Arraste-o de volta para dentro."
+        : stuck
+          ? "Este item passou da borda da seção dele, e a seção corta o que sai dela: fora dali ele não aparece. Arraste-o de volta para dentro da seção."
+          : "";
     if (!(changed || unclipped)) {
+      // Para frente com a parte cortada: o que falta é a borda, não a camada.
       flash(
-        levels.size === 0
-          ? stuck === "scroll"
-            ? "Este item está dentro de um carrossel ou caixa com rolagem, que corta o que sai dela: fora dali ele não aparece. Arraste-o de volta para dentro."
-            : stuck
-              ? "Este item passou da borda da seção dele, e a seção corta o que sai dela: fora dali ele não aparece. Arraste-o de volta para dentro da seção."
-              : "Nada se sobrepõe a este item, então não há camada para trocar. Arraste-o até encostar em outro e tente de novo."
-          : op === "front" || op === "forward"
-            ? "Já está na frente."
-            : "Já está atrás."
+        stuckNote && (raise || levels.size === 0)
+          ? stuckNote
+          : levels.size === 0
+            ? "Nada se sobrepõe a este item, então não há camada para trocar. Arraste-o até encostar em outro e tente de novo."
+            : raise
+              ? "Já está na frente."
+              : grouped
+                ? "Já está atrás do que dá sem mexer no resto: mais para trás, o grupo em que ele está (com os textos e botões em volta) iria junto."
+                : floored
+                  ? "Já está atrás de tudo, menos do fundo do bloco: atrás da imagem ou do véu que cobre o bloco, o item sumiria."
+                  : "Já está atrás."
       );
       return;
     }
@@ -8331,6 +8504,11 @@ export function SiteEditor({
       key: `layer:${selected.id}:${elPath}`,
       label: `Camada · ${labelOf(selected.type)}`,
     });
+    if (stuckNote && raise) flash(stuckNote);
+    else if (held && !raise)
+      flash(
+        "Foi para trás do que dava sem mexer no resto: mais para trás, o que está embaixo dele teria de subir e cobriria outros textos ou botões."
+      );
   };
 
   // Barra de edição junto do que foi clicado: o que ela mostra depende do elemento (texto, caixa, imagem ou vídeo).
