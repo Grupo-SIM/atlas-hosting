@@ -8,8 +8,8 @@ let refundCalls: Any[];
 let usageRows: Any[];
 let turns: (() => Promise<Any>)[];
 let plan: string;
-let freeTokens: number;
 let reserveOk: boolean;
+let systems: string[];
 
 mock.module("@/lib/db", () => ({
   db: {
@@ -28,12 +28,8 @@ mock.module("@/lib/site-builder/ai/access", () => ({
 }));
 mock.module("@/lib/site-builder/ai/config", () => ({
   atlasCreditsConfigOrNull: () => ({
-    freeGlobalDailyTokens: 1000,
     planValidityMonths: 2,
   }),
-}));
-mock.module("@/lib/site-builder/ai/usage", () => ({
-  freeTokensUsedToday: async () => freeTokens,
 }));
 mock.module("@/lib/site-builder/ai/credits", () => ({
   actualCreditCost: (input: number, output: number, tools: number) =>
@@ -59,16 +55,18 @@ mock.module("@/lib/site-builder/ai/credits", () => ({
 }));
 mock.module("@/lib/site-builder/ai/provider", () => ({
   aiModel: () => "modelo-teste",
-  runProviderTurn: async () => {
+  runProviderTurn: async (input: Any) => {
+    systems.push(input.system);
     const next = turns.shift();
     if (!next) throw new Error("sem turno preparado");
     return next();
   },
 }));
 mock.module("@repo/site-builder", () => ({
-  AI_TOOLS: [],
   buildAiSystemPrompt: () => "sistema",
-  runAiTool: (site: Any, name: string) => ({
+  LANDING_RULES: "só landing page",
+  LANDING_TOOLS: [],
+  runLandingTool: (site: Any, name: string) => ({
     change: `ferramenta ${name}`,
     result: { ok: true },
     site: { ...site, name: `${site.name}+${name}` },
@@ -118,8 +116,8 @@ beforeEach(() => {
   usageRows = [];
   turns = [];
   plan = "pro";
-  freeTokens = 0;
   reserveOk = true;
+  systems = [];
 });
 
 test("reserva a estimativa e devolve a sobra quando o custo real é menor", async () => {
@@ -203,10 +201,17 @@ test("sem saldo para a reserva, responde 402 em JSON sem chamar a IA", async () 
   expect((await response.json()).topup).toBe(true);
 });
 
-test("plano Free para quando o teto diário global de tokens é atingido", async () => {
+test("no plano Free o limite é só o saldo do próprio usuário", async () => {
   plan = "free";
-  freeTokens = 1000;
+  turns = [textTurn("Feito.")];
   const response = await POST(request());
-  expect(response.status).toBe(429);
-  expect(consumeCalls).toHaveLength(0);
+  expect(response.status).toBe(200);
+  expect((await events(response)).at(-1).failed).toBe(false);
+  expect(consumeCalls[0].userId).toBe("user-1");
+});
+
+test("a regra de landing page vai no prompt de todo pedido", async () => {
+  turns = [textTurn("Feito.")];
+  await events(await POST(request()));
+  expect(systems[0]).toContain("só landing page");
 });

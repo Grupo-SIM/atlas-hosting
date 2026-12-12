@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   type AiBuilderInvoiceOptions,
@@ -10,8 +10,9 @@ import { addMonths, grantCredits } from "./credits";
 
 /**
  * Entrega de uma fatura `ATLAS-CREDITS-*` paga: ativa a assinatura e concede o primeiro lote, ou concede o
- * pacote extra. Chamada por todos os caminhos de pagamento (webhook, Pix, boleto, cartão) via
- * `fulfillSitePublishInvoice`; é idempotente (o lote usa a referência da fatura como chave única).
+ * pacote extra. Chamada por todos os caminhos de pagamento (webhook, cartão e, nos pacotes, Pix e boleto) via
+ * `fulfillSitePublishInvoice`, e pela cobrança recorrente (`renewal.ts`). É idempotente: o lote usa a referência
+ * da fatura como chave única e o período só avança.
  */
 export async function fulfillAtlasCreditsInvoice(
   invoiceId: string
@@ -34,15 +35,38 @@ export async function fulfillAtlasCreditsInvoice(
       ? new Date(subscription.periodStart)
       : invoice.createdAt;
     const periodEnd = addMonths(periodStart, months);
-    // `greatest`: entregar de novo uma fatura antiga (webhook atrasado) nunca encurta o período.
-    await db
+    // Só avança: entregar de novo uma fatura antiga (webhook atrasado) não encurta o período nem reativa uma
+    // assinatura cancelada. Cancelada durante a cobrança da renovação: usa o período pago e não renova mais.
+    const [advanced] = await db
       .update(pgAiBuilderSubscription)
       .set({
-        currentPeriodEnd: sql`greatest(coalesce(${pgAiBuilderSubscription.currentPeriodEnd}, ${periodEnd}), ${periodEnd})`,
-        status: "active",
+        currentPeriodEnd: periodEnd,
+        status: sql`case when ${pgAiBuilderSubscription.status} = 'canceled' then 'canceled' else 'active' end`,
       })
-      .where(eq(pgAiBuilderSubscription.id, subscription.subscriptionId));
-    // Renovação paga antes do vencimento: o lote do novo período sai quando ele começar, em
+      .where(
+        and(
+          eq(pgAiBuilderSubscription.id, subscription.subscriptionId),
+          or(
+            isNull(pgAiBuilderSubscription.currentPeriodEnd),
+            lt(pgAiBuilderSubscription.currentPeriodEnd, periodEnd)
+          )
+        )
+      )
+      .returning({ id: pgAiBuilderSubscription.id });
+    // Assinou outro plano: o anterior para de renovar, senão o cartão seria cobrado pelos dois.
+    if (advanced && !subscription.periodStart)
+      await db
+        .update(pgAiBuilderSubscription)
+        .set({ status: "canceled" })
+        .where(
+          and(
+            eq(pgAiBuilderSubscription.userId, invoice.userId),
+            ne(pgAiBuilderSubscription.id, advanced.id),
+            ne(pgAiBuilderSubscription.plan, "free"),
+            inArray(pgAiBuilderSubscription.status, ["active", "past_due"])
+          )
+        );
+    // Renovação cobrada pouco antes do vencimento: o lote do novo período sai quando ele começar, em
     // `activeAiSubscription` (mesma chave, então não duplica). Anual: os meses seguintes também saem lá.
     if (periodStart.getTime() <= Date.now())
       await grantCredits({

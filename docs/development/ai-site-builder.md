@@ -1,6 +1,6 @@
 # Criador com IA
 
-O fluxo `/criador-de-sites/novo/ia` cria um site a partir de uma conversa e reaproveita as ferramentas do editor (`@repo/site-builder/src/ai/tools.ts`). O provedor é configurável por ambiente:
+O fluxo `/criador-de-sites/novo/ia` cria uma landing page a partir de uma conversa e reaproveita as ferramentas do editor (`@repo/site-builder/src/ai/tools.ts`). O provedor é configurável por ambiente:
 
 - `ATLAS_AI_PROVIDER` — `openai`, `anthropic` (também aceita `claude`) ou `compatible` (padrão legado).
 - `ATLAS_AI_API_KEY` — chave do provedor; nos modos nativos também aceita `OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`, respectivamente.
@@ -48,8 +48,6 @@ Todos os valores vêm do ambiente (Komodo). Sem uma delas, ou com valor inválid
 | `ATLAS_CREDITS_FREE_MONTHLY_MAX` | número | Teto mensal dos créditos grátis. |
 | `ATLAS_CREDITS_PLAN_VALIDITY_MONTHS` | inteiro | Validade de cada lote mensal do plano. |
 | `ATLAS_CREDITS_TOPUP_VALIDITY_MONTHS` | inteiro | Validade dos pacotes extras. |
-| `ATLAS_CREDITS_FREE_GLOBAL_DAILY_TOKENS` | inteiro | Freio de custo do Free: teto de tokens (entrada + saída) por dia, somando todos os usuários do plano gratuito. Passou dele, o Free para até a meia-noite de Fortaleza (HTTP 429 com convite para assinar); planos pagos seguem normalmente. |
-| `ATLAS_CREDITS_RENEWAL_LEAD_DAYS` | inteiro | Quantos dias antes do vencimento a fatura de renovação é criada e o cliente avisado. |
 | `ATLAS_CREDITS_COST_MIN`, `_MAX`, `_INPUT_TOKENS_PER_CREDIT`, `_OUTPUT_TOKENS_PER_CREDIT`, `_PER_TOOL_CALL` | números | Custo por mensagem: piso (também a base), teto, tokens de entrada e de saída por crédito, custo por ferramenta executada. |
 | `ATLAS_CREDITS_COST_ESTIMATE_MAX`, `_ESTIMATE_CHARS_PER_CREDIT`, `_ESTIMATE_INTEGRATION` | números | Estimativa feita antes de chamar o provedor: teto, caracteres do pedido por crédito e acréscimo quando o pedido fala em login, pagamento, API etc. |
 
@@ -57,9 +55,15 @@ Custo final = `min(COST_MAX, max(COST_MIN, COST_MIN + entrada cobrável/COST_INP
 
 O saldo é consumido pelos lotes que vencem primeiro, com os lotes travados (`FOR UPDATE`) durante o débito. Cada mensagem **reserva** a estimativa antes de chamar o provedor (sem saldo para ela, a chamada nem sai; HTTP 402) e acerta no fim: devolve a sobra como lote `refund` (mesmo vencimento do último lote usado) ou cobra a diferença até o saldo disponível. Falha do provedor sem nenhuma alteração devolve a reserva inteira; falha depois de alterar mantém as alterações e cobra o que foi usado. Assim, dois pedidos simultâneos não gastam o mesmo saldo.
 
+O limite do Free é por usuário: cada um tem a própria cota diária (`ATLAS_CREDITS_FREE_DAILY`) e o próprio teto mensal (`ATLAS_CREDITS_FREE_MONTHLY_MAX`). Não há teto somado entre usuários.
+
+## Só landing page
+
+A Atlas IA deste fluxo cria **somente landing pages**: uma página, sem banco de dados nem armazenamento de informações. A regra está em `packages/site-builder/src/ai/landing.ts` e vale em dois lugares: no prompt (`LANDING_RULES`) e nas ferramentas (`LANDING_TOOLS`/`runLandingTool`), que recusam páginas extras, posts, categorias, blocos com formulário (campo `action`/`actionUrl`), blocos de blog/notícias e site incorporado. Um bloco novo com esses campos ou grupos já nasce proibido. O projeto começa com `landingSite` (só a página inicial e a 404 do template, sem cabeçalho e rodapé). O editor manual e o chat de dentro do editor não têm esse limite.
+
 ## Chat
 
-`POST /api/site-builder/ai/create` responde em NDJSON (uma linha por evento): `status` (o que a IA está fazendo), `change` (alteração aplicada, com o site atualizado para a prévia), `ping` a cada 15 s para proxies não derrubarem a conexão, e `done` (mensagem final, site, saldo, créditos cobrados, `failed`). Erros antes de começar (permissão, configuração, saldo, teto do Free) voltam como JSON comum com status HTTP. Cada pedido tem até 12 rodadas com o provedor e 8 minutos; ao esgotar, a IA responde pedindo para o usuário dizer "continue". O site é salvo pelo navegador ao receber `done` com alterações. No celular, chat e prévia ficam em abas.
+`POST /api/site-builder/ai/create` responde em NDJSON (uma linha por evento): `status` (o que a IA está fazendo), `change` (alteração aplicada, com o site atualizado para a prévia), `ping` a cada 15 s para proxies não derrubarem a conexão, e `done` (mensagem final, site, saldo, créditos cobrados, `failed`). Erros antes de começar (permissão, configuração, saldo) voltam como JSON comum com status HTTP. Cada pedido tem até 12 rodadas com o provedor e 8 minutos; ao esgotar, a IA responde pedindo para o usuário dizer "continue". O site é salvo pelo navegador ao receber `done` com alterações. No celular, chat e prévia ficam em abas.
 
 Tela (`novo/components/AiSiteCreator.tsx`, tema escuro fixo): barra de cima com voltar, nome do site, saldo, **Recarregar** (pacotes extras e link para os planos), **Pré-visualizar** (recolhe o chat), **Abrir no editor** e **Publicar** (`/criador-de-sites/<id>/publicar`). O chat é um painel flutuante à esquerda, com sugestões de pedido enquanto está vazio. A prévia usa as larguras do editor (Desktop 1280, Tablet 820, Celular 390) com `frameQueries`, então as regras de tela pequena valem como no site publicado. O zoom se ajusta à largura e tem os botões −/+. A entrada na galeria (`/criador-de-sites/novo`) é o cartão "Criar com Atlas IA", que só aparece para quem passa em `canUseAiBuilder` (hoje, o admin master).
 
@@ -75,9 +79,17 @@ group by 1;
 
 ## Renovação
 
-O agendador interno chama `/api/internal/atlas-credits` a cada 15 minutos (`runAtlasCreditsRenewals`, `src/lib/site-builder/ai/renewal.ts`). `ATLAS_CREDITS_RENEWAL_LEAD_DAYS` antes do vencimento, cria a fatura do próximo período (uma por período, chave `metadata.aiBuilder.periodStart`, com o preço atual da tabela) e avisa no sino e por e-mail; na véspera, avisa de novo se não pagou. Paga, a entrega estende o período a partir do fim do anterior (`greatest`, então reentregar uma fatura antiga nunca encurta); os créditos do novo período saem quando ele começa. Sem pagamento, o acesso pago termina no vencimento e os créditos ainda válidos continuam no saldo. Não há cobrança automática no cartão: o cliente paga a fatura de renovação como as demais.
+A assinatura é recorrente no cartão de crédito. O checkout da assinatura aceita só cartão (Pix e boleto continuam nos pacotes extras) e guarda o cartão em `metadata.aiBuilder.cardToken` da fatura paga (`rememberAiSubscriptionCard`). O agendador interno chama `/api/internal/atlas-credits` a cada 15 minutos (`runAtlasCreditsRenewals`, `src/lib/site-builder/ai/renewal.ts`; as decisões ficam em `renewal-policy.ts`) e, a partir de 1 hora antes do vencimento, cobra o próximo período nesse cartão, pelo **valor contratado** no último pagamento (sem o desconto de voucher). Mudar a tabela do ambiente só afeta assinaturas novas.
 
-Se uma faixa sair da tabela do ambiente, as assinaturas nela não renovam (log `faixa … não existe mais na tabela`). Créditos não são dinheiro, não podem ser convertidos em saldo e devem aparecer no histórico para suporte e reconciliação.
+O cliente não recebe fatura para pagar nem aviso prévio. A linha em `invoices` nasce em `processing` e serve de trava contra cobrança dupla e de histórico:
+
+- **Aprovado**: vira `paid`, e a entrega estende o período a partir do fim do anterior. Os créditos do novo período saem quando ele começa.
+- **Recusado**: vira `expired`, a assinatura vai para `past_due` e há nova tentativa por dia, até 3. O cliente é avisado na primeira recusa e no encerramento. Esgotadas as tentativas, a assinatura vira `canceled`.
+- **Sem confirmação** (timeout, pendente): continua em `processing` e nunca é cobrado de novo. Com o ID do pagamento, o agendador concilia sozinho; sem ele, confira no Simpay (fica um registro em `log`).
+
+O cliente cancela na tela de planos (`/criador-de-sites/novo/ia?planos=1`). `canceled` para a recorrência, mas o acesso vai até `current_period_end`. Assinar outro plano cancela a recorrência do anterior. Para trocar de cartão, o cliente assina de novo com o cartão novo. Cartão removido da carteira não é cobrado: conta como recusa.
+
+Créditos não são dinheiro, não podem ser convertidos em saldo e devem aparecer no histórico para suporte e reconciliação.
 
 ## Benchmark de custo e adequação
 

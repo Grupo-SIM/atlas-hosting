@@ -268,8 +268,8 @@ export interface AiBuilderInvoiceOptions extends DomainRegisterInvoiceOptions {
     cycle?: "monthly" | "annual";
     /** Início do período pago (ISO). Ausente na primeira fatura: o período começa na criação dela. */
     periodStart?: string;
-    /** Renovação: aviso de "vence amanhã" já enviado. */
-    lastDayReminderSent?: boolean;
+    /** Cartão usado no pagamento: é nele que a recorrência cobra o próximo período. */
+    cardToken?: string;
   };
   aiBuilderTopup?: { credits: number };
 }

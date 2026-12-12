@@ -21,11 +21,7 @@ export interface AtlasCreditsConfig {
     estimateIntegration: number;
   };
   freeDaily: number;
-  /** Teto de tokens (entrada + saída) por dia, somando todos os usuários do plano Free. */
-  freeGlobalDailyTokens: number;
   freeMonthlyMax: number;
-  /** Quantos dias antes do vencimento a fatura de renovação é criada e o cliente avisado. */
-  renewalLeadDays: number;
   planValidityMonths: number;
   plans: AiPlansConfig;
   topupValidityMonths: number;
@@ -116,14 +112,9 @@ export function atlasCreditsConfig(): AtlasCreditsConfig {
       perToolCall: number("ATLAS_CREDITS_COST_PER_TOOL_CALL"),
     },
     freeDaily: number("ATLAS_CREDITS_FREE_DAILY"),
-    freeGlobalDailyTokens: number(
-      "ATLAS_CREDITS_FREE_GLOBAL_DAILY_TOKENS",
-      true
-    ),
     freeMonthlyMax: number("ATLAS_CREDITS_FREE_MONTHLY_MAX"),
     plans: { business: tiers("BUSINESS"), pro: tiers("PRO") },
     planValidityMonths: number("ATLAS_CREDITS_PLAN_VALIDITY_MONTHS", true),
-    renewalLeadDays: number("ATLAS_CREDITS_RENEWAL_LEAD_DAYS", true),
     topups: topups(),
     topupValidityMonths: number("ATLAS_CREDITS_TOPUP_VALIDITY_MONTHS", true),
   };

@@ -1,47 +1,60 @@
 import { randomUUID } from "node:crypto";
 import { format } from "date-fns";
-import { and, desc, eq, isNotNull, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   type AiBuilderInvoiceOptions,
+  type AiBuilderSubscription,
   type Invoice,
   pgAiBuilderSubscription,
   pgInvoice,
+  pgLog,
+  pgOrganization,
 } from "@/lib/db/schema";
 import { notifyUser } from "@/lib/notifications/inbox";
-import { atlasCreditsConfig } from "./config";
-import { ATLAS_CREDITS_PREFIX, aiQuote } from "./pricing";
+import simpayApi, { isApprovedPaymentStatus } from "@/lib/server/apis/simpay";
+import { isFinalCardDecline } from "@/lib/server/payments/card-failure";
+import { fulfillAtlasCreditsInvoice } from "./fulfill";
+import { ATLAS_CREDITS_PREFIX } from "./pricing";
+import {
+  CHARGE_LEAD_MS,
+  decideRenewal,
+  declinedAttempts,
+  MAX_ATTEMPTS,
+} from "./renewal-policy";
+import { aiSubscriptionData } from "./shared";
 
 const LOG = "[ATLAS-CREDITS]";
-const DAY_MS = 86_400_000;
+const PLANS_HREF = "/criador-de-sites/novo/ia?planos=1";
 
 type AiBuilderData = NonNullable<AiBuilderInvoiceOptions["aiBuilder"]>;
-
-const aiData = (invoice: Pick<Invoice, "metadata">) =>
-  (invoice.metadata as AiBuilderInvoiceOptions | null)?.aiBuilder;
+type DueSubscription = AiBuilderSubscription & { currentPeriodEnd: Date };
+type Step =
+  | { kind: "stop"; status: string }
+  | { kind: "paid" | "reconcile" | "charge"; invoice: Invoice }
+  | { kind: "fail"; attempts: number; reason: string };
 
 /**
- * Renovação das assinaturas pagas do Atlas Créditos. Roda pelo agendador interno:
- * 1. `ATLAS_CREDITS_RENEWAL_LEAD_DAYS` antes do vencimento, cria a fatura do próximo período (uma por período,
- *    com o preço atual da tabela do ambiente) e avisa o cliente no sino e por e-mail;
- * 2. na véspera, se ainda não pagou, avisa de novo.
- * O pagamento entra por `fulfillAtlasCreditsInvoice`, que estende o período a partir do fim do anterior. Sem
- * pagamento, o acesso pago termina no vencimento (o saldo que ainda não venceu continua valendo).
+ * Recorrência das assinaturas do Atlas Créditos. Roda pelo agendador interno e cobra o próximo período no cartão
+ * guardado no último pagamento, sem fatura para o cliente pagar nem aviso prévio. O registro em `invoices` nasce em
+ * `processing` (nunca fica em aberto): serve de trava contra cobrança dupla e de histórico do pagamento.
+ *
+ * - Aprovado: `fulfillAtlasCreditsInvoice` estende o período a partir do fim do anterior.
+ * - Recusado: tenta de novo no dia seguinte, até `MAX_ATTEMPTS`; depois a assinatura termina.
+ * - Resultado incerto (timeout, pendente): fica em `processing` e nunca é cobrado de novo, só conciliado.
  */
 export async function runAtlasCreditsRenewals(now = new Date()) {
-  const config = atlasCreditsConfig();
   const due = await db
     .select()
     .from(pgAiBuilderSubscription)
     .where(
       and(
-        eq(pgAiBuilderSubscription.status, "active"),
+        inArray(pgAiBuilderSubscription.status, ["active", "past_due"]),
         ne(pgAiBuilderSubscription.plan, "free"),
         isNotNull(pgAiBuilderSubscription.currentPeriodEnd),
-        sql`${pgAiBuilderSubscription.currentPeriodEnd} > ${now}`,
         lte(
           pgAiBuilderSubscription.currentPeriodEnd,
-          new Date(now.getTime() + config.renewalLeadDays * DAY_MS)
+          new Date(now.getTime() + CHARGE_LEAD_MS)
         )
       )
     );
@@ -50,12 +63,7 @@ export async function runAtlasCreditsRenewals(now = new Date()) {
     try {
       out.push({
         id: subscription.id,
-        status: await renew(
-          subscription.id,
-          subscription.userId,
-          subscription.currentPeriodEnd as Date,
-          now
-        ),
+        status: await renew(subscription as DueSubscription, now),
       });
     } catch (error) {
       console.error(`${LOG} falha na renovação ${subscription.id}:`, error);
@@ -65,112 +73,249 @@ export async function runAtlasCreditsRenewals(now = new Date()) {
   return out;
 }
 
-async function renew(
-  subscriptionId: string,
-  userId: string,
-  periodEnd: Date,
-  now: Date
-): Promise<string> {
-  const periodStart = periodEnd.toISOString();
-  const forSubscription = sql`${pgInvoice.metadata}->'aiBuilder'->>'subscriptionId' = ${subscriptionId}`;
+async function renew(sub: DueSubscription, now: Date): Promise<string> {
+  const step = await prepare(sub, now);
+  switch (step.kind) {
+    case "stop":
+      return step.status;
+    case "paid":
+      await fulfillAtlasCreditsInvoice(step.invoice.id);
+      return "paid";
+    case "fail":
+      return failed(sub, step.attempts, step.reason);
+    case "reconcile":
+      return reconcile(sub, step.invoice);
+    case "charge":
+      return charge(sub, step.invoice);
+  }
+}
 
-  // Plano, faixa e ciclo vêm da última fatura paga da assinatura.
-  const lastPaid = await db.query.pgInvoice.findFirst({
-    orderBy: desc(pgInvoice.createdAt),
-    where: and(
-      eq(pgInvoice.userId, userId),
-      eq(pgInvoice.status, "paid"),
-      forSubscription
-    ),
-  });
-  const last = lastPaid ? aiData(lastPaid) : undefined;
-  if (!(lastPaid && last?.credits && last.cycle && last.plan !== "starter"))
-    return "no_paid_invoice";
-  const orgId = lastPaid.orgId;
+const endSubscription = (id: string) =>
+  db
+    .update(pgAiBuilderSubscription)
+    .set({ status: "canceled" })
+    .where(eq(pgAiBuilderSubscription.id, id));
 
-  const { invoice, created } = await db.transaction(async tx => {
+const setInvoiceStatus = (id: string, status: Invoice["status"]) =>
+  db
+    .update(pgInvoice)
+    .set({ status, updatedAt: new Date() })
+    .where(eq(pgInvoice.id, id));
+
+/** Todas as faturas da assinatura, da mais nova para a mais antiga. */
+const subscriptionInvoices = (
+  executor: Pick<typeof db, "select">,
+  sub: DueSubscription
+) =>
+  executor
+    .select()
+    .from(pgInvoice)
+    .where(
+      and(
+        eq(pgInvoice.userId, sub.userId),
+        sql`${pgInvoice.metadata}->'aiBuilder'->>'subscriptionId' = ${sub.id}`
+      )
+    )
+    .orderBy(desc(pgInvoice.createdAt));
+
+/** Decide o que fazer com o período e, se for cobrar, reserva a cobrança antes de falar com o gateway. */
+async function prepare(sub: DueSubscription, now: Date): Promise<Step> {
+  const periodStart = sub.currentPeriodEnd.toISOString();
+  return db.transaction(async (tx): Promise<Step> => {
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`atlas-credits-renew:${subscriptionId}`}))`
+      sql`select pg_advisory_xact_lock(hashtext(${`atlas-credits-renew:${sub.id}`}))`
     );
-    const [existing] = await tx
+    const [current] = await tx
       .select()
-      .from(pgInvoice)
-      .where(
-        and(
-          eq(pgInvoice.userId, userId),
-          sql`${pgInvoice.status} in ('pending', 'processing', 'paid')`,
-          forSubscription,
-          sql`${pgInvoice.metadata}->'aiBuilder'->>'periodStart' = ${periodStart}`
-        )
-      );
-    if (existing) return { created: false, invoice: existing };
-    const quote = aiQuote(
-      atlasCreditsConfig().plans,
-      last.plan as "pro" | "business",
-      last.credits as number,
-      last.cycle as "monthly" | "annual"
-    );
-    if (!quote) return { created: false, invoice: undefined };
-    const data: AiBuilderData = {
-      credits: quote.credits,
-      cycle: quote.cycle,
+      .from(pgAiBuilderSubscription)
+      .where(eq(pgAiBuilderSubscription.id, sub.id));
+    // Cancelada ou renovada por outra réplica depois da busca.
+    if (
+      !current ||
+      (current.status !== "active" && current.status !== "past_due") ||
+      current.currentPeriodEnd?.toISOString() !== periodStart
+    )
+      return { kind: "stop", status: "skipped" };
+
+    const invoices = await subscriptionInvoices(tx, sub);
+    const decision = decideRenewal(invoices, sub.currentPeriodEnd, now);
+    if (decision.kind === "paid" || decision.kind === "reconcile")
+      return decision;
+    if (decision.kind === "wait")
+      return { kind: "stop", status: "retry_tomorrow" };
+    if (decision.kind === "fail")
+      return { attempts: MAX_ATTEMPTS, kind: "fail", reason: decision.reason };
+    if (decision.kind === "expire") {
+      await tx
+        .update(pgAiBuilderSubscription)
+        .set({ status: "canceled" })
+        .where(eq(pgAiBuilderSubscription.id, sub.id));
+      return { kind: "stop", status: "expired" };
+    }
+
+    const { amount, data, last } = decision;
+    const renewal: AiBuilderData = {
+      cardToken: data.cardToken,
+      credits: data.credits,
+      cycle: data.cycle,
       periodStart,
-      plan: quote.plan,
-      subscriptionId,
+      plan: data.plan,
+      subscriptionId: sub.id,
     };
-    const [row] = await tx
+    const [invoice] = await tx
       .insert(pgInvoice)
       .values({
-        amount: quote.amount,
+        amount,
+        createdAt: now,
         currency: "BRL",
-        description: `Renovação Atlas Créditos ${quote.plan === "pro" ? "Pro" : "Business"} — ${quote.credits} créditos/mês · ${quote.cycle === "annual" ? "anual" : "mensal"}`,
-        dueDate: periodEnd,
-        metadata: { aiBuilder: data } as Invoice["metadata"],
-        orgId,
+        description: `Atlas Créditos ${data.plan === "pro" ? "Pro" : "Business"} — ${data.credits} créditos/mês · ${data.cycle === "annual" ? "anual" : "mensal"} (recorrente)`,
+        dueDate: sub.currentPeriodEnd,
+        metadata: { aiBuilder: renewal } as Invoice["metadata"],
+        orgId: last.orgId,
         reference: `${ATLAS_CREDITS_PREFIX}${randomUUID()}`,
-        status: "pending",
+        status: "processing",
         type: "subscription",
-        userId,
+        userId: sub.userId,
       })
       .returning();
-    return { created: true, invoice: row };
+    return { invoice, kind: "charge" };
   });
+}
 
-  if (!invoice) {
-    console.warn(
-      `${LOG} faixa ${last.plan}/${last.credits} não existe mais na tabela; assinatura ${subscriptionId} não renovada.`
-    );
-    return "tier_removed";
+async function charge(sub: DueSubscription, invoice: Invoice) {
+  const cardToken = aiSubscriptionData(invoice)?.cardToken as string;
+  const organization = (await db.query.pgOrganization.findFirst({
+    where: eq(pgOrganization.id, invoice.orgId),
+    with: { wallet: { with: { cards: true } } },
+    // biome-ignore lint/suspicious/noExplicitAny: relações aninhadas do drizzle
+  } as any)) as any;
+  const card = organization?.wallet?.cards?.find(
+    (item: { cardToken: string }) => item.cardToken === cardToken
+  );
+  const user = await db.query.pgUser.findFirst({
+    where: (table, { eq: equals }) => equals(table.id, sub.userId),
+  });
+  const document = (
+    user?.billingDocument ||
+    organization?.document ||
+    ""
+  ).replace(/\D/g, "");
+
+  // Nada foi enviado ao gateway: pode contar como tentativa sem risco de cobrança dupla.
+  const missing = card
+    ? document
+      ? undefined
+      : "CPF/CNPJ não cadastrado"
+    : "o cartão foi removido da carteira";
+  if (missing) return declinedCharge(sub, invoice, missing);
+
+  try {
+    await simpayApi.createCardPayment({
+      bin: card.last4 || cardToken.substring(0, 6),
+      brand: card.brand || "unknown",
+      description: "HOSTING Assinatura Atlas Créditos",
+      document,
+      document_type: document.length === 14 ? "CNPJ" : "CPF",
+      email: user?.email || "",
+      holder_name: card.holderName || user?.name || "",
+      installments: 1,
+      mobile_phone: user?.billingPhone?.replace(/\D/g, "") || "",
+      name: user?.name || "",
+      price: invoice.amount,
+      token: cardToken,
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (isFinalCardDecline(error)) return declinedCharge(sub, invoice, reason);
+    // Resultado incerto: pode ter cobrado. Fica em `processing`, para conciliar, e nunca é cobrado de novo.
+    const paymentId = (error as { paymentId?: string } | null)?.paymentId;
+    if (paymentId)
+      await db
+        .update(pgInvoice)
+        .set({
+          metadata: {
+            ...invoice.metadata,
+            renewalCardPaymentId: paymentId,
+          } as unknown as Invoice["metadata"],
+        })
+        .where(eq(pgInvoice.id, invoice.id));
+    await db.insert(pgLog).values({
+      description: `Assinatura ${sub.id}, fatura ${invoice.id}: ${reason}. Confira o pagamento no Simpay; a cobrança não será repetida.`,
+      severity: "danger",
+      title: "Atlas Créditos: cobrança recorrente sem confirmação",
+      type: "account",
+      userId: sub.userId,
+    });
+    return "payment_processing";
   }
-  if (invoice.status !== "pending") return "paid_or_processing";
+  return approvedCharge(invoice);
+}
 
-  const daysLeft = Math.ceil((periodEnd.getTime() - now.getTime()) / DAY_MS);
-  const when = daysLeft <= 1 ? "amanhã" : `em ${daysLeft} dias`;
-  const notice = {
-    body: `Seu plano do Criador com IA vence ${when} (${format(periodEnd, "dd/MM/yyyy")}). Pague a renovação para continuar recebendo seus créditos mensais.`,
-    email: { actionText: "Pagar renovação", severity: "warning" as const },
-    href: `/checkout/${invoice.id}`,
-    kind: "atlas_credits_renewal",
-    title: "Renovação do Atlas Créditos",
-  };
+async function approvedCharge(invoice: Invoice) {
+  await setInvoiceStatus(invoice.id, "paid");
+  await fulfillAtlasCreditsInvoice(invoice.id);
+  return "charged";
+}
 
-  if (created) {
-    await notifyUser(userId, notice).catch(() => {});
-    return "invoiced";
-  }
-  const data = aiData(invoice);
-  if (daysLeft <= 1 && !data?.lastDayReminderSent) {
+async function declinedCharge(
+  sub: DueSubscription,
+  invoice: Invoice,
+  reason: string
+) {
+  // `expired`, e não `failed`: a fatura recusada não pode ser paga à mão depois.
+  await setInvoiceStatus(invoice.id, "expired");
+  const rows = await subscriptionInvoices(db, sub);
+  const attempts = declinedAttempts(
+    rows,
+    sub.currentPeriodEnd.toISOString()
+  ).length;
+  return failed(sub, attempts, reason);
+}
+
+/** Cobrança de resultado incerto: consulta o gateway, sem cobrar de novo. */
+async function reconcile(sub: DueSubscription, invoice: Invoice) {
+  const paymentId = (
+    invoice.metadata as unknown as { renewalCardPaymentId?: string }
+  ).renewalCardPaymentId;
+  if (!paymentId) return "payment_processing";
+  const { status } = await simpayApi.getPaymentStatus(paymentId);
+  if (isApprovedPaymentStatus(status)) return approvedCharge(invoice);
+  if (isFinalCardDecline({ gatewayStatus: status }))
+    return declinedCharge(sub, invoice, `pagamento não aprovado (${status})`);
+  return "payment_processing";
+}
+
+/** Só aqui o cliente é avisado: na primeira recusa e quando a assinatura termina por falta de pagamento. */
+async function failed(sub: DueSubscription, attempts: number, reason: string) {
+  console.warn(
+    `${LOG} renovação ${sub.id} não paga (tentativa ${attempts}): ${reason}`
+  );
+  const final = attempts >= MAX_ATTEMPTS;
+  if (final) await endSubscription(sub.id);
+  else
     await db
-      .update(pgInvoice)
-      .set({
-        metadata: {
-          aiBuilder: { ...data, lastDayReminderSent: true },
-        } as Invoice["metadata"],
-        updatedAt: now,
-      })
-      .where(eq(pgInvoice.id, invoice.id));
-    await notifyUser(userId, notice).catch(() => {});
-    return "reminded";
-  }
-  return "waiting_payment";
+      .update(pgAiBuilderSubscription)
+      .set({ status: "past_due" })
+      .where(
+        and(
+          eq(pgAiBuilderSubscription.id, sub.id),
+          eq(pgAiBuilderSubscription.status, "active")
+        )
+      );
+  if (final || attempts === 1)
+    await notifyUser(sub.userId, {
+      body: final
+        ? "Não conseguimos cobrar sua assinatura do Criador com IA no cartão, e ela foi encerrada. Os créditos que ainda não venceram continuam no seu saldo. Para voltar, assine de novo com um cartão válido."
+        : `Não conseguimos cobrar sua assinatura do Criador com IA no cartão (vencimento em ${format(sub.currentPeriodEnd, "dd/MM/yyyy")}). Vamos tentar de novo amanhã. Se preferir usar outro cartão, assine de novo com ele.`,
+      email: {
+        actionText: "Ver assinatura",
+        severity: final ? "danger" : "warning",
+      },
+      href: PLANS_HREF,
+      kind: "atlas_credits_renewal",
+      title: final
+        ? "Assinatura do Atlas Créditos encerrada"
+        : "Cartão recusado na assinatura do Atlas Créditos",
+    }).catch(() => {});
+  return final ? "ended" : "declined";
 }

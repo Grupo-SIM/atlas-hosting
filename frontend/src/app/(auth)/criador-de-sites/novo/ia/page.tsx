@@ -29,8 +29,10 @@ export default async function CreateWithAiPage({
         tarde.
       </main>
     );
+  const access = await getAiBuilderAccess();
   const gate = (
     <AiSubscriptionGate
+      current={access.paid}
       freeDaily={config.freeDaily}
       freeMonthlyMax={config.freeMonthlyMax}
       plans={config.plans}
@@ -38,7 +40,6 @@ export default async function CreateWithAiPage({
     />
   );
   if (planos === "1") return gate;
-  const access = await getAiBuilderAccess();
   if (!access.active) return gate;
   if (!siteId)
     return <AiSiteCreator credits={access.credits} topups={config.topups} />;

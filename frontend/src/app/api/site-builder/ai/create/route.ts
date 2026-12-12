@@ -1,7 +1,8 @@
 import {
-  AI_TOOLS,
   buildAiSystemPrompt,
-  runAiTool,
+  LANDING_RULES,
+  LANDING_TOOLS,
+  runLandingTool,
   type Site,
   siteSchema,
 } from "@repo/site-builder";
@@ -23,7 +24,6 @@ import {
   type ProviderMessage,
   runProviderTurn,
 } from "@/lib/site-builder/ai/provider";
-import { freeTokensUsedToday } from "@/lib/site-builder/ai/usage";
 
 export const dynamic = "force-dynamic";
 
@@ -87,19 +87,6 @@ export async function POST(request: Request) {
     return Response.json({ error: "Pedido inválido." }, { status: 400 });
 
   const plan = subscription.plan;
-  if (
-    plan === "free" &&
-    (await freeTokensUsedToday()) >= config.freeGlobalDailyTokens
-  ) {
-    return Response.json(
-      {
-        error:
-          "O limite diário do plano gratuito foi atingido. Tente amanhã ou assine um plano para continuar agora.",
-        plans: true,
-      },
-      { status: 429 }
-    );
-  }
 
   // Reserva a estimativa antes de chamar o provedor: dois pedidos ao mesmo tempo não usam o mesmo saldo.
   const requestId = crypto.randomUUID();
@@ -154,7 +141,7 @@ export async function POST(request: Request) {
       let failure: string | undefined;
       const startedAt = Date.now();
       // Igual em todas as rodadas: mudar o texto a cada rodada quebraria o cache de prompt.
-      const system = `${buildAiSystemPrompt({ currentTitle: body?.context?.currentTitle, siteName: site.name })}\n\nVocê está no modo Criar com IA. O usuário quer construir um site conversando. Antes de alterar, consulte o site e os tipos de bloco. Faça alterações concretas com as ferramentas disponíveis. Não invente URLs de imagens; prefira os blocos e textos já disponíveis. Responda em português, de forma objetiva.\n\nQuando usar uma ferramenta, você pode dizer uma frase curta antes. Se nenhuma ferramenta fizer o que o usuário pediu, diga isso em vez de adivinhar. Não inclua tags XML internas ou de sistema na resposta.`;
+      const system = `${buildAiSystemPrompt({ currentTitle: body?.context?.currentTitle, siteName: site.name })}\n\nVocê está no modo Criar com IA. O usuário quer construir uma landing page conversando. Antes de alterar, consulte o site e os tipos de bloco. Faça alterações concretas com as ferramentas disponíveis. Não invente URLs de imagens; prefira os blocos e textos já disponíveis. Responda em português, de forma objetiva.\n\nQuando usar uma ferramenta, você pode dizer uma frase curta antes. Se nenhuma ferramenta fizer o que o usuário pediu, diga isso em vez de adivinhar. Não inclua tags XML internas ou de sistema na resposta.\n\n${LANDING_RULES}`;
 
       try {
         for (let step = 0; ; step++) {
@@ -171,7 +158,7 @@ export async function POST(request: Request) {
             messages: providerMessages,
             signal: request.signal,
             system,
-            tools: AI_TOOLS,
+            tools: LANDING_TOOLS,
           });
           inputTokens += turn.usage.inputTokens;
           cachedInputTokens += turn.usage.cachedInputTokens ?? 0;
@@ -189,7 +176,7 @@ export async function POST(request: Request) {
             toolCallsCount += 1;
             let result: unknown;
             try {
-              const outcome = runAiTool(site, call.name, call.arguments);
+              const outcome = runLandingTool(site, call.name, call.arguments);
               site = outcome.site;
               result = outcome.result;
               if (outcome.change) {

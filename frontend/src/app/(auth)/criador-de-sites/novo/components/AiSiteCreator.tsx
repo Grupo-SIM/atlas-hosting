@@ -83,17 +83,20 @@ type Device = (typeof DEVICES)[number]["id"];
 const SUGGESTIONS: [string, string][] = [
   [
     "Restaurante",
-    "Site para um restaurante com cardápio, fotos do ambiente e reservas pelo WhatsApp",
+    "Landing page para um restaurante com destaques do cardápio, fotos do ambiente e botão de reserva pelo WhatsApp",
   ],
   [
     "Portfólio",
-    "Portfólio de fotógrafo com galeria de trabalhos, sobre mim e formulário de contato",
+    "Landing page de fotógrafo com galeria de trabalhos, sobre mim e botão de contato pelo WhatsApp",
   ],
   [
     "Clínica",
-    "Site para clínica odontológica com serviços, equipe e agendamento",
+    "Landing page para clínica odontológica com serviços, equipe e botão para marcar consulta pelo WhatsApp",
   ],
-  ["Blog de viagens", "Blog de viagens com posts por destino e newsletter"],
+  [
+    "Produto digital",
+    "Landing page para vender um e-book com benefícios, depoimentos, garantia e botão para o checkout",
+  ],
 ];
 
 const PLANS_HREF = "/criador-de-sites/novo/ia?planos=1";
@@ -283,11 +286,11 @@ export default function AiSiteCreator({
             </span>
             <div className="space-y-1.5">
               <h1 className="font-medium text-[26px] tracking-[-0.02em]">
-                Que site você quer criar?
+                Que landing page você quer criar?
               </h1>
               <p className="text-[#8a8a90] text-sm">
-                Dê um nome ao projeto. Depois, descreva o site em uma conversa e
-                veja a prévia atualizar a cada pedido.
+                Dê um nome ao projeto. Depois, descreva a página em uma conversa
+                e veja a prévia atualizar a cada pedido.
               </p>
             </div>
             <div className="flex gap-2">
@@ -446,8 +449,12 @@ export default function AiSiteCreator({
               {messages.length === 0 && (
                 <div className="flex flex-col gap-3 pt-2">
                   <p className="text-[#d4d4d8] text-[13px] leading-[1.55]">
-                    Descreva o site que você quer. Peça páginas, seções, cores
-                    ou textos: a prévia atualiza a cada alteração.
+                    Descreva a landing page que você quer. Peça seções, cores ou
+                    textos: a prévia atualiza a cada alteração.
+                  </p>
+                  <p className="text-[#8a8a90] text-xs leading-normal">
+                    A Atlas IA cria só landing pages, sem banco de dados: nada
+                    de formulário que guarda dados, login, blog ou loja.
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {SUGGESTIONS.map(([label, text]) => (
