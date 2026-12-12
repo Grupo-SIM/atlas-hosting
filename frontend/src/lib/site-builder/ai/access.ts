@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { pgAiBuilderSubscription, pgInvoice } from "@/lib/db/schema";
 import { atlasCreditsConfig } from "./config";
@@ -9,13 +9,32 @@ import {
   grantCredits,
 } from "./credits";
 
+/**
+ * Assinatura que dá acesso agora, ou `undefined`. O acesso pago vai até o fim do período já pago, mesmo cancelada
+ * (`canceled`) ou com a renovação recusada (`past_due`). Plano pago vem antes do Free.
+ */
 export async function activeAiSubscription(userId: string) {
   const subscription = await db.query.pgAiBuilderSubscription.findFirst({
-    orderBy: desc(pgAiBuilderSubscription.createdAt),
+    orderBy: [
+      asc(sql`${pgAiBuilderSubscription.plan} = 'free'`),
+      desc(pgAiBuilderSubscription.createdAt),
+    ],
     where: and(
-      eq(pgAiBuilderSubscription.status, "active"),
       eq(pgAiBuilderSubscription.userId, userId),
-      sql`(${pgAiBuilderSubscription.currentPeriodEnd} is null or ${pgAiBuilderSubscription.currentPeriodEnd} > now())`
+      or(
+        and(
+          eq(pgAiBuilderSubscription.status, "active"),
+          isNull(pgAiBuilderSubscription.currentPeriodEnd)
+        ),
+        and(
+          inArray(pgAiBuilderSubscription.status, [
+            "active",
+            "past_due",
+            "canceled",
+          ]),
+          gt(pgAiBuilderSubscription.currentPeriodEnd, new Date())
+        )
+      )
     ),
   });
   if (!subscription) return undefined;

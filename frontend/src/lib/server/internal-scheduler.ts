@@ -161,7 +161,7 @@ export function startInternalScheduler() {
     name: "email-pro",
     run: () => invokeInternalGet("/api/internal/email-pro"),
   };
-  // Atlas Créditos (Criador com IA): faturas e avisos de renovação.
+  // Atlas Créditos (Criador com IA): cobrança recorrente das assinaturas no cartão.
   const atlasCredits: ScheduledJob = {
     name: "atlas-credits",
     run: () => invokeInternalGet("/api/internal/atlas-credits"),

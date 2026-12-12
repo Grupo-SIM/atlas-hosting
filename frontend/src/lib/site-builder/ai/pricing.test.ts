@@ -4,6 +4,7 @@ import {
   type AiPlansConfig,
   aiQuote,
   billableInputTokens,
+  creditsLabel,
 } from "./pricing";
 
 const plans: AiPlansConfig = {
@@ -33,4 +34,12 @@ test("tokens lidos do cache contam 10% nos créditos", () => {
   // Cache nunca passa da entrada total nem fica negativo.
   expect(billableInputTokens(1000, 5000)).toBe(100);
   expect(billableInputTokens(1000, -5)).toBe(1000);
+});
+
+test("saldo de créditos não parece preço: decimais só quando é quebrado", () => {
+  expect(creditsLabel(5)).toBe("5 créditos");
+  expect(creditsLabel(3.75)).toBe("3,75 créditos");
+  expect(creditsLabel(3.5)).toBe("3,50 créditos");
+  expect(creditsLabel(1)).toBe("1 crédito");
+  expect(creditsLabel(0)).toBe("0 créditos");
 });

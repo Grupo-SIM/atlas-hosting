@@ -94,6 +94,11 @@ import { checkoutDeadlineCondition } from "@/lib/server/payments/checkout-deadli
 import { getServerPublicBaseUrl } from "@/lib/server/public-base-url";
 import { applyRenewalPayment } from "@/lib/server/subscriptions/lifecycle";
 import { ensureRenewalInvoice } from "@/lib/server/subscriptions/renewal-invoice";
+import {
+  AI_SUBSCRIPTION_CARD_ONLY,
+  aiSubscriptionData,
+} from "@/lib/site-builder/ai/shared";
+import { rememberAiSubscriptionCard } from "@/lib/site-builder/ai/subscription-card";
 import { fulfillSitePublishInvoice } from "@/lib/site-builder/fulfillPublish";
 import { getStorageVpsMonthlyEuro } from "@/lib/storage-vps-catalog";
 import { rememberExclusivityCard } from "@/lib/template-exclusivity/purchase";
@@ -1788,6 +1793,9 @@ export async function initiateCheckoutPix(
   if (isCartChildInvoice(invoice)) {
     return { message: CART_CHILD_PAYMENT_ERROR, status: "error" };
   }
+  if (aiSubscriptionData(invoice)) {
+    return { message: AI_SUBSCRIPTION_CARD_ONLY, status: "error" };
+  }
 
   if (
     invoice.voucherId &&
@@ -1955,6 +1963,9 @@ export async function initiateCheckoutBoleto(
   }
   if (isCartChildInvoice(invoice)) {
     return { message: CART_CHILD_PAYMENT_ERROR, status: "error" };
+  }
+  if (aiSubscriptionData(invoice)) {
+    return { message: AI_SUBSCRIPTION_CARD_ONLY, status: "error" };
   }
 
   if (
@@ -3042,6 +3053,10 @@ export async function completeCheckout(
   await rememberExclusivityCard(invoice as Invoice, cardToken).catch(error =>
     console.error("[EXCLUSIVIDADE] Falha ao guardar o cartão:", error)
   );
+  // Atlas Créditos: guarda o cartão para a recorrência da assinatura.
+  await rememberAiSubscriptionCard(invoice as Invoice, cardToken).catch(error =>
+    console.error("[ATLAS-CREDITS] Falha ao guardar o cartão:", error)
+  );
   after(async () => {
     await provisionPaidVps(invoice.id);
     // Publicação de site do Criador de Sites: entrega após o pagamento.
@@ -3515,6 +3530,10 @@ export async function completeCheckoutWithSavedCard(
   // Exclusividade de template: guarda o cartão para a próxima anuidade.
   await rememberExclusivityCard(invoice as Invoice, cardToken).catch(error =>
     console.error("[EXCLUSIVIDADE] Falha ao guardar o cartão:", error)
+  );
+  // Atlas Créditos: guarda o cartão para a recorrência da assinatura.
+  await rememberAiSubscriptionCard(invoice as Invoice, cardToken).catch(error =>
+    console.error("[ATLAS-CREDITS] Falha ao guardar o cartão:", error)
   );
   after(async () => {
     await provisionPaidVps(invoice.id);

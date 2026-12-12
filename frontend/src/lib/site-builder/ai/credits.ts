@@ -66,6 +66,22 @@ export async function creditBalance(userId: string) {
   return Math.max(0, Number(row?.units ?? 0) / CREDIT_SCALE);
 }
 
+/**
+ * `true` quando o saldo é só a cota grátis de hoje (e sobras dela): nada vence depois da próxima meia-noite, como
+ * vencem os créditos de plano e de pacote.
+ */
+export async function onlyFreeCredits(userId: string) {
+  const lasting = await db.$count(
+    pgAiBuilderCreditLot,
+    and(
+      eq(pgAiBuilderCreditLot.userId, userId),
+      gt(pgAiBuilderCreditLot.remainingUnits, 0),
+      gt(pgAiBuilderCreditLot.expiresAt, new Date(Date.now() + 86_400_000))
+    )
+  );
+  return lasting === 0;
+}
+
 export async function grantCredits(input: {
   creditType: "monthly" | "topup" | "refund";
   credits: number;

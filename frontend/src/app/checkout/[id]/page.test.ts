@@ -157,3 +157,25 @@ test("pedido do carrinho mostra os itens e só libera PIX se toda VPS aceitar", 
   expect(element.props.isAnnualVps).toBe(false);
   expect(element.props.allowBoleto).toBe(true);
 });
+
+test("assinatura do Atlas Créditos é recorrente: só cartão; pacote extra segue com PIX e boleto", async () => {
+  const base = {
+    description: "Atlas Créditos",
+    id: "inv-ai",
+    reference: "ATLAS-CREDITS-1",
+    status: "pending",
+    type: "subscription",
+  };
+  const subscription = await render({
+    ...base,
+    metadata: { aiBuilder: { plan: "pro", subscriptionId: "sub" } },
+  });
+  expect(subscription.props.pixEnabled).toBe(false);
+  expect(subscription.props.allowBoleto).toBe(false);
+  const topup = await render({
+    ...base,
+    metadata: { aiBuilderTopup: { credits: 50 } },
+  });
+  expect(topup.props.pixEnabled).toBe(true);
+  expect(topup.props.allowBoleto).toBe(true);
+});

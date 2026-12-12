@@ -17,7 +17,10 @@ import {
 import { db } from "@/lib/db";
 import { type Invoice, pgInvoice, pgPlan } from "@/lib/db/schema";
 import { isEmailProInvoice } from "@/lib/email-pro/shared";
-import { isAtlasCreditsInvoice } from "@/lib/site-builder/ai/shared";
+import {
+  aiSubscriptionData,
+  isAtlasCreditsInvoice,
+} from "@/lib/site-builder/ai/shared";
 import { isExclusivityInvoice } from "@/lib/template-exclusivity/shared";
 import CheckoutClient from "./checkout-client";
 
@@ -94,6 +97,8 @@ export default async function CheckoutPage({
 
   let reference = invoice.reference;
   const isAtlasCredits = isAtlasCreditsInvoice(invoice);
+  // Assinatura recorrente: só cartão. Pacote de créditos extras continua aceitando Pix e boleto.
+  const isAiSubscription = Boolean(aiSubscriptionData(invoice));
 
   if (isEmailProInvoice(invoice)) {
     // E-mail profissional também é `subscription` sem plano: a referência é `EMAIL-<id>`.
@@ -156,13 +161,13 @@ export default async function CheckoutPage({
 
   return (
     <CheckoutClient
-      allowBoleto={allowBoleto}
+      allowBoleto={allowBoleto && !isAiSubscription}
       cartItems={cartData?.items}
       initialStep={initialStep}
       invoice={invoice as Invoice}
       isAnnualVps={isAnnualVps}
       pixEnabled={
-        isAtlasCredits ||
+        (isAtlasCredits && !isAiSubscription) ||
         isExclusivityInvoice(invoice) ||
         isEmailProInvoice(invoice)
       }

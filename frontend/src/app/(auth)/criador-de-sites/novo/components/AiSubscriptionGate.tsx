@@ -2,8 +2,20 @@
 
 import { Check, ChevronRight, Sparkles, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import {
   type AiBillingCycle,
   type AiPlan,
@@ -11,6 +23,7 @@ import {
   aiQuote,
 } from "@/lib/site-builder/ai/pricing";
 import {
+  cancelAiBuilderSubscription,
   createAiBuilderSubscription,
   startFreeAiBuilder,
 } from "../../ai-actions";
@@ -26,15 +39,18 @@ const descriptions = {
   enterprise:
     "Para organizações com necessidades de volume e atendimento personalizado.",
   free: "Descubra o que a Atlas IA pode criar para você.",
-  pro: "Para transformar ideias em sites com mais liberdade.",
+  pro: "Para transformar ideias em landing pages com mais liberdade.",
 };
 
 export default function AiSubscriptionGate({
+  current,
   freeDaily,
   freeMonthlyMax,
   planValidityMonths,
   plans,
 }: {
+  /** Assinatura paga em vigor, para mostrar a próxima cobrança e o cancelamento. */
+  current: { periodEnd: Date | null; plan: string; renews: boolean } | null;
   freeDaily: number;
   freeMonthlyMax: number;
   planValidityMonths: number;
@@ -47,6 +63,21 @@ export default function AiSubscriptionGate({
   });
   const freeLine = `${freeDaily.toLocaleString("pt-BR")} créditos por dia (até ${freeMonthlyMax.toLocaleString("pt-BR")}/mês)`;
   const [busy, setBusy] = useState<string | null>(null);
+  const router = useRouter();
+  const cancel = async () => {
+    setBusy("cancel");
+    try {
+      const result = await cancelAiBuilderSubscription();
+      if (result.ok) {
+        toast.success("Assinatura cancelada. Não haverá novas cobranças.");
+        router.refresh();
+      } else toast.error(result.error);
+    } catch {
+      toast.error("Não foi possível cancelar a assinatura. Tente de novo.");
+    } finally {
+      setBusy(null);
+    }
+  };
   const subscribe = async (plan: AiPlan | "free") => {
     setBusy(plan);
     try {
@@ -140,6 +171,48 @@ export default function AiSubscriptionGate({
             ))}
           </div>
         </header>
+
+        {current && (
+          <div className="flex w-full flex-col gap-3 rounded-2xl border border-[#26324a] bg-[rgba(18,26,42,.85)] px-6 py-4 text-sm sm:flex-row sm:items-center">
+            <p className="flex-1 text-[#b8c1d0]">
+              Seu plano:{" "}
+              <strong className="font-medium text-[#e9edf5]">
+                {names[current.plan as keyof typeof names] ?? current.plan}
+              </strong>
+              {" · "}
+              {current.renews ? "próxima cobrança no cartão em " : "ativo até "}
+              {current.periodEnd?.toLocaleDateString("pt-BR", {
+                timeZone: "America/Fortaleza",
+              })}
+              {!current.renews && " (cancelado, sem novas cobranças)"}
+            </p>
+            {current.renews && (
+              <AlertDialog>
+                <AlertDialogTrigger
+                  className="w-fit text-[#97a3b8] underline underline-offset-2 hover:text-[#e9edf5] disabled:opacity-50"
+                  disabled={busy !== null}
+                >
+                  Cancelar assinatura
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Cancelar a assinatura?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      O cartão não será mais cobrado. Você continua usando o
+                      plano até o fim do período já pago.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Voltar</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => void cancel()}>
+                      Cancelar assinatura
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+          </div>
+        )}
 
         <div className="grid w-full items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {(["free", "pro", "business", "enterprise"] as const).map(
@@ -322,9 +395,11 @@ export default function AiSubscriptionGate({
         </div>
 
         <p className="max-w-[720px] text-center text-[#6f7b90] text-xs leading-relaxed">
-          Os créditos do plano anual são liberados mensalmente. Hospedagem e
-          domínio seguem os preços de publicação da Atlas. O consumo depende da
-          complexidade de cada pedido.
+          A assinatura é recorrente no cartão de crédito: renova sozinha a cada
+          período e pode ser cancelada quando quiser. Os créditos do plano anual
+          são liberados mensalmente. A Atlas IA cria landing pages, sem banco de
+          dados. Hospedagem e domínio seguem os preços de publicação da Atlas. O
+          consumo depende da complexidade de cada pedido.
         </p>
       </div>
     </main>

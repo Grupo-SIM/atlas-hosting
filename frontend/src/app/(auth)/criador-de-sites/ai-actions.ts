@@ -1,12 +1,19 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { landingSite } from "@repo/site-builder";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { pgAiBuilderSubscription, pgInvoice } from "@/lib/db/schema";
+import {
+  pgAiBuilderSubscription,
+  pgBuilderSite,
+  pgInvoice,
+} from "@/lib/db/schema";
 import { FORBIDDEN_MESSAGE, getBuilderUser } from "@/lib/site-builder/access";
 import { activeAiSubscription } from "@/lib/site-builder/ai/access";
 import { atlasCreditsConfigOrNull } from "@/lib/site-builder/ai/config";
-import { creditBalance } from "@/lib/site-builder/ai/credits";
+import { creditBalance, onlyFreeCredits } from "@/lib/site-builder/ai/credits";
 import { getAiBuilderUser } from "@/lib/site-builder/ai/gate";
 import {
   type AiBillingCycle,
@@ -122,7 +129,20 @@ export async function createAiSite(name: string) {
       ok: false as const,
     };
   }
-  return createSite({ name, templateId: "atlas-hosting" });
+  const created = await createSite({ name, templateId: "atlas-hosting" });
+  if (!created.ok) return created;
+  // Esta IA só faz landing page: o projeto começa com uma página, e não com o site inteiro do template.
+  const own = and(
+    eq(pgBuilderSite.id, created.siteId),
+    eq(pgBuilderSite.userId, user.id)
+  );
+  const site = await db.query.pgBuilderSite.findFirst({ where: own });
+  if (site)
+    await db
+      .update(pgBuilderSite)
+      .set({ content: landingSite(site.content) })
+      .where(own);
+  return created;
 }
 
 async function activeAiSubscriptionFor(userId: string) {
@@ -131,13 +151,59 @@ async function activeAiSubscriptionFor(userId: string) {
 
 export async function getAiBuilderAccess() {
   const user = await getAiBuilderUser();
-  if (!user) return { active: false, credits: 0, error: FORBIDDEN_MESSAGE };
+  if (!user)
+    return {
+      active: false,
+      credits: 0,
+      error: FORBIDDEN_MESSAGE,
+      freeToday: false,
+      paid: null,
+    };
   const subscription = await activeAiSubscription(user.id);
   return {
     active: Boolean(subscription),
     credits: await creditBalance(user.id),
+    /** O saldo é só a cota grátis de hoje. */
+    freeToday: await onlyFreeCredits(user.id),
+    /** Assinatura paga em vigor; `renews` é falso quando já foi cancelada. */
+    paid:
+      subscription && subscription.plan !== "free"
+        ? {
+            periodEnd: subscription.currentPeriodEnd,
+            plan: subscription.plan,
+            renews: subscription.status !== "canceled",
+          }
+        : null,
     plan: subscription?.plan ?? null,
   };
+}
+
+/** Para a recorrência no cartão. O acesso continua até o fim do período já pago. */
+export async function cancelAiBuilderSubscription(): Promise<
+  { ok: true } | Failure
+> {
+  const user = await getAiBuilderUser();
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
+  try {
+    await db
+      .update(pgAiBuilderSubscription)
+      .set({ status: "canceled" })
+      .where(
+        and(
+          eq(pgAiBuilderSubscription.userId, user.id),
+          ne(pgAiBuilderSubscription.plan, "free"),
+          inArray(pgAiBuilderSubscription.status, ["active", "past_due"])
+        )
+      );
+  } catch (error) {
+    console.error("[ATLAS-CREDITS] falha ao cancelar assinatura", error);
+    return {
+      error: "Não foi possível cancelar a assinatura. Tente de novo.",
+      ok: false,
+    };
+  }
+  revalidatePath("/criador-de-sites/novo/ia");
+  return { ok: true };
 }
 
 export async function createAiBuilderSubscription(input: {

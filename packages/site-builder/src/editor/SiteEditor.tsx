@@ -286,6 +286,11 @@ import type {
   SaveResult,
 } from "./types.js";
 import {
+  type UniversoScreen,
+  UniversoScreensPanel,
+  universoScreenSite,
+} from "./UniversoScreensPanel.js";
+import {
   type LoadChannelVideos,
   type LoadVideoInfo,
   VideoModal,
@@ -420,7 +425,7 @@ const OVERLAY_MAX_W = 1000;
 const layoutFor = (w: number): EditorLayout =>
   w < PHONE_MAX_W ? "phone" : w < OVERLAY_MAX_W ? "overlay" : "dock";
 const PANEL_MAX = 560;
-type LeftTab = "camadas" | "chat" | "elementos" | "midia" | "paginas";
+type LeftTab = "camadas" | "chat" | "elementos" | "midia" | "paginas" | "telas";
 
 /** Indicador "o endereço já abre?" ao lado do salvamento. */
 const LIVE_PILL = {
@@ -1283,6 +1288,14 @@ export function SiteEditor({
     present: initialSite,
   });
   const site = history.present;
+  const universo = site.theme.variant === "universo";
+  const [universoScreen, setUniversoScreen] = useState<UniversoScreen | null>(
+    null
+  );
+  const canvasSite = useMemo(
+    () => universoScreenSite(site, universoScreen),
+    [site, universoScreen]
+  );
   const siteRef = useRef(site);
   siteRef.current = site;
   /** Imagens subindo agora (de qualquer painel): publicar espera elas entrarem no site, senão o site iria sem elas. */
@@ -1325,7 +1338,11 @@ export function SiteEditor({
   const [path, setPath] = useState("/");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [leftTab, setLeftTab] = useState<LeftTab>(
-    postsOnly ? "paginas" : "camadas"
+    postsOnly
+      ? "paginas"
+      : initialSite.theme.variant === "universo"
+        ? "telas"
+        : "camadas"
   );
   /** A função está liberada para este usuário? (Sem nível de acesso = dono: tudo.) */
   const can = (p: SitePermission) => !access || access.permissions.includes(p);
@@ -3631,7 +3648,7 @@ export function SiteEditor({
   };
 
   // As camadas leem o DOM do canvas; repinta depois que o site renderizou.
-  useEffect(() => setDomTick(t => t + 1), [site, path, device]);
+  useEffect(() => setDomTick(t => t + 1), [canvasSite, path, device]);
 
   // Se o bloco selecionado foi apagado (ex.: desfazer), limpa a seleção.
   useEffect(() => {
@@ -3640,8 +3657,13 @@ export function SiteEditor({
 
   const selected = selectedId ? findBlock(site, selectedId) : undefined;
   /** O bloco selecionado como aparece agora: no modo "Só neste aparelho", com os ajustes do aparelho por cima. */
+  const canvasSelected = selectedId
+    ? findBlock(canvasSite, selectedId)
+    : undefined;
   const selectedView =
-    selected && deviceOnly ? styleOnDevice(selected, device) : selected;
+    canvasSelected && deviceOnly
+      ? styleOnDevice(canvasSelected, device)
+      : canvasSelected;
   const labelOf = (type: string) => getBlockDefinition(type)?.label ?? type;
 
   // Bloco de um post: guarda como estava ao ser selecionado. Se mudou algo de aparência/opção, o
@@ -9748,6 +9770,16 @@ export function SiteEditor({
             </p>
           ) : null}
           <div className="sbe-tabgrid" hidden={postsOnly}>
+            {universo ? (
+              <button
+                className={leftTab === "telas" ? "on" : ""}
+                onClick={() => setLeftTab("telas")}
+                type="button"
+              >
+                <Icon name="layout-template" size={18} />
+                Telas
+              </button>
+            ) : null}
             <button
               className={leftTab === "camadas" ? "on" : ""}
               onClick={() => setLeftTab("camadas")}
@@ -9806,6 +9838,20 @@ export function SiteEditor({
             </button>
           </div>
         </div>
+
+        {universo && leftTab === "telas" && (
+          <UniversoScreensPanel
+            onOpen={screen => {
+              goTo(screen.path);
+              setUniversoScreen(screen);
+              select(screen.blockId);
+              revealCanvas();
+              revealInCanvas(screen.blockId);
+            }}
+            path={path}
+            site={canvasSite}
+          />
+        )}
 
         {leftTab === "elementos" && (
           <ElementsPanel
@@ -10562,7 +10608,7 @@ export function SiteEditor({
               metrics={metrics}
               mode="edit"
               path={path}
-              site={site}
+              site={canvasSite}
             />
           </div>
         </div>
@@ -11084,6 +11130,18 @@ export function SiteEditor({
               }
               onProp={(key, value) => {
                 if (!selected) return;
+                const navigating =
+                  universoScreen?.blockId === selected.id &&
+                  (key === "editorState" || key === "editorOption");
+                const screenProps = navigating
+                  ? {
+                      editorState: universoScreen.editorState,
+                      ...(universoScreen.editorOption === undefined
+                        ? {}
+                        : { editorOption: universoScreen.editorOption }),
+                    }
+                  : {};
+                if (navigating) setUniversoScreen(null);
                 // O bloco pode gravar outros campos junto (`derive`), ex.: copiar as categorias para a lista própria.
                 const def = getBlockDefinition(selected.type);
                 const extra = def?.derive?.(
@@ -11093,6 +11151,7 @@ export function SiteEditor({
                 );
                 edit(
                   updateBlockProps(site, selected.id, {
+                    ...screenProps,
                     [key]: value,
                     ...extra,
                   }),
@@ -11182,6 +11241,9 @@ export function SiteEditor({
         <nav aria-label="Painéis do editor" className="sbe-phonenav">
           {(
             [
+              ...(universo
+                ? [["telas", "layout-template", "Telas"] as const]
+                : []),
               ["camadas", "layers", "Camadas"],
               ["elementos", "layout-template", "Elementos"],
               ["midia", "image", "Mídia"],

@@ -200,8 +200,8 @@ export default function TemplateGallery({
           <span className="flex flex-1 flex-col gap-1">
             <span className="font-medium text-base">Criar com Atlas IA</span>
             <span className="text-[#8a8a90] text-[13.5px]">
-              Descreva o site em uma conversa e veja a prévia atualizar a cada
-              pedido.
+              Descreva sua landing page em uma conversa e veja a prévia
+              atualizar a cada pedido.
             </span>
           </span>
           <span className="inline-flex h-10 w-fit shrink-0 items-center gap-2 rounded-full bg-[#d6f34a] px-[18px] font-medium text-[#141416] text-sm transition-transform group-hover:translate-x-0.5">
