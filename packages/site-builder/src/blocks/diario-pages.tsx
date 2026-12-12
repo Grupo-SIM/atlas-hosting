@@ -23,6 +23,7 @@ import {
   href,
   Img,
   Inline,
+  PostSubtitle,
   postPath,
 } from "./helpers.js";
 import { showPostCover } from "./post-cover.js";
@@ -167,6 +168,7 @@ const ddPostHead = defineBlock(
             </time>
           </p>
           <h1>{post.title}</h1>
+          <PostSubtitle post={post} />
           {p.showImage === "yes" && showPostCover(post) ? (
             <>
               <Img alt={post.title} className="dd-pimg" src={post.coverImage} />

@@ -4,6 +4,7 @@ import { createBlock, newBlockId } from "../blocks/registry.js";
 import {
   type Block,
   POST_CAPTION_MAX,
+  POST_SUBTITLE_MAX,
   type Post,
   type Site,
 } from "../model/index.js";
@@ -29,6 +30,8 @@ export interface PostDraft {
   image: string;
   /** Modelo nas páginas com Manchete: foto completa (destaque, o padrão) ou foto pequena (card da lista). */
   layout?: PostLayout;
+  /** Subtítulo (opcional): embaixo do título, antes da foto, na página do post. */
+  subtitle?: string;
   /** `cat:<id da categoria>` (`cat:` = post sem categoria) ou `page:<id da página>`. */
   target: string;
   /** Texto no mini-markdown do site (`## título`, `**negrito**`…). */
@@ -57,6 +60,13 @@ export const storedCaption = (
     .slice(0, POST_CAPTION_MAX);
   return cover && text ? text : undefined;
 };
+
+/** O que vai para `Post.subtitle`: o texto limpo, numa linha; vazio = sem subtítulo. */
+export const storedSubtitle = (
+  subtitle: string | undefined
+): string | undefined =>
+  (subtitle ?? "").replace(/\s+/g, " ").trim().slice(0, POST_SUBTITLE_MAX) ||
+  undefined;
 
 const storedAlign = (align: TextAlign | undefined): Post["textAlign"] =>
   align === "center" || align === "left" || align === "right"
@@ -171,6 +181,7 @@ export function draftFromPost(post: Post): PostDraft {
         : "";
   return {
     image: post.coverImage ?? "",
+    subtitle: post.subtitle ?? "",
     target: `cat:${post.categoryId ?? ""}`,
     text: simpleBody(post) ? text : "",
     title: post.title,
@@ -239,6 +250,8 @@ export function applyDraft(
         coverImage,
         title,
       };
+      if (draft.subtitle !== undefined)
+        patch.subtitle = storedSubtitle(draft.subtitle);
       if (simpleBody(post)) {
         patch.blocks = bodyOf(draft, post.blocks[0]?.id);
         patch.excerpt = excerpt;
@@ -267,6 +280,9 @@ export function applyDraft(
       publishedAt: today(),
       slug: uniqueSlug(next, title || "post"),
       status: "published",
+      ...(storedSubtitle(draft.subtitle)
+        ? { subtitle: storedSubtitle(draft.subtitle) }
+        : {}),
       title,
     };
     next.posts.unshift(post);
@@ -355,6 +371,8 @@ export interface ContentDraft {
   caption?: string;
   media: string;
   mediaKind: MediaKind;
+  /** Subtítulo do post novo de categoria (embaixo do título). */
+  subtitle?: string;
   text: string;
   title: string;
 }
@@ -609,6 +627,8 @@ export interface PostForm {
   layout: PostLayout;
   media: string;
   mediaKind: MediaKind;
+  /** Subtítulo (embaixo do título); vazio = sem. */
+  subtitle: string;
   text: string;
   /** O corpo virou texto (dá para editar aqui); falso = o texto se edita no editor. */
   textEditable: boolean;
@@ -627,6 +647,7 @@ export function postToForm(post: Post): PostForm {
     layout: post.layout === "small" ? "small" : "full",
     media: cover,
     mediaKind: cover ? "image" : "none",
+    subtitle: post.subtitle ?? "",
     text: [video, body?.text ?? ""].filter(Boolean).join("\n\n"),
     textEditable: body !== null,
     title: post.title,
@@ -666,6 +687,7 @@ export function applyPostForm(
     coverCaption: storedCaption(form.caption, coverImage),
     coverImage,
     layout: form.layout === "small" ? "small" : undefined,
+    subtitle: storedSubtitle(form.subtitle),
     textAlign: storedAlign(form.align),
     title: form.title.trim(),
   };

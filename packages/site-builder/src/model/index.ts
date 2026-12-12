@@ -168,6 +168,8 @@ export interface PostAds {
 
 /** Tamanho máximo da legenda da capa de um post. */
 export const POST_CAPTION_MAX = 300;
+/** Tamanho máximo do subtítulo de um post (a linha embaixo do título). */
+export const POST_SUBTITLE_MAX = 300;
 
 export interface Post {
   blocks: Block[];
@@ -196,6 +198,11 @@ export interface Post {
   publishedAt: string | null;
   slug: string;
   status: PublishStatus;
+  /**
+   * Subtítulo (opcional): a linha logo embaixo do título, na página do post, antes da foto (Título → Subtítulo → Foto
+   * → Texto). Quem preferir continua pondo o subtítulo no começo do texto (botão Subtítulo da barra), embaixo da foto.
+   */
+  subtitle?: string;
   title: string;
 }
 

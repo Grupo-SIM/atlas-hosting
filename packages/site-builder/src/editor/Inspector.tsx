@@ -32,6 +32,7 @@ import {
   HOVER_MS,
   type MenuItem,
   type Page,
+  POST_SUBTITLE_MAX,
   type Post,
   type PostSource,
   type Site,
@@ -956,7 +957,12 @@ function SiteItemFields({
           <Fold
             defaultOpen={
               hit(post.title) ||
-              !(hit(post.coverImage) || hit(post.excerpt) || hit(post.title))
+              !(
+                hit(post.coverImage) ||
+                hit(post.excerpt) ||
+                hit(post.title) ||
+                hit(post.subtitle)
+              )
             }
             label="Título"
             preview={post.title}
@@ -965,6 +971,28 @@ function SiteItemFields({
               field={bare("title", "text")}
               onChange={v => onPost(post.id, { title: String(v) }, "Título")}
               value={post.title}
+            />
+          </Fold>
+          <Fold
+            defaultOpen={hit(post.subtitle)}
+            label="Subtítulo (embaixo do título)"
+            preview={post.subtitle ?? ""}
+          >
+            <FieldInput
+              field={bare("subtitle", "textarea")}
+              onChange={v =>
+                onPost(
+                  post.id,
+                  {
+                    subtitle:
+                      String(v ?? "")
+                        .replace(/\n/g, " ")
+                        .slice(0, POST_SUBTITLE_MAX) || undefined,
+                  },
+                  "Subtítulo"
+                )
+              }
+              value={post.subtitle ?? ""}
             />
           </Fold>
           <Fold

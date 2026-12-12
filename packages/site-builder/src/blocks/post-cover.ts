@@ -42,6 +42,24 @@ export const headerShowsCover = (site: Pick<Site, "postLayout">): boolean =>
     find(site.postLayout ?? [], b => Boolean(COVER_BLOCKS[b.type]?.(b.props)))
   );
 
+/**
+ * Blocos de página de post que desenham o título e, embaixo dele, o subtítulo do post (`PostSubtitle`; no Holofote, a
+ * linha fina). Sem nenhum deles no modelo dos posts (o título fica num banner do site, como no Marketplace), o
+ * "Conteúdo do post" põe o subtítulo no topo dele.
+ */
+const SUBTITLE_BLOCKS = new Set([
+  "ddPostHead",
+  "hfPostHead",
+  "postHeader",
+  "sgPost",
+  "svPostBody",
+  "zyPostHead",
+]);
+
+/** Algum bloco do modelo dos posts (fora o "Conteúdo do post") já mostra o subtítulo embaixo do título? */
+export const headerShowsSubtitle = (site: Pick<Site, "postLayout">): boolean =>
+  Boolean(find(site.postLayout ?? [], b => SUBTITLE_BLOCKS.has(b.type)));
+
 const isVideo = (src: unknown): boolean => {
   if (typeof src !== "string" || !src.trim()) return false;
   return isVideoFile(src) || parseMediaSource(src)?.kind === "embed";

@@ -9,6 +9,7 @@ import {
   href,
   Img,
   newTab,
+  PostSubtitle,
   SocialIcon,
   wpDate,
 } from "./helpers.js";
@@ -279,6 +280,7 @@ const zyPostHead = defineBlock(
             <span />
           )}
           <h1>{post.title}</h1>
+          <PostSubtitle post={post} />
           <div className="zy-post-meta">
             <span className="zy-post-author">
               <span className="zy-avatar sm">

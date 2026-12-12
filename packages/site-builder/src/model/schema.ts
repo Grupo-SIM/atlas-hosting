@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Site } from "./index.js";
-import { blockSchema, POST_CAPTION_MAX } from "./index.js";
+import { blockSchema, POST_CAPTION_MAX, POST_SUBTITLE_MAX } from "./index.js";
 import { STYLE_VALUE_MAX } from "./style.js";
 
 const status = z.enum(["draft", "published"]);
@@ -69,6 +69,7 @@ export const siteSchema: z.ZodType<Site> = z.object({
       publishedAt: z.string().nullable(),
       slug: slug.min(1),
       status,
+      subtitle: z.string().max(POST_SUBTITLE_MAX).optional(),
       textAlign: z.enum(["center", "left", "right"]).optional(),
       title: z.string().min(1),
     })

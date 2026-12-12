@@ -14,7 +14,11 @@ import {
   postPageShowsCover,
   withCoverFocus,
 } from "../blocks/post-cover.js";
-import { POST_CAPTION_MAX, type Site } from "../model/index.js";
+import {
+  POST_CAPTION_MAX,
+  POST_SUBTITLE_MAX,
+  type Site,
+} from "../model/index.js";
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { mediaKindOf as fileKindOf } from "../upload-limits.js";
@@ -139,6 +143,7 @@ const toPostDraft = (
   caption: c.caption,
   image: c.mediaKind === "image" ? c.media : "",
   layout,
+  subtitle: c.subtitle,
   target: tab,
   text: c.text,
   title: c.title,
@@ -716,6 +721,10 @@ export function PostModal({
                     />
                     <TitleCount value={form.title} />
                   </label>
+                  <SubtitleField
+                    onChange={subtitle => setF({ subtitle })}
+                    value={form.subtitle}
+                  />
                   <label className="sbe-field">
                     <span>Aba (categoria do post)</span>
                     <select
@@ -888,6 +897,15 @@ export function PostModal({
                     />
                     <TitleCount value={content.title} />
                   </label>
+                  {/* Post solto de uma página (bloco "Post") não tem página própria: sem subtítulo. */}
+                  {pagesMode || blockId ? null : (
+                    <SubtitleField
+                      onChange={subtitle =>
+                        setContent(c => ({ ...c, subtitle }))
+                      }
+                      value={content.subtitle ?? ""}
+                    />
+                  )}
                   {pagesMode ? (
                     <MediaField
                       allowVideo
@@ -1029,6 +1047,31 @@ function TitleCount({ value }: { value: string }) {
         ? " · longo: nos cartões ele termina em “…” (até 3 linhas no computador, 4 no celular); no post aparece inteiro."
         : " · nos cartões o título aparece em até 3 linhas (4 no celular)."}
     </small>
+  );
+}
+
+/**
+ * Subtítulo do post (opcional): aparece logo embaixo do título, antes da foto. Quem preferir continua pondo o subtítulo
+ * no começo do texto (botão Subtítulo da barra), que fica embaixo da foto.
+ */
+function SubtitleField({
+  onChange,
+  value,
+}: {
+  onChange: (v: string) => void;
+  value: string;
+}) {
+  return (
+    <label className="sbe-field sbe-post-subfield">
+      <span>Subtítulo (opcional)</span>
+      <textarea
+        maxLength={POST_SUBTITLE_MAX}
+        onChange={e => onChange(e.target.value.replace(/\n/g, " "))}
+        placeholder="Aparece embaixo do título, antes da foto"
+        rows={2}
+        value={value}
+      />
+    </label>
   );
 }
 
