@@ -837,17 +837,6 @@ só com capa e só em post de categoria; `storedCaption` limpa e descarta sem ca
 post põem `<CoverCaption post>` logo depois dela (`p.sb-cover-caption`, só quando há legenda — post sem legenda
 mantém os mesmos elementos, sem deslocar os caminhos de `elStyles`). Bloco novo que desenha a capa: use os dois.
 
-**Subtítulo antes da foto** (`order` do "Conteúdo do post", "Ordem da foto e do subtítulo"): `cover` (padrão) deixa o
-texto como está — foto, depois o subtítulo; `lead` mostra o subtítulo do começo do texto (1º parágrafo `### …` do 1º
-bloco, `text` ou `postItem` sem título nem mídia; `postLead` em `blocks/post-lead.ts`) antes da foto: Título →
-Subtítulo → Foto → Texto, para todos os posts do site. Só muda a página: o texto gravado é o mesmo. Para nenhum
-caminho de `elStyles` mudar, o subtítulo entra no **fim** do `.sb-post-meta` (que vira `sb-lead-up`, flex em coluna,
-com o `.sb-post-lead` em `order:-1`) e, no texto, o parágrafo fica no lugar com `sb-lead-moved` (escondido; o
-`Conteúdo do post` passa `leadMoved` ao 1º bloco, como faz com `inTextAds`). Assim os anúncios do meio do texto
-continuam depois dos mesmos parágrafos. Post sem foto no topo ou sem subtítulo no começo não muda. Duplo clique no
-subtítulo em cima da foto edita o parágrafo dele no post (`inlineTarget` → `withPostLead`, "Subtítulo do post").
-`post-lead.test.ts` confere a ordem, que o HTML só ganha o subtítulo e as duas classes, os anúncios e a edição.
-
 ## Editor em telas menores (responsivo)
 
 O `SiteEditor` mede a própria largura (`ResizeObserver` no `.sbe`) e escolhe o layout (`layoutFor`), que vira classe no

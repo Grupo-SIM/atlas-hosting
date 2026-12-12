@@ -297,10 +297,6 @@ export const siteCss = `
 .sb-cover-caption{margin:-8px 0 14px;font-size:.82rem;line-height:1.45;color:var(--sb-muted);text-align:left;font-style:normal;letter-spacing:0;text-transform:none}
 .sb-post-meta .sb-cover-caption{margin-top:8px}
 .sb-post-content .sb-container{width:100%;padding-block:6px}
-.sb-post-meta.sb-lead-up{display:flex;flex-direction:column}
-.sb-lead-up>.sb-post-lead{order:-1;margin-bottom:12px}
-.sb-post-lead>.sb-text-sub:last-child{margin-bottom:0}
-.sb .sb-lead-moved{display:none!important}
 .sb-post-content .sb-image img{border-radius:12px}
 .sb-fig-wrap{display:flex}
 .sb-fig{flex:none;max-width:100%;box-sizing:border-box;background:var(--sb-accent);border:0 solid var(--sb-fg)}
