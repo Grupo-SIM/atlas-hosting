@@ -28,8 +28,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { AiTopup } from "@/lib/site-builder/ai/pricing";
+import { type AiTopup, creditsLabel } from "@/lib/site-builder/ai/pricing";
 import { createAiBuilderTopup, createAiSite } from "../../ai-actions";
+import AiCursors, { type AiCursorsHandle } from "./AiCursors";
 
 interface ChatMessage {
   content: string;
@@ -43,7 +44,13 @@ interface ChatMessage {
 type StreamEvent =
   | { type: "ping" }
   | { text: string; type: "status" }
-  | { site: Site; text: string; type: "change" }
+  | {
+      blockId?: string;
+      site: Site;
+      text: string;
+      tool?: string;
+      type: "change";
+    }
   | {
       changes: string[];
       credits: number | null;
@@ -107,19 +114,16 @@ const DOTS: CSSProperties = {
   backgroundSize: "14px 14px",
 };
 
-const formatCredits = (value: number) =>
-  value.toLocaleString("pt-BR", {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: 2,
-  });
-
 export default function AiSiteCreator({
   credits = 0,
+  freeToday = false,
   initialSite,
   siteId,
   topups,
 }: {
   credits?: number;
+  /** O saldo é só a cota grátis de hoje. */
+  freeToday?: boolean;
   initialSite?: Site;
   siteId?: string;
   topups: AiTopup[];
@@ -141,6 +145,8 @@ export default function AiSiteCreator({
   const [userZoom, setUserZoom] = useState<number | null>(null);
   const [availW, setAvailW] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const cursorsRef = useRef<AiCursorsHandle>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   // Largura da área da prévia, para o site caber nela.
@@ -224,12 +230,19 @@ export default function AiSiteCreator({
         if (event.type === "status") update({ status: event.text });
         else if (event.type === "change") {
           steps.push(event.text);
-          setSite(event.site);
+          // Os cursores levam a alteração até a prévia, uma de cada vez.
+          const apply = () => setSite(event.site);
+          if (cursorsRef.current)
+            cursorsRef.current.enqueue({
+              apply,
+              blockId: event.blockId,
+              tool: event.tool,
+            });
+          else apply();
           setPreviewUpdated(true);
           update({ status: "Aplicando alterações…", steps: [...steps] });
         } else if (event.type === "done") {
           finished = true;
-          setSite(event.site);
           if (typeof event.credits === "number")
             setCreditBalance(event.credits);
           update({
@@ -243,6 +256,8 @@ export default function AiSiteCreator({
                 "Não foi possível salvar as alterações. Tente enviar de novo."
               )
             );
+          await cursorsRef.current?.drain();
+          setSite(event.site);
         }
       }
       if (!finished)
@@ -259,6 +274,8 @@ export default function AiSiteCreator({
         steps,
       });
     } finally {
+      // Conexão caiu no meio: o próximo pedido só pode partir do site com tudo que já chegou.
+      await cursorsRef.current?.drain();
       setBusy(false);
     }
   };
@@ -313,9 +330,10 @@ export default function AiSiteCreator({
               </button>
             </div>
             <p className="text-[#6c6c72] text-xs">
-              {formatCredits(creditBalance)} créditos disponíveis ·{" "}
+              {creditsLabel(creditBalance)}{" "}
+              {freeToday ? "grátis hoje" : "no seu saldo"} ·{" "}
               <Link className="underline underline-offset-2" href={PLANS_HREF}>
-                planos e créditos
+                ver planos
               </Link>
             </p>
           </div>
@@ -362,7 +380,7 @@ export default function AiSiteCreator({
         <span className="truncate font-medium text-[13.5px]">{site.name}</span>
         <div className="flex-1" />
         <span className="hidden whitespace-nowrap text-[#8a8a90] text-xs sm:inline">
-          {formatCredits(creditBalance)} créditos
+          {creditsLabel(creditBalance)}
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -600,21 +618,32 @@ export default function AiSiteCreator({
             >
               {site.name} — Página inicial
             </p>
-            <div
-              className="mx-auto overflow-clip rounded-lg border border-[#2a2a2e]"
-              style={
-                {
-                  background: site.theme.bg,
-                  contain: "layout",
-                  containerName: "sbf",
-                  containerType: "inline-size",
-                  isolation: "isolate",
-                  width: devW,
-                  zoom,
-                } as CSSProperties
-              }
-            >
-              <SiteRenderer frameQueries path="/" site={site} skipFxRuntime />
+            <div className="relative mx-auto" style={{ width: devW * zoom }}>
+              <div
+                className="overflow-clip rounded-lg border border-[#2a2a2e]"
+                ref={frameRef}
+                style={
+                  {
+                    background: site.theme.bg,
+                    contain: "layout",
+                    containerName: "sbf",
+                    containerType: "inline-size",
+                    isolation: "isolate",
+                    // Página ainda vazia: sobra papel em branco para os cursores trabalharem.
+                    minHeight: 480 / zoom,
+                    width: devW,
+                    zoom,
+                  } as CSSProperties
+                }
+              >
+                <SiteRenderer frameQueries path="/" site={site} skipFxRuntime />
+              </div>
+              <AiCursors
+                active={busy}
+                frameRef={frameRef}
+                ref={cursorsRef}
+                stageRef={stageRef}
+              />
             </div>
           </div>
           <div className="absolute right-3.5 bottom-3.5 z-[1] flex h-7 items-center gap-0.5 rounded-[7px] border border-[#2a2a2e] bg-[#1e1e21] px-1 text-[#a1a1a7] text-[11.5px]">

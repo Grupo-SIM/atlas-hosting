@@ -13,7 +13,7 @@ import {
 import { FORBIDDEN_MESSAGE, getBuilderUser } from "@/lib/site-builder/access";
 import { activeAiSubscription } from "@/lib/site-builder/ai/access";
 import { atlasCreditsConfigOrNull } from "@/lib/site-builder/ai/config";
-import { creditBalance } from "@/lib/site-builder/ai/credits";
+import { creditBalance, onlyFreeCredits } from "@/lib/site-builder/ai/credits";
 import { getAiBuilderUser } from "@/lib/site-builder/ai/gate";
 import {
   type AiBillingCycle,
@@ -152,11 +152,19 @@ async function activeAiSubscriptionFor(userId: string) {
 export async function getAiBuilderAccess() {
   const user = await getAiBuilderUser();
   if (!user)
-    return { active: false, credits: 0, error: FORBIDDEN_MESSAGE, paid: null };
+    return {
+      active: false,
+      credits: 0,
+      error: FORBIDDEN_MESSAGE,
+      freeToday: false,
+      paid: null,
+    };
   const subscription = await activeAiSubscription(user.id);
   return {
     active: Boolean(subscription),
     credits: await creditBalance(user.id),
+    /** O saldo é só a cota grátis de hoje. */
+    freeToday: await onlyFreeCredits(user.id),
     /** Assinatura paga em vigor; `renews` é falso quando já foi cancelada. */
     paid:
       subscription && subscription.plan !== "free"

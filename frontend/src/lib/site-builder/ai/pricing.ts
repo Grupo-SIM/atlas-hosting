@@ -15,6 +15,16 @@ export interface AiTopup {
   price: number;
 }
 
+/** "5 créditos", "3,75 créditos", "1 crédito": decimais só em saldo quebrado, para não parecer preço em reais. */
+export function creditsLabel(value: number) {
+  const rounded = Math.round(value * 100) / 100;
+  const text = rounded.toLocaleString("pt-BR", {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: Number.isInteger(rounded) ? 0 : 2,
+  });
+  return `${text} ${rounded === 1 ? "crédito" : "créditos"}`;
+}
+
 /** Prefixo das faturas do Atlas Créditos (assinatura e pacotes extras). */
 export const ATLAS_CREDITS_PREFIX = "ATLAS-CREDITS-";
 

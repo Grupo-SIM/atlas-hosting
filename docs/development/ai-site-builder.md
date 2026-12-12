@@ -67,6 +67,8 @@ A Atlas IA deste fluxo cria **somente landing pages**: uma página, sem banco de
 
 Tela (`novo/components/AiSiteCreator.tsx`, tema escuro fixo): barra de cima com voltar, nome do site, saldo, **Recarregar** (pacotes extras e link para os planos), **Pré-visualizar** (recolhe o chat), **Abrir no editor** e **Publicar** (`/criador-de-sites/<id>/publicar`). O chat é um painel flutuante à esquerda, com sugestões de pedido enquanto está vazio. A prévia usa as larguras do editor (Desktop 1280, Tablet 820, Celular 390) com `frameQueries`, então as regras de tela pequena valem como no site publicado. O zoom se ajusta à largura e tem os botões −/+. A entrada na galeria (`/criador-de-sites/novo`) é o cartão "Criar com Atlas IA", que só aparece para quem passa em `canUseAiBuilder` (hoje, o admin master).
 
+Enquanto a IA trabalha, cursores com nome e cor "montam" a página na prévia (`novo/components/AiCursors.tsx`): cada evento `change` traz `tool` e `blockId`, entra numa fila, e o cursor daquela tarefa (Layout, Textos, Cores ou Movimento) vai até o bloco antes de a alteração aparecer. É só visual: o site é salvo ao receber `done`, sem esperar a animação, e a fila acelera para não atrasar. Com a aba escondida, a prévia fechada (celular na aba Chat) ou "reduzir movimento" no sistema, as alterações entram direto. Ferramenta nova que altera o site: inclua em `CURSOR_OF` se não for de layout. O saldo usa `creditsLabel` ("5 créditos grátis hoje"), sem cara de preço.
+
 Cada pedido grava em `ai_builder_usage` os tokens, e em `metadata` o plano, os créditos cobrados, a quantidade de ferramentas e se falhou. Gasto por plano no dia:
 
 ```sql

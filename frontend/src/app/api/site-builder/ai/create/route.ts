@@ -19,6 +19,7 @@ import {
   refundCredits,
 } from "@/lib/site-builder/ai/credits";
 import { getAiBuilderUser } from "@/lib/site-builder/ai/gate";
+import { creditsLabel } from "@/lib/site-builder/ai/pricing";
 import {
   aiModel,
   type ProviderMessage,
@@ -39,11 +40,21 @@ const MAX_DURATION_MS = 8 * 60_000;
 /** Sinal de vida no fluxo, para proxies não derrubarem a conexão enquanto o provedor pensa. */
 const HEARTBEAT_MS = 15_000;
 
+/** Bloco em que a ferramenta mexeu: o criado (no resultado) ou o informado pela IA. */
+function changedBlockId(input: unknown, result: unknown): string | undefined {
+  for (const source of [result, input]) {
+    const id = (source as { id?: unknown } | null)?.id;
+    if (typeof id === "string") return id;
+  }
+  return undefined;
+}
+
 /**
  * Eventos do fluxo (NDJSON, uma linha por evento):
  * - `{ type: "ping" }`: só mantém a conexão viva;
  * - `{ type: "status", text }`: o que a IA está fazendo agora;
- * - `{ type: "change", text, site }`: uma alteração aplicada (a prévia já pode mostrar);
+ * - `{ type: "change", text, site, tool, blockId? }`: uma alteração aplicada (a prévia já pode mostrar; a ferramenta e
+ *   o bloco dizem aos cursores da prévia onde ir);
  * - `{ type: "done", message, site, credits, chargedCredits, changes, failed }`: fim do pedido.
  * Erros antes de começar (sem permissão, sem saldo, configuração) voltam como JSON comum com status HTTP.
  */
@@ -102,7 +113,7 @@ export async function POST(request: Request) {
     return Response.json(
       {
         credits: reservation.balance,
-        error: `Você precisa de aproximadamente ${estimatedCost.toFixed(2)} créditos, mas tem ${reservation.balance.toFixed(2)}.`,
+        error: `Este pedido precisa de aproximadamente ${creditsLabel(estimatedCost)}, e você tem ${creditsLabel(reservation.balance)}.`,
         topup: true,
       },
       { status: 402 }
@@ -181,7 +192,13 @@ export async function POST(request: Request) {
               result = outcome.result;
               if (outcome.change) {
                 changes.push(outcome.change);
-                emit({ site, text: outcome.change, type: "change" });
+                emit({
+                  blockId: changedBlockId(call.arguments, outcome.result),
+                  site,
+                  text: outcome.change,
+                  tool: call.name,
+                  type: "change",
+                });
               }
             } catch (error) {
               result = {

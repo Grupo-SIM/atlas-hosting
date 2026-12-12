@@ -68,7 +68,7 @@ mock.module("@repo/site-builder", () => ({
   LANDING_TOOLS: [],
   runLandingTool: (site: Any, name: string) => ({
     change: `ferramenta ${name}`,
-    result: { ok: true },
+    result: { id: "bloco-novo" },
     site: { ...site, name: `${site.name}+${name}` },
   }),
   siteSchema: {
@@ -149,6 +149,11 @@ test("cobra a diferença quando o custo real passa da estimativa e avisa cada al
   expect(list.filter(e => e.type === "change").map(e => e.text)).toEqual([
     "ferramenta add",
   ]);
+  // a prévia usa a ferramenta e o bloco para levar o cursor até lá
+  expect(list.find(e => e.type === "change")).toMatchObject({
+    blockId: "bloco-novo",
+    tool: "add",
+  });
   const done = list.at(-1);
   // custo real: (100+100)/100 + 1 ferramenta + (100+100)/100 = 5 → 2 reservados + 3 extras
   expect(consumeCalls[1]).toMatchObject({ credits: 3, partial: true });

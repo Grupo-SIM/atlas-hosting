@@ -42,7 +42,13 @@ export default async function CreateWithAiPage({
   if (planos === "1") return gate;
   if (!access.active) return gate;
   if (!siteId)
-    return <AiSiteCreator credits={access.credits} topups={config.topups} />;
+    return (
+      <AiSiteCreator
+        credits={access.credits}
+        freeToday={access.freeToday}
+        topups={config.topups}
+      />
+    );
   const site = await db.query.pgBuilderSite.findFirst({
     where: and(eq(pgBuilderSite.id, siteId), eq(pgBuilderSite.userId, user.id)),
   });
