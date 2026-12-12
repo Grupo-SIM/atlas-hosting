@@ -86,6 +86,12 @@ export function resolveSiteItem(
     if (cover.length === 1) return { post: cover[0] };
     // Data do post aberto ("novembro 9, 2026", "9 de novembro de 2026"…).
     if (currentPost && DATE.test(text)) return { post: currentPost };
+    // Subtítulo do post aberto (embaixo do título).
+    if (
+      currentPost?.subtitle &&
+      currentPost.subtitle.replace(/\s+/g, " ").trim().toLowerCase() === text
+    )
+      return { post: currentPost };
   }
   return {};
 }

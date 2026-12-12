@@ -82,15 +82,16 @@ export function postShareImage(
 }
 
 /**
- * Matéria pronta para o WhatsApp: o título em negrito, o primeiro parágrafo e o link. O `*` do negrito não pode
- * aparecer dentro do título (o WhatsApp fecharia o negrito ali).
+ * Matéria pronta para o WhatsApp: o título em negrito, o subtítulo (se o post tem), o primeiro parágrafo e o link. O
+ * `*` do negrito não pode aparecer dentro do título (o WhatsApp fecharia o negrito ali).
  */
 export function postShareText(
-  post: Pick<Post, "blocks" | "excerpt" | "title">,
+  post: Pick<Post, "blocks" | "excerpt" | "subtitle" | "title">,
   url: string
 ): string {
   const title = post.title.replace(/\*/g, "").replace(/\s+/g, " ").trim();
-  return [title ? `*${title}*` : "", postLead(post), url.trim()]
+  const subtitle = (post.subtitle ?? "").replace(/\s+/g, " ").trim();
+  return [title ? `*${title}*` : "", subtitle, postLead(post), url.trim()]
     .filter(Boolean)
     .join("\n\n");
 }

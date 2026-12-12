@@ -1,5 +1,5 @@
 import type { FieldDef } from "../blocks/types.js";
-import type { Post, Site } from "../model/index.js";
+import { POST_SUBTITLE_MAX, type Post, type Site } from "../model/index.js";
 import { type FocusHint, matchItem } from "./Inspector.js";
 import { resolveSiteItem } from "./site-items.js";
 
@@ -394,6 +394,15 @@ export function inlineTarget(input: {
         what: "Resumo",
       };
   }
+  // Subtítulo do post aberto (embaixo do título): fica no post, não no bloco que o desenha.
+  const sub = input.currentPost ?? item.post;
+  if (sub?.subtitle && norm(sub.subtitle) === want)
+    return {
+      id: sub.id,
+      kind: "post",
+      patch: { subtitle: line.slice(0, POST_SUBTITLE_MAX) || undefined },
+      what: "Subtítulo",
+    };
   if (item.category && norm(item.category.name) === want)
     return { id: item.category.id, kind: "category", name: line };
   // Item do menu: só quando o nome é de um item só (nomes repetidos deixam a dúvida de qual é).

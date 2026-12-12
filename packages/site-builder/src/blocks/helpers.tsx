@@ -382,6 +382,15 @@ export function CoverCaption({ post }: { post: Pick<Post, "coverCaption"> }) {
   return text ? <p className="sb-cover-caption">{text}</p> : null;
 }
 
+/**
+ * Subtítulo do post (`Post.subtitle`), logo embaixo do título na página do post. Só aparece quando o post tem
+ * subtítulo: post sem ele continua com os mesmos elementos de antes.
+ */
+export function PostSubtitle({ post }: { post: Pick<Post, "subtitle"> }) {
+  const text = post.subtitle?.trim();
+  return text ? <p className="sb-post-sub">{text}</p> : null;
+}
+
 /** A mídia de uma linha `![legenda](endereço)`, com o vídeo com controles (no meio do texto ninguém quer loop mudo). */
 export function TextMedia({
   caption,

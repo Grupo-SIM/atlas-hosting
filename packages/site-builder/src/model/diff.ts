@@ -206,6 +206,8 @@ export function diffSites(before: Site, after: Site): SiteChange[] {
     if (old.title !== post.title)
       fields.push(`título "${old.title}" → "${post.title}"`);
     if (old.slug !== post.slug) fields.push("endereço");
+    if ((old.subtitle ?? "") !== (post.subtitle ?? ""))
+      fields.push("subtítulo");
     if (old.excerpt !== post.excerpt) fields.push("resumo");
     if (old.coverImage !== post.coverImage) fields.push("imagem de capa");
     if ((old.coverCaption ?? "") !== (post.coverCaption ?? ""))

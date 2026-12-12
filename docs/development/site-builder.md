@@ -837,6 +837,18 @@ só com capa e só em post de categoria; `storedCaption` limpa e descarta sem ca
 post põem `<CoverCaption post>` logo depois dela (`p.sb-cover-caption`, só quando há legenda — post sem legenda
 mantém os mesmos elementos, sem deslocar os caminhos de `elStyles`). Bloco novo que desenha a capa: use os dois.
 
+**Subtítulo do post** (`Post.subtitle`, até `POST_SUBTITLE_MAX` = 300, uma linha): campo "Subtítulo (opcional)" logo
+abaixo do Título no Novo post/editar post (`SubtitleField`; `storedSubtitle` junta as linhas, apara e descarta vazio).
+Na página do post fica embaixo do título e antes da capa (Título → Subtítulo → Foto → Texto): os cabeçalhos de post
+(`SUBTITLE_BLOCKS` em `blocks/post-cover.ts`: `postHeader`, `ddPostHead`, `hfPostHead`, `sgPost`, `svPostBody`,
+`zyPostHead`) põem `<PostSubtitle post>` (`p.sb-post-sub`, só quando há subtítulo, como a legenda) logo depois do
+`h1`; o Holofote usa o subtítulo no lugar do resumo em `.hf-pline`. Layout de post sem nenhum desses blocos
+(Marketplace) mostra o subtítulo no topo do "Conteúdo do post" (`headerShowsSubtitle`). O subtítulo escrito dentro do
+texto (`###`) continua funcionando e fica abaixo da foto. No canvas, o duplo clique edita (`inlineTarget` → patch
+`subtitle`) e o clique simples mostra a dobra "Subtítulo (embaixo do título)" do post em Conteúdo do item; a IA usa
+`editar_post` → `subtitulo`; "Copiar matéria" (`postShareText`) inclui o subtítulo. Bloco novo de cabeçalho de post:
+registre em `SUBTITLE_BLOCKS` e use `PostSubtitle`. `post-subtitle.test.ts` confere todos os templates.
+
 ## Editor em telas menores (responsivo)
 
 O `SiteEditor` mede a própria largura (`ResizeObserver` no `.sbe`) e escolhe o layout (`layoutFor`), que vira classe no

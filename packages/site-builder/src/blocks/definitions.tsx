@@ -60,6 +60,7 @@ import {
   MEDIA_LINE,
   newTab,
   PostCard,
+  PostSubtitle,
   parseMediaLayout,
   planFront,
   postPath,
@@ -92,7 +93,11 @@ import { outroladoBlocks } from "./outrolado.js";
 import { pagatgBlocks } from "./pagatg.js";
 import { patrimonialBlocks } from "./patrimonial.js";
 import { portalHubBlocks } from "./portal-hub.js";
-import { contentShowsCover, showPostCover } from "./post-cover.js";
+import {
+  contentShowsCover,
+  headerShowsSubtitle,
+  showPostCover,
+} from "./post-cover.js";
 import { pousadaBlocks } from "./pousada.js";
 import { presetsBlocks } from "./presets.js";
 import { raizBlocks } from "./raiz.js";
@@ -3025,6 +3030,7 @@ const postHeader = defineBlock(
             </span>
           ) : null}
           <h1>{post.title}</h1>
+          <PostSubtitle post={post} />
           {p.showCover === "yes" ? <PostMeta ctx={ctx} /> : null}
         </div>
       );
@@ -3213,6 +3219,10 @@ const postContent = defineBlock(
           // Alinhamento do texto do post (modal do post); sem escolha, justificado.
           data-align={post?.textAlign ?? "justify"}
         >
+          {/* Modelo sem cabeçalho de post (o título num banner do site): o subtítulo abre o conteúdo. */}
+          {post && !headerShowsSubtitle(ctx.site) ? (
+            <PostSubtitle post={post} />
+          ) : null}
           {p.showMeta === "yes" ? (
             <div className="sb-post-meta">
               <PostMeta cover={cover} ctx={ctx} />

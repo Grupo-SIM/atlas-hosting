@@ -8,6 +8,7 @@ import {
   hubVideosPlaces,
   setHubVideosAuto,
 } from "../editor/hub-videos-places.js";
+import { storedSubtitle } from "../editor/post-draft.js";
 import {
   addCategory,
   addPage,
@@ -417,7 +418,7 @@ export const AI_TOOLS: AiToolDef[] = [
   },
   {
     description:
-      "Altera um post: título, slug, status, resumo, capa (URL), categoria, data (AAAA-MM-DD).",
+      "Altera um post: título, subtítulo (a linha embaixo do título, antes da foto; vazio tira), slug, status, resumo, capa (URL), categoria, data (AAAA-MM-DD).",
     inputSchema: obj(
       "",
       {
@@ -428,6 +429,7 @@ export const AI_TOOLS: AiToolDef[] = [
         resumo: str("Resumo."),
         slug: str("Endereço."),
         status: oneOf("Status.", ["draft", "published"]),
+        subtitulo: str("Subtítulo (embaixo do título); vazio tira."),
         titulo: str("Título."),
       },
       ["id"]
@@ -1147,6 +1149,8 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
       if (input.slug !== undefined) patch.slug = String(input.slug);
       if (input.status) patch.status = text(input, "status");
       if (input.resumo !== undefined) patch.excerpt = String(input.resumo);
+      if (input.subtitulo !== undefined)
+        patch.subtitle = storedSubtitle(String(input.subtitulo));
       if (input.capa !== undefined)
         patch.coverImage = String(input.capa) || null;
       if (input.data !== undefined)

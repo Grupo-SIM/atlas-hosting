@@ -14,6 +14,7 @@ import {
   Img,
   menuSubs,
   newTab,
+  PostSubtitle,
   postPath,
   SocialIcon,
   visiblePosts,
@@ -1401,6 +1402,7 @@ const sgPost = defineBlock(
               </p>
             ) : null}
             <h1 className="sg-post-title">{post.title}</h1>
+            <PostSubtitle post={post} />
             <p className="sg-post-date">{formatDate(post.publishedAt)}</p>
             <div className="sg-post-content">
               {ctx.renderBlocks(post.blocks)}

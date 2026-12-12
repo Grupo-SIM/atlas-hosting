@@ -26,6 +26,7 @@ import {
   formatDate,
   href,
   newTab,
+  PostSubtitle,
   postPath,
   visiblePosts,
 } from "./helpers.js";
@@ -809,6 +810,8 @@ const svPostBody = defineBlock(
         <article className="sv-post">
           {post ? (
             <>
+              {/* O título fica na faixa do topo da página; o subtítulo abre o post, antes da data e da foto. */}
+              <PostSubtitle post={post} />
               <div className="sv-post-meta">
                 <time>{formatDate(post.publishedAt)}</time>
                 {cat ? <span>{cat.name}</span> : null}

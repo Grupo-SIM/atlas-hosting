@@ -646,6 +646,7 @@ export const editorCss = `
 .sbe-modal-area .sbe-postdialog footer{padding:16px 28px 22px;border-top:1px solid var(--line2)}
 .sbe-post-form{display:flex;flex-direction:column;gap:14px;min-width:0}
 .sbe-modal-area .sbe-postdialog textarea{min-height:280px;resize:vertical}
+.sbe-modal-area .sbe-postdialog .sbe-post-subfield textarea{min-height:0;resize:vertical;line-height:1.45}
 .sbe-modal-area .sbe-post-preview{position:sticky;top:0;display:flex;flex-direction:column;gap:8px;min-width:0}
 .sbe-post-preview b{font-size:12px;font-weight:500;color:var(--mute)}
 .sbe-post-preview article{display:flex;flex-direction:column;gap:10px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff;color:#1d1c1a;overflow-wrap:anywhere}

@@ -115,7 +115,8 @@ const hfPostHead = defineBlock(
             </a>
           ) : null}
           <h1>{post.title}</h1>
-          <p className="hf-pline">{post.excerpt}</p>
+          {/* A linha embaixo do título: o subtítulo do post, se ele tem; senão o resumo (como sempre foi). */}
+          <p className="hf-pline">{post.subtitle?.trim() || post.excerpt}</p>
           <div className="hf-pmeta">
             <div>
               <strong>{pickAuthor(p.authors, post.slug)}</strong>
