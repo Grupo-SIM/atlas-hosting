@@ -675,7 +675,8 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    último. O hub guarda (`look`, `sanitizeView`) e repassa `{ t: "view" }`; quem entra depois recebe a `view` de cada um no
    `on`/`join`. O `LiveCursors` desenha a moldura do item selecionado de cada pessoa (`.sbe-peer-sel`, só na mesma página
    e aparelho) e avisa a lista (`onPeers` → `PeerInfo`) quando alguém entra, sai ou troca de página ou item. A `PeopleMenu`
-   (barra de cima, `editor/PeopleMenu.tsx`) mostra as pessoas; **Ir até** (`focus`) e **Seguir** (`follow`) usam o mesmo
+   (barra de cima, `editor/PeopleMenu.tsx`) mostra as pessoas: cada bolinha é um botão que liga/desliga o **Seguir** daquela
+   pessoa (como no Figma; sem página conhecida, abre a lista), e a setinha (ou o "+N") abre a lista; **Ir até** (`focus`) e **Seguir** (`follow`) usam o mesmo
    alvo: outra página ou aparelho → `onGo` (`goTo` + `setDevice`) uma vez e espera o canvas redesenhar; depois rola o
    canvas para o ponto ficar no centro (Ir até de uma vez, com o cursor dela se estiver na página; Seguir aos poucos a
    cada quadro). Seguir para com `wheel`/`pointerdown`/`touchstart` no canvas, Esc, o X da faixa (`FollowBadge`, sticky

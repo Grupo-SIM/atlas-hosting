@@ -792,11 +792,17 @@ export const editorCss = `
 .sbe-peer-sels{position:fixed;left:0;top:0;z-index:9;pointer-events:none;overflow:hidden}
 .sbe-peer-sel{position:absolute;left:0;top:0;display:none;box-sizing:border-box;border:2px solid var(--c);border-radius:3px;will-change:transform}
 .sbe-people{position:relative;flex-shrink:0}
-.sbe-people-btn{display:flex;align-items:center;gap:4px;height:32px;padding:0 6px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--c,var(--ink));cursor:pointer}
+.sbe-people-btn{display:flex;align-items:center;gap:4px;height:32px;padding:0 2px 0 6px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--c,var(--ink))}
 .sbe-people-btn:hover,.sbe-people-btn.on{background:var(--chip)}
 .sbe-people-btn[style]{border-color:var(--c)}
 .sbe-avatars{display:flex}
-.sbe-avatars .sbe-avatar+.sbe-avatar{margin-left:-7px}
+.sbe-avatar-btn{position:relative;display:grid;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;transition:transform .12s}
+.sbe-avatar-btn+.sbe-avatar-btn{margin-left:-7px}
+.sbe-avatar-btn:hover,.sbe-avatar-btn:focus-visible{z-index:1;transform:translateY(-1px)}
+.sbe-avatar-btn.on{z-index:2}
+.sbe-avatar-btn.on .sbe-avatar{box-shadow:0 0 0 2px var(--c)}
+.sbe-people-more{display:grid;place-items:center;width:20px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--mute);cursor:pointer}
+.sbe-people-more:hover,.sbe-people-more[aria-expanded="true"]{color:var(--ink)}
 .sbe-avatar{display:inline-grid;place-items:center;flex-shrink:0;width:24px;height:24px;border:2px solid #fff;border-radius:50%;background:var(--c,#8a8a8a);color:#fff;font:600 10px/1 system-ui,-apple-system,sans-serif;letter-spacing:.02em}
 .sbe-avatar.more{background:#e7e5df;color:var(--ink)}
 .sbe-people-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:60;display:flex;flex-direction:column;gap:4px;width:300px;max-height:60vh;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 12px 32px rgba(0,0,0,.14)}

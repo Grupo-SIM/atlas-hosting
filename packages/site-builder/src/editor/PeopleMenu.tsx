@@ -35,10 +35,10 @@ function Avatar({ person }: { person: PeerInfo }) {
 }
 
 /**
- * Quem está neste editor agora (como no Figma): as bolinhas na barra de cima e, ao clicar, a lista com a página, o
- * aparelho e o item de cada um. "Ir até" leva a tela até a pessoa uma vez; "Seguir" faz a tela acompanhar a dela
- * (página, aparelho e rolagem) até você mexer na tela ou apertar Esc. Só aparece com os cursores ao vivo ligados e
- * mais alguém no editor.
+ * Quem está neste editor agora (como no Figma): as bolinhas na barra de cima — clicar numa segue a pessoa (a tela
+ * acompanha a dela: página, aparelho e rolagem, até você mexer na tela, apertar Esc ou clicar de novo) — e, na
+ * setinha, a lista com a página, o aparelho e o item de cada um, com "Ir até" (leva a tela até a pessoa uma vez) e
+ * "Seguir". Só aparece com os cursores ao vivo ligados e mais alguém no editor.
  */
 export function PeopleMenu({
   following,
@@ -74,32 +74,68 @@ export function PeopleMenu({
   if (!people.length) return null;
   const leader = people.find(p => p.id === following);
   const shown = people.slice(0, 3);
+  const toggle = () => setOpen(o => !o);
   return (
     <div className="sbe-people" ref={ref}>
-      <button
-        aria-expanded={open}
+      <div
         className={open ? "sbe-people-btn on" : "sbe-people-btn"}
-        onClick={() => setOpen(o => !o)}
         style={leader ? ({ "--c": leader.color } as CSSProperties) : undefined}
-        title={
-          leader
-            ? `Seguindo ${leader.name}`
-            : `${people.length} ${people.length === 1 ? "pessoa" : "pessoas"} no editor agora`
-        }
-        type="button"
       >
         {leader ? <Icon name="eye" size={13} /> : null}
         <span className="sbe-avatars">
-          {shown.map(p => (
-            <Avatar key={p.id} person={p} />
-          ))}
+          {/* Como no Figma: clicar na bolinha segue a pessoa (a tela vai até ela e acompanha); de novo, para. */}
+          {shown.map(p => {
+            const on = p.id === following;
+            return (
+              <button
+                aria-label={
+                  on ? `Parar de seguir ${p.name}` : `Seguir ${p.name}`
+                }
+                aria-pressed={on}
+                className={on ? "sbe-avatar-btn on" : "sbe-avatar-btn"}
+                key={p.id}
+                onClick={() => {
+                  setOpen(false);
+                  if (on) onFollow(null);
+                  else if (p.path) onFollow(p.id);
+                  else setOpen(true);
+                }}
+                style={{ "--c": p.color } as CSSProperties}
+                title={
+                  on
+                    ? `Seguindo ${p.name} — clique para parar`
+                    : `${p.name}: clique para seguir (sua tela vai até onde ${p.name} está e acompanha)`
+                }
+                type="button"
+              >
+                <Avatar person={p} />
+              </button>
+            );
+          })}
           {people.length > shown.length ? (
-            <span className="sbe-avatar more">
-              +{people.length - shown.length}
-            </span>
+            <button
+              className="sbe-avatar-btn"
+              onClick={toggle}
+              title="Ver todos no editor"
+              type="button"
+            >
+              <span className="sbe-avatar more">
+                +{people.length - shown.length}
+              </span>
+            </button>
           ) : null}
         </span>
-      </button>
+        <button
+          aria-expanded={open}
+          aria-label="Quem está no editor"
+          className="sbe-people-more"
+          onClick={toggle}
+          title={`${people.length} ${people.length === 1 ? "pessoa" : "pessoas"} no editor agora`}
+          type="button"
+        >
+          <Icon name="chevron-down" size={12} />
+        </button>
+      </div>
       {open ? (
         <div className="sbe-people-pop">
           <b>No editor agora</b>
