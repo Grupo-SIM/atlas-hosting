@@ -1,3 +1,4 @@
+import { postLead, withPostLead } from "../blocks/post-lead.js";
 import type { FieldDef } from "../blocks/types.js";
 import type { Post, Site } from "../model/index.js";
 import { type FocusHint, matchItem } from "./Inspector.js";
@@ -392,6 +393,20 @@ export function inlineTarget(input: {
         kind: "post",
         patch: { excerpt: line },
         what: "Resumo",
+      };
+  }
+  // Subtítulo do post aberto que o "Conteúdo do post" mostra antes da foto (fora do bloco do texto): grava no
+  // parágrafo dele, no começo do texto do post.
+  const lead = input.currentPost ? postLead(input.currentPost) : null;
+  if (input.currentPost && lead && shownOf(lead.lead).text === want) {
+    const next = line ? editKeepingMarks(lead.lead, oldText, newText) : "";
+    const blocks = next === null ? null : withPostLead(input.currentPost, next);
+    if (blocks)
+      return {
+        id: input.currentPost.id,
+        kind: "post",
+        patch: { blocks },
+        what: "Subtítulo",
       };
   }
   if (item.category && norm(item.category.name) === want)

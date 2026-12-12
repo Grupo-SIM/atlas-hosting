@@ -93,6 +93,7 @@ import { pagatgBlocks } from "./pagatg.js";
 import { patrimonialBlocks } from "./patrimonial.js";
 import { portalHubBlocks } from "./portal-hub.js";
 import { contentShowsCover, showPostCover } from "./post-cover.js";
+import { postLead } from "./post-lead.js";
 import { pousadaBlocks } from "./pousada.js";
 import { presetsBlocks } from "./presets.js";
 import { raizBlocks } from "./raiz.js";
@@ -810,12 +811,21 @@ function Lines({ breaks, text }: { breaks?: boolean; text: string }) {
 
 /**
  * Parágrafos e listas de um texto: linha em branco separa parágrafos; "• " vira item de lista; parágrafo que começa
- * com "## " é um título e com "### " um subtítulo (menores que o título do bloco, maiores que o texto).
+ * com "## " é um título e com "### " um subtítulo (menores que o título do bloco, maiores que o texto). `hideLead`:
+ * o subtítulo do começo está em cima da foto (ver `blocks/post-lead.ts`) e aqui fica escondido, no mesmo lugar.
  */
-function Paragraphs({ breaks, text }: { breaks?: boolean; text: string }) {
+function Paragraphs({
+  breaks,
+  hideLead,
+  text,
+}: {
+  breaks?: boolean;
+  hideLead?: boolean;
+  text: string;
+}) {
   return (
     <>
-      {groupBullets(text.split(/\n{2,}/)).map(part =>
+      {groupBullets(text.split(/\n{2,}/)).map((part, i) =>
         Array.isArray(part) ? (
           <ul className="sb-list" key={part.join("\n")}>
             {part.map(item => (
@@ -832,7 +842,12 @@ function Paragraphs({ breaks, text }: { breaks?: boolean; text: string }) {
             src={MEDIA_LINE.exec(part.trim())?.[2] ?? ""}
           />
         ) : part.startsWith("### ") ? (
-          <h4 className="sb-text-sub" key={part}>
+          <h4
+            className={
+              hideLead && i === 0 ? "sb-text-sub sb-lead-moved" : "sb-text-sub"
+            }
+            key={part}
+          >
             <Inline text={part.slice(4).trim()} />
           </h4>
         ) : part.startsWith("## ") ? (
@@ -888,6 +903,8 @@ const text = defineBlock(
     inTextAds: z.array(inTextAdSchema).optional().catch(undefined),
     /** O rótulo desses anúncios (o do `Conteúdo do post`). */
     inTextLabel: z.string().optional().catch(undefined),
+    /** O subtítulo do começo está em cima da foto do post (só o `Conteúdo do post` preenche; não se grava). */
+    leadMoved: z.boolean().optional().catch(undefined),
     text: str("Escreva seu texto aqui."),
   }),
   {
@@ -906,7 +923,7 @@ const text = defineBlock(
       if (!ads.length)
         return (
           <div className="sb-container sb-text">
-            <Paragraphs text={p.text} />
+            <Paragraphs hideLead={p.leadMoved} text={p.text} />
           </div>
         );
       // Texto do post com anúncio no meio: o texto em pedaços, com o anúncio depois do parágrafo de cada um.
@@ -914,12 +931,12 @@ const text = defineBlock(
       let from = 0;
       return (
         <div className="sb-container sb-text">
-          {ads.map(ad => {
+          {ads.map((ad, i) => {
             const chunk = paras.slice(from, ad.after + 1).join("\n\n");
             from = ad.after + 1;
             return (
               <Fragment key={ad.offset}>
-                <Paragraphs text={chunk} />
+                <Paragraphs hideLead={p.leadMoved && i === 0} text={chunk} />
                 <InTextAd ctx={ctx} label={p.inTextLabel} offset={ad.offset} />
               </Fragment>
             );
@@ -950,6 +967,8 @@ const POST_RATIOS = [
 const postItem = defineBlock(
   z.object({
     description: str(),
+    /** O subtítulo do começo está em cima da foto do post (só o `Conteúdo do post` preenche; não se grava). */
+    leadMoved: z.boolean().optional().catch(undefined),
     media: str(),
     mediaRatio: z.coerce.number().min(0).max(4).default(0).catch(0),
     mediaWidth: z.coerce.number().min(10).max(100).default(100).catch(100),
@@ -1019,7 +1038,7 @@ const postItem = defineBlock(
         ) : null}
         {p.description ? (
           <div className="sb-container sb-text">
-            <Paragraphs breaks text={p.description} />
+            <Paragraphs breaks hideLead={p.leadMoved} text={p.description} />
           </div>
         ) : null}
       </div>
@@ -3149,6 +3168,12 @@ const postContent = defineBlock(
      * post já mostra ou o post começa com um vídeo (a capa é a miniatura dele); ver `blocks/post-cover.ts`.
      */
     metaCover: z.enum(["auto", "yes", "no"]).default("auto").catch("auto"),
+    /**
+     * Ordem do topo do post quando o texto começa com um subtítulo ("### …"): `cover` = foto, depois o subtítulo (o
+     * texto como está); `lead` = o subtítulo aparece antes da foto de capa (Título → Subtítulo → Foto → Texto). Post
+     * sem foto no topo fica como está (o subtítulo já é o começo). Ver `blocks/post-lead.ts`.
+     */
+    order: z.enum(["cover", "lead"]).default("cover").catch("cover"),
     showMeta: z.enum(["yes", "no"]).default("no"),
   }),
   {
@@ -3165,6 +3190,15 @@ const postContent = defineBlock(
         kind: "select",
         label: "Imagem de capa no topo do post",
         options: SHOW_OPTIONS,
+      },
+      {
+        key: "order",
+        kind: "select",
+        label: "Ordem da foto e do subtítulo",
+        options: [
+          { label: "Foto, depois o subtítulo", value: "cover" },
+          { label: "Subtítulo, depois a foto", value: "lead" },
+        ],
       },
       // Quantos anúncios e onde: no modal Anúncios → Dentro dos posts (todos os posts ou posts escolhidos).
       {
@@ -3207,6 +3241,27 @@ const postContent = defineBlock(
           : b;
       };
       const cover = contentShowsCover(ctx.site, post, p.metaCover);
+      // "Subtítulo, depois a foto": o subtítulo do começo do texto aparece em cima da foto. Entra no fim do quadro da
+      // capa (o CSS o desenha em cima) e fica escondido no texto: nenhum item muda de posição no bloco, e os estilos
+      // de item do editor continuam nos mesmos elementos. Ver `blocks/post-lead.ts`.
+      const lead =
+        p.order === "lead" &&
+        cover &&
+        (p.showMeta !== "yes" || showPostCover(post))
+          ? postLead(post)
+          : null;
+      const leadBox = lead ? (
+        <div className="sb-container sb-text sb-post-lead">
+          <Paragraphs breaks={lead.breaks} text={lead.lead} />
+        </div>
+      ) : null;
+      const metaClass = lead ? "sb-post-meta sb-lead-up" : "sb-post-meta";
+      const shown = (b: Block, i: number): Block => {
+        const out = withAds(b, i);
+        return i === 0 && lead
+          ? { ...out, props: { ...out.props, leadMoved: true } }
+          : out;
+      };
       return (
         <div
           className="sb-post-content"
@@ -3214,13 +3269,15 @@ const postContent = defineBlock(
           data-align={post?.textAlign ?? "justify"}
         >
           {p.showMeta === "yes" ? (
-            <div className="sb-post-meta">
+            <div className={metaClass}>
               <PostMeta cover={cover} ctx={ctx} />
+              {leadBox}
             </div>
           ) : cover && post ? (
             // Sem categoria e data, a capa vem sozinha no topo.
-            <div className="sb-post-meta">
+            <div className={metaClass}>
               <Img alt={post.title} src={post.coverImage} />
+              {leadBox}
             </div>
           ) : null}
           {post && rule.side && adsEnabled(ctx) && has("postSide") ? (
@@ -3242,7 +3299,7 @@ const postContent = defineBlock(
             );
             return (
               <Fragment key={b.id}>
-                {ctx.renderBlocks([withAds(b, i)])}
+                {ctx.renderBlocks([shown(b, i)])}
                 {after >= 0 ? (
                   <InTextAd ctx={ctx} label={p.adLabel} offset={after} />
                 ) : null}
