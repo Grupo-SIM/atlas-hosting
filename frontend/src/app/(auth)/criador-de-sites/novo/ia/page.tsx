@@ -57,6 +57,8 @@ export default async function CreateWithAiPage({
     <AiSiteCreator
       credits={access.credits}
       initialSite={site.content}
+      // O formulário do nome e o chat são o mesmo componente: sem a chave, o estado "sem site" sobrevive à troca de URL.
+      key={site.id}
       siteId={site.id}
       topups={config.topups}
     />

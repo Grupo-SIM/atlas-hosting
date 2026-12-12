@@ -178,9 +178,13 @@ export default function AiSiteCreator({
     if (!name.trim() || busy) return;
     setBusy(true);
     const result = await createAiSite(name.trim());
-    if (!result.ok) toast.error(result.error);
-    else router.replace(`/criador-de-sites/novo/ia?siteId=${result.siteId}`);
-    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      setBusy(false);
+      return;
+    }
+    // Continua ocupado até o chat abrir: outro clique criaria mais um projeto.
+    router.replace(`/criador-de-sites/novo/ia?siteId=${result.siteId}`);
   };
 
   const save = (content: Site) =>
