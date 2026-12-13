@@ -346,6 +346,11 @@ export default function AiSiteCreator({
     );
   }
 
+  /** Página ainda vazia: o espaço fica sem nada (nem folha, nem controles) até a IA criar a primeira seção. */
+  const created =
+    site.header.length > 0 ||
+    site.footer.length > 0 ||
+    site.pages.some(page => page.slug === "" && page.blocks.length > 0);
   const devW = DEVICES.find(d => d.id === device)?.width ?? 1280;
   const fit = availW ? Math.max(0.1, Math.min(1, (availW - 48) / devW)) : 1;
   const zoom = userZoom ?? fit;
@@ -594,7 +599,9 @@ export default function AiSiteCreator({
         <section
           className={`${view === "preview" ? "flex" : "hidden"} relative min-w-0 flex-1 flex-col lg:flex`}
         >
-          <div className="relative z-[1] flex shrink-0 justify-center pt-3.5 pb-2">
+          <div
+            className={`${created ? "" : "invisible"} relative z-[1] flex shrink-0 justify-center pt-3.5 pb-2`}
+          >
             <div className="flex gap-0.5 rounded-lg border border-[#2a2a2e] bg-[#1e1e21] p-[3px]">
               {DEVICES.map(d => (
                 <button
@@ -613,18 +620,18 @@ export default function AiSiteCreator({
             </div>
           </div>
           <div
-            className="relative min-h-0 flex-1 overflow-auto px-6 pb-14"
+            className={`${created ? "overflow-auto" : "overflow-hidden"} relative min-h-0 flex-1 px-6 pb-14`}
             ref={stageRef}
           >
             <p
-              className="mx-auto mb-2 truncate text-[#8a8a90] text-xs"
+              className={`${created ? "" : "invisible"} mx-auto mb-2 truncate text-[#8a8a90] text-xs`}
               style={{ width: Math.min(devW * zoom, availW || devW) }}
             >
               {site.name} — Página inicial
             </p>
             <div className="relative mx-auto" style={{ width: devW * zoom }}>
               <div
-                className="overflow-clip rounded-lg border border-[#2a2a2e]"
+                className={`${created ? "opacity-100" : "invisible opacity-0"} overflow-clip rounded-lg border border-[#2a2a2e] transition-opacity duration-500 motion-reduce:transition-none`}
                 ref={frameRef}
                 style={
                   {
@@ -633,7 +640,7 @@ export default function AiSiteCreator({
                     containerName: "sbf",
                     containerType: "inline-size",
                     isolation: "isolate",
-                    // Página ainda vazia: sobra papel em branco para os cursores trabalharem.
+                    // Página ainda vazia: a folha não aparece, mas guarda o espaço onde os cursores passeiam.
                     minHeight: 480 / zoom,
                     width: devW,
                     zoom,
@@ -650,7 +657,9 @@ export default function AiSiteCreator({
               />
             </div>
           </div>
-          <div className="absolute right-3.5 bottom-3.5 z-[1] flex h-7 items-center gap-0.5 rounded-[7px] border border-[#2a2a2e] bg-[#1e1e21] px-1 text-[#a1a1a7] text-[11.5px]">
+          <div
+            className={`${created ? "flex" : "hidden"} absolute right-3.5 bottom-3.5 z-[1] h-7 items-center gap-0.5 rounded-[7px] border border-[#2a2a2e] bg-[#1e1e21] px-1 text-[#a1a1a7] text-[11.5px]`}
+          >
             <button
               aria-label="Diminuir zoom"
               className="px-1.5 hover:text-[#ededed]"
