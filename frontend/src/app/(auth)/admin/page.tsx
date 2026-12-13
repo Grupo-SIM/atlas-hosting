@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AdminQuickActions } from "@/components/dashboard/AdminQuickActions";
-import { getUser } from "@/lib/auth";
+import { getRealUser, getUser } from "@/lib/auth";
 import { hasAnyAdminArea, viewableAdminAreas } from "@/lib/permissions/access";
+import { isMasterAdmin } from "@/lib/permissions/master";
 
 export const metadata: Metadata = { title: "Administração — Atlas Hosting" };
 
@@ -29,7 +30,10 @@ export default async function AdminDashboardPage() {
         </div>
       </div>
 
-      <AdminQuickActions allowed={allowed} />
+      <AdminQuickActions
+        allowed={allowed}
+        master={isMasterAdmin(await getRealUser())}
+      />
     </div>
   );
 }

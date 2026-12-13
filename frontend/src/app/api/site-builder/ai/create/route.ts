@@ -23,7 +23,6 @@ import {
   refundCredits,
 } from "@/lib/site-builder/ai/credits";
 import { getAiBuilderUser } from "@/lib/site-builder/ai/gate";
-import { creditsLabel } from "@/lib/site-builder/ai/pricing";
 import {
   aiModel,
   type ProviderMessage,
@@ -121,7 +120,7 @@ export async function POST(request: Request) {
     return Response.json(
       {
         credits: reservation.balance,
-        error: `Este pedido precisa de aproximadamente ${creditsLabel(estimatedCost)}, e você tem ${creditsLabel(reservation.balance)}.`,
+        error: "Você está sem créditos.",
         topup: true,
       },
       { status: 402 }

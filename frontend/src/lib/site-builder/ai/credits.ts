@@ -86,6 +86,7 @@ export async function grantCredits(input: {
   creditType: "monthly" | "topup" | "refund";
   credits: number;
   expiresAt: Date;
+  metadata?: Record<string, unknown>;
   sourceReference: string;
   userId: string;
 }) {
@@ -107,7 +108,7 @@ export async function grantCredits(input: {
       .insert(pgAiBuilderCreditLedger)
       .values({
         deltaUnits: creditUnits,
-        metadata: { creditType: input.creditType },
+        metadata: { ...input.metadata, creditType: input.creditType },
         reason: "grant",
         requestId: `grant:${input.sourceReference}`,
         userId: input.userId,

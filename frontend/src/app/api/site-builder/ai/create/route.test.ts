@@ -215,7 +215,10 @@ test("sem saldo para a reserva, responde 402 em JSON sem chamar a IA", async () 
   reserveOk = false;
   const response = await POST(request());
   expect(response.status).toBe(402);
-  expect((await response.json()).topup).toBe(true);
+  expect(await response.json()).toMatchObject({
+    error: "Você está sem créditos.",
+    topup: true,
+  });
 });
 
 test("no plano Free o limite é só o saldo do próprio usuário", async () => {

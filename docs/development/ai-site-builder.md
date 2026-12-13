@@ -57,6 +57,10 @@ O saldo é consumido pelos lotes que vencem primeiro, com os lotes travados (`FO
 
 O limite do Free é por usuário: cada um tem a própria cota diária (`ATLAS_CREDITS_FREE_DAILY`) e o próprio teto mensal (`ATLAS_CREDITS_FREE_MONTHLY_MAX`). Não há teto somado entre usuários.
 
+### Créditos dados pelo admin
+
+Em **Área administrativa → Créditos da Atlas IA** (`/admin/creditos-ia`), o admin master coloca créditos na conta de qualquer usuário. É um lote `topup` com a validade dos pacotes extras (`ATLAS_CREDITS_TOPUP_VALIDITY_MONTHS`) e `source_reference` `admin:<uuid>`, o que impede crédito em dobro por clique repetido; quem deu fica em `metadata.adminId` do histórico. Ter créditos não libera o criador: o acesso continua em `canUseAiBuilder`.
+
 ## Só landing page, escrita do zero
 
 A Atlas IA deste fluxo cria **somente landing pages**: uma página, sem banco de dados nem armazenamento de informações. Ela não usa blocos nem templates: cada seção é um bloco `aiSection` (`packages/site-builder/src/blocks/ai-section.tsx`) com o HTML e o CSS que ela escreveu. As regras estão em `packages/site-builder/src/ai/landing.ts` e valem nas ferramentas (`LANDING_TOOLS`/`runLandingTool`), não só no prompt.

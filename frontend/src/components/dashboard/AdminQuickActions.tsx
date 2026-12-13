@@ -1,4 +1,12 @@
-import { Crown, Globe, History, Server, Ticket, Users } from "lucide-react";
+import {
+  Crown,
+  Globe,
+  History,
+  Server,
+  Sparkles,
+  Ticket,
+  Users,
+} from "lucide-react";
 import { MotionDiv } from "./MotionDiv";
 import {
   containerVariants,
@@ -12,9 +20,12 @@ import {
  */
 export function AdminQuickActions({
   allowed = "all",
+  master = false,
 }: {
   /** Áreas que aparecem como card; "all" = todas (admin completo). */
   allowed?: "all" | string[];
+  /** Admin master: vê também os créditos da Atlas IA. */
+  master?: boolean;
 }) {
   const show = (area: string) => allowed === "all" || allowed.includes(area);
   // Histórico dos posts: só admin completo (mostra conteúdo e e-mails de todos os sites).
@@ -27,9 +38,8 @@ export function AdminQuickActions({
       "admin_vps_plans",
       "admin_exclusivity",
     ].some(show);
-  const clients = ["admin_users", "admin_affiliates", "admin_vouchers"].some(
-    show
-  );
+  const clients =
+    master || ["admin_users", "admin_affiliates", "admin_vouchers"].some(show);
   return (
     <MotionDiv
       animate="visible"
@@ -147,6 +157,17 @@ export function AdminQuickActions({
                 pattern="waves"
                 subtitle="Crie e gerencie vouchers de desconto"
                 title="Vouchers"
+              />
+            )}
+
+            {master && (
+              <QuickActionCard
+                gradient="from-zinc-500 to-zinc-700"
+                href="/admin/creditos-ia"
+                Icon={Sparkles}
+                pattern="dots"
+                subtitle="Coloque créditos na conta de um usuário"
+                title="Créditos da Atlas IA"
               />
             )}
           </div>
