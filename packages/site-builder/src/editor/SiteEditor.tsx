@@ -499,9 +499,12 @@ const isEmptyImage = (el: Element | null | undefined): el is HTMLElement =>
   el.classList.contains("sb-img-empty") &&
   Boolean(el.closest(".sb-image"));
 
-/** Largura em % do espaço do elemento (0,1 de precisão; nunca passa de 100). */
-const resizeWidth = (w: number, maxW: number): number =>
-  maxW > 0 ? Math.min(100, Math.round((w / maxW) * 1000) / 10) : 100;
+/**
+ * Largura em % do espaço do elemento (0,1 de precisão). Não passa de `cap` (100 = o espaço todo); as alças de texto e
+ * caixas deixam passar disso (mais largo que a coluna, até a largura da página).
+ */
+const resizeWidth = (w: number, maxW: number, cap = 100): number =>
+  maxW > 0 ? Math.min(cap, Math.round((w / maxW) * 1000) / 10) : 100;
 
 /** Proporção largura ÷ altura do corte, entre 0,1 e 10 (logos largos passam de 4:1). */
 const resizeRatio = (w: number, h: number): number =>
@@ -3363,23 +3366,54 @@ export function SiteEditor({
     const saved = block.elStyles?.[path];
     const base = parseTranslate(saved?.translate);
     // Valores do `style` de antes (alguns itens têm largura escrita pelo próprio bloco): voltam iguais ao soltar.
-    const before = ["width", "min-height", "translate", "display", "zoom"].map(
-      prop => ({
-        prio: el.style.getPropertyPriority(prop),
-        prop,
-        value: el.style.getPropertyValue(prop),
-      })
-    );
+    const before = [
+      "width",
+      "max-width",
+      "min-height",
+      "translate",
+      "display",
+      "zoom",
+    ].map(prop => ({
+      prio: el.style.getPropertyPriority(prop),
+      prop,
+      value: el.style.getPropertyValue(prop),
+    }));
     if (inline) el.style.setProperty("display", "inline-block", "important");
     const { factor, fixed, shifts } = resizeSide(anchorOf(el, true), side);
     const pctBase = percentBase(el, zoom);
-    const maxW = pctBase ?? node.getBoundingClientRect().width / zoom;
-    if (maxW <= 0) {
+    const blockW = node.getBoundingClientRect().width / zoom;
+    // Os lados não param na coluna do item: o texto pode ficar mais largo que ela, até a borda da página do lado
+    // para onde ele cresce (centralizado cresce para os dois lados). No celular e no tablet estreito ele volta a
+    // caber na tela (`wideWidthCss`).
+    const page = node
+      .closest<HTMLElement>(".sbe-frame")
+      ?.getBoundingClientRect();
+    const rr = el.getBoundingClientRect();
+    const mid = rr.left + rr.width / 2;
+    // Centralizado: até a largura da página, e ao bater numa borda ele anda para o outro lado (`push`).
+    const room = page
+      ? (fixed === "left"
+          ? page.right - rr.left
+          : fixed === "right"
+            ? rr.right - page.left
+            : page.width) / zoom
+      : 0;
+    const maxW = Math.max(pctBase ?? blockW, room, rr.width / zoom);
+    /** Centralizado e mais largo que o espaço até uma borda da página: quanto ele anda para dentro (px do site). */
+    const push = (wv: number) => {
+      if (fixed !== "center" || !page) return 0;
+      const half = (wv * zoom) / 2;
+      if (mid - half < page.left) return (page.left - (mid - half)) / zoom;
+      if (mid + half > page.right) return (page.right - (mid + half)) / zoom;
+      return 0;
+    };
+    if (!((pctBase ?? blockW) > 0 && maxW > 0)) {
       for (const { prio, prop, value } of before)
         if (value) el.style.setProperty(prop, value, prio);
         else el.style.removeProperty(prop);
       return;
     }
+    const pctCap = pctBase ? Math.ceil((maxW / pctBase) * 100) : 100;
     // Medidas na tela (px do site, já com o zoom do próprio item); px gravados valem multiplicados por ele (`z0`).
     const z0 = ownZoom(el);
     const r0 = el.getBoundingClientRect();
@@ -3394,16 +3428,24 @@ export function SiteEditor({
     let moved = false;
     /** Largura gravada para aparecer com `wv` px na tela, com o zoom `zz` do item. */
     const widthOf = (wv: number, zz: number) =>
-      pctBase ? `${resizeWidth(wv, pctBase)}%` : `${Math.round(wv / zz)}px`;
+      pctBase
+        ? `${resizeWidth(wv, pctBase, pctCap)}%`
+        : `${Math.round(wv / zz)}px`;
     /** Deslocamento gravado (px do item, multiplicados pelo zoom dele) para a base ficar no lugar. */
     const shift = (zz: number) => ({
       x: Math.round(
-        (base.x * z0 - (shifts && horizontal ? side * -1 * (w - w0) : 0)) / zz
+        (base.x * z0 -
+          (shifts && horizontal ? side * -1 * (w - w0) : 0) +
+          (horizontal ? push(w) : 0)) /
+          zz
       ),
       y: Math.round((base.y * z0 - (fromTop ? h - h0 : 0)) / zz),
     });
     const moves =
-      fromTop || (shifts && horizontal) || (scale && (base.x || base.y));
+      fromTop ||
+      (shifts && horizontal) ||
+      (scale && (base.x || base.y)) ||
+      (horizontal && fixed === "center" && Boolean(page));
     el.dataset.liveSize = "1";
     shapeDrag.current = true;
     const move = (ev: globalThis.PointerEvent) => {
@@ -3427,6 +3469,7 @@ export function SiteEditor({
           el.style.setProperty("zoom", String(z), "important");
         }
         el.style.setProperty("width", widthOf(w, z), "important");
+        if (pctBase) el.style.setProperty("max-width", "none", "important");
       }
       if (vertical) {
         const dy = (ev.clientY - start.y) / zoom;
@@ -3476,10 +3519,18 @@ export function SiteEditor({
       const patch: Record<string, string | number | undefined> = {};
       if (horizontal) {
         const value = widthOf(w, z);
+        const pct = pctBase ? resizeWidth(w, pctBase, pctCap) : 0;
         patch.width =
-          pctBase && resizeWidth(w, pctBase) >= 99.5 && !scale
-            ? undefined
-            : value;
+          pctBase && pct >= 99.5 && pct <= 100.5 && !scale ? undefined : value;
+        // Com largura gravada, o `max-width` do template (a coluna, o "12ch" de um título) não segura mais o texto;
+        // voltando ao tamanho do espaço, o "none" que as alças puseram sai.
+        if (pctBase)
+          patch.maxWidth =
+            patch.width === undefined
+              ? saved?.maxWidth === "none"
+                ? undefined
+                : saved?.maxWidth
+              : "none";
       }
       if (scale) {
         const zr = Math.round(z * 1000) / 1000;
@@ -5731,10 +5782,8 @@ export function SiteEditor({
       clickAd(adEl);
       return;
     }
-    // Clicar num texto já deixa escrever ali, com o cursor onde o clique caiu.
-    if (block && !more && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
-      startInlineEdit(e, block, { caret: true, notify: false });
-    }
+    // Um clique só seleciona o item (tamanho, cores, letra, alças); escrever no texto é com dois cliques
+    // (`onCanvasDoubleClick`).
   };
 
   const showGuides = (gx?: number, gy?: number) => {
@@ -7025,8 +7074,9 @@ export function SiteEditor({
     const target = e.target as HTMLElement;
     const block = target.closest<HTMLElement>("[data-block-id]");
     const el = block ? imageAt(block, e.clientX, e.clientY) : null;
+    // Dois cliques num texto: escreve ali, com o cursor onde o clique caiu (para acrescentar ou apagar).
     if (block && !el && !target.closest("img")) {
-      startInlineEdit(e, block, { caret: false, notify: true });
+      startInlineEdit(e, block, { caret: true, notify: true });
       return;
     }
     if (!(block?.dataset.blockId && el)) return;
