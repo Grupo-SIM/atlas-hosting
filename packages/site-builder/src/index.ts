@@ -8,6 +8,7 @@ export {
   EDITOR_GUIDE,
   isLandingBlock,
   LANDING_RULES,
+  LANDING_TEMPLATE_ID,
   LANDING_TOOLS,
   landingSite,
   runAiTool,

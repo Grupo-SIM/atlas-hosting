@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { listBlockDefinitions } from "../blocks/registry.js";
 import { insertBlockAt } from "../editor/tree.js";
 import { siteSchema } from "../model/schema.js";
-import { atlasHosting } from "../templates/atlas-hosting/index.js";
 import {
   isLandingBlock,
   LANDING_TOOLS,
@@ -10,12 +9,16 @@ import {
   runLandingTool,
 } from "./landing.js";
 
-const site = landingSite(atlasHosting.site);
+const site = landingSite("Studio Aurora");
 const home = { end: true, root: "page:page-home" } as const;
 
-test("o ponto de partida tem só a página inicial e a 404, e é um site válido", () => {
+test("o ponto de partida é uma página vazia e a 404, sem nada de template", () => {
   expect(site.pages.map(p => p.slug)).toEqual(["", "404"]);
   expect(siteSchema.safeParse(site).success).toBe(true);
+  expect(site.name).toBe("Studio Aurora");
+  expect(site.pages[0].blocks).toEqual([]);
+  expect(site.theme.variant).toBeUndefined();
+  expect(JSON.stringify(site).toLowerCase()).not.toContain("atlas");
 });
 
 test("a IA não recebe nem executa ferramentas de página, post ou categoria", () => {
@@ -97,4 +100,16 @@ test("bloco comum de landing page entra normalmente", () => {
     tipo: "hero",
   });
   expect(out.change).toContain("Hero");
+});
+
+test("a 404 do projeto em branco mostra o próprio texto, não o de exemplo do bloco", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { SiteRenderer } = await import("../index.js");
+  const { createElement } = await import("react");
+  const html = renderToStaticMarkup(
+    createElement(SiteRenderer, { path: "/nao-existe", site })
+  );
+  expect(html).toContain("Página não encontrada");
+  expect(html).toContain("Voltar para o início");
+  expect(html).not.toContain("Ver exemplos");
 });

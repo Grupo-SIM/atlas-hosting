@@ -59,7 +59,7 @@ O limite do Free é por usuário: cada um tem a própria cota diária (`ATLAS_CR
 
 ## Só landing page
 
-A Atlas IA deste fluxo cria **somente landing pages**: uma página, sem banco de dados nem armazenamento de informações. A regra está em `packages/site-builder/src/ai/landing.ts` e vale em dois lugares: no prompt (`LANDING_RULES`) e nas ferramentas (`LANDING_TOOLS`/`runLandingTool`), que recusam páginas extras, posts, categorias, blocos com formulário (campo `action`/`actionUrl`), blocos de blog/notícias e site incorporado. Um bloco novo com esses campos ou grupos já nasce proibido. O projeto começa com `landingSite` (só a página inicial e a 404 do template, sem cabeçalho e rodapé). O editor manual e o chat de dentro do editor não têm esse limite.
+A Atlas IA deste fluxo cria **somente landing pages**: uma página, sem banco de dados nem armazenamento de informações. A regra está em `packages/site-builder/src/ai/landing.ts` e vale em dois lugares: no prompt (`LANDING_RULES`) e nas ferramentas (`LANDING_TOOLS`/`runLandingTool`), que recusam páginas extras, posts, categorias, blocos com formulário (campo `action`/`actionUrl`), blocos de blog/notícias e site incorporado. Um bloco novo com esses campos ou grupos já nasce proibido. O projeto começa em branco (`landingSite`): página inicial vazia, 404 pronta e tema neutro sem `variant`, com `templateId` próprio (`LANDING_TEMPLATE_ID`, "atlas-ia"), que não está na galeria. Com isso, a exclusividade de um template não afeta esses sites. O editor manual e o chat de dentro do editor não têm esse limite.
 
 ## Chat
 

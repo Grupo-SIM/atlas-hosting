@@ -107,20 +107,60 @@ export function runLandingTool(
   return runAiTool(site, name, input);
 }
 
+/** `templateId` dos sites do "Criar com Atlas IA": não vêm de nenhum template da galeria. */
+export const LANDING_TEMPLATE_ID = "atlas-ia";
+
 /**
- * Ponto de partida da landing page a partir de um template: só a página inicial (e a 404), sem posts, categorias nem
- * menu. Cabeçalho e rodapé saem porque os do template levam a páginas que não existem mais.
+ * Ponto de partida da landing page: página inicial vazia e tema neutro (papel branco, sem `variant`), para a IA montar
+ * tudo do zero. A 404 já vem pronta, com blocos que seguem as cores que a IA escolher.
  */
-export function landingSite(site: Site): Site {
+export function landingSite(name: string): Site {
   return {
-    ...site,
     categories: [],
     categoryLayout: [],
     footer: [],
     header: [],
     menu: [],
-    pages: site.pages.filter(page => page.slug === "" || page.slug === "404"),
+    name,
+    pages: [
+      {
+        blocks: [],
+        id: "page-home",
+        slug: "",
+        status: "published",
+        title: "Página inicial",
+      },
+      {
+        blocks: [
+          {
+            id: "nf-hero",
+            props: {
+              buttonLabel: "Voltar para o início",
+              buttonUrl: "/",
+              description: "O endereço acessado não existe ou foi removido.",
+              eyebrow: "",
+              heading: "Página não encontrada",
+              secondaryLabel: "",
+            },
+            type: "kitHeroSpotlight",
+          },
+        ],
+        id: "page-404",
+        slug: "404",
+        status: "published",
+        title: "Página não encontrada",
+      },
+    ],
     postLayout: [],
     posts: [],
+    theme: {
+      accent: "#2563eb",
+      bg: "#ffffff",
+      card: "#f4f4f5",
+      fg: "#18181b",
+      fontBody: "'Inter', sans-serif",
+      fontHeading: "'Inter', sans-serif",
+      muted: "#52525b",
+    },
   };
 }

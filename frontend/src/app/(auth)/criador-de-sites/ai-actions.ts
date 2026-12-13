@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { landingSite } from "@repo/site-builder";
+import { LANDING_TEMPLATE_ID, landingSite } from "@repo/site-builder";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
@@ -28,7 +28,7 @@ import {
   workerStartLogin,
   workerStatus,
 } from "@/lib/site-builder/ai/worker";
-import { createSite } from "./actions";
+import { isSubaccount } from "@/lib/site-builder/members";
 
 /** Estado da conexão Claude do usuário (assinatura dele, guardada no claude-worker). */
 export type AiStatusResult =
@@ -129,20 +129,28 @@ export async function createAiSite(name: string) {
       ok: false as const,
     };
   }
-  const created = await createSite({ name, templateId: "atlas-hosting" });
-  if (!created.ok) return created;
-  // Esta IA só faz landing page: o projeto começa com uma página, e não com o site inteiro do template.
-  const own = and(
-    eq(pgBuilderSite.id, created.siteId),
-    eq(pgBuilderSite.userId, user.id)
-  );
-  const site = await db.query.pgBuilderSite.findFirst({ where: own });
-  if (site)
-    await db
-      .update(pgBuilderSite)
-      .set({ content: landingSite(site.content) })
-      .where(own);
-  return created;
+  if (await isSubaccount(user.id))
+    return { error: FORBIDDEN_MESSAGE, ok: false as const };
+  const title = name.trim();
+  if (!title || title.length > 120)
+    return {
+      error: "Informe um nome de até 120 caracteres.",
+      ok: false as const,
+    };
+  // Começa em branco, sem template: a IA monta a página do zero.
+  const [site] = await db
+    .insert(pgBuilderSite)
+    .values({
+      content: landingSite(title),
+      name: title,
+      templateId: LANDING_TEMPLATE_ID,
+      userId: user.id,
+    })
+    .returning({ id: pgBuilderSite.id });
+  if (!site)
+    return { error: "Não foi possível criar o projeto.", ok: false as const };
+  revalidatePath("/criador-de-sites");
+  return { ok: true as const, siteId: site.id };
 }
 
 async function activeAiSubscriptionFor(userId: string) {
