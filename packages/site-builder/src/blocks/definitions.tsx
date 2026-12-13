@@ -26,6 +26,7 @@ import {
   TEXT_ACCEPTS,
   underSideFlow,
 } from "./ads.js";
+import { aiSection } from "./ai-section.js";
 import { areaflixBlocks } from "./areaflix.js";
 import { atlasBlocks } from "./atlas.js";
 import { shapeBlocks } from "./basic-shapes.js";
@@ -3589,6 +3590,7 @@ const socialIcons = defineBlock(
 );
 
 export const blockDefinitions: BlockDefinition[] = [
+  aiSection,
   socialIcons,
   header,
   footer,

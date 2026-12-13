@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
+import { AI_SECTION } from "../blocks/ai-section.js";
 import {
   getBlockDefinition,
   listBlockDefinitions,
@@ -342,7 +343,7 @@ export function LayersPanel({
                 <h4 className="sbe-h">{GROUP_LABEL[group]}</h4>
                 <div className="sbe-addgrid">
                   {listBlockDefinitions()
-                    .filter(d => d.group === group)
+                    .filter(d => d.group === group && d.type !== AI_SECTION)
                     .map(d => (
                       <button
                         draggable

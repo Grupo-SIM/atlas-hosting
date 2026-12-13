@@ -1,6 +1,5 @@
 import {
-  buildAiSystemPrompt,
-  LANDING_RULES,
+  buildLandingPrompt,
   LANDING_TOOLS,
   runLandingTool,
   type Site,
@@ -9,6 +8,11 @@ import {
 import { db } from "@/lib/db";
 import { pgAiBuilderUsage } from "@/lib/db/schema";
 import { activeAiSubscription } from "@/lib/site-builder/ai/access";
+import {
+  ownsSite,
+  saveAiMessage,
+  saveAiSite,
+} from "@/lib/site-builder/ai/chats";
 import { atlasCreditsConfigOrNull } from "@/lib/site-builder/ai/config";
 import {
   actualCreditCost,
@@ -55,7 +59,7 @@ function changedBlockId(input: unknown, result: unknown): string | undefined {
  * - `{ type: "status", text }`: o que a IA está fazendo agora;
  * - `{ type: "change", text, site, tool, blockId? }`: uma alteração aplicada (a prévia já pode mostrar; a ferramenta e
  *   o bloco dizem aos cursores da prévia onde ir);
- * - `{ type: "done", message, site, credits, chargedCredits, changes, failed }`: fim do pedido.
+ * - `{ type: "done", message, site, saved, credits, chargedCredits, changes, failed }`: fim do pedido.
  * Erros antes de começar (sem permissão, sem saldo, configuração) voltam como JSON comum com status HTTP.
  */
 export async function POST(request: Request) {
@@ -75,9 +79,9 @@ export async function POST(request: Request) {
     );
   }
   const body = (await request.json().catch(() => null)) as {
-    context?: { currentTitle?: string };
     messages?: unknown;
     site?: unknown;
+    siteId?: unknown;
   } | null;
   const parsed = siteSchema.safeParse(body?.site);
   const messages = Array.isArray(body?.messages)
@@ -96,6 +100,10 @@ export async function POST(request: Request) {
     : [];
   if (!parsed.success || !messages.length || messages.at(-1)?.role !== "user")
     return Response.json({ error: "Pedido inválido." }, { status: 400 });
+
+  const siteId = await ownsSite(user.id, body?.siteId);
+  if (!siteId)
+    return Response.json({ error: "Projeto não encontrado." }, { status: 404 });
 
   const plan = subscription.plan;
 
@@ -120,6 +128,10 @@ export async function POST(request: Request) {
     );
   }
   const reserved = reservation.charged;
+  await saveAiMessage(siteId, {
+    content: messages.at(-1)?.content ?? "",
+    role: "user",
+  });
   const refundExpiry =
     reservation.latestExpiry ??
     addMonths(new Date(), config.planValidityMonths);
@@ -152,7 +164,12 @@ export async function POST(request: Request) {
       let failure: string | undefined;
       const startedAt = Date.now();
       // Igual em todas as rodadas: mudar o texto a cada rodada quebraria o cache de prompt.
-      const system = `${buildAiSystemPrompt({ currentTitle: body?.context?.currentTitle, siteName: site.name })}\n\nVocê está no modo Criar com IA. O usuário quer construir uma landing page conversando. Antes de alterar, consulte o site e os tipos de bloco. Faça alterações concretas com as ferramentas disponíveis. Não invente URLs de imagens.\n\nO projeto novo começa com a página vazia e um tema neutro (branco, azul, Inter). Com a página vazia, primeiro use editar_tema para escolher cores e fontes que combinem com o negócio e depois adicione as seções, de cima para baixo. Prefira os blocos dos grupos kit* e os básicos heading, text e image, que seguem as cores do tema. Os antigos button, hero, cardGrid, stats, header e footer têm cores fixas para fundo escuro: use os equivalentes kit* ou acerte as cores com estilizar. Blocos feitos para um template específico podem aparecer sem o visual dele. Escreva textos próprios para o negócio em vez de deixar os textos de exemplo dos blocos, e não invente dados como telefone, endereço, preço ou depoimento: peça ao usuário ou deixe claro que é para trocar. Responda em português, de forma objetiva.\n\nQuando usar uma ferramenta, você pode dizer uma frase curta antes. Se nenhuma ferramenta fizer o que o usuário pediu, diga isso em vez de adivinhar. Não inclua tags XML internas ou de sistema na resposta.\n\n${LANDING_RULES}`;
+      const system = buildLandingPrompt(site);
+      // Só entra imagem que o próprio usuário mandou na conversa.
+      const userText = messages
+        .filter(m => m.role === "user")
+        .map(m => m.content)
+        .join("\n");
 
       try {
         for (let step = 0; ; step++) {
@@ -187,7 +204,16 @@ export async function POST(request: Request) {
             toolCallsCount += 1;
             let result: unknown;
             try {
-              const outcome = runLandingTool(site, call.name, call.arguments);
+              if (turn.truncated && call === turn.toolCalls.at(-1))
+                throw new Error(
+                  "A resposta passou do tamanho máximo e esta chamada chegou cortada: nada foi aplicado. Envie de novo só ela, com menos código."
+                );
+              const outcome = runLandingTool(
+                site,
+                call.name,
+                call.arguments,
+                userText
+              );
               site = outcome.site;
               result = outcome.result;
               if (outcome.change) {
@@ -295,12 +321,21 @@ export async function POST(request: Request) {
         );
       }
 
+      // Guardado aqui, e não no navegador: fechar a página no meio não perde o que já foi feito (e cobrado).
+      const saved = changes.length ? await saveAiSite(siteId, site) : true;
+      await saveAiMessage(siteId, {
+        content: message,
+        role: "assistant",
+        steps: changes,
+      });
+
       emit({
         changes,
         chargedCredits: charged,
         credits: await creditBalance(user.id).catch(() => null),
         failed: Boolean(failure),
         message,
+        saved,
         site,
         type: "done",
       });

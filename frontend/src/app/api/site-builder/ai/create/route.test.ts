@@ -10,6 +10,7 @@ let turns: (() => Promise<Any>)[];
 let plan: string;
 let reserveOk: boolean;
 let systems: string[];
+let saved: Any[];
 
 mock.module("@/lib/db", () => ({
   db: {
@@ -22,6 +23,16 @@ mock.module("@/lib/db", () => ({
 }));
 mock.module("@/lib/site-builder/ai/gate", () => ({
   getAiBuilderUser: async () => ({ id: "user-1" }),
+}));
+mock.module("@/lib/site-builder/ai/chats", () => ({
+  ownsSite: async (_: string, id: unknown) => (id === "site-1" ? id : null),
+  saveAiMessage: async (_: string, message: Any) => {
+    saved.push(message);
+  },
+  saveAiSite: async (_: string, site: Any) => {
+    saved.push(site);
+    return true;
+  },
 }));
 mock.module("@/lib/site-builder/ai/access", () => ({
   activeAiSubscription: async () => ({ id: "sub-1", plan }),
@@ -63,8 +74,7 @@ mock.module("@/lib/site-builder/ai/provider", () => ({
   },
 }));
 mock.module("@repo/site-builder", () => ({
-  buildAiSystemPrompt: () => "sistema",
-  LANDING_RULES: "só landing page",
+  buildLandingPrompt: () => "só landing page",
   LANDING_TOOLS: [],
   runLandingTool: (site: Any, name: string) => ({
     change: `ferramenta ${name}`,
@@ -92,11 +102,12 @@ const textTurn = (text: string) => async () => ({
   usage: { inputTokens: 100, outputTokens: 100 },
 });
 
-function request() {
+function request(siteId = "site-1") {
   return new Request("http://atlas.test/api/site-builder/ai/create", {
     body: JSON.stringify({
       messages: [{ content: "crie uma página", role: "user" }],
       site: { name: "Site" },
+      siteId,
     }),
     method: "POST",
   });
@@ -118,6 +129,7 @@ beforeEach(() => {
   plan = "pro";
   reserveOk = true;
   systems = [];
+  saved = [];
 });
 
 test("reserva a estimativa e devolve a sobra quando o custo real é menor", async () => {
@@ -219,4 +231,32 @@ test("a regra de landing page vai no prompt de todo pedido", async () => {
   turns = [textTurn("Feito.")];
   await events(await POST(request()));
   expect(systems[0]).toContain("só landing page");
+});
+
+test("chamada cortada pelo limite de saída não é aplicada: a IA é avisada e reenvia", async () => {
+  turns = [
+    async () => ({ ...(await toolTurn(10, 10)()), truncated: true }),
+    toolTurn(10, 10),
+    textTurn("Feito."),
+  ];
+  const list = await events(await POST(request()));
+  expect(list.filter(e => e.type === "change")).toHaveLength(1);
+  expect(list.at(-1).message).toBe("Feito.");
+});
+
+test("a conversa e o site ficam guardados no servidor", async () => {
+  turns = [toolTurn(10, 10), textTurn("Feito.")];
+  const done = (await events(await POST(request()))).at(-1);
+  expect(done.saved).toBe(true);
+  expect(saved).toEqual([
+    { content: "crie uma página", role: "user" },
+    { name: "Site+add" },
+    { content: "Feito.", role: "assistant", steps: ["ferramenta add"] },
+  ]);
+});
+
+test("projeto de outra pessoa é recusado antes de gastar créditos", async () => {
+  const response = await POST(request("site-2"));
+  expect(response.status).toBe(404);
+  expect(consumeCalls).toHaveLength(0);
 });

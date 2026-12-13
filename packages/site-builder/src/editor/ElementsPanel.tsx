@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { AI_SECTION } from "../blocks/ai-section.js";
 import { NetworkGlyph } from "../blocks/helpers.js";
 import {
   getBlockDefinition,
@@ -457,7 +458,11 @@ export function ElementsPanel({
       onDrag?.(item);
     },
   });
-  const defs = useMemo(() => listBlockDefinitions(), []);
+  // A seção livre da Atlas IA nasce do código que ela escreve: vazia, não serve para arrastar.
+  const defs = useMemo(
+    () => listBlockDefinitions().filter(d => d.type !== AI_SECTION),
+    []
+  );
   const q = plain(query.trim());
   const [mine, setMine] = useState<SavedElement[] | null>(null);
   const [mineError, setMineError] = useState("");

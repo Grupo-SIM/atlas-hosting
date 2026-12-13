@@ -1,4 +1,5 @@
 import { type CSSProperties, Fragment, type ReactNode } from "react";
+import { aiPageCss } from "../blocks/ai-section.js";
 import { visiblePosts } from "../blocks/helpers.js";
 import { coverFocusCss } from "../blocks/post-cover.js";
 import { getBlockDefinition } from "../blocks/registry.js";
@@ -363,7 +364,8 @@ export function siteBaseCss(site: Site): string {
     fontFaceCss(customFonts(site.theme)) +
     siteCss +
     lookOf(site.theme).css +
-    originCss(site)
+    originCss(site) +
+    aiPageCss(site.theme)
   );
 }
 
@@ -412,7 +414,7 @@ export function SiteRenderer({
     thumbnail,
   };
 
-  const variantCss = look.css + originCss(site);
+  const variantCss = look.css + originCss(site) + aiPageCss(site.theme);
   const fontFaces = skipFonts ? "" : fontFaceCss(customFonts(site.theme));
 
   return (

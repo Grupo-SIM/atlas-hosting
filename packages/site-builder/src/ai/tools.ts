@@ -1,3 +1,4 @@
+import { AI_SECTION } from "../blocks/ai-section.js";
 import { linkVideo } from "../blocks/channel-videos.js";
 import {
   createBlock,
@@ -721,11 +722,13 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
       const type = text(input, "tipo", false);
       if (!type) {
         return read(
-          listBlockDefinitions().map(d => ({
-            grupo: d.group,
-            nome: d.label,
-            tipo: d.type,
-          }))
+          listBlockDefinitions()
+            .filter(d => d.type !== AI_SECTION)
+            .map(d => ({
+              grupo: d.group,
+              nome: d.label,
+              tipo: d.type,
+            }))
         );
       }
       const def = getBlockDefinition(type);

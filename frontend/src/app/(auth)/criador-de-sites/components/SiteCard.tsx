@@ -77,6 +77,8 @@ interface Props {
   /** Aviso de exclusividade do template (prazo para sair do ar ou bloqueio). */
   exclusivityNotice?: string | null;
   id: string;
+  /** Criado com a Atlas IA: dá para continuar a conversa e baixar o código. */
+  madeByAi?: boolean;
   name: string;
   status: SiteStatus;
   /** Miniatura já renderizada no servidor. */
@@ -88,6 +90,7 @@ export default function SiteCard({
   domain,
   exclusivityNotice,
   id,
+  madeByAi = false,
   name,
   status,
   thumb,
@@ -186,6 +189,20 @@ export default function SiteCard({
                   Configurar publicação
                 </Link>
               </DropdownMenuItem>
+              {madeByAi ? (
+                <>
+                  <DropdownMenuItem asChild>
+                    <Link href={`/criador-de-sites/novo/ia?siteId=${id}`}>
+                      Continuar com a Atlas IA
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <a download href={`/api/site-builder/sites/${id}/code`}>
+                      Baixar código
+                    </a>
+                  </DropdownMenuItem>
+                </>
+              ) : null}
               <DropdownMenuItem
                 className="text-destructive"
                 onSelect={() => setConfirming(true)}

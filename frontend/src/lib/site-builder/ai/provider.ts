@@ -21,6 +21,8 @@ export interface ProviderTurn {
   assistantMessage: ProviderMessage;
   message?: string;
   toolCalls: { arguments: Record<string, unknown>; id: string; name: string }[];
+  /** A resposta bateu no limite de saída: a última chamada de ferramenta pode ter chegado pela metade. */
+  truncated?: boolean;
   usage: ProviderUsage;
 }
 
@@ -263,6 +265,7 @@ export async function runProviderTurn(input: {
       },
       message,
       toolCalls,
+      truncated: data.stop_reason === "max_tokens",
       usage: {
         cachedInputTokens: count(usage.cache_read_input_tokens),
         inputTokens:
@@ -280,6 +283,16 @@ export async function runProviderTurn(input: {
   const message =
     typeof assistant.content === "string" ? assistant.content : "";
   const calls = Array.isArray(assistant.tool_calls) ? assistant.tool_calls : [];
+  const truncated = choice.finish_reason === "length";
+  /** Chamada cortada no limite de saída vem com JSON pela metade: segue vazia, e quem chama pede o reenvio. */
+  const parse = (json: string) => {
+    try {
+      return record(JSON.parse(json));
+    } catch (error) {
+      if (truncated) return {};
+      throw error;
+    }
+  };
   const toolCalls = calls.map(call => {
     const item = record(call);
     const fn = record(item.function);
@@ -290,7 +303,7 @@ export async function runProviderTurn(input: {
     )
       throw new Error("Ferramenta inválida na resposta da IA.");
     return {
-      arguments: record(JSON.parse(fn.arguments)),
+      arguments: parse(fn.arguments),
       id: item.id,
       name: fn.name,
     };
@@ -303,6 +316,7 @@ export async function runProviderTurn(input: {
     },
     message,
     toolCalls,
+    truncated,
     usage: {
       inputTokens: count(usage.prompt_tokens),
       outputTokens: count(usage.completion_tokens),

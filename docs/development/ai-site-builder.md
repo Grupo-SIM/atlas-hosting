@@ -1,6 +1,6 @@
 # Criador com IA
 
-O fluxo `/criador-de-sites/novo/ia` cria uma landing page a partir de uma conversa e reaproveita as ferramentas do editor (`@repo/site-builder/src/ai/tools.ts`). O provedor é configurável por ambiente:
+O fluxo `/criador-de-sites/novo/ia` cria uma landing page a partir de uma conversa. A IA escreve o HTML e o CSS de cada seção, sem blocos prontos nem templates. O provedor é configurável por ambiente:
 
 - `ATLAS_AI_PROVIDER` — `openai`, `anthropic` (também aceita `claude`) ou `compatible` (padrão legado).
 - `ATLAS_AI_API_KEY` — chave do provedor; nos modos nativos também aceita `OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`, respectivamente.
@@ -57,17 +57,37 @@ O saldo é consumido pelos lotes que vencem primeiro, com os lotes travados (`FO
 
 O limite do Free é por usuário: cada um tem a própria cota diária (`ATLAS_CREDITS_FREE_DAILY`) e o próprio teto mensal (`ATLAS_CREDITS_FREE_MONTHLY_MAX`). Não há teto somado entre usuários.
 
-## Só landing page
+## Só landing page, escrita do zero
 
-A Atlas IA deste fluxo cria **somente landing pages**: uma página, sem banco de dados nem armazenamento de informações. A regra está em `packages/site-builder/src/ai/landing.ts` e vale em dois lugares: no prompt (`LANDING_RULES`) e nas ferramentas (`LANDING_TOOLS`/`runLandingTool`), que recusam páginas extras, posts, categorias, blocos com formulário (campo `action`/`actionUrl`), blocos de blog/notícias e site incorporado. Um bloco novo com esses campos ou grupos já nasce proibido. O projeto começa em branco (`landingSite`): página inicial vazia, 404 pronta e tema neutro sem `variant`, com `templateId` próprio (`LANDING_TEMPLATE_ID`, "atlas-ia"), que não está na galeria. Com isso, a exclusividade de um template não afeta esses sites. O editor manual e o chat de dentro do editor não têm esse limite.
+A Atlas IA deste fluxo cria **somente landing pages**: uma página, sem banco de dados nem armazenamento de informações. Ela não usa blocos nem templates: cada seção é um bloco `aiSection` (`packages/site-builder/src/blocks/ai-section.tsx`) com o HTML e o CSS que ela escreveu. As regras estão em `packages/site-builder/src/ai/landing.ts` e valem nas ferramentas (`LANDING_TOOLS`/`runLandingTool`), não só no prompt.
+
+- **Ferramentas**: `definir_estilo` (CSS comum da página, em `theme.aiCss`), `criar_secao`, `editar_secao`, `trocar_trecho`, `ver_secao`, `definir_linguagem`, e as do editor que servem às seções (`mover_bloco`, `duplicar_bloco`, `remover_bloco`, `ocultar_bloco`, `efeitos`, `editar_tema`, `editar_site`). Adicionar ou editar bloco pronto é recusado; bloco de um projeto antigo só pode ser removido, movido ou ocultado.
+- **Prompt** (`buildLandingPrompt`): curto, com o retrato da página. Não use `buildAiSystemPrompt` aqui: ele leva o manual do editor inteiro (cerca de 168 mil caracteres) em toda rodada e induz a IA aos templates. O chat de dentro do editor continua com ele.
+- **Segurança**: o HTML da IA aparece dentro do painel, e o site vem do navegador, então a limpeza é feita **na hora de desenhar**. `model/safe-html.ts` lê o HTML para uma árvore só com tags e atributos permitidos, desenhada com elementos do React (nunca HTML cru). `model/safe-css.ts` remonta o CSS preso à seção, com classes prefixadas (`x-`), sem `@import`, `position: fixed` nem endereço inseguro. Script, formulário, iframe e vídeo são recusados na ferramenta e descartados no desenho. Tag ou atributo novo: inclua na lista e em `safe.test.ts`.
+- **Textos, links e imagens** viram campos do bloco (marcas `{{t:0}}`, `{{l:0}}`, `{{i:0}}` no HTML guardado), então continuam editáveis no painel e no canvas.
+- **Imagens**: só com URL que o usuário escreveu na conversa ou que já está no site. Inventada, é recusada.
+
+O projeto começa em branco (`landingSite`): página inicial vazia, 404 pronta e tema neutro, com `templateId` próprio (`LANDING_TEMPLATE_ID`, "atlas-ia"), que não está na galeria.
+
+## Código do projeto
+
+O código de cada projeto fica guardado nele: o HTML e o CSS de cada seção em `builder_sites.content`, e a linguagem pedida em `theme.aiLanguage`. `siteCode(site, linguagem)` (`packages/site-builder/src/ai/code.ts`) traduz isso para um projeto completo em HTML, React, Next.js, Vue, Svelte, Angular, Astro, PHP, Python (Flask) ou Node.js (Express). É uma tradução direta, sem IA e sem créditos, sempre da página de agora. A pessoa pede a linguagem no chat (`definir_linguagem`) ou escolhe no botão **Código**, onde vê, copia e baixa os arquivos. O `.zip` vem de `GET /api/site-builder/sites/<id>/code?linguagem=react`.
+
+O site publicado pela Atlas continua sendo HTML estático, qualquer que seja a linguagem escolhida. Ficam fora do código os blocos prontos adicionados depois pelo editor (a tela avisa) e os estilos e efeitos aplicados por cima das seções no editor.
+
+## Conversas
+
+Cada conversa é um projeto, e as mensagens ficam em `ai_builder_messages` (migration `0024`), gravadas pela rota do chat. O site também é gravado no servidor ao fim do pedido, então fechar a página no meio não perde o que já foi feito. Sem a tabela, o criador funciona, mas a conversa reabre vazia (o erro vai para o log). `lib/site-builder/ai/chats.ts` lista as conversas, e `AiChatList.tsx` mostra a lista, agrupada por data, na lateral (no celular, a aba **Conversas**). Excluir a conversa exclui o site.
+
+Esses projetos não aparecem em "Meus sites", que tem o botão **Conversas da Atlas IA**. Se a pessoa perde o acesso ao criador, eles voltam a aparecer lá.
 
 ## Chat
 
-`POST /api/site-builder/ai/create` responde em NDJSON (uma linha por evento): `status` (o que a IA está fazendo), `change` (alteração aplicada, com o site atualizado para a prévia), `ping` a cada 15 s para proxies não derrubarem a conexão, e `done` (mensagem final, site, saldo, créditos cobrados, `failed`). Erros antes de começar (permissão, configuração, saldo) voltam como JSON comum com status HTTP. Cada pedido tem até 12 rodadas com o provedor e 8 minutos; ao esgotar, a IA responde pedindo para o usuário dizer "continue". O site é salvo pelo navegador ao receber `done` com alterações. No celular, chat e prévia ficam em abas.
+`POST /api/site-builder/ai/create` responde em NDJSON (uma linha por evento): `status` (o que a IA está fazendo), `change` (alteração aplicada, com o site atualizado para a prévia), `ping` a cada 15 s para proxies não derrubarem a conexão, e `done` (mensagem final, site, saldo, créditos cobrados, `failed`). Erros antes de começar (permissão, configuração, saldo) voltam como JSON comum com status HTTP. Cada pedido tem até 12 rodadas com o provedor e 8 minutos; ao esgotar, a IA responde pedindo para o usuário dizer "continue". Resposta cortada no limite de saída (`truncated`) não é aplicada: a IA recebe o aviso e reenvia a última chamada. No celular, conversas, chat e prévia ficam em abas.
 
 Tela (`novo/components/AiSiteCreator.tsx`, tema escuro fixo): barra de cima com voltar, nome do site, saldo, **Recarregar** (pacotes extras e link para os planos), **Pré-visualizar** (recolhe o chat), **Abrir no editor** e **Publicar** (`/criador-de-sites/<id>/publicar`). O chat é um painel flutuante à esquerda, com sugestões de pedido enquanto está vazio. A prévia usa as larguras do editor (Desktop 1280, Tablet 820, Celular 390) com `frameQueries`, então as regras de tela pequena valem como no site publicado. O zoom se ajusta à largura e tem os botões −/+. A entrada na galeria (`/criador-de-sites/novo`) é o cartão "Criar com Atlas IA", que só aparece para quem passa em `canUseAiBuilder` (hoje, o admin master).
 
-Enquanto a IA trabalha, cursores com nome e cor "montam" a página na prévia (`novo/components/AiCursors.tsx`): cada evento `change` traz `tool` e `blockId`, entra numa fila, e o cursor daquela tarefa (Layout, Textos, Cores ou Movimento) vai até o bloco antes de a alteração aparecer. Com a página vazia, a área da prévia não mostra nada (nem folha, nem aparelhos, nem zoom); a folha surge com a primeira seção. É só visual: o site é salvo ao receber `done`, sem esperar a animação, e a fila acelera para não atrasar. Com a aba escondida, a prévia fechada (celular na aba Chat) ou "reduzir movimento" no sistema, as alterações entram direto. Ferramenta nova que altera o site: inclua em `CURSOR_OF` se não for de layout. O saldo usa `creditsLabel` ("5 créditos grátis hoje"), sem cara de preço.
+Enquanto a IA trabalha, cursores com nome e cor "montam" a página na prévia (`novo/components/AiCursors.tsx`): cada evento `change` traz `tool` e `blockId`, entra numa fila, e o cursor daquela tarefa (Layout, Textos, Cores ou Movimento) vai até o bloco antes de a alteração aparecer. Com a página vazia, a área da prévia não mostra nada (nem folha, nem aparelhos, nem zoom); a folha surge com a primeira seção. É só visual: o site é salvo sem esperar a animação, e a fila acelera para não atrasar. Com a aba escondida, a prévia fechada (celular na aba Chat) ou "reduzir movimento" no sistema, as alterações entram direto. Ferramenta nova que altera o site: inclua em `CURSOR_OF` se não for de layout. O saldo usa `creditsLabel` ("5 créditos grátis hoje"), sem cara de preço.
 
 Cada pedido grava em `ai_builder_usage` os tokens, e em `metadata` o plano, os créditos cobrados, a quantidade de ferramentas e se falhou. Gasto por plano no dia:
 

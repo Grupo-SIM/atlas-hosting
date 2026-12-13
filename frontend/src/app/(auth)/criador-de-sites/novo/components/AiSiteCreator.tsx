@@ -9,6 +9,7 @@ import {
   Eye,
   Loader,
   Minimize2,
+  PanelLeft,
   Sparkles,
 } from "lucide-react";
 import Link from "next/link";
@@ -28,15 +29,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { AiChat, AiChatMessage } from "@/lib/site-builder/ai/chats";
 import { type AiTopup, creditsLabel } from "@/lib/site-builder/ai/pricing";
 import { createAiBuilderTopup, createAiSite } from "../../ai-actions";
+import AiChatList from "./AiChatList";
+import AiCodeDialog from "./AiCodeDialog";
 import AiCursors, { type AiCursorsHandle } from "./AiCursors";
 
-interface ChatMessage {
-  content: string;
-  role: "assistant" | "user";
-  /** Alterações aplicadas neste pedido, mostradas enquanto a IA trabalha. */
-  steps?: string[];
+interface ChatMessage extends AiChatMessage {
   /** O que a IA está fazendo agora (só enquanto o pedido está aberto). */
   status?: string;
 }
@@ -56,6 +56,8 @@ type StreamEvent =
       credits: number | null;
       failed: boolean;
       message: string;
+      /** O servidor já guardou o site; sem isso, quem salva é o navegador. */
+      saved?: boolean;
       site: Site;
       type: "done";
     };
@@ -115,15 +117,19 @@ const DOTS: CSSProperties = {
 };
 
 export default function AiSiteCreator({
+  chats = [],
   credits = 0,
   freeToday = false,
+  initialMessages = [],
   initialSite,
   siteId,
   topups,
 }: {
+  chats?: AiChat[];
   credits?: number;
   /** O saldo é só a cota grátis de hoje. */
   freeToday?: boolean;
+  initialMessages?: AiChatMessage[];
   initialSite?: Site;
   siteId?: string;
   topups: AiTopup[];
@@ -132,14 +138,16 @@ export default function AiSiteCreator({
   const [site, setSite] = useState(initialSite);
   const [name, setName] = useState("");
   const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [busy, setBusy] = useState(false);
   const [creditBalance, setCreditBalance] = useState(credits);
   /** No celular, chat e prévia dividem a tela em abas; no desktop ficam lado a lado. */
-  const [view, setView] = useState<"chat" | "preview">("chat");
+  const [view, setView] = useState<"chat" | "chats" | "preview">("chat");
   const [previewUpdated, setPreviewUpdated] = useState(false);
   /** Chat recolhido: a prévia ocupa o espaço todo (botão "Pré-visualizar"). */
   const [chatOpen, setChatOpen] = useState(true);
+  /** Coluna de conversas (no celular, a aba "Conversas"). */
+  const [chatsOpen, setChatsOpen] = useState(true);
   const [device, setDevice] = useState<Device>("desktop");
   /** Zoom escolhido nos botões −/+; sem ele, o site cabe na largura disponível. */
   const [userZoom, setUserZoom] = useState<number | null>(null);
@@ -220,6 +228,7 @@ export default function AiSiteCreator({
             .filter(m => m.content.trim())
             .map(({ content, role }) => ({ content, role })),
           site,
+          siteId,
         }),
         headers: { "content-type": "application/json" },
         method: "POST",
@@ -254,7 +263,7 @@ export default function AiSiteCreator({
             status: undefined,
             steps: event.changes,
           });
-          if (event.changes.length)
+          if (event.changes.length && !event.saved)
             await save(event.site).catch(() =>
               toast.error(
                 "Não foi possível salvar as alterações. Tente enviar de novo."
@@ -300,46 +309,60 @@ export default function AiSiteCreator({
           </Link>
           <span className="font-medium text-[13.5px]">Criar com Atlas IA</span>
         </header>
-        <div className="flex flex-1 items-center justify-center p-6">
-          <div className="w-full max-w-lg space-y-5 rounded-2xl border border-[#2a2a2e] bg-[#1e1e21] p-6 sm:p-8">
-            <span className="flex size-11 items-center justify-center rounded-[10px] bg-[#26262a] text-[#d6f34a]">
-              <Sparkles className="size-5" />
-            </span>
-            <div className="space-y-1.5">
-              <h1 className="font-medium text-[26px] tracking-[-0.02em]">
-                Que landing page você quer criar?
-              </h1>
-              <p className="text-[#8a8a90] text-sm">
-                Dê um nome ao projeto. Depois, descreva a página em uma conversa
-                e veja a prévia atualizar a cada pedido.
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          {chats.length > 0 && (
+            <aside className="order-last flex max-h-[38%] shrink-0 flex-col border-[#222225] border-t bg-[#141416] lg:order-first lg:max-h-none lg:w-[232px] lg:border-t-0 lg:border-r">
+              <AiChatList chats={chats} disabled={busy} />
+            </aside>
+          )}
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
+            <div className="w-full max-w-lg space-y-5 rounded-2xl border border-[#2a2a2e] bg-[#1e1e21] p-6 sm:p-8">
+              <span className="flex size-11 items-center justify-center rounded-[10px] bg-[#26262a] text-[#d6f34a]">
+                <Sparkles className="size-5" />
+              </span>
+              <div className="space-y-1.5">
+                <h1 className="font-medium text-[26px] tracking-[-0.02em]">
+                  Que landing page você quer criar?
+                </h1>
+                <p className="text-[#8a8a90] text-sm">
+                  Dê um nome ao projeto. Depois, descreva a página em uma
+                  conversa e veja a prévia atualizar a cada pedido.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  className="h-11 min-w-0 flex-1 rounded-[10px] border border-[#2c2c30] bg-[#242428] px-3.5 text-sm outline-none placeholder:text-white/40 focus:border-[#3a3a40]"
+                  onChange={e => setName(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter") void start();
+                  }}
+                  placeholder="Ex.: Studio Aurora"
+                  value={name}
+                />
+                <button
+                  className="flex h-11 items-center rounded-full bg-[#d6f34a] px-5 font-medium text-[#141416] text-sm disabled:opacity-50"
+                  disabled={busy || !name.trim()}
+                  onClick={() => void start()}
+                  type="button"
+                >
+                  {busy ? (
+                    <Loader className="size-4 animate-spin" />
+                  ) : (
+                    "Começar"
+                  )}
+                </button>
+              </div>
+              <p className="text-[#6c6c72] text-xs">
+                {creditsLabel(creditBalance)}{" "}
+                {freeToday ? "grátis hoje" : "no seu saldo"} ·{" "}
+                <Link
+                  className="underline underline-offset-2"
+                  href={PLANS_HREF}
+                >
+                  ver planos
+                </Link>
               </p>
             </div>
-            <div className="flex gap-2">
-              <input
-                className="h-11 min-w-0 flex-1 rounded-[10px] border border-[#2c2c30] bg-[#242428] px-3.5 text-sm outline-none placeholder:text-white/40 focus:border-[#3a3a40]"
-                onChange={e => setName(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === "Enter") void start();
-                }}
-                placeholder="Ex.: Studio Aurora"
-                value={name}
-              />
-              <button
-                className="flex h-11 items-center rounded-full bg-[#d6f34a] px-5 font-medium text-[#141416] text-sm disabled:opacity-50"
-                disabled={busy || !name.trim()}
-                onClick={() => void start()}
-                type="button"
-              >
-                {busy ? <Loader className="size-4 animate-spin" /> : "Começar"}
-              </button>
-            </div>
-            <p className="text-[#6c6c72] text-xs">
-              {creditsLabel(creditBalance)}{" "}
-              {freeToday ? "grátis hoje" : "no seu saldo"} ·{" "}
-              <Link className="underline underline-offset-2" href={PLANS_HREF}>
-                ver planos
-              </Link>
-            </p>
           </div>
         </div>
       </main>
@@ -359,7 +382,7 @@ export default function AiSiteCreator({
       Math.min(2, Math.max(0.1, Math.round((zoom + delta) * 10) / 10))
     );
 
-  const tab = (value: "chat" | "preview", label: string) => (
+  const tab = (value: "chat" | "chats" | "preview", label: string) => (
     <button
       aria-pressed={view === value}
       className={`relative flex-1 rounded-md py-1.5 text-[13px] ${view === value ? "bg-[#2c2c30] text-[#ededed]" : "text-[#8a8a90]"}`}
@@ -386,6 +409,17 @@ export default function AiSiteCreator({
         >
           <ArrowLeft className="size-4" />
         </Link>
+        <button
+          aria-label={
+            chatsOpen ? "Recolher as conversas" : "Mostrar as conversas"
+          }
+          aria-pressed={chatsOpen}
+          className="hidden size-7 shrink-0 items-center justify-center rounded-md text-[#a1a1a7] hover:bg-[#222225] lg:flex"
+          onClick={() => setChatsOpen(open => !open)}
+          type="button"
+        >
+          <PanelLeft className="size-4" />
+        </button>
         <span className="truncate font-medium text-[13.5px]">{site.name}</span>
         <div className="flex-1" />
         <span className="hidden whitespace-nowrap text-[#8a8a90] text-xs sm:inline">
@@ -429,6 +463,7 @@ export default function AiSiteCreator({
           <Eye className="size-[13px]" />
           {chatOpen ? "Pré-visualizar" : "Mostrar chat"}
         </button>
+        {created && <AiCodeDialog site={site} siteId={siteId} />}
         <Link
           className="hidden h-7 items-center rounded-[7px] px-2.5 text-[#a1a1a7] text-[12.5px] hover:bg-[#222225] hover:text-[#ededed] md:flex"
           href={`/criador-de-sites/${siteId}`}
@@ -444,12 +479,18 @@ export default function AiSiteCreator({
       </header>
 
       <nav className="flex shrink-0 gap-0.5 border-[#222225] border-b bg-[#141416] p-1.5 lg:hidden">
+        {tab("chats", "Conversas")}
         {tab("chat", "Chat")}
         {tab("preview", "Prévia")}
       </nav>
 
       <div className="relative flex min-h-0 flex-1">
         <div className="pointer-events-none absolute inset-0" style={DOTS} />
+        <aside
+          className={`${view === "chats" ? "flex" : "hidden"} ${chatsOpen ? "lg:flex" : "lg:hidden"} relative z-[1] min-w-0 flex-1 flex-col border-[#222225] bg-[#141416] lg:w-[232px] lg:flex-none lg:border-r`}
+        >
+          <AiChatList activeId={siteId} chats={chats} disabled={busy} />
+        </aside>
 
         {chatOpen ? (
           <aside
@@ -477,7 +518,8 @@ export default function AiSiteCreator({
                 <div className="flex flex-col gap-3 pt-2">
                   <p className="text-[#d4d4d8] text-[13px] leading-[1.55]">
                     Descreva a landing page que você quer. Peça seções, cores ou
-                    textos: a prévia atualiza a cada alteração.
+                    textos: a prévia atualiza a cada alteração. Se quiser o
+                    código em uma linguagem, como React ou PHP, é só pedir.
                   </p>
                   <p className="text-[#8a8a90] text-xs leading-normal">
                     A Atlas IA cria só landing pages, sem banco de dados: nada

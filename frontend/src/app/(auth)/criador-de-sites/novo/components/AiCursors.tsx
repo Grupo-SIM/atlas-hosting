@@ -33,15 +33,16 @@ const CURSORS = [
 type CursorId = (typeof CURSORS)[number]["id"];
 
 const CURSOR_OF: Record<string, CursorId> = {
-  definir_menu: "text",
-  editar_bloco: "text",
+  definir_estilo: "color",
+  definir_linguagem: "text",
+  editar_secao: "text",
   editar_site: "text",
   editar_tema: "color",
   efeitos: "motion",
-  estilizar: "color",
+  trocar_trecho: "text",
 };
 /** Bloco que nasce com a alteração: a moldura é "desenhada" e ele aparece dentro dela. */
-const CREATES = new Set(["adicionar_bloco", "duplicar_bloco"]);
+const CREATES = new Set(["criar_secao", "duplicar_bloco"]);
 /** Bloco que some com a alteração: apaga antes de aplicar. */
 const REMOVES = new Set(["remover_bloco"]);
 /** Depois que a pessoa rola a prévia, ela manda na rolagem por este tempo. */

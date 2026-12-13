@@ -6,7 +6,11 @@ import { ELEMENT_PATH } from "./style.js";
  */
 export function safeLink(value: unknown): string {
   if (typeof value !== "string") return "";
-  const v = value.trim().slice(0, 2000);
+  // O navegador ignora tab e quebra de linha dentro do endereço ("java\tscript:" funcionaria).
+  const v = value
+    .replace(/\p{Cc}/gu, "")
+    .trim()
+    .slice(0, 2000);
   if (!v) return "";
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(v)?.[1]?.toLowerCase();
   if (

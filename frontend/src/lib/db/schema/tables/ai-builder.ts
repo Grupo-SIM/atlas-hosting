@@ -8,6 +8,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { pgBuilderSite } from "./site-builder";
 import { pgUser } from "./user";
 
 export const pgAiBuilderSubscription = pgTable("ai_builder_subscriptions", {
@@ -78,6 +79,28 @@ export const pgAiBuilderCreditLedger = pgTable(
   table => [
     index("ai_builder_credit_ledger_user_created_idx").on(
       table.userId,
+      table.createdAt
+    ),
+  ]
+);
+
+/** Mensagens das conversas do "Criar com Atlas IA". A conversa é o próprio site: excluí-lo apaga as mensagens. */
+export const pgAiBuilderMessage = pgTable(
+  "ai_builder_messages",
+  {
+    content: text("content").notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    id: uuid("id").primaryKey().defaultRandom(),
+    role: text("role", { enum: ["assistant", "user"] }).notNull(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => pgBuilderSite.id, { onDelete: "cascade" }),
+    /** O que a IA alterou no site nesta resposta. */
+    steps: jsonb("steps").$type<string[]>(),
+  },
+  table => [
+    index("ai_builder_messages_site_created_idx").on(
+      table.siteId,
       table.createdAt
     ),
   ]

@@ -5,6 +5,11 @@ export {
   AiToolError,
   type AiToolOutcome,
   buildAiSystemPrompt,
+  buildLandingPrompt,
+  CODE_LANGUAGES,
+  type CodeFile,
+  type CodeLanguage,
+  codeLanguage,
   EDITOR_GUIDE,
   isLandingBlock,
   LANDING_RULES,
@@ -13,6 +18,9 @@ export {
   landingSite,
   runAiTool,
   runLandingTool,
+  type SiteCode,
+  siteCode,
+  zipFiles,
 } from "./ai/index.js";
 export {
   AUTO_FEED_MAX,

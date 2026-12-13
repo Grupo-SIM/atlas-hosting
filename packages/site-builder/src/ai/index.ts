@@ -1,5 +1,14 @@
+export {
+  CODE_LANGUAGES,
+  type CodeFile,
+  type CodeLanguage,
+  codeLanguage,
+  type SiteCode,
+  siteCode,
+} from "./code.js";
 export { EDITOR_GUIDE } from "./guide.js";
 export {
+  buildLandingPrompt,
   isLandingBlock,
   LANDING_RULES,
   LANDING_TEMPLATE_ID,
@@ -15,3 +24,4 @@ export {
   type AiToolOutcome,
   runAiTool,
 } from "./tools.js";
+export { zipFiles } from "./zip.js";

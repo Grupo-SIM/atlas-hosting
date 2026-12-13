@@ -1,7 +1,19 @@
-import { canEditSite, isPostsOnly, permissionLabel } from "@repo/site-builder";
+import {
+  canEditSite,
+  isPostsOnly,
+  LANDING_TEMPLATE_ID,
+  permissionLabel,
+} from "@repo/site-builder";
 import { format } from "date-fns";
 import { desc, eq, sql } from "drizzle-orm";
-import { Crown, History, LayoutTemplate, PenLine, Plus } from "lucide-react";
+import {
+  Crown,
+  History,
+  LayoutTemplate,
+  PenLine,
+  Plus,
+  Sparkles,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -11,6 +23,8 @@ import { pgBuilderPublication, pgBuilderSite } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
 import { isMasterAdmin } from "@/lib/permissions/master";
 import { requireBuilderUser } from "@/lib/site-builder/access";
+import { activeAiSubscription } from "@/lib/site-builder/ai/access";
+import { canUseAiBuilder } from "@/lib/site-builder/ai/gate";
 import { pendingForReviewer } from "@/lib/site-builder/delegation";
 import {
   isSubaccount,
@@ -49,7 +63,7 @@ export default async function SiteBuilderPage({
     pendingForReviewer(user),
     getRealUser(),
   ]);
-  const mySites = await db
+  const allSites = await db
     .select({
       // Só a cor de fundo: o conteúdo inteiro de cada site não precisa vir para desenhar o cartão.
       background: sql<string | null>`${pgBuilderSite.content}->'theme'->>'bg'`,
@@ -59,6 +73,7 @@ export default async function SiteBuilderPage({
       id: pgBuilderSite.id,
       name: pgBuilderSite.name,
       publicationStatus: pgBuilderPublication.status,
+      templateId: pgBuilderSite.templateId,
     })
     .from(pgBuilderSite)
     .leftJoin(
@@ -68,11 +83,19 @@ export default async function SiteBuilderPage({
     .where(eq(pgBuilderSite.userId, user.id))
     .orderBy(desc(pgBuilderSite.updatedAt));
 
+  // Os projetos da Atlas IA ficam nas conversas do criador, não aqui. Quem não tem mais acesso a ele (assinatura
+  // encerrada) volta a vê-los nesta lista, para não perder o site.
+  const aiBuilder =
+    canUseAiBuilder(user) && Boolean(await activeAiSubscription(user.id));
+  const mySites = aiBuilder
+    ? allSites.filter(s => s.templateId !== LANDING_TEMPLATE_ID)
+    : allSites;
+
   // Quem pode ver os sites dos clientes fica nesta tela mesmo sem site próprio (o botão "Sites de clientes" está aqui).
   // Conta vinculada como subconta de alguém: além dos próprios sites, os sites em que ela posta.
   const postSites = await memberSites(user.id);
   const postAccess = postSites.length ? await readMemberAccess(user.id) : null;
-  if (mySites.length === 0 && !canBrowse && postSites.length === 0)
+  if (allSites.length === 0 && !canBrowse && postSites.length === 0)
     redirect("/criador-de-sites/novo");
 
   const live = mySites.filter(s => s.publicationStatus === "published").length;
@@ -128,6 +151,15 @@ export default async function SiteBuilderPage({
                 <Crown className="size-[15px]" />
                 Exclusividades
               </Link>
+              {aiBuilder ? (
+                <Link
+                  className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
+                  href="/criador-de-sites/novo/ia"
+                >
+                  <Sparkles className="size-[15px]" />
+                  Conversas da Atlas IA
+                </Link>
+              ) : null}
               <Link
                 className="flex items-center gap-1.5 rounded-full bg-[#d6f34a] px-[18px] py-2.5 font-medium text-[#1d1c1a] text-sm"
                 href="/criador-de-sites/novo"
@@ -195,6 +227,7 @@ export default async function SiteBuilderPage({
                     }
                     id={site.id}
                     key={site.id}
+                    madeByAi={site.templateId === LANDING_TEMPLATE_ID}
                     name={site.name}
                     status={status}
                     thumb={
