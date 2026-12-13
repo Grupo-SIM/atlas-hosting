@@ -275,3 +275,36 @@ describe("degradê no texto e na borda", () => {
     );
   });
 });
+
+describe("texto mais largo que a coluna (alças dos lados)", () => {
+  const sel = '[data-block-id="b1"]>:nth-child(1)';
+
+  test("passa da coluna em tela larga e volta a caber no celular", () => {
+    const css = elementStylesCss("b1", {
+      "1": { maxWidth: "none", width: "150%" },
+    });
+    expect(css).toContain(
+      `${sel}{max-width:none!important;width:150%!important}`
+    );
+    expect(css).toContain(
+      `@media (max-width:860px){${sel}{max-width:100%!important}}`
+    );
+    expect(css).toContain(`.sb-narrow ${sel}{max-width:100%!important}`);
+    // A regra do celular vem depois, então vence o `none` da tela larga.
+    expect(css.indexOf("max-width:100%")).toBeGreaterThan(
+      css.indexOf("max-width:none")
+    );
+  });
+
+  test("largura que cabe na coluna (ou em px) não ganha regra de celular", () => {
+    expect(elementStylesCss("b1", { "1": { width: "80%" } })).not.toContain(
+      "@media"
+    );
+    expect(elementStylesCss("b1", { "1": { width: "100%" } })).not.toContain(
+      "@media"
+    );
+    expect(elementStylesCss("b1", { "1": { width: 300 } })).not.toContain(
+      "@media"
+    );
+  });
+});

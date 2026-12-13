@@ -1048,8 +1048,9 @@ Chrome headless em 390/820/1280/1440 px.
   volta (`dragsSelected`); agarrar algo de dentro dele leva só esse item — menos quando um clique ali, sem nada
   selecionado, já daria o próprio selecionado (`pickElement(start, null) === selected`): o texto/ícone de um link ou
   botão, o resumo de um card-link, o vídeo da coluna que só o embrulha. O ponto de partida do arrasto e do clique é o
-  mesmo (`frameAt` acha o iframe, que no editor não recebe o mouse). Texto em edição (o clique já liga o
-  `contenteditable`): arrastar marca o texto, e o `click` que o navegador manda para a caixa em volta ao soltar fora é
+  mesmo (`frameAt` acha o iframe, que no editor não recebe o mouse). Um clique no texto só seleciona; **dois cliques**
+  (`onCanvasDoubleClick` → `startInlineEdit` com `caret: true`) ligam o `contenteditable` com o cursor onde o clique
+  caiu. Texto em edição: arrastar marca o texto, e o `click` que o navegador manda para a caixa em volta ao soltar fora é
   ignorado (`pressInEdit`). Grupos (`block.groups`) e seleção múltipla só se
   movem juntos agarrando um membro exato (`groupOfMember` em `editor/groups.ts`, e `multiPaths.includes`); o que está
   dentro de um membro é independente no clique e no arrasto. A barra do grupo (`QuickBar`) mostra **Desagrupar**.
@@ -1094,7 +1095,11 @@ Chrome headless em 390/820/1280/1440 px.
   cantos = tamanho sem cortar, mantendo a proporção que ela mostra (grava `height: auto`, senão a altura fixa do template —
   o logo do cabeçalho — voltava e achatava); lados, embaixo e em cima = corte (`aspect-ratio` de 0,1 a 10 + `cover`).
   Largura em % de `percentBase` (medida pondo 25% e 75%: a célula da grade, não a grade); quando a caixa em volta
-  acompanha o item (absoluta, como o logo do Portal), o % seria circular e a largura vai em px. Em item pequeno as alças
+  acompanha o item (absoluta, como o logo do Portal), o % seria circular e a largura vai em px. Nos itens, os lados
+  **passam da coluna** até a borda da página do lado para onde crescem (`150%`, com `maxWidth: none` para o `max-width`
+  do template não segurar; centralizado vai até a largura da página e, ao bater numa borda, o `translate` o traz para dentro — `push`;
+  voltando a ~100% a largura e esse `none` saem); no celular e no tablet estreito o item volta a caber na tela
+  (`wideWidthCss`: `max-width:100%` até 860 px e no `.sb-narrow`). Em item pequeno as alças
   dos lados encolhem e as quinas ficam por cima.
 - Mover livre (`editor/free-move.ts`): no canvas, segurar e arrastar qualquer item muda `translate: Xpx Ypx` no estilo do bloco (`style`) ou do elemento (`elStyles`), sem mexer no fluxo. Encaixa nas bordas/centros vizinhos (guias rosa; Alt desliga), Shift trava o eixo, setas empurram 1 px (Shift 10 px); o painel "Posição" tem X/Y e "Voltar ao lugar original". Só vale em tela larga (`translateCss`: `@media (min-width:861px)`; `.sb-narrow` zera). Texto em linha ganha `display:inline-block` junto, senão o `translate` não vale. Desktop apenas: o arrasto fica desligado no preview de tablet/celular.
 - Coluna lateral do `newsFeed` (portal, anúncios ligados): desenha até `SIDE_FIT_MAX` (12) laterais

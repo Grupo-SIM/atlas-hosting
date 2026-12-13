@@ -372,6 +372,7 @@ export function elementStylesCss(
     css += gradientPaintCss(`[data-block-id="${id}"]${selector}`, style);
     css += hoverCss(`[data-block-id="${id}"]${selector}`, style, style);
     css += translateCss(`[data-block-id="${id}"]${selector}`, style.translate);
+    css += wideWidthCss(`[data-block-id="${id}"]${selector}`, style.width);
     css += frameCss(
       `[data-block-id="${id}"]${selector}`,
       `[data-block-id="${id}"]${selector.split(">:nth-child").slice(0, -1).join(">:nth-child")}`,
@@ -574,6 +575,21 @@ export function inheritedCss(
 }
 
 const TRANSLATE_VALUE = /^-?\d+(\.\d+)?px -?\d+(\.\d+)?px$/;
+
+/**
+ * Item mais largo que o espaço dele (as alças deixam um texto passar da coluna, até a largura da página: `150%`). Só
+ * em tela larga: no celular e no tablet estreito ele volta a caber (`max-width:100%`), senão a página rolaria para o
+ * lado. `.sb-narrow` é o preview estreito do editor.
+ */
+export function wideWidthCss(
+  selector: string,
+  value: string | number | undefined
+): string {
+  const pct =
+    typeof value === "string" ? /^(\d+(?:\.\d+)?)%$/.exec(value) : null;
+  if (!(pct && Number(pct[1]) > 100)) return "";
+  return `@media (max-width:860px){${selector}{max-width:100%!important}}.sb-narrow ${selector}{max-width:100%!important}`;
+}
 
 /**
  * Deslocamento livre (`translate: Xpx Ypx`). Só vale em tela larga: no celular/tablet o item volta
