@@ -1,5 +1,11 @@
 # Marketing Raiz — imagens (pendência de cópia para o storage)
 
+> **Atualização 2026-12-14:** pendência encerrada de outro jeito. O marketingraiz.com ficou com o certificado vencido
+> (2026-12-09) e as fotos quebravam nos navegadores, então nada mais sai de lá: fotos do Unsplash escolhidas pelo
+> assunto (`post-photos.ts`) e logo, bio, blogs e carrossel em SVG (`images.ts`). Rascunho e versão publicada no banco
+> e sites já criados são corrigidos por `swapDeadPhotos` / "Sincronizar fotos" (ver `docs/development/site-builder.md`,
+> seção "Sincronizar fotos"). A tabela abaixo fica como histórico do que era cada imagem.
+
 Todas centralizadas em `packages/site-builder/src/templates/marketing-raiz/images.ts`. As do blog e dos posts ainda apontam
 para `https://marketingraiz.com/wp-content/uploads/…` (WordPress original); copiar para o storage e trocar em `images.ts`
 (as capas e imagens dos 42 posts estão em `posts-data.ts`).

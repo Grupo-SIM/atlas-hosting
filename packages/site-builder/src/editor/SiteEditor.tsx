@@ -80,6 +80,7 @@ import {
 import { resolveRoute } from "../renderer/routes.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
+import { DEAD_PHOTO_SWAPS } from "../templates/photo-swaps.js";
 import { type AdShapeAsk, AdShapeDialog } from "./AdShapeDialog.js";
 import { AdsModal } from "./AdsModal.js";
 import { AiPanel } from "./AiPanel.js";
@@ -7748,9 +7749,17 @@ export function SiteEditor({
   } | null>(null);
 
   /** Baixa no Storj as fotos que estão em outro site e troca os links (uma alteração só, que o Ctrl+Z desfaz). */
-  const runMediaSync = async (urls: string[]) => {
+  const runMediaSync = async (all: string[]) => {
     if (!onSyncMedia) return;
     const map: Record<string, string> = {};
+    // Foto de um template cujo site de origem saiu do ar (ex.: marketingraiz.com) já tem a que fica no lugar: troca
+    // direto, sem tentar baixar.
+    for (const url of all) {
+      const next = DEAD_PHOTO_SWAPS[url];
+      if (next) map[url] = next;
+    }
+    const swapped = Object.keys(map).length;
+    const urls = all.filter(url => !map[url]);
     const failed: MediaSyncResult[] = [];
     setMediaSync({ done: 0, total: urls.length });
     for (let at = 0; at < urls.length; at += 6) {
@@ -7794,7 +7803,7 @@ export function SiteEditor({
       });
     } else
       flash(
-        `${count} ${count === 1 ? "foto sincronizada" : "fotos sincronizadas"}. Publique para o site no ar usar as fotos do Atlas.`
+        `${count} ${count === 1 ? "foto sincronizada" : "fotos sincronizadas"}${swapped ? ` (${swapped} ${swapped === 1 ? "trocada por uma foto nova" : "trocadas por fotos novas"}: o site de origem saiu do ar)` : ""}. Publique para o site no ar usar as novas.`
       );
   };
 

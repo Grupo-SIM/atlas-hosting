@@ -3,6 +3,7 @@ import {
   type Site,
   type SiteTemplate,
   siteSchema,
+  swapDeadPhotos,
 } from "@repo/site-builder";
 import { eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -34,7 +35,9 @@ export async function getTemplateOverrides(): Promise<Record<string, Site>> {
     // Linha só com rascunho (nunca publicada): vale o template do código.
     if (row.content == null) continue;
     const parsed = siteSchema.safeParse(row.content);
-    if (parsed.success) out[row.templateId] = parsed.data;
+    // Fotos de um site de origem que saiu do ar (`swapDeadPhotos`) já vêm trocadas pelas novas, sem regravar o banco.
+    if (parsed.success)
+      out[row.templateId] = swapDeadPhotos(parsed.data, row.templateId);
     else
       console.error(`[templates] versão editada inválida: ${row.templateId}`);
   }
@@ -63,7 +66,8 @@ export async function getTemplateDrafts(): Promise<Record<string, Site>> {
   const out: Record<string, Site> = {};
   for (const row of rows) {
     const parsed = siteSchema.safeParse(row.draft);
-    if (parsed.success) out[row.templateId] = parsed.data;
+    if (parsed.success)
+      out[row.templateId] = swapDeadPhotos(parsed.data, row.templateId);
   }
   return out;
 }
@@ -98,7 +102,11 @@ interface DraftRow {
 export const draftRev = (row: DraftRow | undefined) =>
   row?.draft != null && row.at ? String(row.at.getTime()) : "";
 
-/** O que o editor do template mostra: o rascunho; sem ele, a versão publicada; sem ela, o template do código. */
+/**
+ * O que o editor do template mostra: o rascunho; sem ele, a versão publicada; sem ela, o template do código. As fotos de
+ * um site de origem que saiu do ar vêm trocadas (`swapDeadPhotos`): todo caminho do editor (abrir, buscar a versão nova,
+ * conflito ao salvar) passa por aqui, então a junção entre pessoas nunca vê os links antigos como alteração de alguém.
+ */
 export function latestTemplateSite(
   templateId: string,
   row: DraftRow | undefined
@@ -106,7 +114,7 @@ export function latestTemplateSite(
   for (const v of [row?.draft, row?.content]) {
     if (v == null) continue;
     const parsed = siteSchema.safeParse(v);
-    if (parsed.success) return parsed.data;
+    if (parsed.success) return swapDeadPhotos(parsed.data, templateId);
   }
   return getTemplate(templateId)?.site ?? null;
 }

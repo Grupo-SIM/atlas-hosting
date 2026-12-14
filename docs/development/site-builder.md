@@ -1335,5 +1335,17 @@ No fim, `replaceMediaUrls` troca os links numa alteração só (salva sozinha; C
 link antigo e aparecem num aviso. O site no ar só muda depois de publicar. No modo Dev o editor de templates usa
 `POST /api/site-builder/templates/[templateId]/sync-media` (só `getTemplateEditor`; biblioteca de quem edita) e a troca
 vai para o rascunho — vale para novos sites depois de "Publicar no template". As duas rotas usam `syncMediaResponse`
-(`lib/site-builder/sync-media.ts`).
+(`lib/site-builder/sync-media.ts`); o motivo de cada falha vem de `failureReason`, que lê o `cause.code` do `fetch`
+(certificado vencido, certificado inválido, site que não responde).
+
+**Fotos de site de origem que saiu do ar** (`templates/photo-swaps.ts`): o marketingraiz.com deixou de entregar as
+fotos aos navegadores (certificado vencido em 2026-12-09; quem ainda as via tinha cópia em cache — por isso "quebra no
+Safari e não no Chrome"). O template Marketing Raiz não usa mais nenhuma imagem de lá: fotos do Unsplash escolhidas pelo
+assunto (`marketing-raiz/post-photos.ts`, capa diferente por post) e marca, blogs e carrossel em SVG (`images.ts`).
+Cada troca fica em `MARKETING_RAIZ_SWAPS` (link antigo → novo), registrado por template em `BY_TEMPLATE`.
+`swapDeadPhotos(site, templateId)` aplica as trocas ao **ler** o template do banco (`getTemplateOverrides`,
+`getTemplateDrafts` e `latestTemplateSite`, por onde passam abrir o editor, buscar a versão nova e o conflito ao salvar:
+a junção entre pessoas nunca vê os links antigos como alteração), sem regravar nada. Sites já criados: o
+"Sincronizar fotos" troca primeiro as que estão em `DEAD_PHOTO_SWAPS`, sem baixar, e baixa só o resto. Para outro
+template na mesma situação, faça o mapa dele e registre em `BY_TEMPLATE`.
 

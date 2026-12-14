@@ -38,15 +38,21 @@ export function externalImageUrls(
   return [...new Set(found)].filter(url => !isOwn(url));
 }
 
-/** Troca cada link antigo pelo novo em todo o site (os que não estão no mapa ficam como estão). */
+/**
+ * Troca cada link antigo pelo novo em todo o site (os que não estão no mapa ficam como estão). Sem nenhum link do mapa
+ * no site, devolve o próprio `site`.
+ */
 export function replaceMediaUrls(
   site: Site,
   map: Readonly<Record<string, string>>
 ): Site {
+  let changed = false;
   const json = JSON.stringify(site).replace(IMAGE_URL, url => {
     const next = map[url];
+    if (!next) return url;
+    changed = true;
     // O novo link vai dentro de uma string JSON: escapa o que precisar (aspas, barras invertidas).
-    return next ? JSON.stringify(next).slice(1, -1) : url;
+    return JSON.stringify(next).slice(1, -1);
   });
-  return JSON.parse(json) as Site;
+  return changed ? (JSON.parse(json) as Site) : site;
 }

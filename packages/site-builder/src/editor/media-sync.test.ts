@@ -64,4 +64,12 @@ describe("replaceMediaUrls", () => {
       `${WP}/fundo.webp?ver=2`,
     ]);
   });
+
+  test("sem nenhum link do mapa, devolve o próprio site", () => {
+    expect(
+      replaceMediaUrls(site, {
+        "https://outro.com/x.png": "https://y.com/z.png",
+      })
+    ).toBe(site);
+  });
 });

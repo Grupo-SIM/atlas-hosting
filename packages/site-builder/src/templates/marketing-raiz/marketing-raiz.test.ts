@@ -7,7 +7,9 @@ import { siteSchema } from "../../model/schema.js";
 import { SiteRenderer } from "../../renderer/SiteRenderer.js";
 import { exportSiteToStatic } from "../../static/exportStatic.js";
 import { getTemplate, listTemplates } from "../index.js";
+import { DEAD_PHOTO_SWAPS, swapDeadPhotos } from "../photo-swaps.js";
 import { BRAND } from "./brand.js";
+import { MARKETING_RAIZ_SWAPS } from "./images.js";
 
 const template = getTemplate("marketing-raiz");
 if (!template) throw new Error("template marketing-raiz não registrado");
@@ -227,5 +229,45 @@ describe("template marketing-raiz", () => {
   test("menu marca a página atual", async () => {
     const page = await html(site, "/categorias/");
     expect(page).toMatch(/aria-current="page" href="\/categorias\/"/);
+  });
+});
+
+describe("fotos fora do marketingraiz.com (certificado vencido: quebravam nos navegadores)", () => {
+  const OLD = "https://marketingraiz.com/wp-content/uploads";
+
+  test("nenhuma imagem do template sai do WordPress original", () => {
+    expect(JSON.stringify(site)).not.toContain(OLD);
+  });
+
+  test("toda foto que o template usava tem a que fica no lugar", () => {
+    const keys = Object.keys(MARKETING_RAIZ_SWAPS);
+    expect(keys.length).toBeGreaterThan(300);
+    for (const k of keys) expect(k.startsWith(`${OLD}/`)).toBe(true);
+    for (const v of Object.values(MARKETING_RAIZ_SWAPS))
+      expect(
+        v.startsWith("https://images.unsplash.com/") ||
+          v.startsWith("data:image/svg+xml,")
+      ).toBe(true);
+    // Capas: uma foto diferente em cada post.
+    const covers = site.posts.map(p => p.coverImage).filter(Boolean);
+    expect(new Set(covers).size).toBe(covers.length);
+  });
+
+  test("rascunho ou site salvo com os links antigos: troca pelas novas", () => {
+    const [oldUrl, newUrl] = Object.entries(MARKETING_RAIZ_SWAPS)[0] as [
+      string,
+      string,
+    ];
+    const saved = {
+      ...site,
+      posts: [{ ...site.posts[0], coverImage: oldUrl }],
+    } as Site;
+    const fixed = swapDeadPhotos(saved, "marketing-raiz");
+    expect(fixed.posts[0]?.coverImage).toBe(newUrl);
+    expect(swapDeadPhotos(saved).posts[0]?.coverImage).toBe(newUrl);
+    expect(DEAD_PHOTO_SWAPS[oldUrl]).toBe(newUrl);
+    // Outro template, ou nada para trocar: o mesmo objeto.
+    expect(swapDeadPhotos(saved, "margem")).toBe(saved);
+    expect(swapDeadPhotos(site, "marketing-raiz")).toBe(site);
   });
 });

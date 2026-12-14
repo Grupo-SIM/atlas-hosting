@@ -193,6 +193,10 @@ export {
   wordpressSourceId,
 } from "./templates/index.js";
 export {
+  DEAD_PHOTO_SWAPS,
+  swapDeadPhotos,
+} from "./templates/photo-swaps.js";
+export {
   browserShrinks,
   formatSize,
   IMAGE_FORMATS,
