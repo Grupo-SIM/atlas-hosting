@@ -318,7 +318,7 @@ ${S}:not(.sb-js) .fr-select-wrap{display:none}
 ${S}.sb-js .fr-wa:not(.on){display:none}
 ${S} .fr-contact.is-edit .fr-select-wrap{display:flex}
 ${S} .fr-contact.is-edit .fr-wa{display:flex}
-@media (prefers-reduced-motion:no-preference){${S}.sb-js .fr-wa.on{animation:fr-bob-slow 5s ease-in-out infinite}}
+@media (prefers-reduced-motion:no-preference){${S}.sb-js:not(.sb-ed) .fr-wa.on{animation:fr-bob-slow 5s ease-in-out infinite}}
 ${S} .fr-contact-last{margin-top:12px;font-size:16px;color:#FFFFFFCC}
 ${S} .fr-contact-last a{color:var(--fr-yellow);text-decoration:underline;font-weight:800;transition:color .3s}
 ${S} .fr-contact-last a:hover{color:#fff}

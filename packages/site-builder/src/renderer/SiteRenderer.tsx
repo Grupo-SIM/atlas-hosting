@@ -538,7 +538,7 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
       ? pageCount(visiblePosts(bctx.site, ctx.mode).length, paging.per)
       : 0;
     const fxData = fxRuntimeData(block.fx);
-    const fxStyles = fxCss(block.id, block.fx);
+    const fxStyles = fxCss(block.id, block.fx, ctx.mode === "edit");
     const {
       translate: blockShift,
       height: blockHeight,

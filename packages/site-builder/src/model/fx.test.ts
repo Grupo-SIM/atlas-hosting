@@ -29,6 +29,24 @@ describe("entrada", () => {
   });
 });
 
+describe("editor", () => {
+  test("no canvas (edit) não sai entrada nem pulso: ele tem .sb-js por causa dos carrosséis e tudo fica visível", () => {
+    for (const enter of ENTER_EFFECTS) {
+      expect(fxCss("b1", { "": { enter } }, true)).not.toContain(".sb-js");
+      expect(
+        fxCss("b1", { "": { enter, enterMobile: "fadeIn" } }, true)
+      ).not.toContain(".sb-js");
+    }
+    expect(
+      fxCss("b1", { "": { enter: "pulse", loop: true } }, true)
+    ).not.toContain("animation");
+    // fora do editor continua igual
+    expect(fxCss("b1", { "": { enter: "pulse", loop: true } })).toContain(
+      "sb-fx-pulse-loop"
+    );
+  });
+});
+
 describe("pulse", () => {
   test("é uma animação única ao entrar (sem estado inicial escondido) e respeita reduced-motion", () => {
     const css = fxCss("b1", { "": { delay: 200, enter: "pulse" } });

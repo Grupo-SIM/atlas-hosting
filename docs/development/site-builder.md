@@ -385,6 +385,22 @@ congelado. Implementações (`renderer/fx-runtime.ts`, salvo indicado):
   "Pausar ao passar o mouse" (padrão sim).
 Ao mexer num runtime, suba `FX_VERSION` / `__sbNav` (o editor reinjeta o script pela versão).
 
+**Carrosséis no editor** (`sbFx(raiz, { edit: true })`, chamado pelo `SiteEditor` via `startEditFx(canvas)` num
+`useLayoutEffect` que desliga e religa a cada mudança de site, página, aparelho ou `frameKey`): o canvas ganha `.sb-js`
+(o visual do site com JS: setas e bolinhas do `SiCar`, faixa sem barra de rolagem) e `.sb-ed`. Roda só o que deixa
+ver as outras telas — setas/bolinhas/miniaturas de `[data-sb-slider]`, `[data-si-car]`, Zyrion, `[data-mr-media]`,
+galeria `[data-vv-gal]`, as setas de `.sb-shorts`/`.sb-cslider` (no site ficam no `nav-runtime.ts`; a lógica é a mesma
+`SCROLL_NAV_JS`, `renderer/scroll-nav.ts`), abas `[data-cv-tabs]`/`[data-sv-tabs]`, "carregar mais" do Seguidores,
+páginas `[data-mr-pages]` e o seletor de unidade do Frescor. Fica de fora: autoplay (`reduce`), entrada/parallax/mouse
+(`fxCss(..., edit)` também não gera o CSS de entrada), anúncios, contador, arrastar, clones do laço (no editor a volta
+vai direto ao primeiro; clone no DOM do React apareceria em Camadas), o que troca texto (datas, ano, contagem
+regressiva) e o que navega. O slide fica em `data-sb-at` no próprio carrossel, então religar volta onde estava, e o
+desligamento no modo `edit` não desfaz o que está na tela (sem piscar). Cada carrossel ligado ganha `data-sb-nav`,
+`__sbNav(passo)` e `__sbAt()`: com o mouse em cima, o editor mostra `‹ 2/5 ›` (`.sbe-carnav`) no canto — o único jeito
+de passar os que não têm setas (destaque do Zyrion, `SiCar` com `arrows="none"`). `transitionend` e `scroll` dentro
+do canvas redesenham a moldura da seleção. CSS que não vale no editor usa `.sb-js:not(.sb-ed)` (telas do funil do Raiz,
+que no editor ficam todas à mostra; botão atrasado; animações sem fim do Semente Viva e do Frescor).
+
 **Uma seção por bloco**: cada faixa visual da página é um bloco (no editor, clicar numa não pode selecionar a de baixo junto).
 Bloco antigo que juntava duas seções empilhadas é separado em `editor/split-sections.ts` (`SPLITS`: tipo e props de cada
 parte e o filho da raiz que inicia a segunda, para renumerar `elStyles`/`fx`/`groups`). O `SiteEditor` aplica

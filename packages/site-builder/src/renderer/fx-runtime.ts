@@ -1,5 +1,6 @@
 import { FLOW_FIT_JS } from "./flow-fit.js";
 import { PAGER_JS } from "./pager.js";
+import { SCROLL_NAV_JS } from "./scroll-nav.js";
 import { FR_STATUS_JS } from "./sorveteria.js";
 
 /**
@@ -8,8 +9,14 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * liga os efeitos de todos os blocos com `data-fx` e devolve a função que desliga tudo. `sbFx(raiz)` procura
  * só dentro de `raiz` (miniaturas: `startSiteFx`, uma chamada por cartão em vez de várias varrendo a página).
  * Ao mudar o script, suba `FX_VERSION` (a prévia troca a versão carregada sem recarregar a página).
+ *
+ * `sbFx(raiz, { edit: true })` é o editor: liga só o que deixa ver as outras telas (setas, bolinhas e miniaturas dos
+ * carrosséis, galerias, abas, "carregar mais", páginas da grade), sem autoplay, efeitos, arrastar nem textos trocados
+ * pelo script. Cada carrossel ganha `data-sb-nav` com `__sbNav(passo)` e `__sbAt()` ([atual, total]) para os botões do
+ * editor, e guarda o slide em `data-sb-at`: o editor desliga e liga de novo a cada mudança no site, e ele volta onde estava.
+ * Desligar no editor não desfaz o que está na tela (a próxima ligação redesenha igual, sem piscar).
  */
-export const FX_VERSION = 32;
+export const FX_VERSION = 33;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -33,11 +40,17 @@ ${COUNT_AT_JS}
 ${FR_STATUS_JS}
 ${FLOW_FIT_JS}
 ${PAGER_JS}
-window.sbFx=function(root){
+${SCROLL_NAV_JS}
+window.sbFx=function(root,opt){
 var D=root||document;
-var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-D.querySelectorAll(".sb").forEach(function(r){r.classList.add("sb-js")});
+var edit=!!(opt&&opt.edit);
+var reduce=edit||(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+D.querySelectorAll(".sb").forEach(function(r){r.classList.add("sb-js");if(edit)r.classList.add("sb-ed")});
 var par=[],mice=[],counted=[],off=[];
+/* editor: slide guardado (data-sb-at) e os botões ‹ › do editor (__sbNav/__sbAt) */
+function edAt(box,n){var v=Number(box.getAttribute("data-sb-at"));return edit&&v>0?Math.min(v,Math.max(0,n-1)):0}
+function edKeep(box,i){if(edit)box.setAttribute("data-sb-at",String(i))}
+function edNav(box,go,at){if(!edit)return;box.setAttribute("data-sb-nav","");box.__sbNav=go;box.__sbAt=at;off.push(function(){box.removeAttribute("data-sb-nav");box.__sbNav=null;box.__sbAt=null})}
 var hoverFine=!!(window.matchMedia&&window.matchMedia("(hover: hover) and (pointer: fine)").matches);
 /* inclinação 3D (hover "tilt"): segue o ponteiro, volta ao soltar; reflexo opcional de até 15% */
 function frTilt(el,max,glare){
@@ -109,6 +122,8 @@ if(e.target.__sbn)e.target.__sbn();
 },{threshold:0.15});
 off.push(function(){io.disconnect()});
 }
+/* editor: efeitos, parallax, seguir o mouse, coluna de anúncios e rodízio de anúncios ficam de fora */
+if(!edit){
 D.querySelectorAll("[data-fx]").forEach(function(blk){
 if(blk.getAttribute("data-fx-ready"))return;
 blk.setAttribute("data-fx-ready","1");
@@ -241,6 +256,7 @@ first=pick;var was=o.indexOf(srcs[first]);if(was>=0)o.splice(was,1);o.push(srcs[
 show(first);
 off.push(function(){clearTimeout(t)});
 });
+}
 /* carrossel de depoimentos: as setas ficam no NAV_RUNTIME (um cartão por vez); aqui passa sozinho um cartão a cada data-sec,
 congela com o mouse em cima e liga as bolinhas (uma por posição: com 2 cartões na tela, 4 depoimentos dão 3 bolinhas) */
 D.querySelectorAll(".sb-af-car,.sb-rv-car,.sg-car").forEach(function(c){
@@ -271,7 +287,17 @@ mark();
 play();
 off.push(function(){stop();tr.removeEventListener("scroll",mark);window.removeEventListener("resize",mark);c.removeEventListener("click",click);c.removeEventListener("mouseenter",enter);c.removeEventListener("mouseleave",leave);ds.forEach(function(d){d.style.display=""})});
 });
-D.querySelectorAll("[data-sb-count]").forEach(function(el){
+/* editor: setas dos carrosséis que rolam (no site ficam no NAV_RUNTIME, que o editor não carrega) e os botões do editor */
+if(edit)D.querySelectorAll(".sb-shorts,.sb-cslider").forEach(function(box){
+var tr=box.querySelector(".sb-shorts-track,.sb-cslider-track");
+if(!tr||tr.children.length<2)return;
+function navClick(e){var a=e.target.closest&&e.target.closest(".sb-shorts-nav button,.sb-cslider-nav button");if(!a||a.closest(".sb-shorts,.sb-cslider")!==box)return;sbScrollNav(box,Array.prototype.indexOf.call(a.parentNode.children,a)===0?-1:1)}
+box.addEventListener("click",navClick);
+off.push(function(){box.removeEventListener("click",navClick)});
+function gap(){var k=tr.children;return k.length>1?k[1].offsetLeft-k[0].offsetLeft:0}
+edNav(box,function(d){sbScrollNav(box,d<0?-1:1)},function(){var g=gap(),max=tr.scrollWidth-tr.clientWidth,all=g>0?Math.round(max/g)+1:1;return [tr.scrollLeft>=max-4?all-1:g>0?Math.round(tr.scrollLeft/g):0,all]});
+});
+if(!edit)D.querySelectorAll("[data-sb-count]").forEach(function(el){
 if(el.getAttribute("data-cnt-ready"))return;
 el.setAttribute("data-cnt-ready","1");
 var orig=el.textContent,end=Number(el.getAttribute("data-sb-count"))||0,ms=Number(el.getAttribute("data-ms"))||2000;
@@ -303,11 +329,11 @@ off.push(function(){box.removeAttribute("data-sl-ready")});
 if(n<2)return;
 var speed=Number(box.getAttribute("data-speed"))||1000,delay=Number(box.getAttribute("data-delay"))||3000;
 var cur=0,t=null,ac=new AbortController(),opt={signal:ac.signal};
-var clones=orig.slice(0,Math.min(n,4)).map(function(s){var c=s.cloneNode(true);c.setAttribute("aria-hidden","true");track.appendChild(c);return c});
+var clones=edit?[]:orig.slice(0,Math.min(n,4)).map(function(s){var c=s.cloneNode(true);c.setAttribute("aria-hidden","true");track.appendChild(c);return c});
 function gap(){return orig[1].offsetLeft-orig[0].offsetLeft}
 function place(px,anim){track.style.transition=anim?"transform "+speed+"ms ease":"none";track.style.transform="translate3d("+px+"px,0,0)"}
 function mark(){dots.forEach(function(d,k){d.classList.toggle("on",k===cur%n)})}
-function go(i,anim){cur=i;place(-i*gap(),anim);mark()}
+function go(i,anim){cur=i;place(-i*gap(),anim);mark();edKeep(box,i)}
 function wrap(){if(cur>=n){go(cur-n,false);track.offsetHeight}}
 function stop(){clearTimeout(t);t=null}
 var hov=false;
@@ -317,6 +343,12 @@ dots.forEach(function(d,k){d.addEventListener("click",function(){wrap();go(k,tru
 box.addEventListener("mouseenter",function(){hov=true;stop()},opt);
 box.addEventListener("mouseleave",function(){hov=false;play()},opt);
 window.addEventListener("resize",function(){go(cur,false)},opt);
+if(edit){
+go(edAt(box,n),false);
+edNav(box,function(d){go(((cur+d)%n+n)%n,true)},function(){return [cur,n]});
+off.push(function(){ac.abort()});
+return;
+}
 var sx=null,dx=0,moved=false;
 track.addEventListener("dragstart",function(e){e.preventDefault()},opt);
 track.addEventListener("pointerdown",function(e){wrap();sx=e.clientX;dx=0;moved=false;stop();track.style.cursor="grabbing"},opt);
@@ -336,7 +368,7 @@ play();
 off.push(function(){stop();ac.abort();clones.forEach(function(c){c.remove()});track.style.transition="";track.style.transform="";track.style.cursor="";cur=0;mark()});
 });
 /* Atlas: o cabeçalho vira pílula ao rolar a página */
-var atHead=D.querySelector(".at-head");
+var atHead=edit?null:D.querySelector(".at-head");
 if(atHead){var atOn=function(){atHead.classList.toggle("is-scrolled",window.scrollY>24)};window.addEventListener("scroll",atOn,{passive:true});atOn();off.push(function(){window.removeEventListener("scroll",atOn);atHead.classList.remove("is-scrolled")})}
 /* SIM: carrossel em laço ([data-si-car]) e Esc fecha o menu lateral (#sb-burger) */
 D.querySelectorAll("[data-si-car]").forEach(function(box){
@@ -354,7 +386,7 @@ var fcf=box.getAttribute("data-effect")==="coverflow";
 var ffol=box.getAttribute("data-follow")&&box.parentElement?box.parentElement.querySelector("[data-sb-follow]"):null;
 /* data-follow (destaque da Vitrine, "passam juntas"): a lista ao lado mostra as 3 matérias seguintes à do slide */
 function ffollow(){if(!ffol||!fsl[fcur])return;var cp=Number(fsl[fcur].getAttribute("data-post"))||0,its=ffol.children,m=its.length;for(var q=0;q<m;q++){var it=its[q],r=((Number(it.getAttribute("data-post"))||0)-cp+m)%m;if(r>=1&&r<=3){it.removeAttribute("data-off");it.style.order=String(r)}else{it.setAttribute("data-off","");it.style.order=""}}}
-function fshow(i){fcur=(i+fn)%fn;fsl.forEach(function(x,k){x.classList.toggle("on",k===fcur);if(fcf){x.classList.toggle("is-prev",fn>2&&k===(fcur-1+fn)%fn);x.classList.toggle("is-next",fn>1&&k===(fcur+1)%fn)}});fdots.forEach(function(d,k){d.classList.toggle("on",k===fcur)});ffollow()}
+function fshow(i){fcur=(i+fn)%fn;edKeep(box,fcur);fsl.forEach(function(x,k){x.classList.toggle("on",k===fcur);if(fcf){x.classList.toggle("is-prev",fn>2&&k===(fcur-1+fn)%fn);x.classList.toggle("is-next",fn>1&&k===(fcur+1)%fn)}});fdots.forEach(function(d,k){d.classList.toggle("on",k===fcur)});ffollow()}
 function fstop(){clearTimeout(ft);ft=null}
 var fhov=false;
 function fplay(){fstop();if(reduce||fhov||fn<2||box.getAttribute("data-autoplay")==="0")return;ft=setTimeout(function(){fshow(fcur+1);fplay()},delay+speed)}
@@ -363,20 +395,21 @@ if(dotsEl&&box.getAttribute("data-dots")){for(var fk=0;fk<fn;fk++){(function(k){
 if(nb)nb.addEventListener("click",function(){fshow(fcur+1);fplay()},fo);
 if(pb)pb.addEventListener("click",function(){fshow(fcur-1);fplay()},fo);
 if(pause){box.addEventListener("mouseenter",function(){fhov=true;fstop()},fo);box.addEventListener("mouseleave",function(){fhov=false;fplay()},fo)}
+edNav(box,function(d){fshow(fcur+d)},function(){return [fcur,fn]});
 }
 box.classList.toggle("is-static",fn<2);
-fshow(0);fplay();
-off.push(function(){fstop();fac.abort();fdots.forEach(function(d){d.remove()});box.removeAttribute("data-si-ready");box.classList.remove("is-static");fshow(0)});
+fshow(edAt(box,fn));fplay();
+off.push(function(){fstop();fac.abort();fdots.forEach(function(d){d.remove()});box.removeAttribute("data-si-ready");if(!edit){box.classList.remove("is-static");fshow(0)}});
 return;
 }
 var ac=new AbortController(),opt={signal:ac.signal};
-var cur=0,t=null,clones=[],pv=1,stat=false,dots=[],hov=false;
+var cur=edAt(box,n),t=null,clones=[],pv=1,stat=false,dots=[],hov=false;
 function pvNow(){return Math.max(1,parseInt(getComputedStyle(box).getPropertyValue("--si-pv"),10)||1)}
 function by(){return page?Math.max(1,pv):1}
 function step(){return orig.length>1?orig[1].offsetLeft-orig[0].offsetLeft:orig[0].offsetWidth}
 function place(px,anim){track.style.transition=anim?"transform "+speed+"ms ease":"none";track.style.transform="translate3d("+px+"px,0,0)"}
 function mark(){dots.forEach(function(d,k){d.classList.toggle("on",k===cur%n)})}
-function go(i,anim){cur=i;place(-i*step(),anim);mark()}
+function go(i,anim){cur=i;place(-i*step(),anim);mark();edKeep(box,i)}
 function wrap(){if(cur>=n){go(cur-n,false);track.offsetHeight}}
 function stop(){clearTimeout(t);t=null}
 function play(){stop();if(reduce||hov||stat||box.getAttribute("data-autoplay")==="0")return;t=setTimeout(function(){wrap();go(cur+by(),true);play()},delay+speed)}
@@ -385,18 +418,23 @@ clones.forEach(function(c){c.remove()});clones=[];
 pv=pvNow();stat=n<=pv;
 box.classList.toggle("is-static",stat);
 if(stat){track.style.transform="";stop();return}
-clones=orig.slice(0,Math.min(n,max)).map(function(s){var c=s.cloneNode(true);c.setAttribute("aria-hidden","true");track.appendChild(c);return c});
+clones=edit?[]:orig.slice(0,Math.min(n,max)).map(function(s){var c=s.cloneNode(true);c.setAttribute("aria-hidden","true");track.appendChild(c);return c});
 if(dotsEl&&box.getAttribute("data-dots")&&!dots.length){
-for(var k=0;k<n;k++){(function(k){var b=document.createElement("button");b.type="button";b.setAttribute("aria-label","Slide "+(k+1));b.addEventListener("click",function(){wrap();go(k,true);play()},opt);dotsEl.appendChild(b);dots.push(b)})(k)}
+for(var k=0;k<n;k++){(function(k){var b=document.createElement("button");b.type="button";b.setAttribute("aria-label","Slide "+(k+1));b.addEventListener("click",function(){wrap();go(edit?Math.min(k,edLast()):k,true);play()},opt);dotsEl.appendChild(b);dots.push(b)})(k)}
 }
-go(cur%n,false);
+go(edit?Math.min(cur,edLast()):cur%n,false);
 }
+/* editor (sem clones): o último passo mostra os últimos itens e a volta vai direto ao começo */
+function edLast(){return Math.max(0,n-pv)}
+function edStep(d){if(stat)return;var last=edLast(),i=cur+d*by();go(i>last?(cur>=last?0:last):i<0?(cur<=0?last:0):i,true)}
 build();
 track.addEventListener("transitionend",function(e){if(e.target===track)wrap()},opt);
-if(nb)nb.addEventListener("click",function(){wrap();go(cur+by(),true);play()},opt);
-if(pb)pb.addEventListener("click",function(){if(cur<by()){go(cur+n,false);track.offsetHeight}go(cur-by(),true);play()},opt);
+if(nb)nb.addEventListener("click",function(){if(edit){edStep(1);return}wrap();go(cur+by(),true);play()},opt);
+if(pb)pb.addEventListener("click",function(){if(edit){edStep(-1);return}if(cur<by()){go(cur+n,false);track.offsetHeight}go(cur-by(),true);play()},opt);
 if(pause){box.addEventListener("mouseenter",function(){hov=true;stop()},opt);box.addEventListener("mouseleave",function(){hov=false;play()},opt)}
 window.addEventListener("resize",function(){if(pvNow()!==pv||stat)build();else go(cur,false)},opt);
+edNav(box,function(d){edStep(d<0?-1:1)},function(){return [cur,stat?1:edLast()+1]});
+if(!edit){
 var sx=null,dx=0,moved=false;
 track.addEventListener("dragstart",function(e){e.preventDefault()},opt);
 track.addEventListener("pointerdown",function(e){if(stat)return;wrap();sx=e.clientX;dx=0;moved=false;stop()},opt);
@@ -405,9 +443,12 @@ function release(){if(sx===null)return;sx=null;if(dx<-40)go(cur+by(),true);else 
 window.addEventListener("pointerup",release,opt);
 window.addEventListener("pointercancel",release,opt);
 track.addEventListener("click",function(e){if(moved){e.preventDefault();e.stopPropagation();moved=false}},{capture:true,signal:ac.signal});
+}
 play();
-off.push(function(){stop();ac.abort();clones.forEach(function(c){c.remove()});dots.forEach(function(d){d.remove()});box.removeAttribute("data-si-ready");box.classList.remove("is-static");track.style.transition="";track.style.transform=""});
+off.push(function(){stop();ac.abort();clones.forEach(function(c){c.remove()});dots.forEach(function(d){d.remove()});box.removeAttribute("data-si-ready");if(!edit){box.classList.remove("is-static");track.style.transition="";track.style.transform=""}});
 });
+/* editor: menus, vídeo que vira player, Lottie e cabeçalhos que reagem à rolagem ficam de fora */
+if(!edit){
 var siBurger=document.getElementById("sb-burger");
 if(siBurger&&D.querySelector(".si-drawer,.pg-drop,.vv-drawer,.sa-drawer,.fr-full")){
 var siKey=function(e){if(e.key==="Escape")siBurger.checked=false};
@@ -473,6 +514,7 @@ function on(e){if(!ticking){ticking=true;requestAnimationFrame(function(){upd(e)
 document.addEventListener("scroll",on,{capture:true,passive:true});
 off.push(function(){document.removeEventListener("scroll",on,{capture:true});h.classList.remove("is-scrolled","is-hidden")});
 });
+}
 /* Seguidores em Alta: "carregar mais" nas listas (sem JS aparece tudo) */
 D.querySelectorAll(".sg-grid-wrap[data-step]").forEach(function(w){
 var step=Number(w.getAttribute("data-step"))||6,btn=w.querySelector(".sg-more");
@@ -488,6 +530,8 @@ w.addEventListener("click",click);
 var t=setTimeout(function(){if(shown()<step)reveal();if(btn)btn.hidden=!hid().length},0);
 off.push(function(){clearTimeout(t);w.removeEventListener("click",click);if(btn)btn.hidden=false});
 });
+/* editor: o que navega, compartilha ou troca texto (datas) fica de fora */
+if(!edit){
 /* Seguidores em Alta: o seletor de categoria navega direto */
 function selNav(e){
 var s=e.target;
@@ -534,6 +578,7 @@ off.push(function(){document.removeEventListener("mouseover",ddNet);document.rem
 D.querySelectorAll("[data-sb-today]").forEach(function(el){
 try{el.textContent=new Intl.DateTimeFormat("pt-BR",{day:"numeric",month:"long",year:"numeric"}).format(new Date())}catch(x){}
 });
+}
 function zyRun(box,trackSel,opt){
 if(box.getAttribute("data-zy-ready"))return;
 box.setAttribute("data-zy-ready","1");
@@ -541,16 +586,16 @@ var track=box.querySelector(trackSel);
 if(!track||track.children.length<2){return}
 var n=track.children.length,cur=0,t=null,hov=false,ac=new AbortController(),o={signal:ac.signal};
 var speed=Number(box.getAttribute("data-speed"))||opt.speed,delay=Number(box.getAttribute("data-delay"))||opt.delay;
-var clone=null;
-if(opt.loop){clone=track.children[0].cloneNode(true);clone.setAttribute("aria-hidden","true");track.appendChild(clone)}
+var clone=null,loop=opt.loop&&!edit;
+if(loop){clone=track.children[0].cloneNode(true);clone.setAttribute("aria-hidden","true");track.appendChild(clone)}
 function per(){return Number(getComputedStyle(box).getPropertyValue("--zy-per"))||1}
 function span(){var a=track.children[0],b=track.children[1];return b.offsetLeft-a.offsetLeft}
-function maxI(){return opt.loop?n:Math.max(0,n-per())}
+function maxI(){return loop?n:Math.max(0,n-per())}
 function place(i,anim){track.style.transition=anim?"transform "+speed+"ms ease":"none";track.style.transform="translate3d("+(-i*span())+"px,0,0)"}
-function go(i,anim){cur=i;place(i,anim)}
-function fix(){if(opt.loop&&cur>=n){go(0,false);track.offsetHeight}}
-function next(){fix();if(!opt.loop&&cur>=maxI()){go(0,true)}else go(cur+1,true)}
-function prev(){fix();if(cur<=0){if(opt.loop){go(n,false);track.offsetHeight;go(n-1,true)}else go(maxI(),true)}else go(cur-1,true)}
+function go(i,anim){cur=i;place(i,anim);edKeep(box,i)}
+function fix(){if(loop&&cur>=n){go(0,false);track.offsetHeight}}
+function next(){fix();if(!loop&&cur>=maxI()){go(0,true)}else go(cur+1,true)}
+function prev(){fix();if(cur<=0){if(loop){go(n,false);track.offsetHeight;go(n-1,true)}else go(maxI(),true)}else go(cur-1,true)}
 function stop(){clearTimeout(t);t=null}
 function play(){stop();if(reduce||hov)return;t=setTimeout(function(){next();play()},delay+speed)}
 track.addEventListener("transitionend",fix,o);
@@ -559,6 +604,13 @@ var arrows=box.querySelectorAll(".zy-car-nav button");
 if(arrows[0])arrows[0].addEventListener("click",function(){prev();play()},o);
 if(arrows[1])arrows[1].addEventListener("click",function(){next();play()},o);
 window.addEventListener("resize",function(){go(Math.min(cur,maxI()),false)},o);
+/* editor (sem o clone do laço): volta onde estava, sem arrastar */
+if(edit){
+go(Math.min(edAt(box,n),maxI()),false);
+edNav(box,function(d){if(d<0)prev();else next()},function(){return [cur,maxI()+1]});
+off.push(function(){ac.abort();box.removeAttribute("data-zy-ready")});
+return;
+}
 var sx=null,dx=0,moved=false;
 track.addEventListener("dragstart",function(e){e.preventDefault()},o);
 track.addEventListener("pointerdown",function(e){fix();sx=e.clientX;dx=0;moved=false;stop();track.style.cursor="grabbing"},o);
@@ -572,7 +624,7 @@ off.push(function(){stop();ac.abort();if(clone)clone.remove();track.style.transi
 }
 D.querySelectorAll("[data-zy-slider]").forEach(function(b){zyRun(b,".zy-sl-track",{loop:true,speed:800,delay:5000,hover:true})});
 D.querySelectorAll("[data-zy-car]").forEach(function(b){zyRun(b,".zy-car-track",{loop:false,speed:500,delay:5000,hover:true})});
-var zySearch=document.getElementById("zy-search");
+var zySearch=edit?null:document.getElementById("zy-search");
 if(zySearch){
 var zyKey=function(e){if(e.key==="Escape"&&zySearch.checked)zySearch.checked=false};
 var zyChg=function(){if(zySearch.checked){var i=D.querySelector(".zy-overlay input[type=search]");if(i)setTimeout(function(){i.focus()},60)}};
@@ -581,7 +633,7 @@ zySearch.addEventListener("change",zyChg);
 off.push(function(){document.removeEventListener("keydown",zyKey);zySearch.removeEventListener("change",zyChg)});
 }
 /* Paginação de qualquer bloco de posts ("De onde vêm os posts" → Paginação): ver renderer/pager.ts */
-off.push(window.sbPager(D));
+if(!edit)off.push(window.sbPager(D));
 /* Marketing Raiz: paginação numerada da grade (sem JS aparece tudo) */
 D.querySelectorAll("[data-mr-pages]").forEach(function(w){
 var per=Number(w.getAttribute("data-mr-pages"))||10,pager=w.querySelector(".mr-pager");
@@ -594,6 +646,7 @@ var list=cards(),pages=Math.max(1,Math.ceil(list.length/per));
 cur=Math.min(Math.max(1,n),pages);
 list.forEach(function(c,i){if(Math.floor(i/per)+1===cur)c.removeAttribute("data-mr-hide");else c.setAttribute("data-mr-hide","")});
 Array.prototype.forEach.call(pager.children,function(b,k){b.hidden=k>=pages;b.classList.toggle("on",k+1===cur)});
+edKeep(w,cur);
 }
 function click(e){
 var b=e.target.closest&&e.target.closest("[data-mr-go]");
@@ -602,7 +655,7 @@ show(Number(b.getAttribute("data-mr-go")));
 try{w.scrollIntoView({behavior:"smooth",block:"start"})}catch(x){}
 }
 pager.addEventListener("click",click);
-show(1);
+show(edit?Number(w.getAttribute("data-sb-at"))||1:1);
 off.push(function(){
 w.removeAttribute("data-mr-ready");
 pager.removeEventListener("click",click);
@@ -619,18 +672,24 @@ off.push(function(){box.removeAttribute("data-mr-ready")});
 if(n<2)return;
 var sec=(Number(box.getAttribute("data-mr-media"))||5)*1000,speed=Number(box.getAttribute("data-speed"))||500;
 var cur=0,t=null,hov=false,ac=new AbortController(),o={signal:ac.signal};
-track.style.transition="transform "+speed+"ms ease";
-function go(i){cur=(i+n)%n;track.style.transform="translate3d("+(-cur*100)+"%,0,0)";th.forEach(function(b,k){b.classList.toggle("on",k===cur)})}
+/* editor: volta ao slide onde estava sem a animação; a transição liga depois */
+track.style.transition=edit?"none":"transform "+speed+"ms ease";
+function go(i){cur=(i+n)%n;track.style.transform="translate3d("+(-cur*100)+"%,0,0)";th.forEach(function(b,k){b.classList.toggle("on",k===cur)});edKeep(box,cur)}
 function stop(){clearTimeout(t);t=null}
 function play(){stop();if(reduce||hov)return;t=setTimeout(function(){go(cur+1);play()},sec)}
 th.forEach(function(b,k){b.addEventListener("click",function(){go(k);play()},o)});
 box.querySelectorAll(".mr-arrows button").forEach(function(b,k){b.addEventListener("click",function(){go(cur+(k===0?-1:1));play()},o)});
 box.addEventListener("mouseenter",function(){hov=true;stop()},o);
 box.addEventListener("mouseleave",function(){hov=false;play()},o);
-go(0);
+go(edAt(box,n));
+if(edit){void track.offsetHeight;track.style.transition="transform "+speed+"ms ease"}
+edNav(box,function(d){go(cur+d)},function(){return [cur,n]});
 play();
-off.push(function(){stop();ac.abort();track.style.transition="";track.style.transform="";th.forEach(function(b,k){b.classList.toggle("on",k===0)})});
+off.push(function(){stop();ac.abort();if(edit)return;track.style.transition="";track.style.transform="";th.forEach(function(b,k){b.classList.toggle("on",k===0)})});
 });
+/* editor: botão atrasado, telas do funil (no editor ficam todas à mostra), voltar ao topo, antes/depois, contagem
+regressiva, palavra girando e gavetas ficam de fora */
+if(!edit){
 /* Marketing Raiz: botão que aparece depois de N segundos (e então pulsa) */
 D.querySelectorAll("[data-mr-delay]").forEach(function(el){
 if(el.getAttribute("data-mr-ready"))return;
@@ -783,6 +842,7 @@ a.addEventListener("click",vvClose);
 off.push(function(){a.removeEventListener("click",vvClose)});
 });
 D.querySelectorAll("[data-vv-year]").forEach(function(e){e.textContent=String(new Date().getFullYear())});
+}
 /* Vereda Viva: modal de fotos ([data-vv-gal]): setas, miniaturas em grupos de 4, teclas, tela cheia no celular */
 D.querySelectorAll("[data-vv-gal]").forEach(function(g){
 if(g.getAttribute("data-vv-ready"))return;
@@ -794,17 +854,22 @@ function show(i){
 cur=(i+n)%n;
 slides.forEach(function(s,k){s.classList.toggle("on",k===cur)});
 thumbs.forEach(function(t,k){t.classList.toggle("on",k===cur);t.classList.toggle("off",Math.floor(k/4)!==Math.floor(cur/4))});
+edKeep(g,cur);
 }
 thumbs.forEach(function(t,k){t.addEventListener("click",function(){show(k)},o)});
 if(pb)pb.addEventListener("click",function(){show(cur-1)},o);
 if(nb)nb.addEventListener("click",function(){show(cur+1)},o);
 if(fs)fs.addEventListener("click",function(){var on=g.classList.toggle("is-contain");fs.setAttribute("aria-pressed",on?"true":"false")},o);
-g.addEventListener("keydown",function(e){if(n<2)return;if(e.key==="ArrowLeft"){show(cur-1);e.preventDefault()}else if(e.key==="ArrowRight"){show(cur+1);e.preventDefault()}},o);
+/* editor: as setas do teclado ficam com o texto que está sendo escrito */
+if(!edit)g.addEventListener("keydown",function(e){if(n<2)return;if(e.key==="ArrowLeft"){show(cur-1);e.preventDefault()}else if(e.key==="ArrowRight"){show(cur+1);e.preventDefault()}},o);
 g.addEventListener("toggle",function(e){if(e.newState==="open"&&x)x.focus()},o);
 g.addEventListener("click",function(e){if(!box||g.classList.contains("is-static")||!g.hidePopover)return;var r=box.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){try{g.hidePopover()}catch(err){}}},o);
-show(0);
-off.push(function(){ac.abort();g.removeAttribute("data-vv-ready");g.classList.remove("is-contain");slides.forEach(function(s,k){s.classList.toggle("on",k===0)});thumbs.forEach(function(t,k){t.classList.remove("off");t.classList.toggle("on",k===0)})});
+show(edAt(g,n));
+if(n>1)edNav(g,function(d){show(cur+d)},function(){return [cur,n]});
+off.push(function(){ac.abort();g.removeAttribute("data-vv-ready");if(edit)return;g.classList.remove("is-contain");slides.forEach(function(s,k){s.classList.toggle("on",k===0)});thumbs.forEach(function(t,k){t.classList.remove("off");t.classList.toggle("on",k===0)})});
 });
+/* editor: gavetas, cabeçalhos que reagem à rolagem, anos e horários trocados pelo script ficam de fora */
+if(!edit){
 /* SAUT: a gaveta do menu fecha ao clicar num link; o ano do rodapé é o do navegador */
 D.querySelectorAll(".sa-drawer a").forEach(function(a){
 var saClose=function(){var b=document.getElementById("sb-burger");if(b)b.checked=false};
@@ -839,6 +904,7 @@ frUpdHours();
 var frIv=setInterval(frUpdHours,60000);
 off.push(function(){clearInterval(frIv);el.removeAttribute("data-state");el.textContent=""});
 });
+}
 /* Frescor: o seletor de unidade mostra só o botão de WhatsApp da unidade escolhida */
 D.querySelectorAll("[data-fr-contact]").forEach(function(box){
 var sel=box.querySelector("select"),btns=Array.prototype.slice.call(box.querySelectorAll("[data-fr-unit]"));
@@ -849,6 +915,7 @@ frPick();
 off.push(function(){sel.removeEventListener("change",frPick);btns.forEach(function(b){b.classList.remove("on")})});
 });
 /* Comunidade Viva: a gaveta fecha ao clicar num link; submenu de redes (hover no CSS; clique, Esc e clique fora); abas: aria-selected; ano do rodapé */
+if(!edit){
 D.querySelectorAll(".cv-drawer a").forEach(function(a){
 var cvClose=function(){var b=document.getElementById("sb-burger");if(b)b.checked=false};
 a.addEventListener("click",cvClose);
@@ -868,6 +935,7 @@ document.addEventListener("keydown",cvKey);
 document.addEventListener("click",cvDoc);
 off.push(function(){btn.removeEventListener("click",cvClick);box.removeEventListener("mouseleave",cvLeave);document.removeEventListener("keydown",cvKey);document.removeEventListener("click",cvDoc);box.classList.remove("is-open","is-shut");btn.setAttribute("aria-expanded","false")});
 });
+}
 D.querySelectorAll("[data-cv-tabs]").forEach(function(box){
 var radios=Array.prototype.slice.call(box.querySelectorAll("input[type=radio]")),tabs=Array.prototype.slice.call(box.querySelectorAll("[role=tab]"));
 function cvSync(){radios.forEach(function(r,i){if(tabs[i])tabs[i].setAttribute("aria-selected",r.checked?"true":"false")})}
@@ -875,6 +943,7 @@ radios.forEach(function(r){r.addEventListener("change",cvSync)});
 cvSync();
 off.push(function(){radios.forEach(function(r){r.removeEventListener("change",cvSync)})});
 });
+if(!edit){
 D.querySelectorAll("[data-cv-year]").forEach(function(e){e.textContent=String(new Date().getFullYear())});
 /* Semente Viva: a gaveta fecha ao clicar num link; Esc fecha gaveta e busca; busca ganha foco; cabeçalho fixo depois de 200px de rolagem */
 D.querySelectorAll(".sv-drawer a").forEach(function(a){
@@ -903,6 +972,7 @@ var svCopy=function(){var v=btn.getAttribute("data-sv-copy")||"";if(navigator.cl
 btn.addEventListener("click",svCopy);
 off.push(function(){btn.removeEventListener("click",svCopy);clearTimeout(svTm);btn.textContent=svOrig;btn.classList.remove("is-done")});
 });
+}
 /* Semente Viva: abas por área (radios nativos; aqui só o aria-selected acompanha) e ano do rodapé */
 D.querySelectorAll("[data-sv-tabs]").forEach(function(box){
 var radios=Array.prototype.slice.call(box.querySelectorAll("input[type=radio]")),tabs=Array.prototype.slice.call(box.querySelectorAll("[role=tab]"));
@@ -911,7 +981,7 @@ radios.forEach(function(r){r.addEventListener("change",svSync)});
 svSync();
 off.push(function(){radios.forEach(function(r){r.removeEventListener("change",svSync)})});
 });
-D.querySelectorAll("[data-sv-year]").forEach(function(e){e.textContent=String(new Date().getFullYear())});
+if(!edit)D.querySelectorAll("[data-sv-year]").forEach(function(e){e.textContent=String(new Date().getFullYear())});
 return function(){off.forEach(function(f){f()})};
 };
 })();`;

@@ -13,7 +13,7 @@ declare global {
     __sbNav?: number;
     __sbNavOff?: () => void;
     __sbUvV?: number;
-    sbFx?: (root?: ParentNode) => () => void;
+    sbFx?: (root?: ParentNode, opt?: { edit?: boolean }) => () => void;
     sbMargem?: (root?: ParentNode) => () => void;
     sbUniverso?: (root?: ParentNode) => () => void;
   }
@@ -43,7 +43,7 @@ const ensureUniverso = () => {
 export function FxRuntime() {
   useEffect(() => {
     ensureFx();
-    if (window.__sbNav !== 11) inject(NAV_RUNTIME);
+    if (window.__sbNav !== 12) inject(NAV_RUNTIME);
     const offFx = window.sbFx?.();
     // Movimento do template Margem: só carrega quando a página tem um bloco dele.
     let offMg: (() => void) | undefined;
@@ -89,4 +89,15 @@ export function startSiteFx(root: ParentNode): () => void {
     offMg?.();
     offUv?.();
   };
+}
+
+/**
+ * Editor: liga dentro de `root` (o canvas) só o que deixa ver as outras telas — setas, bolinhas e miniaturas dos
+ * carrosséis, galerias, abas, "carregar mais" e páginas da grade —, sem autoplay, efeitos nem arrastar (ver o
+ * `edit` do `FX_RUNTIME`). Devolve o desligamento; chame de novo a cada mudança no site (o slide de cada carrossel
+ * fica guardado nele mesmo).
+ */
+export function startEditFx(root: ParentNode): () => void {
+  ensureFx();
+  return window.sbFx?.(root, { edit: true }) ?? (() => {});
 }

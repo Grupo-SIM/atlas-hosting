@@ -8,6 +8,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -69,6 +70,7 @@ import {
   isDefaultFrame,
   parseFrame,
 } from "../model/style.js";
+import { startEditFx } from "../renderer/FxRuntime.js";
 import { customFonts } from "../renderer/fonts.js";
 import type { SiteMetrics } from "../renderer/metrics.js";
 import { pageCount, pagingOf } from "../renderer/pager.js";
@@ -388,6 +390,12 @@ export interface SiteEditorProps {
 }
 
 type Device = "desktop" | "mobile" | "tablet";
+
+/** Carrossel do site ligado pelo script no modo do editor (`data-sb-nav`): passa slides e diz onde está. */
+type CarBox = HTMLElement & {
+  __sbAt?: () => [number, number];
+  __sbNav?: (step: number) => void;
+};
 
 /** `localStorage` pode lançar erro só de ser acessado (janela privada, dados do site bloqueados): vira um armazenamento vazio. */
 const browserStore = (): Pick<
@@ -7644,6 +7652,7 @@ export function SiteEditor({
   };
   const onCanvasOver = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement;
+    showCarNav(handActive ? null : t.closest<CarBox>("[data-sb-nav]"));
     const el =
       handActive ||
       inlineEdit.current ||
@@ -7658,6 +7667,88 @@ export function SiteEditor({
     hoverRef.current = null;
     paintHover();
   };
+
+  // Carrosséis, galerias e abas do site funcionam no canvas (setas, bolinhas, miniaturas), parados: o script do site
+  // roda no modo do editor e é religado a cada mudança no site — cada carrossel volta ao slide em que estava.
+  useLayoutEffect(() => {
+    const root = canvasRef.current;
+    if (!root) return;
+    return startEditFx(root);
+  }, [canvasSite, path, device, frameKey]);
+
+  /** ‹ 2/5 › em cima do canto do carrossel com o mouse nele: troca o slide (vale também para os que não têm setas). */
+  const carNavRef = useRef<HTMLDivElement | null>(null);
+  const carNavBox = useRef<CarBox | null>(null);
+  const carNavHide = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  );
+  const paintCarNav = () => {
+    const bar = carNavRef.current;
+    const box = carNavBox.current;
+    const view = canvasRef.current?.getBoundingClientRect();
+    if (!bar) return;
+    const at = box?.isConnected ? box.__sbAt?.() : undefined;
+    const r = box?.getBoundingClientRect();
+    if (
+      !(at && at[1] > 1 && r && view) ||
+      r.bottom < view.top + 40 ||
+      r.top > view.bottom - 40
+    ) {
+      bar.style.display = "none";
+      return;
+    }
+    bar.style.display = "flex";
+    const label = bar.querySelector("span");
+    if (label) label.textContent = `${at[0] + 1}/${at[1]}`;
+    bar.style.left = `${Math.min(r.right, view.right) - bar.offsetWidth - 8}px`;
+    // Logo acima do canto do carrossel, para não cobrir o conteúdo; sem espaço (topo do canvas), por dentro.
+    const above = r.top - bar.offsetHeight - 6;
+    bar.style.top = `${above >= view.top + 4 ? above : Math.max(r.top, view.top) + 8}px`;
+  };
+  const showCarNav = (box: CarBox | null) => {
+    clearTimeout(carNavHide.current);
+    if (box === carNavBox.current) return;
+    if (!box) {
+      // Saindo do carrossel: some um instante depois (dá tempo de chegar ao ‹ ›, que fica logo acima dele).
+      carNavHide.current = setTimeout(() => {
+        carNavBox.current = null;
+        paintCarNav();
+      }, 350);
+      return;
+    }
+    carNavBox.current = box;
+    paintCarNav();
+  };
+  const stepCarNav = (step: number) => {
+    carNavBox.current?.__sbNav?.(step);
+    paintCarNav();
+  };
+  // O slide anda (transição) ou a faixa rola: a moldura da seleção, o destaque e o ‹ › vão junto.
+  const paintMoving = useRef(() => {});
+  paintMoving.current = () => {
+    paintHover();
+    paintSelection();
+    paintCarNav();
+  };
+  useEffect(() => {
+    const root = canvasRef.current;
+    if (!root) return;
+    let raf = 0;
+    const later = () => {
+      if (!raf)
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          paintMoving.current();
+        });
+    };
+    root.addEventListener("transitionend", later, true);
+    root.addEventListener("scroll", later, { capture: true, passive: true });
+    return () => {
+      root.removeEventListener("transitionend", later, true);
+      root.removeEventListener("scroll", later, true);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   type PublishOutcome = { ok: true } | { error: string; ok: false };
   /** Publicação em andamento e a que espera a vez (pedida no meio de outra): uma de cada vez, como no servidor. */
@@ -10572,7 +10663,11 @@ export function SiteEditor({
             onLogoPointerDown(e);
             onMovePointerDown(e);
           }}
-          onPointerLeave={clearHover}
+          onPointerLeave={e => {
+            clearHover();
+            if (!carNavRef.current?.contains(e.relatedTarget as Node))
+              showCarNav(null);
+          }}
           onPointerOver={onCanvasOver}
           onScroll={() => {
             paintHover();
@@ -10670,6 +10765,33 @@ export function SiteEditor({
               site={canvasSite}
             />
           </div>
+        </div>
+        <div
+          className="sbe-carnav"
+          onPointerEnter={() => clearTimeout(carNavHide.current)}
+          onPointerLeave={e => {
+            if (!carNavBox.current?.contains(e.relatedTarget as Node))
+              showCarNav(null);
+          }}
+          ref={carNavRef}
+        >
+          <button
+            aria-label="Slide anterior"
+            onClick={() => stepCarNav(-1)}
+            title="Slide anterior"
+            type="button"
+          >
+            <Icon name="chevron-left" />
+          </button>
+          <span />
+          <button
+            aria-label="Próximo slide"
+            onClick={() => stepCarNav(1)}
+            title="Próximo slide"
+            type="button"
+          >
+            <Icon name="chevron-right" />
+          </button>
         </div>
 
         {framing

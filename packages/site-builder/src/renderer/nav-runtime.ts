@@ -1,3 +1,5 @@
+import { SCROLL_NAV_JS } from "./scroll-nav.js";
+
 /**
  * Navegação sem recarregar a página (e cliques do carrossel de vídeos curtos, do popup de vídeo `[data-sb-video]` e do "Mostrar mais"): links internos do site são interceptados. Na prévia (app
  * router do Next) usa `window.next.router`; no site estático busca o HTML da rota e troca só a
@@ -6,9 +8,10 @@
  * Mesmo esquema do `FX_RUNTIME`: inline no HTML publicado e injetado pelo `FxRuntime` na prévia.
  */
 export const NAV_RUNTIME = `(function(){
-if(window.__sbNav===11)return;
+if(window.__sbNav===12)return;
 if(window.__sbNavOff)window.__sbNavOff();
-window.__sbNav=11;
+window.__sbNav=12;
+${SCROLL_NAV_JS}
 var off=null,shown=location.pathname+location.search;
 function rebind(){
 if(window.__sbWidgets)window.__sbWidgets();
@@ -243,17 +246,8 @@ var reel=e.target.closest&&e.target.closest(".sb-short[data-reel]");
 if(reel){e.preventDefault();openReel(reel);return}
 var arrow=e.target.closest&&e.target.closest(".sb-shorts-nav button,.sb-cslider-nav button");
 if(arrow){
-var box=arrow.closest(".sb-shorts,.sb-cslider"),track=box&&box.querySelector(".sb-shorts-track,.sb-cslider-track");
-if(track){
-var dir=Array.prototype.indexOf.call(arrow.parentNode.children,arrow)===0?-1:1;
-var max=track.scrollWidth-track.clientWidth,loop=box.classList.contains("sb-cslider");
-/* carrossel de depoimentos dos templates: a seta passa um cartão por vez (o do Portal e os shorts andam ~uma tela) */
-var kids=track.children,one=loop&&box.matches(".sb-af-car,.sb-rv-car,.sg-car")&&kids.length>1,gap=one?kids[1].offsetLeft-kids[0].offsetLeft:0;
-if(loop&&dir>0&&track.scrollLeft>=max-4)track.scrollTo({left:0,behavior:"smooth"});
-else if(loop&&dir<0&&track.scrollLeft<=4)track.scrollTo({left:max,behavior:"smooth"});
-else if(one&&gap>0)track.scrollTo({left:Math.min(max,Math.max(0,(Math.round(track.scrollLeft/gap)+dir)*gap)),behavior:"smooth"});
-else track.scrollBy({left:dir*track.clientWidth*0.8,behavior:"smooth"});
-}
+var box=arrow.closest(".sb-shorts,.sb-cslider");
+if(box)sbScrollNav(box,Array.prototype.indexOf.call(arrow.parentNode.children,arrow)===0?-1:1);
 return;
 }
 var share=e.target.closest&&e.target.closest("[data-share]");

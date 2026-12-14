@@ -115,7 +115,7 @@ export const editorCss = `
 
 .sbe-canvas{flex:1;overflow:auto;background:#f3f1ec;padding:16px;min-height:0;touch-action:pan-x pan-y}
 /* Zoom com pinça em andamento: as barras flutuantes (posicionadas pelo zoom antigo) somem até terminar. */
-.sbe-zooming .sbq-bar,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
+.sbe-zooming .sbq-bar,.sbe-zooming .sbe-carnav,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
 .sbe-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;border-radius:10px;overflow:clip;box-shadow:0 0 0 1px var(--field),0 10px 30px rgba(30,28,24,.08)}
 .sbe-canvas .sb-block{cursor:default}
 .sbe-frame .sb-block:is([data-block-type=whatsappFloat],[data-block-type=kitWhatsapp]){position:sticky;bottom:0;height:0;z-index:4}
@@ -442,6 +442,10 @@ export const editorCss = `
 
 .sbe-selbox{display:none;position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border:2px solid var(--violet)}
 .sbe-selbox.multi{border-style:dashed}
+.sbe-carnav{display:none;position:fixed;z-index:9;align-items:center;gap:2px;padding:3px;background:#fff;border:1px solid var(--field);border-radius:999px;box-shadow:0 6px 18px rgba(30,28,24,.18);font-size:12px;font-weight:600;color:var(--ink)}
+.sbe .sbe-carnav button{display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
+.sbe .sbe-carnav button:hover{background:var(--violet-bg);color:var(--violet)}
+.sbe-carnav span{min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
 .sbe-movebar{display:none;position:fixed;z-index:60;flex-direction:column;gap:2px;padding:3px;background:#fff;border:1px solid var(--field);border-radius:10px;box-shadow:0 6px 18px rgba(30,28,24,.18)}
 .sbe .sbe-movebar button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
 .sbe .sbe-movebar button:hover{background:var(--violet-bg);color:var(--violet)}
@@ -603,7 +607,7 @@ export const editorCss = `
 .sbe-fake-input span{width:28px;height:28px;border-radius:50%;background:#dcd9d1;color:#fff;display:flex;align-items:center;justify-content:center}
 
 /* Gaveta aberta: as barras flutuantes do canvas (fixas na tela) não ficam por cima dela. */
-.sbe-drawer-open .sbq-bar,.sbe-drawer-open .sbe-movebar,.sbe-drawer-open .sbe-mediabox,.sbe-drawer-open .sbe-framebar{visibility:hidden!important}
+.sbe-drawer-open .sbq-bar,.sbe-drawer-open .sbe-carnav,.sbe-drawer-open .sbe-movebar,.sbe-drawer-open .sbe-mediabox,.sbe-drawer-open .sbe-framebar{visibility:hidden!important}
 .sbe-overlay .sbe .sbe-edge,.sbe.sbe-overlay .sbe-edge{width:24px;height:72px;margin-top:-36px;opacity:1}
 .sbe-scrim{position:absolute;inset:0;background:rgba(29,28,26,.28);display:flex;align-items:flex-start;justify-content:flex-end;padding:52px 12px 12px;z-index:50}
 .sbe-banner{flex-shrink:0;padding:8px 14px;background:#fdf1e0;border-bottom:1px solid #f1d3a6;color:#92550c;font-size:12px;line-height:1.45}

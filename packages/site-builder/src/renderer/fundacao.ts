@@ -377,7 +377,7 @@ ${S} .sv-proj{position:relative;overflow:hidden;padding:190px 24px 90px;backgrou
 ${S} .sv-map{position:absolute;inset:0;background-image:radial-gradient(circle 2px at 50% 50%,#D3DEEC 0 98%,transparent 100%);background-size:16px 16px;-webkit-mask-image:radial-gradient(ellipse 60% 48% at 50% 54%,#000 0 70%,transparent 100%);mask-image:radial-gradient(ellipse 60% 48% at 50% 54%,#000 0 70%,transparent 100%);pointer-events:none}
 ${S} .sv-float{position:absolute;z-index:1;width:var(--sz,150px);height:var(--sz,150px);left:var(--x);top:var(--y);margin:0;border-radius:50%;overflow:hidden;box-shadow:0 14px 34px #0000002E}
 ${S} .sv-float img{display:block;width:100%;height:100%;object-fit:cover}
-@media (prefers-reduced-motion:no-preference){${S}.sb-js .sv-float{animation:sv-float 7s ease-in-out infinite;animation-delay:var(--d,0s)}}
+@media (prefers-reduced-motion:no-preference){${S}.sb-js:not(.sb-ed) .sv-float{animation:sv-float 7s ease-in-out infinite;animation-delay:var(--d,0s)}}
 @keyframes sv-float{0%,100%{transform:translateY(-8px)}50%{transform:translateY(8px)}}
 ${S} .sv-proj-in{position:relative;z-index:2;max-width:760px;margin:0 auto}
 ${S} .sv-proj-in h2{font-size:48px;font-weight:900;line-height:1.5;color:var(--sv-green);text-transform:uppercase}
@@ -386,7 +386,7 @@ ${S} .sv-play{position:relative;display:flex;align-items:center;justify-content:
 ${S} .sv-play svg{position:relative;width:24px;height:24px;margin-left:3px;fill:currentColor;stroke:none}
 ${S} .sv-play::before,${S} .sv-play::after{content:"";position:absolute;inset:-12px;border:1.5px solid var(--sv-green);border-radius:50%;opacity:.35}
 ${S} .sv-play::after{inset:-24px;opacity:.2}
-@media (prefers-reduced-motion:no-preference){${S}.sb-js .sv-play::before{animation:sv-ring 2.4s ease-out infinite}${S}.sb-js .sv-play::after{animation:sv-ring 2.4s ease-out .8s infinite}}
+@media (prefers-reduced-motion:no-preference){${S}.sb-js:not(.sb-ed) .sv-play::before{animation:sv-ring 2.4s ease-out infinite}${S}.sb-js:not(.sb-ed) .sv-play::after{animation:sv-ring 2.4s ease-out .8s infinite}}
 @keyframes sv-ring{0%{transform:scale(.7);opacity:.55}100%{transform:scale(1.15);opacity:0}}
 ${S} .sv-conheca{display:inline-block;font:900 36px/1.2 ${HD};color:var(--sv-green);text-transform:uppercase;transition:transform .3s}
 ${S} a.sv-conheca:hover{transform:translateY(-3px)}

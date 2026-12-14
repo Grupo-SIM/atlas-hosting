@@ -224,12 +224,14 @@ function targetSelector(blockId: string, path: string): string {
 
 /**
  * CSS dos efeitos de um bloco. O estado inicial da entrada só vale com `.sb-js` (a classe que o
- * script de efeitos põe na raiz): sem JS, ou no editor, o conteúdo aparece normalmente.
+ * script de efeitos põe na raiz): sem JS o conteúdo aparece normalmente. `edit` (o canvas do editor, que roda o
+ * script só para os carrosséis e por isso também tem `.sb-js`) deixa a entrada e o pulso de fora: tudo parado e visível.
  * `scale` e `translate` (propriedades próprias) evitam brigar com o `transform` do próprio item.
  */
 export function fxCss(
   blockId: string,
-  fx: Record<string, Fx> | undefined
+  fx: Record<string, Fx> | undefined,
+  edit = false
 ): string {
   if (!fx) return "";
   let css = "";
@@ -281,10 +283,11 @@ export function fxCss(
         : f.enterTablet
           ? tablet
           : f.enter;
-    if (f.enterTablet === undefined && f.enterMobile === undefined) {
+    // No editor (`edit`) não entra nenhum dos dois: sem entrada nem pulso.
+    if (!edit && f.enterTablet === undefined && f.enterMobile === undefined) {
       // Sem valores por tela: a mesma entrada em todas (caminho original, sem media query de largura).
       if (f.enter) css += enterCss(f.enter, "");
-    } else {
+    } else if (!edit) {
       const screens: [EnterEffect | undefined, string][] = [
         [f.enter, "(min-width:1025px)"],
         [tablet, "(min-width:768px) and (max-width:1024px)"],
