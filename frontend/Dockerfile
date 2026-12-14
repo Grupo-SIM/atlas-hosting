@@ -40,17 +40,23 @@ ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# Criador de Sites: o deploy dos sites usa ssh/scp (com sshpass para VPS de cliente) e tar. A Atlas IA abre os links
-# que o usuário cita no chromium (roda como `nobody`); o tini recolhe os processos que ele deixa.
+# Criador de Sites: o deploy dos sites usa ssh/scp (com sshpass para VPS de cliente) e tar.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssh-client sshpass \
-    chromium fonts-liberation fonts-noto-color-emoji tini \
   && rm -rf /var/lib/apt/lists/*
 
 # Copia apenas o necessário para rodar a aplicação (Modo Standalone)
 # O standalone do Next.js contém apenas os arquivos necessários para rodar sem node_modules gigantes
 # Workspace: o standalone sai com o servidor em frontend/server.js
 COPY --from=builder /usr/src/app/frontend/public ./frontend/public
+
+# A Atlas IA abre no chromium os links que o usuário cita (roda como `nobody`); o tini recolhe os processos que ele
+# deixa. Fica depois de `public` (quase 1 GB): mudar algo antes dela obriga a reenviar a pasta inteira ao registro.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+    chromium fonts-liberation fonts-noto-color-emoji tini \
+  && rm -rf /var/lib/apt/lists/*
+
 COPY --from=builder /usr/src/app/frontend/.next/standalone ./
 COPY --from=builder /usr/src/app/frontend/.next/static ./frontend/.next/static
 COPY --from=builder /usr/src/app/BUILD_TIME ./BUILD_TIME
