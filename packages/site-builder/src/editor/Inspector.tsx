@@ -76,6 +76,7 @@ import { Icon, type IconName } from "./icons.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import type { LiveColors } from "./live-colors.js";
 import { PostSourceControls } from "./PostSourceControls.js";
+import { FrameControls, type QuickMedia } from "./QuickBar.js";
 import {
   closeSections,
   toggleSection,
@@ -983,6 +984,11 @@ interface Props {
   crumbs: { id?: string; label: string }[];
   /** Tamanho (px) do lugar da imagem que o item selecionado mostra: o tamanho ideal no ⓘ do campo da imagem. */
   mediaIdeal?: { h: number; w: number };
+  /**
+   * A imagem do item clicado (a mesma da barra flutuante: a dele, a do cartão ou a de fundo da caixa). Vai primeiro em
+   * "Conteúdo do item" — antes dos textos e da imagem de trás que o clique também acha.
+   */
+  itemMedia?: QuickMedia;
   /** O bloco está numa parte que se repete (cabeçalho, rodapé, layout dos posts…): o aviso de onde mais muda. */
   sharedNote?: string;
   elLabel?: string;
@@ -1465,6 +1471,7 @@ export function Inspector({
   onReplicate,
   getLiveColors,
   mediaIdeal,
+  itemMedia,
   selected,
   site,
 }: Props) {
@@ -2187,6 +2194,47 @@ export function Inspector({
 
         {elPath ? (
           <Section scope="el" title="Conteúdo do item">
+            {itemMedia &&
+            !(() => {
+              // O primeiro do item clicado já é essa imagem: não repete.
+              const first = itemMatches.find(m => !m.other);
+              if (!(first && def)) return false;
+              const stored =
+                selected.props[first.field.key] ??
+                def.defaults[first.field.key];
+              if (first.kind === "field")
+                return (
+                  first.field.kind !== "list" &&
+                  String(stored ?? "") === itemMedia.value
+                );
+              const item = Array.isArray(stored)
+                ? (stored[first.index] as Record<string, unknown> | undefined)
+                : undefined;
+              return Boolean(
+                item &&
+                  Object.values(item).some(
+                    v => typeof v === "string" && v && v === itemMedia.value
+                  )
+              );
+            })() ? (
+              <div className="sbe-list-item">
+                <FieldInput
+                  field={{
+                    ...itemMedia.field,
+                    label: itemMedia.card
+                      ? "Imagem deste item"
+                      : itemMedia.field.label,
+                  }}
+                  ideal={itemMedia.ideal}
+                  onChange={v => itemMedia.onChange(String(v ?? ""))}
+                  onUpload={itemMedia.onUpload}
+                  value={itemMedia.value}
+                />
+                {itemMedia.frame && itemMedia.value ? (
+                  <FrameControls frame={itemMedia.frame} />
+                ) : null}
+              </div>
+            ) : null}
             {repeatCount ? (
               <RepeatCount
                 field={repeatCount.field}

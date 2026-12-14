@@ -620,7 +620,12 @@ function ImportedEditor({ media }: { media: QuickMedia }) {
 }
 
 /** Zoom e posição da imagem dentro do lugar dela (o que passa das bordas é cortado), como nos anúncios. */
-function FrameControls({ frame }: { frame: NonNullable<QuickMedia["frame"]> }) {
+/** Zoom e posição da imagem dentro do lugar dela (barra flutuante e "Conteúdo do item" no painel). */
+export function FrameControls({
+  frame,
+}: {
+  frame: NonNullable<QuickMedia["frame"]>;
+}) {
   const f = parseFrame(frame.value);
   const save = (patch: Partial<Frame>) => {
     const next = { ...f, ...patch };

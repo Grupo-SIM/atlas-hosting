@@ -11563,6 +11563,7 @@ export function SiteEditor({
               elPath={elPath}
               focusHint={focusHint}
               getLiveColors={readColors}
+              itemMedia={quick?.media}
               mediaIdeal={quick?.mediaIdeal}
               onAction={blockAction}
               onAnchor={anchor =>
