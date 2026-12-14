@@ -179,7 +179,9 @@ describe("template marketing-raiz", () => {
       expect(home).toContain("sb-float-pill");
       expect(home).toContain(BRAND.float.url);
       expect((home.match(/class="mr-hc"/g) ?? []).length).toBe(2);
-      expect((home.match(/class="mr-thumb-btn/g) ?? []).length).toBe(5);
+      expect((home.match(/class="(on )?mr-thumb-btn"/g) ?? []).length).toBe(5);
+      // a primeira miniatura começa acesa (antes saía "mr-thumb-btnon", sem estilo)
+      expect(home).toContain('class="on mr-thumb-btn"');
       expect(home).toContain(
         "https://lp.centraldomarketing.com/gatilhos-mentais/"
       );

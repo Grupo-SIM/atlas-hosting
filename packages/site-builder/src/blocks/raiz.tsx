@@ -713,7 +713,7 @@ const mrShowcase = defineBlock(
                 {p.slides.map((s, i) => (
                   <button
                     aria-label={`Slide ${i + 1}`}
-                    className={`mr-thumb-btn${i === 0 ? "on" : ""}`}
+                    className={i === 0 ? "on mr-thumb-btn" : "mr-thumb-btn"}
                     key={`${s.image}-${i}`}
                     type="button"
                   >
