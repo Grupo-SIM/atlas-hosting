@@ -14,7 +14,7 @@ import {
   serializeHtml,
   tagName,
 } from "../model/safe-html.js";
-import { previewCss } from "../renderer/preview-css.js";
+import { canvasCss } from "../renderer/preview-css.js";
 import { defineBlock } from "./define.js";
 import { href, newTab } from "./helpers.js";
 import type { RenderContext } from "./types.js";
@@ -249,9 +249,7 @@ export const aiSection = defineBlock(
         : "";
       return (
         <div className={`ais ais-${key(shared)} ${own}`}>
-          {css ? (
-            <style>{ctx.frameQueries ? previewCss(css) : css}</style>
-          ) : null}
+          {css ? <style>{canvasCss(css, ctx)}</style> : null}
           {draw(parseSafeHtml(p.html), p, ctx)}
         </div>
       );

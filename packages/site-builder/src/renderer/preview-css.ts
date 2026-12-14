@@ -8,6 +8,8 @@
  * O site publicado não passa por aqui.
  */
 
+import { forceHoverCss } from "./force-hover.js";
+
 export const PREVIEW_CONTAINER = "sbf";
 
 /** Condição só de largura (ex.: `(max-width:760px)`, `(min-width:600px) and (max-width:900px)`, `(width<=760px)`). */
@@ -34,4 +36,13 @@ export function previewCss(css: string): string {
       return c ? `@container ${PREVIEW_CONTAINER} ${c}{` : whole;
     })
     .replace(/(^|[^\w.-])(-?\d*\.?\d+)vw\b/g, "$1$2cqw");
+}
+
+/** CSS como vai para o canvas: `@media` da moldura (`frameQueries`) e, no editor, o hover de mentira (`forceHoverCss`). */
+export function canvasCss(
+  css: string,
+  ctx: { frameQueries?: boolean; mode: string }
+): string {
+  const framed = ctx.frameQueries ? previewCss(css) : css;
+  return ctx.mode === "edit" ? forceHoverCss(framed) : framed;
 }

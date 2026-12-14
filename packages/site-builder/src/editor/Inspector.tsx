@@ -609,6 +609,23 @@ export function matchItem(
   // Trecho em destaque dentro de um título (<span>): o campo guarda o título inteiro, que é o texto do pai.
   if (out.length === 0 && hint?.parentText)
     out = matchFields(fields, props, defaults, hint.parentText);
+  // Sem texto próprio (o ícone de um cartão): vale o item da lista cujo cartão em volta é este — só se der um item só.
+  if (out.length === 0 && !norm(hint?.value) && hint?.context) {
+    const ctx = hint.context;
+    for (let i = 0; i < Math.min(3, ctx.length); i++) {
+      const items = narrowItems(
+        matchFields(fields, props, defaults, ctx[i] ?? ""),
+        props,
+        defaults,
+        ctx.slice(i)
+      );
+      if (items.length === 1 && items[0]?.kind === "item") {
+        out = items;
+        break;
+      }
+      if (items.length > 0) break;
+    }
+  }
   // Imagens e fundos empilhados no ponto clicado (seção com imagem de fundo, véu, imagem coberta): o campo
   // delas vale junto com o texto do item. Só entra o que bate exatamente com o valor guardado. Com o item já
   // achado (o vídeo, o título), são de outro item (`other`): o painel os mostra separados.
@@ -637,7 +654,83 @@ export function matchItem(
       if (!seen.has(key(m))) out.push(m);
     }
   }
-  return withRelated(fields, out, seen);
+  return withRelated(
+    fields,
+    narrowItems(out, props, defaults, [
+      hint?.value ?? "",
+      ...(hint?.context ?? []),
+    ]),
+    seen
+  );
+}
+
+/** Textos que um item de lista mostra (campos e sublistas), sem endereço, cor nem caminho de imagem. */
+function itemTexts(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") {
+    const t = plain(value);
+    if (
+      t.length >= 2 &&
+      !/^(https?:|\/|#|data:|mailto:|tel:|www\.)/i.test(t) &&
+      !/^[\w.-]+\.(jpe?g|png|webp|gif|svg|avif|mp4)$/i.test(t)
+    )
+      out.push(t);
+  } else if (Array.isArray(value)) {
+    for (const v of value) itemTexts(v, out);
+  } else if (value && typeof value === "object") {
+    for (const v of Object.values(value)) itemTexts(v, out);
+  }
+  return out;
+}
+
+/**
+ * Vários itens da mesma lista casaram (o texto clicado existe em todos — o botão "Assinar" de cada cartão, ou uma
+ * caixa cujo texto inclui esse botão): fica o item que mais "cobre" o texto clicado e, se não der para decidir, o
+ * texto dos contêineres em volta, do mais próximo ao bloco. Cobertura = quanto do texto próprio do item (o que os
+ * outros não têm) aparece ali. Uma caixa com a lista inteira cobre todos por igual e continua mostrando todos.
+ */
+function narrowItems(
+  matches: FieldMatch[],
+  props: Record<string, unknown>,
+  defaults: Record<string, unknown>,
+  texts: string[]
+): FieldMatch[] {
+  const groups = new Map<string, number[]>();
+  for (const m of matches)
+    if (m.kind === "item" && !m.other)
+      groups.set(m.field.key, [...(groups.get(m.field.key) ?? []), m.index]);
+  const drop = new Set<string>();
+  for (const [key, indexes] of groups) {
+    if (indexes.length < 2) continue;
+    const items = (props[key] ?? defaults[key]) as unknown[];
+    if (!Array.isArray(items)) continue;
+    // Só o que distingue os itens conta: o "Assinar" que todos têm não diz qual é.
+    const all = indexes.map(i => itemTexts(items[i]));
+    const own = all.map(list =>
+      list.filter(t => !all.every(other => other.includes(t)))
+    );
+    for (const raw of texts) {
+      const text = plain(raw);
+      if (!text) continue;
+      const score = own.map(list => {
+        const total = list.reduce((n, t) => n + t.length, 0);
+        const hit = list
+          .filter(t => text.includes(t))
+          .reduce((n, t) => n + t.length, 0);
+        return total ? hit / total : 0;
+      });
+      const best = Math.max(...score);
+      if (best <= 0) continue;
+      const keep = indexes.filter((_, k) => (score[k] ?? 0) >= best - 0.05);
+      if (keep.length === indexes.length) continue;
+      for (const i of indexes) if (!keep.includes(i)) drop.add(`${key}#${i}`);
+      break;
+    }
+  }
+  return drop.size
+    ? matches.filter(
+        m => !(m.kind === "item" && drop.has(`${m.field.key}#${m.index}`))
+      )
+    : matches;
 }
 
 /**
@@ -812,6 +905,11 @@ export interface FocusHint {
   parentText?: string;
   /** Links de cada contêiner acima do item (do mais próximo ao bloco): acham o post/categoria que ele mostra. */
   levels?: string[][];
+  /**
+   * Texto de cada contêiner acima do item (do mais próximo ao bloco): quando o texto clicado se repete em vários
+   * itens de uma lista ("Assinar" em todos os cartões), o cartão em volta diz qual é.
+   */
+  context?: string[];
   /** O item está numa lista cuja quantidade vem do campo `limit` do bloco (`data-repeat-list`). */
   repeat?: boolean;
   n: number;

@@ -106,3 +106,50 @@ describe("matchItem — campo declarado pelo bloco (data-sb-field)", () => {
     expect(run("nada wall.9")).toEqual([]);
   });
 });
+
+describe("matchItem — item certo quando o texto se repete nos itens", () => {
+  const def = getBlockDefinition("afCtaCards");
+  if (!def) throw new Error("afCtaCards não registrado");
+  const items = [
+    ["Organização Inteligente", "Tenha seus cursos organizados."],
+    ["Experiência do Aluno", "Uma jornada envolvente."],
+    ["Upload Rápido", "Publique vídeos e PDFs."],
+  ].map(([title, text], i) => ({
+    buttonLabel: "Assinar",
+    buttonUrl: "#planos",
+    image: `/c${i}.jpg`,
+    text,
+    title,
+  }));
+  const card = (i: number) =>
+    `${items[i]?.title}${items[i]?.text}${items[i]?.buttonLabel}`;
+  const indexes = (value: string, context?: string[]) =>
+    matchItem(def.fields, { items }, def.defaults, { context, n: 1, value })
+      .filter(m => m.kind === "item" && !m.other)
+      .map(m => (m.kind === "item" ? m.index : -1));
+
+  test("a caixa do 2º cartão abre o 2º item, não o 1º (todos têm o botão Assinar)", () => {
+    expect(indexes(card(1), [card(1)])).toEqual([1]);
+  });
+
+  test("o botão Assinar do 3º cartão abre o 3º item pelo cartão em volta", () => {
+    expect(
+      indexes("Assinar", [card(2), items.map((_, i) => card(i)).join("")])
+    ).toEqual([2]);
+  });
+
+  test("sem texto próprio (o ícone), vale o cartão em volta", () => {
+    expect(
+      indexes("", [card(1), items.map((_, i) => card(i)).join("")])
+    ).toEqual([1]);
+  });
+
+  test("a caixa com todos os cartões continua mostrando todos", () => {
+    const all = items.map((_, i) => card(i)).join("");
+    expect(indexes(all, [all])).toEqual([0, 1, 2]);
+  });
+
+  test("sem o texto em volta, o botão repetido mostra todos (como antes)", () => {
+    expect(indexes("Assinar")).toEqual([0, 1, 2]);
+  });
+});

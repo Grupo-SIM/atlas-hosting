@@ -385,6 +385,18 @@ congelado. Implementações (`renderer/fx-runtime.ts`, salvo indicado):
   "Pausar ao passar o mouse" (padrão sim).
 Ao mexer num runtime, suba `FX_VERSION` / `__sbNav` (o editor reinjeta o script pela versão).
 
+**Hover no editor** (`renderer/force-hover.ts`): no canvas (`mode: "edit"`), todo CSS passa por `canvasCss`
+(`preview-css.ts`), que além das `@media` da moldura copia cada regra com `:hover` trocando por `.sb-hv` (fora as de
+`:not(:hover)`; at-rules ficam iguais). O `SiteEditor` (`forceHover`, chamado em `paintSelectionBox`) põe `.sb-hv` nos
+ancestrais do item selecionado até o canvas — o próprio item não, para o painel editar o estilo normal dele. Assim o
+botão que só aparece no hover do cartão, o resumo do `reveal` e os submenus continuam à mostra quando o ponteiro sai do
+canvas. CSS próprio de bloco em `<style>` precisa usar `canvasCss(css, ctx)` para entrar nisso.
+
+**Item de lista no painel** (`narrowItems` em `editor/Inspector.tsx`): quando o texto clicado casa com vários itens da
+mesma lista (o "Assinar" de todos os cartões), fica o item que mais cobre o texto clicado e, se empatar, o texto dos
+contêineres em volta (`FocusHint.context`, do mais próximo ao bloco). Só conta o texto que distingue os itens; uma
+caixa com a lista inteira cobre todos e continua mostrando todos.
+
 **Carrosséis no editor** (`sbFx(raiz, { edit: true })`, chamado pelo `SiteEditor` via `startEditFx(canvas)` num
 `useLayoutEffect` que desliga e religa a cada mudança de site, página, aparelho ou `frameKey`): o canvas ganha `.sb-js`
 (o visual do site com JS: setas e bolinhas do `SiCar`, faixa sem barra de rolagem) e `.sb-ed`. Roda só o que deixa

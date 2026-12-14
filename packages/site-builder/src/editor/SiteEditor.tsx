@@ -72,6 +72,7 @@ import {
 } from "../model/style.js";
 import { startEditFx } from "../renderer/FxRuntime.js";
 import { customFonts } from "../renderer/fonts.js";
+import { HOVER_CLASS } from "../renderer/force-hover.js";
 import type { SiteMetrics } from "../renderer/metrics.js";
 import { pageCount, pagingOf } from "../renderer/pager.js";
 import {
@@ -1071,6 +1072,24 @@ interface InlineEdit {
   finish: (commit: boolean) => void;
 }
 
+/** Texto de cada contêiner acima do item, do mais próximo até o bloco (sem repetir o mesmo texto). */
+function contextTexts(el: Element): string[] | undefined {
+  const out: string[] = [];
+  const own = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+  let last = own;
+  for (
+    let p = el.parentElement;
+    p && !p.hasAttribute("data-block-id") && out.length < 8;
+    p = p.parentElement
+  ) {
+    const t = (p.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (t.length > 6000) break;
+    if (t && t !== last) out.push(t);
+    last = t;
+  }
+  return out.length ? out : undefined;
+}
+
 /**
  * O que liga o item clicado aos campos do bloco que o guardam: o `src` da imagem, o ID do vídeo
  * incorporado ou o texto do item — e, num link, também o endereço (sem o `basePath` do editor), para
@@ -1091,6 +1110,7 @@ export function hintOf(
   const levels = linkLevels(el, basePath);
   const under = mediaUnder(el, point);
   const repeat = isRepeated(el) || undefined;
+  const context = contextTexts(el);
   // O bloco diz de qual campo é o elemento (logo em SVG, imagem repetida): vale mais que casar pelo texto.
   const field =
     el.closest("[data-sb-field]")?.getAttribute("data-sb-field") || undefined;
@@ -1116,6 +1136,7 @@ export function hintOf(
     };
   if (el instanceof HTMLImageElement)
     return {
+      context,
       field,
       itemHref,
       levels,
@@ -1125,6 +1146,7 @@ export function hintOf(
     };
   if (el instanceof HTMLVideoElement)
     return {
+      context,
       field,
       itemHref,
       levels,
@@ -1135,6 +1157,7 @@ export function hintOf(
   if (el instanceof HTMLIFrameElement) {
     const src = el.getAttribute("src") ?? "";
     return {
+      context,
       field,
       itemHref,
       levels,
@@ -1146,6 +1169,7 @@ export function hintOf(
   const href = stripBase(el.closest("a")?.getAttribute("href") ?? "", basePath);
   const parent = el.parentElement;
   return {
+    context,
     field,
     href: href || undefined,
     itemHref,
@@ -2467,6 +2491,7 @@ export function SiteEditor({
       : null;
     const target = block && elPath ? elementAt(block, elPath) : null;
     if (block && !target) block.setAttribute("data-selected", "true");
+    forceHover(root, target ?? block);
     paintMembers(block);
     if (!box) return;
     if (!target) {
@@ -2483,6 +2508,20 @@ export function SiteEditor({
     box.style.width = `${r.width}px`;
     box.style.height = `${r.height}px`;
     box.style.borderRadius = many ? "0" : radiusOf(target);
+  };
+
+  /**
+   * O que está em volta do item selecionado fica no estado de "mouse em cima" (`HOVER_CLASS`, ver
+   * `renderer/force-hover.ts`): o botão do cartão que só aparece no hover, o resumo do "Revelar texto" e o submenu
+   * continuam à vista quando o ponteiro vai para o painel. O próprio item não: o painel edita o estilo normal dele.
+   */
+  const forceHover = (root: HTMLElement, el: HTMLElement | null) => {
+    const keep = new Set<Element>();
+    for (let p = el?.parentElement; p && p !== root; p = p.parentElement)
+      keep.add(p);
+    for (const x of Array.from(root.querySelectorAll(`.${HOVER_CLASS}`)))
+      if (!keep.has(x)) x.classList.remove(HOVER_CLASS);
+    for (const x of keep) x.classList.add(HOVER_CLASS);
   };
 
   /** Elementos dos caminhos dentro do bloco (os que existem no canvas). */

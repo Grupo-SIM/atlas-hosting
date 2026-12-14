@@ -63,7 +63,7 @@ import { isPortal, portalCss, portalVars } from "./portal.js";
 import { withPostSource } from "./post-source.js";
 import { isPousada, pousadaCss, pousadaVars } from "./pousada.js";
 import { isPresets, presetsCss, presetsVars } from "./presets.js";
-import { previewCss } from "./preview-css.js";
+import { canvasCss } from "./preview-css.js";
 import { isRaiz, raizCss, raizVars } from "./raiz.js";
 import { isResolvit, resolvitCss, resolvitVars } from "./resolvit.js";
 import { type Route, resolveRoute } from "./routes.js";
@@ -397,7 +397,7 @@ export function SiteRenderer({
   const look = lookOf(site.theme);
   const { central, journal } = look;
 
-  const forFrame = (text: string) => (frameQueries ? previewCss(text) : text);
+  const forFrame = (text: string) => canvasCss(text, { frameQueries, mode });
   const ctx: RenderContext = {
     basePath,
     current: {
@@ -512,7 +512,7 @@ const REMOVED_BLOCK_TYPES = new Set(["atChat"]);
 const isTopFree = (item: Block) => (item.place?.y ?? 100) < 50;
 
 function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
-  const css = (text: string) => (ctx.frameQueries ? previewCss(text) : text);
+  const css = (text: string) => canvasCss(text, ctx);
   return blocks.map(block => {
     if (block.hidden) return null;
     const def = getBlockDefinition(block.type);
@@ -685,7 +685,7 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
               </style>
             ) : null}
             {fxStyles ? <style>{css(fxStyles)}</style> : null}
-            {blockHover ? <style>{blockHover}</style> : null}
+            {blockHover ? <style>{css(blockHover)}</style> : null}
             {blockPaint ? <style>{css(blockPaint)}</style> : null}
             {blockShift ? (
               <style>
