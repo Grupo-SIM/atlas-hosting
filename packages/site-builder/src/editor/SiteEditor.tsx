@@ -1526,6 +1526,25 @@ export function SiteEditor({
   logRef.current = log;
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  /** Largura do computador no canvas: a da janela do navegador (ver `devW`). */
+  const [screenW, setScreenW] = useState(1280);
+  useEffect(() => {
+    // A prévia rola a página e perde a barra de rolagem (0 no Mac com
+    // trackpad, ~15 px no Windows); o editor não rola o documento.
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:absolute;top:-9999px;width:100px;height:100px;overflow:scroll";
+    document.body.appendChild(probe);
+    const bar = probe.offsetWidth - probe.clientWidth;
+    probe.remove();
+    const read = () =>
+      setScreenW(
+        Math.round(Math.min(2560, Math.max(1280, window.innerWidth - bar)))
+      );
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
   /** Janela das cores do outro modo de cor ("Página inteira" → "Modo claro e escuro"). */
   const [colorModeOpen, setColorModeOpen] = useState(false);
   /** Claro ou escuro: o fundo do site no canvas (o modo em que o template é desenhado). */
@@ -8080,7 +8099,9 @@ export function SiteEditor({
   })();
 
   const dev = DEVICES.find(d => d.id === device) ?? DEVICES[0];
-  const devW = dev?.width ?? 1280;
+  // Computador = a largura desta janela (a da prévia e do site abertos nesta tela), nunca menos que 1280: com 1280
+  // fixo, numa tela de 1920 a prévia mostrava outro arranjo (título mais largo, item arrastado em outro lugar).
+  const devW = device === "desktop" ? screenW : (dev?.width ?? 1280);
   // Zoom escolhido (pinça, Ctrl + roda); sem ele, o site cabe na largura.
   const zoom = userZoom ?? fitZoom(availW, devW);
   zoomRef.current = zoom;
@@ -10834,7 +10855,11 @@ export function SiteEditor({
                 className={device === d.id ? "on" : ""}
                 key={d.id}
                 onClick={() => setDevice(d.id)}
-                title={d.label}
+                title={
+                  d.id === "desktop"
+                    ? `${d.label} (${screenW}px, a largura desta janela, como na prévia)`
+                    : d.label
+                }
                 type="button"
               >
                 <Icon name={d.icon} size={14} />
@@ -11549,6 +11574,7 @@ export function SiteEditor({
                 }
                 path={path}
                 site={site}
+                width={screenW}
               />
             ) : null}
             <Inspector

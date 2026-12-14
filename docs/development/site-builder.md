@@ -602,6 +602,8 @@ com 404 para não-admin, e toda server action recusa quem não é admin. A regra
 
 ## Fluxo e UI
 
+**Largura do computador no canvas**: o aparelho "Computador" do editor tem a largura da janela do navegador (`screenW`, mínimo 1280, máximo 2560, acompanha o redimensionar), e não 1280 fixo — a prévia e o site abertos na mesma tela usam essa largura, e com 1280 fixo um título com largura em % ou um item arrastado (`translate` em px) ficava diferente na prévia numa tela de 1920. Tablet (820) e celular (390) continuam fixos. A janela de cores do outro modo usa a mesma largura.
+
 UI portada do protótipo "UI editor de sites" (neutros quentes, lima `#d6f34a` nas ações, roxo na seleção).
 Telas em `frontend/src/app/(auth)/criador-de-sites/`:
 

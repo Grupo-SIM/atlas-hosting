@@ -29,9 +29,6 @@ import { Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
 
-/** Largura da moldura da prévia (a do computador no editor). */
-const FRAME_W = 1280;
-
 type Role = "bg" | "border" | "text";
 const ROLE_LABEL: Record<Role, string> = {
   bg: "Fundo",
@@ -82,6 +79,7 @@ export function ColorModeEditor({
   onTheme,
   path,
   site,
+  width: FRAME_W = 1280,
 }: {
   base: ColorBase;
   basePath?: string;
@@ -89,6 +87,8 @@ export function ColorModeEditor({
   onTheme: (patch: Record<string, string>, what: string) => void;
   path: string;
   site: Site;
+  /** Largura da moldura da prévia (a do computador no editor: a da janela). */
+  width?: number;
 }) {
   const altName = altNameOf(base);
   const baseName = base === "light" ? "claro" : "escuro";
@@ -107,7 +107,7 @@ export function ColorModeEditor({
   const view = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
 
-  // Prévia do tamanho da coluna: a moldura de 1280 px encolhe para caber.
+  // Prévia do tamanho da coluna: a moldura (largura do computador) encolhe para caber.
   useEffect(() => {
     const box = view.current;
     if (!box) return;
@@ -117,7 +117,7 @@ export function ColorModeEditor({
     const ro = new ResizeObserver(fit);
     ro.observe(box);
     return () => ro.disconnect();
-  }, []);
+  }, [FRAME_W]);
 
   // Depois de cada desenho: áreas com foto, a lista de cores que aparecem e o item escolhido.
   useEffect(() => {
