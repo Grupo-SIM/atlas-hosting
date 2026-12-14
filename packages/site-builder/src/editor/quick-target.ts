@@ -193,3 +193,56 @@ function listMediaTarget(
     value: String(item[sub.key] ?? ""),
   };
 }
+
+/** Camadas de um `background-image` calculado, separadas pelas vírgulas de fora dos parênteses. */
+function bgLayers(image: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < image.length; i++) {
+    const ch = image[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      out.push(image.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  out.push(image.slice(start).trim());
+  return out.filter(l => l && l !== "none");
+}
+
+/**
+ * Fundo de uma caixa com a foto `url` (o estilo `background` do item): troca a foto que ela mostra, ou põe uma
+ * embaixo do degradê que ela já tem (o escurecido do selo continua por cima). Sem `url`, tira as fotos e fica o
+ * degradê e a cor. `image` e `color` são o `background-image` e o `background-color` calculados da caixa.
+ */
+export function backgroundWithImage(
+  image: string,
+  color: string,
+  url: string
+): string {
+  const paint = /^(transparent|rgba\(0, 0, 0, 0\))$/.test(color.trim())
+    ? ""
+    : ` ${color.trim()}`;
+  const layers = bgLayers(image);
+  const shades = layers.filter(l => !/^url\(/i.test(l));
+  if (!url.trim())
+    return shades.length
+      ? `${shades.join(", ")}${paint}`
+      : paint.trim() || "none";
+  const photo = `url("${url.trim().replace(/["\\]/g, c => encodeURIComponent(c))}") center / cover no-repeat`;
+  const next = layers.some(l => /^url\(/i.test(l))
+    ? layers.map(l => (/^url\(/i.test(l) ? photo : l))
+    : [...shades, photo];
+  // Uma foto só (o lugar de várias): as outras `url()` repetidas saem.
+  let placed = false;
+  const unique = next.filter(l => {
+    if (l !== photo) return true;
+    if (placed) return false;
+    placed = true;
+    return true;
+  });
+  const out = `${unique.join(", ")}${paint}`;
+  return out.length <= 600 ? out : `${photo}${paint}`;
+}

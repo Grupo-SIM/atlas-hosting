@@ -208,6 +208,7 @@ import {
 import { fitQuickBar } from "./quick-fit.js";
 import {
   applyMedia,
+  backgroundWithImage,
   cardMediaTarget,
   type MediaTarget,
   mediaMode,
@@ -9578,7 +9579,29 @@ export function SiteEditor({
     // Caixa com imagem de fundo própria (o selo sobre a foto, um cartão com fundo): o campo dessa imagem.
     // `url("…")` (o que os blocos gravam; a textura `data:` tem `'` e `)` dentro) ou sem aspas.
     const ownBg = bgUrlOf(el.getAttribute("style") ?? "");
-    if (def && !media && ownBg && (kind === "box" || kind === "text")) {
+    // A foto que aparece de fato: o "Fundo" do item (estilo) ou o CSS do template podem cobrir a do campo — aí
+    // trocar o campo não mudaria nada na tela, e a troca vai para o fundo do item (`bgImageMedia`).
+    const shownBgUrl = bgUrlOf(cs.backgroundImage);
+    const fieldShown =
+      !/url\(/i.test(String(style.background ?? "")) &&
+      (!shownBgUrl ||
+        !ownBg ||
+        shownBgUrl === ownBg ||
+        shownBgUrl.endsWith(ownBg) ||
+        (() => {
+          try {
+            return new URL(ownBg, location.href).href === shownBgUrl;
+          } catch {
+            return false;
+          }
+        })());
+    if (
+      def &&
+      !media &&
+      ownBg &&
+      fieldShown &&
+      (kind === "box" || kind === "text")
+    ) {
       const target = mediaTarget({
         currentPost,
         defaults: def.defaults,
@@ -9651,12 +9674,48 @@ export function SiteEditor({
           value: target.value,
         };
     }
+    // Qualquer outra caixa: trocar a foto de fundo que ela mostra (venha de onde vier) ou pôr uma — grava no fundo
+    // do próprio item, por cima do template.
+    let bgImageMedia = false;
+    if (def && !media && kind === "box" && !inner) {
+      bgImageMedia = true;
+      const path = elPath;
+      media = {
+        card: true,
+        field: { key: "background", kind: "image", label: "Imagem de fundo" },
+        mode: "image",
+        onChange: value => {
+          const fresh = blockEl(selId);
+          const now = fresh ? (path ? elementAt(fresh, path) : fresh) : null;
+          const live = getComputedStyle(now?.isConnected ? now : el);
+          const patch = {
+            background: backgroundWithImage(
+              live.backgroundImage,
+              live.backgroundColor,
+              value
+            ),
+          };
+          edit(
+            path
+              ? updateElementStyle(siteRef.current, selId, path, patch)
+              : updateBlockStyle(siteRef.current, selId, patch),
+            {
+              id: selId,
+              key: `bgimg:${selId}:${path}`,
+              label: `Imagem de fundo · ${labelOf(selected.type)}`,
+            }
+          );
+        },
+        onUpload: onUploadImage,
+        value: shownBgUrl ?? "",
+      };
+    }
     // A imagem que o item mostra (ele mesmo, o fundo dele ou a maior de dentro): o tamanho do lugar dela vira o
     // "Tamanho ideal" do campo, e uma <img> ganha o enquadramento na barra (zoom e posição, como nos anúncios).
     const shown = ((): HTMLElement | null => {
       if (mediaEl instanceof HTMLImageElement || isEmptyImage(mediaEl))
         return mediaEl;
-      if (ownBg) return el;
+      if (ownBg || shownBgUrl || bgImageMedia) return el;
       let best: HTMLElement | null = null;
       let area = 0;
       for (const x of Array.from(
@@ -9682,7 +9741,7 @@ export function SiteEditor({
     // Imagem de fundo: o enquadramento grava por qual lado ela enche o lugar (`axis`), medido aqui.
     const shownBg =
       shown && !(shown instanceof HTMLImageElement)
-        ? bgUrlOf(shown.getAttribute("style") ?? "")
+        ? bgUrlOf(getComputedStyle(shown).backgroundImage)
         : undefined;
     if (
       media &&
