@@ -2,6 +2,12 @@ import { createElement } from "react";
 import { prerender } from "react-dom/static";
 import { type CoverFocus, coverFocusOf } from "../blocks/post-cover.js";
 import { postShareImage, postSummary } from "../blocks/post-share.js";
+import {
+  altCss,
+  altOptionsOf,
+  colorModeHead,
+  colorModeOf,
+} from "../model/color-mode.js";
 import type { Post, Site } from "../model/index.js";
 import { FX_RUNTIME } from "../renderer/fx-runtime.js";
 import { KIT_RUNTIME } from "../renderer/kit-runtime.js";
@@ -208,7 +214,16 @@ async function document(
       options,
       post
     ),
-    `<style>body{margin:0;background:${bg}}</style>`,
+    `<style>${(() => {
+      const css = `body{margin:0;background:${bg}}`;
+      // Modo claro/escuro: o fundo da página no outro modo, e o modo certo antes de pintar.
+      return colorModeOf(site.theme)
+        ? css + altCss(css, { ...altOptionsOf(site.theme), keep: false })
+        : css;
+    })()}</style>`,
+    colorModeOf(site.theme)
+      ? `<script>${colorModeHead(site.theme)}</script>`
+      : "",
     // Depois do estilo do body, como o `<style>` que ficava no começo do corpo (a ordem das regras é a mesma).
     assets ? `<link rel="stylesheet" href="${assets.css}" data-sb-css>` : "",
     "</head>",

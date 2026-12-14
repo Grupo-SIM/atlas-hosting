@@ -20,6 +20,12 @@ import { postPath } from "../blocks/helpers.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import { type FieldDef, fieldVisible } from "../blocks/types.js";
 import {
+  altNameOf,
+  type ColorBase,
+  type ColorMode,
+  colorModeOf,
+} from "../model/color-mode.js";
+import {
   BLOCK_ANCHOR,
   type Block,
   type Category,
@@ -1015,6 +1021,10 @@ interface Props {
   };
   onSelect: (id: string) => void;
   onSiteName: (name: string) => void;
+  /** Claro ou escuro, medido no canvas: o modo em que o template é desenhado (ver `model/color-mode.ts`). */
+  colorBase?: ColorBase;
+  /** Abre a janela de edição das cores do outro modo. */
+  onColorMode?: () => void;
   onStyle: (patch: Record<string, StyleValue>, what: string) => void;
   onTheme: (patch: Record<string, string>, what: string) => void;
   onResolveChannel?: ResolveChannel;
@@ -1439,6 +1449,8 @@ export function Inspector({
   postSource,
   onSelect,
   onSiteName,
+  colorBase = "light",
+  onColorMode,
   onStyle,
   onPage,
   currentPage,
@@ -1727,6 +1739,59 @@ export function Inspector({
               placeholder="as do modelo"
               resolve={c => c}
             />
+          </Section>
+          <Section scope="page" title="Modo claro e escuro">
+            {(() => {
+              const altName = altNameOf(colorBase);
+              const baseName = colorBase === "light" ? "claro" : "escuro";
+              const mode = colorModeOf(site.theme);
+              const pick = (next: ColorMode) =>
+                onTheme(
+                  { colorBase, colorMode: next },
+                  next === "both"
+                    ? "Modo claro e escuro"
+                    : `Só o modo ${next ? altName : baseName}`
+                );
+              return (
+                <>
+                  <Tip
+                    items={[
+                      `O template é desenhado no modo ${baseName}. O modo ${altName} sai dele sozinho: fundos, letras, bordas e botões trocam de cor; fotos e banners ficam como estão.`,
+                      `"Claro e escuro" segue o aparelho de quem visita e mostra um botão de sol e lua no canto da tela. Com um modo só, o site fica sempre nele e não tem botão.`,
+                      `As cores do modo ${altName} se editam numa janela própria, que só mexe em cores e só nele. Textos, imagens e layout continuam sendo editados aqui, valendo para os dois modos.`,
+                    ]}
+                  />
+                  <div className="sbe-seg">
+                    {(
+                      [
+                        ["", `Só ${baseName}`],
+                        ["alt", `Só ${altName}`],
+                        ["both", "Os dois"],
+                      ] as [ColorMode, string][]
+                    ).map(([value, label]) => (
+                      <button
+                        className={mode === value ? "on" : ""}
+                        key={value || "base"}
+                        onClick={() => pick(value)}
+                        type="button"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {mode && onColorMode ? (
+                    <button
+                      className="sbe-btn"
+                      onClick={onColorMode}
+                      type="button"
+                    >
+                      <Icon name="palette" size={14} />
+                      Editar cores do modo {altName}
+                    </button>
+                  ) : null}
+                </>
+              );
+            })()}
           </Section>
           {currentPage && onPage ? (
             <Section scope="page" title="Cores desta página">

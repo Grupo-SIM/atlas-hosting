@@ -49,6 +49,7 @@ import {
   type VideoPlace,
   videoPlaceOptions,
 } from "../editor/video-places.js";
+import { parseColor } from "../model/color-mode.js";
 import {
   ENTER_EFFECTS,
   ENTER_SCREEN_VALUES,
@@ -60,6 +61,7 @@ import { BLOCK_ANCHOR, type Block, type Site } from "../model/index.js";
 import { siteSchema } from "../model/schema.js";
 import { BLOCK_STYLE_KEYS, cleanStyle, ELEMENT_PATH } from "../model/style.js";
 import { customFonts, fontStack, SITE_FONTS } from "../renderer/fonts.js";
+import { themeVars } from "../renderer/styles.js";
 import { VARIANT_TOKENS } from "../renderer/variant-tokens.js";
 
 /** Definição de ferramenta no formato MCP (nome, descrição e JSON Schema da entrada). */
@@ -289,6 +291,10 @@ export const AI_TOOLS: AiToolDef[] = [
       fonte_titulos: str("Só títulos."),
       modelo: obj(
         'Cores e conteúdo extras do template (chave → valor): o painel "Página inteira" lista as chaves do template aberto em "Cores do modelo" (ex.: no Zyrion dark, line, title, soft, meta, zyAuthor, zyAvatar). Cores aceitam hex; vazio volta ao padrão.'
+      ),
+      modo_cor: oneOf(
+        'Modo claro e escuro do site: "template" = só o modo em que o template é desenhado (padrão, sem botão); "outro" = só o outro modo (o escuro num template claro e vice-versa, sem botão); "os_dois" = segue o aparelho de quem visita e mostra um botão de sol e lua. As cores do outro modo saem sozinhas das do template; para ajustar, o usuário usa "Editar cores do modo …" em Página inteira → Modo claro e escuro.',
+        ["template", "outro", "os_dois"]
       ),
     }),
     name: "editar_tema",
@@ -607,6 +613,21 @@ function themePatch(site: Site, input: Input): Record<string, string> {
   if (body) patch.fontBody = body;
   const heading = font("fonte_titulos");
   if (heading) patch.fontHeading = heading;
+  const modo = text(input, "modo_cor", false);
+  if (modo) {
+    const value = { os_dois: "both", outro: "alt", template: "" }[modo];
+    if (value === undefined)
+      throw new ToolError('modo_cor aceita "template", "outro" ou "os_dois".');
+    patch.colorMode = value;
+    // Sem medida do editor ainda: claro ou escuro pelo fundo do tema.
+    if (!site.theme.colorBase) {
+      const bg = parseColor(themeVars(site.theme)["--sb-bg"] ?? "");
+      patch.colorBase =
+        bg && (0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b) / 255 < 0.5
+          ? "dark"
+          : "light";
+    }
+  }
   const favicon = text(input, "favicon", false);
   if (favicon) {
     if (!URLISH.test(favicon))

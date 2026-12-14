@@ -45,6 +45,7 @@ import {
   permissionLabel,
   type SitePermission,
 } from "../model/access.js";
+import { type ColorBase, measureColorBase } from "../model/color-mode.js";
 import {
   DEVICE_NAMES,
   hasDeviceStyle,
@@ -88,6 +89,7 @@ import { DEAD_PHOTO_SWAPS } from "../templates/photo-swaps.js";
 import { type AdShapeAsk, AdShapeDialog } from "./AdShapeDialog.js";
 import { AdsModal } from "./AdsModal.js";
 import { AiPanel } from "./AiPanel.js";
+import { ColorModeEditor } from "./ColorModeEditor.js";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog.js";
 import { ContentPanel } from "./ContentPanel.js";
 import {
@@ -1524,6 +1526,19 @@ export function SiteEditor({
   logRef.current = log;
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  /** Janela das cores do outro modo de cor ("Página inteira" → "Modo claro e escuro"). */
+  const [colorModeOpen, setColorModeOpen] = useState(false);
+  /** Claro ou escuro: o fundo do site no canvas (o modo em que o template é desenhado). */
+  const [colorBase, setColorBase] = useState<ColorBase>("light");
+  // Mede depois de cada mudança do tema (fundo trocado, outro template de origem).
+  useEffect(() => {
+    void site.theme;
+    const id = requestAnimationFrame(() => {
+      const sb = canvasRef.current?.querySelector(".sbe-frame .sb");
+      if (sb) setColorBase(measureColorBase(sb));
+    });
+    return () => cancelAnimationFrame(id);
+  }, [site.theme]);
   const hoverRef = useRef<HTMLElement | null>(null);
   const [focusHint, setFocusHint] = useState<FocusHint>({ n: 0, value: "" });
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
@@ -11520,8 +11535,25 @@ export function SiteEditor({
                 </button>
               </div>
             ) : null}
+            {colorModeOpen ? (
+              <ColorModeEditor
+                base={colorBase}
+                basePath={basePath}
+                onClose={() => setColorModeOpen(false)}
+                onTheme={(patch, what) =>
+                  edit(setTheme(siteRef.current, patch), {
+                    key: `theme-${Object.keys(patch).join()}`,
+                    kind: "Tema",
+                    label: `Tema · ${what}`,
+                  })
+                }
+                path={path}
+                site={site}
+              />
+            ) : null}
             <Inspector
               canSaveElement={Boolean(elementLibrary)}
+              colorBase={colorBase}
               crumbs={crumbs}
               currentPage={currentPage}
               currentPost={site.posts.find(
@@ -11552,6 +11584,16 @@ export function SiteEditor({
                   label: `Categoria · ${name}`,
                 })
               }
+              onColorMode={() => {
+                // O fundo do template pode ter mudado desde a escolha do modo: o site publicado usa o medido agora.
+                if (site.theme.colorBase !== colorBase)
+                  edit(setTheme(siteRef.current, { colorBase }), {
+                    key: "theme-colorBase",
+                    kind: "Tema",
+                    label: "Tema · Modo de cor",
+                  });
+                setColorModeOpen(true);
+              }}
               onDuplicatePost={(postId, countKey, count) => {
                 if (!selected) return;
                 const copy = duplicatePost(site, postId);

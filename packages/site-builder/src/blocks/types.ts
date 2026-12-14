@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import type { z } from "zod";
+import type { AltOptions } from "../model/color-mode.js";
 import type { Block, Category, Post, Site } from "../model/index.js";
 import type { SiteMetrics } from "../renderer/metrics.js";
 import type { AutoVideoSpec } from "./auto-videos.js";
 
 export interface RenderContext {
+  /** Site com os dois modos de cor: o CSS dos blocos leva a camada do outro modo (`model/color-mode.ts`). */
+  alt?: AltOptions;
   /** Bloco sendo desenhado (o renderer põe em cada um): identifica os espaços de anúncio dele (`adSpotId`). */
   blockId?: string;
   /** Post/categoria da rota atual — usados pelos blocos de layout. */

@@ -4,6 +4,15 @@ import { visiblePosts } from "../blocks/helpers.js";
 import { coverFocusCss } from "../blocks/post-cover.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import type { RenderContext } from "../blocks/types.js";
+import {
+  altCss,
+  altOptionsOf,
+  colorModeCss,
+  colorModeOf,
+  colorModeRuntime,
+  inlineAltCss,
+  TOGGLE_HTML,
+} from "../model/color-mode.js";
 import { fxCss, fxRuntimeData } from "../model/fx.js";
 import { BLOCK_ANCHOR, type Block, type Site } from "../model/index.js";
 import { cleanLinks } from "../model/links.js";
@@ -360,13 +369,16 @@ export function lookOf(theme: Record<string, string>): {
  * todas as páginas do site — o HTML publicado o leva num arquivo só (`externalCss`).
  */
 export function siteBaseCss(site: Site): string {
-  return (
+  const css =
     fontFaceCss(customFonts(site.theme)) +
     siteCss +
     lookOf(site.theme).css +
     originCss(site) +
-    aiPageCss(site.theme)
-  );
+    aiPageCss(site.theme);
+  // Site com os dois modos de cor: a camada do outro modo vai no mesmo arquivo, logo depois.
+  return colorModeOf(site.theme)
+    ? css + altCss(css, altOptionsOf(site.theme))
+    : css;
 }
 
 export function SiteRenderer({
@@ -397,8 +409,13 @@ export function SiteRenderer({
   const look = lookOf(site.theme);
   const { central, journal } = look;
 
-  const forFrame = (text: string) => canvasCss(text, { frameQueries, mode });
+  // Modo claro/escuro (`model/color-mode.ts`): o CSS ganha a camada do outro modo (não nas miniaturas).
+  const colorMode = thumbnail ? "" : colorModeOf(site.theme);
+  const alt = colorMode ? altOptionsOf(site.theme) : undefined;
+  const forFrame = (text: string) =>
+    canvasCss(text, { alt, frameQueries, mode });
   const ctx: RenderContext = {
+    alt,
     basePath,
     current: {
       category: route.kind === "category" ? route.category : undefined,
@@ -467,6 +484,7 @@ export function SiteRenderer({
           );
         return own ? <style>{forFrame(own)}</style> : null;
       })()}
+      {colorMode ? <style>{colorModeCss(site.theme, look.vars)}</style> : null}
       {/* Ponto escolhido da capa de cada post (cartões de outra proporção): ver `coverFocusCss`. */}
       {(() => {
         const focus = coverFocusCss(site);
@@ -489,6 +507,22 @@ export function SiteRenderer({
         )}
       </main>
       {bare ? null : renderBlocks(site.footer, ctx)}
+      {mode === "view" && colorMode === "both" ? (
+        <button
+          aria-label="Mudar o modo de cor"
+          className="sb-cm-btn"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: ícones fixos do sol e da lua (TOGGLE_HTML)
+          dangerouslySetInnerHTML={{ __html: TOGGLE_HTML }}
+          data-sb-color-toggle=""
+          type="button"
+        />
+      ) : null}
+      {mode === "view" && colorMode ? (
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: script fixo do modo de cor (só o tema entra, validado)
+          dangerouslySetInnerHTML={{ __html: colorModeRuntime(site.theme) }}
+        />
+      ) : null}
       {mode === "view" && !skipFxRuntime ? <FxRuntime /> : null}
       {/* No editor os efeitos não rodam; a coluna lateral que continua sobre os blocos de baixo, sim (anúncios). */}
       {mode === "edit" && !skipFxRuntime && site.theme.variant === "portal" ? (
@@ -692,6 +726,16 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
               </style>
             ) : null}
             {fxStyles ? <style>{css(fxStyles)}</style> : null}
+            {/* Cores inline do bloco no outro modo de cor: regra com `!important` para vencer o inline. */}
+            {ctx.alt && Object.keys(blockStyle).length ? (
+              <style>
+                {inlineAltCss(
+                  `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
+                  blockStyle as Record<string, unknown>,
+                  ctx.alt
+                )}
+              </style>
+            ) : null}
             {blockHover ? <style>{css(blockHover)}</style> : null}
             {blockPaint ? <style>{css(blockPaint)}</style> : null}
             {blockShift ? (

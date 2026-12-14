@@ -120,6 +120,26 @@ export const editorCss = `
 /* Zoom com pinça em andamento: as barras flutuantes (posicionadas pelo zoom antigo) somem até terminar. */
 .sbe-zooming .sbq-bar,.sbe-zooming .sbe-carnav,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
 .sbe-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;border-radius:10px;overflow:clip;box-shadow:0 0 0 1px var(--field),0 10px 30px rgba(30,28,24,.08)}
+/* Janela das cores do outro modo de cor (ColorModeEditor): prévia própria, fora do canvas do editor. */
+.sbe-cmode{width:min(1440px,96vw)!important;height:min(920px,92vh);max-height:92vh!important}
+.sbe-cmode .cm-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.sbe-cmode .cm-head h3{margin:0;font-size:16px;font-weight:600}
+.sbe-cmode .cm-switch{margin-left:auto}
+.sbe-cmode .cm-note{display:flex;align-items:center;gap:8px;padding:8px 16px;background:#fff6dc;color:#6b4e00;font-size:12.5px;border-bottom:1px solid var(--line)}
+.sbe-cmode .cm-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px}
+.sbe-cmode .cm-view{overflow:auto;background:var(--chip);padding:16px}
+.sbe-cmode .cm-side{border-left:1px solid var(--line);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:18px}
+.sbe-cmode .cm-side section{display:flex;flex-direction:column;gap:8px}
+.sbe-cmode .cm-list{display:flex;flex-direction:column;gap:6px}
+.sbe-cmode .cm-row{display:flex;align-items:center;gap:8px}
+.sbe-cmode .cm-was{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.sbe-cmode .cm-label{display:flex;flex-direction:column;flex:1;font-size:12.5px;line-height:1.2}
+.sbe-cmode .cm-label small{color:var(--mute);font-family:ui-monospace,monospace;font-size:11px}
+.sbe-cm-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;border-radius:10px;overflow:clip;box-shadow:0 0 0 1px var(--field),0 10px 30px rgba(30,28,24,.08)}
+.sbe-cm-frame[data-sb-mode] *{cursor:pointer!important}
+.sbe-cm-frame [data-cm-hover]{outline:1px dashed #6a5ad8!important;outline-offset:-1px}
+.sbe-cm-frame [data-cm-sel]{outline:2px solid #6a5ad8!important;outline-offset:-2px}
+@media (max-width:760px){.sbe-cmode .cm-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.sbe-cmode .cm-side{border-left:0;border-top:1px solid var(--line);max-height:40vh}.sbe-cmode .cm-switch{display:none}}
 .sbe-canvas .sb-block{cursor:default}
 .sbe-frame .sb-block:is([data-block-type=whatsappFloat],[data-block-type=kitWhatsapp]){position:sticky;bottom:0;height:0;z-index:4}
 .sbe-frame .sb-float,.sbe-frame .sb .sb-wa{position:absolute}

@@ -8,6 +8,7 @@
  * O site publicado não passa por aqui.
  */
 
+import { type AltOptions, altCss } from "../model/color-mode.js";
 import { forceHoverCss } from "./force-hover.js";
 
 export const PREVIEW_CONTAINER = "sbf";
@@ -38,11 +39,19 @@ export function previewCss(css: string): string {
     .replace(/(^|[^\w.-])(-?\d*\.?\d+)vw\b/g, "$1$2cqw");
 }
 
-/** CSS como vai para o canvas: `@media` da moldura (`frameQueries`) e, no editor, o hover de mentira (`forceHoverCss`). */
+/**
+ * CSS como vai para o canvas: a camada do outro modo de cor (`alt`, ver `model/color-mode.ts`), `@media` da moldura
+ * (`frameQueries`) e, no editor, o hover de mentira (`forceHoverCss`).
+ */
 export function canvasCss(
   css: string,
-  ctx: { frameQueries?: boolean; mode: string }
+  ctx: {
+    alt?: AltOptions;
+    frameQueries?: boolean;
+    mode: string;
+  }
 ): string {
-  const framed = ctx.frameQueries ? previewCss(css) : css;
+  const both = ctx.alt ? css + altCss(css, ctx.alt) : css;
+  const framed = ctx.frameQueries ? previewCss(both) : both;
   return ctx.mode === "edit" ? forceHoverCss(framed) : framed;
 }
