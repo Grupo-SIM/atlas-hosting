@@ -36,6 +36,7 @@ export const HOVER_EFFECTS = [
   "hang",
   "pulse",
   "tilt",
+  "reveal",
 ] as const;
 export type HoverEffect = (typeof HOVER_EFFECTS)[number];
 
@@ -63,6 +64,7 @@ export const HOVER_LABELS: Record<HoverEffect, string> = {
   pop: "Pulsar",
   pulse: "Pulsar sem parar",
   push: "Empurrar",
+  reveal: "Revelar texto",
   rotate: "Girar",
   shadow: "Sombra",
   shrink: "Encolher",
@@ -199,7 +201,7 @@ const ENTER_FROM: Record<Exclude<EnterEffect, AnimatedEnter>, string> = {
  * `translate`, `rotate`) para não brigar com o `transform` do próprio item. `pop` é animação.
  */
 const HOVER_TO: Record<
-  Exclude<HoverEffect, "pop" | "push" | "hang" | "pulse" | "tilt">,
+  Exclude<HoverEffect, "pop" | "push" | "hang" | "pulse" | "tilt" | "reveal">,
   [string, string]
 > = {
   brighten: ["filter", "brightness(1.15)"],
@@ -210,6 +212,30 @@ const HOVER_TO: Record<
   shadow: ["box-shadow", "0 14px 32px rgba(0,0,0,.28)"],
   shrink: ["scale", ".9"],
 };
+
+/** Texto de apoio de um cartão (resumo, lista, botão): o que "Revelar texto" esconde. Título e mídia ficam. */
+const REVEAL_DETAIL =
+  ":is(p,ul,ol,blockquote,small,time,figcaption,button,[class*=btn],[class*=sum],[class*=excerpt],[class*=desc])" +
+  ":not(:is(h1,h2,h3,h4,h5,h6,[class*=title]) *,[class*=title],:has(h1,h2,h3,h4,h5,h6,img,picture,video,iframe))";
+
+/**
+ * `hover: "reveal"` (cartão de post do Elementor): parado, o cartão mostra só o título; ao passar o mouse a foto
+ * escurece e o resumo/botão abre embaixo do título, empurrando-o para cima. Só em tela com mouse (`hover:hover`):
+ * no celular o texto fica sempre à mostra. Com o foco dentro (teclado) também abre.
+ */
+function revealCss(sel: string, ms: number): string {
+  const detail = `${sel} ${REVEAL_DETAIL}`;
+  const media = `${sel} :is(img,video,picture,.sb-img-empty)`;
+  const open = (d: string) => `${sel}:hover ${d},${sel}:focus-within ${d}`;
+  return (
+    "@media (hover:hover){" +
+    `${detail}{max-height:0;opacity:0;overflow:hidden;transition:max-height ${ms}ms ease,opacity ${ms}ms ease}` +
+    `${open(REVEAL_DETAIL)}{max-height:20em;opacity:1}` +
+    `${media}{transition:filter ${ms}ms ease,transform .5s ease}` +
+    `${open(":is(img,video,picture,.sb-img-empty)")}{filter:brightness(.55)}` +
+    "}"
+  );
+}
 
 function targetSelector(blockId: string, path: string): string {
   const id = blockId.replace(/["<>\\]/g, "");
@@ -307,7 +333,8 @@ export function fxCss(
       f.hover !== "push" &&
       f.hover !== "hang" &&
       f.hover !== "pulse" &&
-      f.hover !== "tilt"
+      f.hover !== "tilt" &&
+      f.hover !== "reveal"
         ? HOVER_TO[f.hover]
         : null;
     const hoverTransition = hoverTo ? `${hoverTo[0]} ${ms}ms ease` : "";
@@ -324,6 +351,7 @@ export function fxCss(
     // `pulse` (Elementor `elementor-animation-pulse`): 1 → 1,1 → 0,9 em 1 s, sem parar, enquanto o mouse está em cima.
     if (f.hover === "pulse")
       css += `@media (prefers-reduced-motion:no-preference){${sel}:hover{animation:sb-fx-hover-pulse 1s linear infinite}}`;
+    if (f.hover === "reveal") css += revealCss(sel, ms);
     if (transitions.length)
       css += `${sel}{transition:${transitions.join(",")}}`;
     if (transitionEffect && stagger > 0) {

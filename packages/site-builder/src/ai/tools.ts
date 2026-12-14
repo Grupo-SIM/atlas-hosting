@@ -243,7 +243,7 @@ export const AI_TOOLS: AiToolDef[] = [
           ENTER_SCREEN_VALUES
         ),
         hover: oneOf(
-          `Ao passar o mouse: ${HOVER_EFFECTS.join(", ")}.`,
+          `Ao passar o mouse: ${HOVER_EFFECTS.join(", ")}. "reveal" (Revelar texto) vai no cartão inteiro: parado mostra só o título, e com o mouse em cima a foto escurece e o resumo/botão aparecem.`,
           HOVER_EFFECTS
         ),
         hover_ms: num(

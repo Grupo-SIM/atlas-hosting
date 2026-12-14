@@ -77,8 +77,11 @@ describe("hover", () => {
       expect(HOVER_LABELS[hover]).toBeTruthy();
       // `tilt` é feito pelo script (`fx-runtime`), não por CSS: não gera regra :hover.
       if (hover === "tilt") continue;
+      // `reveal` muda o que está dentro do item: a regra é `:hover <texto de dentro>`.
       expect(fxCss("b1", { "": { hover } })).toContain(
-        '[data-block-id="b1"]:hover{'
+        hover === "reveal"
+          ? '[data-block-id="b1"]:hover :is('
+          : '[data-block-id="b1"]:hover{'
       );
     }
   });
@@ -216,5 +219,26 @@ describe("entrada por tela", () => {
   test("`none` sozinho não conta como efeito", () => {
     expect(cleanFx({ enterMobile: "none" })).toBeUndefined();
     expect(cleanFx({ enterMobile: "pulse" })).toEqual({ enterMobile: "pulse" });
+  });
+});
+
+describe("hover reveal (Revelar texto)", () => {
+  const css = fxCss("b1", { "1": { hover: "reveal" } });
+
+  test("esconde o texto de apoio só em tela com mouse e abre no hover", () => {
+    expect(css).toContain("@media (hover:hover)");
+    expect(css).toContain("max-height:0;opacity:0");
+    expect(css).toContain('[data-block-id="b1"]>:nth-child(1):hover');
+    expect(css).toContain(":focus-within");
+    expect(css).toContain("brightness(.55)");
+  });
+
+  test("o título e a mídia não entram no que some", () => {
+    expect(css).toContain(":not(:is(h1,h2,h3,h4,h5,h6,[class*=title]) *");
+    expect(css).toContain(":has(h1,h2,h3,h4,h5,h6,img,picture,video,iframe)");
+  });
+
+  test("no editor o hover continua (só a entrada some)", () => {
+    expect(fxCss("b1", { "1": { hover: "reveal" } }, true)).toBe(css);
   });
 });
