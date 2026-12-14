@@ -16,7 +16,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * editor, e guarda o slide em `data-sb-at`: o editor desliga e liga de novo a cada mudança no site, e ele volta onde estava.
  * Desligar no editor não desfaz o que está na tela (a próxima ligação redesenha igual, sem piscar).
  */
-export const FX_VERSION = 33;
+export const FX_VERSION = 34;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -532,10 +532,10 @@ off.push(function(){clearTimeout(t);w.removeEventListener("click",click);if(btn)
 });
 /* editor: o que navega, compartilha ou troca texto (datas) fica de fora */
 if(!edit){
-/* Seguidores em Alta: o seletor de categoria navega direto */
+/* Seletor de categoria (opções com data-href): escolher abre a página da categoria */
 function selNav(e){
 var s=e.target;
-if(!s||!s.matches||!s.matches(".sg-search select,.sg-side-cats select")||!s.value)return;
+if(!s||!s.matches||!s.matches(".sg-search select,.sg-side-cats select,.sb-mag-cats select,.sb-sidebar .sb-select")||!s.value)return;
 var o=s.options[s.selectedIndex],u=o&&o.getAttribute("data-href");
 if(u)location.href=u;
 }

@@ -1797,7 +1797,11 @@ const postExplorer = defineBlock(
                 <select defaultValue={ctx.query.category ?? ""} name="category">
                   <option value="">{p.selectLabel}</option>
                   {ctx.site.categories.map(c => (
-                    <option key={c.id} value={c.slug}>
+                    <option
+                      data-href={href(ctx, categoryPath(c))}
+                      key={c.id}
+                      value={c.slug}
+                    >
                       {c.name}
                     </option>
                   ))}
@@ -2954,7 +2958,11 @@ const categorySearch = defineBlock(
           >
             <option value="">{p.selectLabel}</option>
             {ctx.site.categories.map(c => (
-              <option key={c.id} value={c.slug}>
+              <option
+                data-href={href(ctx, categoryPath(c))}
+                key={c.id}
+                value={c.slug}
+              >
                 {c.name}
               </option>
             ))}
@@ -3380,7 +3388,11 @@ const sidebarBanner = defineBlock(
             <select className="sb-select" name="category">
               <option value="">{p.selectLabel}</option>
               {ctx.site.categories.map(c => (
-                <option key={c.id} value={c.slug}>
+                <option
+                  data-href={href(ctx, categoryPath(c))}
+                  key={c.id}
+                  value={c.slug}
+                >
                   {c.name}
                 </option>
               ))}
