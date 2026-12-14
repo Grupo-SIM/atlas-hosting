@@ -7,6 +7,8 @@ export const BLOCK_STYLE_KEYS = [
   "alignSelf",
   "animation",
   "aspectRatio",
+  // Vidro fosco: desfoca o que está atrás do item (`blur(8px)`), visto através de um fundo semitransparente.
+  "backdropFilter",
   "background",
   "borderColor",
   "borderRadius",
@@ -15,6 +17,8 @@ export const BLOCK_STYLE_KEYS = [
   "boxShadow",
   "color",
   "display",
+  // Desfoque do próprio item (`blur(4px)`): texto, imagem, botão, caixa.
+  "filter",
   "flexDirection",
   "fontFamily",
   "fontSize",
@@ -363,9 +367,12 @@ export function elementStylesCss(
         const value =
           typeof v === "number" && !UNITLESS.has(k) && v !== 0 ? `${v}px` : v;
         // Proporção definida: a altura vem dela, então o mínimo do espaço vazio não pode segurar a caixa.
-        return k === "aspectRatio"
-          ? `${prop}:${value}!important;min-height:0!important`
-          : `${prop}:${value}!important`;
+        if (k === "aspectRatio")
+          return `${prop}:${value}!important;min-height:0!important`;
+        // Safari antes do 18 só conhece o vidro fosco com o prefixo.
+        if (k === "backdropFilter")
+          return `-webkit-backdrop-filter:${value}!important;${prop}:${value}!important`;
+        return `${prop}:${value}!important`;
       })
       .join(";");
     if (decls) css += `[data-block-id="${id}"]${selector}{${decls}}`;
@@ -407,7 +414,9 @@ export function blockStyleCss(
           : k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
       const value =
         typeof v === "number" && !UNITLESS.has(k) && v !== 0 ? `${v}px` : v;
-      return `${prop}:${value}!important`;
+      return k === "backdropFilter"
+        ? `-webkit-backdrop-filter:${value}!important;${prop}:${value}!important`
+        : `${prop}:${value}!important`;
     })
     .join(";");
   return (

@@ -308,3 +308,18 @@ describe("texto mais largo que a coluna (alças dos lados)", () => {
     );
   });
 });
+
+describe("opacidade e desfoque de qualquer item", () => {
+  test("desfoque e vidro fosco são aceitos e viram CSS (com o prefixo do Safari)", () => {
+    expect(
+      cleanStyle({ backdropFilter: "blur(12px)", filter: "blur(4px)" })
+    ).toEqual({ backdropFilter: "blur(12px)", filter: "blur(4px)" });
+    const css = elementStylesCss("b1", {
+      "1": { backdropFilter: "blur(12px)", filter: "blur(4px)", opacity: 0.5 },
+    });
+    expect(css).toContain("filter:blur(4px)!important");
+    expect(css).toContain("-webkit-backdrop-filter:blur(12px)!important");
+    expect(css).toContain("backdrop-filter:blur(12px)!important");
+    expect(css).toContain("opacity:0.5!important");
+  });
+});

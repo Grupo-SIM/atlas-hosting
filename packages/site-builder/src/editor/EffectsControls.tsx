@@ -285,3 +285,62 @@ export function ShadowControls({
     </div>
   );
 }
+
+/** Px do `blur(Npx)` gravado (0 = sem desfoque). */
+const blurOf = (v: unknown) =>
+  Number.parseFloat(
+    /blur\(\s*([\d.]+)px\s*\)/.exec(String(v ?? ""))?.[1] ?? "0"
+  ) || 0;
+
+/**
+ * Opacidade, desfoque do próprio item e vidro fosco (desfoque do que está atrás). Vale para texto, imagem, botão,
+ * caixa ou o bloco inteiro: cada um grava só no item selecionado.
+ */
+export function VisibilityControls({
+  onStyle,
+  style,
+}: {
+  onStyle: OnStyle;
+  style: Style;
+}) {
+  const opacity = Math.round(
+    (style.opacity === undefined || style.opacity === ""
+      ? 1
+      : num(style.opacity)) * 100
+  );
+  return (
+    <div className="sbfx">
+      <b>Opacidade e desfoque</b>
+      <Range
+        label="Opacidade"
+        max={100}
+        onChange={v =>
+          onStyle({ opacity: v >= 100 ? undefined : v / 100 }, "Opacidade")
+        }
+        suffix="%"
+        value={opacity}
+      />
+      <Range
+        label="Desfoque"
+        max={20}
+        onChange={v =>
+          onStyle({ filter: v > 0 ? `blur(${v}px)` : undefined }, "Desfoque")
+        }
+        suffix="px"
+        value={blurOf(style.filter)}
+      />
+      <Range
+        label="Vidro fosco"
+        max={30}
+        onChange={v =>
+          onStyle(
+            { backdropFilter: v > 0 ? `blur(${v}px)` : undefined },
+            "Vidro fosco"
+          )
+        }
+        suffix="px"
+        value={blurOf(style.backdropFilter)}
+      />
+    </div>
+  );
+}

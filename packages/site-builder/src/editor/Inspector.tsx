@@ -61,6 +61,7 @@ import {
   BorderControls,
   borderColorPatch,
   ShadowControls,
+  VisibilityControls,
 } from "./EffectsControls.js";
 import { FieldInput, type ResolveChannel, Tip } from "./fields.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
@@ -2653,6 +2654,7 @@ export function Inspector({
         )}
 
         <Section scope={elPath ? "el" : "block"} title="Efeitos">
+          <VisibilityControls onStyle={onStyle} style={st} />
           <div className="sbe-field">
             <span>Entrada (ao rolar até aqui)</span>
             <select
@@ -3033,15 +3035,6 @@ export function Inspector({
               )
             }
             resolve={resolve}
-          />
-          <Slider
-            label="Opacidade"
-            max={100}
-            onChange={v => set("opacity", "Opacidade")(v / 100)}
-            suffix="%"
-            value={Math.round(
-              (st.opacity === undefined ? 1 : num(st.opacity)) * 100
-            )}
           />
           <div className="sbe-line">
             <span>Largura máxima</span>

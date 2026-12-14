@@ -603,7 +603,14 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
             : undefined
         }
         key={page ? `${block.id}~${page}` : block.id}
-        style={blockStyle as CSSProperties}
+        style={
+          blockStyle.backdropFilter
+            ? ({
+                ...blockStyle,
+                WebkitBackdropFilter: blockStyle.backdropFilter,
+              } as CSSProperties)
+            : (blockStyle as CSSProperties)
+        }
       >
         {def.render(block.props, pctx, childrenIn(pctx))}
         {free.map(item => (

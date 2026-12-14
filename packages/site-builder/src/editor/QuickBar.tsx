@@ -19,6 +19,7 @@ import {
   AnimationControl,
   BorderControls,
   ShadowControls,
+  VisibilityControls,
 } from "./EffectsControls.js";
 import { FieldInput, Tip } from "./fields.js";
 import type { AlignScope, AlignTo } from "./groups.js";
@@ -1041,6 +1042,43 @@ function EffectsMenu({
   );
 }
 
+/** Opacidade, desfoque e vidro fosco do item selecionado (texto, imagem, botão, caixa ou bloco). */
+function OpacityMenu({
+  onEffect,
+  style,
+}: {
+  onEffect: (
+    patch: Record<string, string | number | undefined>,
+    what: string
+  ) => void;
+  style: Record<string, string | number | undefined>;
+}) {
+  const { open, ref, setOpen } = usePopover();
+  const on =
+    (style.opacity !== undefined && Number(style.opacity) < 1) ||
+    Boolean(style.filter) ||
+    Boolean(style.backdropFilter);
+  return (
+    <div className="sbq-menu" ref={ref}>
+      <button
+        aria-expanded={open}
+        className={open || on ? "sbq-btn on" : "sbq-btn"}
+        onClick={() => setOpen(o => !o)}
+        title="Opacidade, desfoque e vidro fosco"
+        type="button"
+      >
+        Opacidade
+        <Icon name="chevron-down" size={12} />
+      </button>
+      {open ? (
+        <div className="sbq-pop sbq-fx">
+          <VisibilityControls onStyle={onEffect} style={style} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Alinhamento dos itens de uma fileira (`justify-content`), como os ícones das redes sociais. */
 const ROW_ALIGNS = [
   {
@@ -1574,6 +1612,7 @@ export function QuickBar({
         </button>
       )}
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />
+      <OpacityMenu onEffect={onEffect} style={effectStyle} />
       <ArrangeMenu arrange={arrange} />
       <LayersMenu
         check={checkLayer}
