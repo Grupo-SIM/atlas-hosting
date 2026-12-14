@@ -7,12 +7,25 @@ const MAX_URLS = 10;
 /** Downloads ao mesmo tempo dentro de um pedido. */
 const PARALLEL = 3;
 
-/** Motivo legível de uma foto não ter baixado. */
-function failureReason(error: unknown): string {
+/**
+ * Motivo legível de uma foto não ter baixado. O `fetch` só diz "fetch failed"; o motivo de verdade vem em `cause.code`
+ * (certificado vencido é o caso comum: o navegador também recusa a foto, e só quem tem ela em cache ainda a vê).
+ */
+export function failureReason(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
+  const cause =
+    error instanceof Error && error.cause instanceof Error ? error.cause : null;
+  const code = String((cause as { code?: unknown } | null)?.code ?? "");
   if (error instanceof Error && error.name === "TimeoutError")
     return "demorou demais para responder";
-  if (/ENOTFOUND|EAI_AGAIN/.test(message)) return "o site não existe mais";
+  if (code === "CERT_HAS_EXPIRED")
+    return "o certificado SSL do site venceu (renove no painel da hospedagem)";
+  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER/.test(code))
+    return "o certificado SSL do site é inválido";
+  if (/UND_ERR_CONNECT_TIMEOUT|ETIMEDOUT|EHOSTUNREACH/.test(code))
+    return "o site não respondeu (fora do ar ou bloqueando o Atlas)";
+  if (/ENOTFOUND|EAI_AGAIN/.test(`${message} ${code}`))
+    return "o site não existe mais";
   if (/fetch failed|ECONNREFUSED|ECONNRESET|certificate/i.test(message))
     return "não foi possível conectar ao site";
   return message || "não foi possível baixar";
