@@ -196,7 +196,14 @@ const zyDivider = defineBlock(
     label: "Divisor de seção (Zyrion)",
     render: p => (
       <div
-        className={`zy-div${p.align === "center" ? "center" : ""}${p.dark === "yes" ? "dark" : ""}${p.thin === "yes" ? "thin" : ""}`}
+        className={[
+          "zy-div",
+          p.align === "center" && "center",
+          p.dark === "yes" && "dark",
+          p.thin === "yes" && "thin",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         data-zy="divider"
       >
         <h2>{p.text}</h2>

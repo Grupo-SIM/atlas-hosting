@@ -1426,7 +1426,9 @@ const catChips = defineBlock(
               )?.image;
               return (
                 <a
-                  className={`sb-chip sb-chip-${i % 6}${image ? "has-img" : ""}`}
+                  className={["sb-chip", `sb-chip-${i % 6}`, image && "has-img"]
+                    .filter(Boolean)
+                    .join(" ")}
                   href={href(ctx, categoryPath(c))}
                   key={c.id}
                 >

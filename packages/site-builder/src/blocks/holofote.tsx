@@ -480,7 +480,13 @@ const hfSplit = defineBlock(
     label: "Duas colunas (Holofote)",
     render: (p, _ctx, children) => (
       <section
-        className={`hf-cols${p.layout === "results" ? "results" : ""}${p.gray === "yes" ? "hf-gray" : ""}`}
+        className={[
+          "hf-cols",
+          p.layout === "results" && "results",
+          p.gray === "yes" && "hf-gray",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         data-hf="split"
       >
         <div className="hf-cols-in">

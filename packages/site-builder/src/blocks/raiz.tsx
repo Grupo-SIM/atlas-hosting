@@ -181,7 +181,7 @@ function MrCard({
 function Pager({ edit, pages }: { edit: boolean; pages: number }) {
   if (pages < 2) return null;
   return (
-    <nav aria-label="Páginas" className={`mr-pager${edit ? "edit" : ""}`}>
+    <nav aria-label="Páginas" className={edit ? "edit mr-pager" : "mr-pager"}>
       {Array.from({ length: pages }, (_, i) => (
         <button
           aria-label={`Página ${i + 1}`}

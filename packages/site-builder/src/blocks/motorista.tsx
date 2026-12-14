@@ -773,7 +773,9 @@ const cmTriptych = defineBlock(
     label: "Três imagens (Controle de Motorista)",
     render: (p, ctx) => (
       <section
-        className={`cm-tri${p.hideOnMobile === "yes" ? "cm-hide-m" : ""}`}
+        className={["cm-tri", p.hideOnMobile === "yes" && "cm-hide-m"]
+          .filter(Boolean)
+          .join(" ")}
       >
         <div className="cm-wrap cm-tri-in">
           <div className="cm-tri-side l">

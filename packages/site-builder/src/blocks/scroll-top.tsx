@@ -60,7 +60,9 @@ const scrollTop = defineBlock(
     render: (p, ctx) => (
       <button
         aria-label={p.label}
-        className={`sb-top${ctx.mode === "edit" ? "is-edit on" : ""}`}
+        className={["sb-top", ctx.mode === "edit" && "is-edit on"]
+          .filter(Boolean)
+          .join(" ")}
         data-at={p.threshold}
         data-sb-top="1"
         style={

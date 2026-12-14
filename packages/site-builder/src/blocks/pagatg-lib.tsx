@@ -103,7 +103,7 @@ export function PgButton({
   if (!label) return null;
   return (
     <a
-      className={`pg-btn ${variant}${full ? "full" : ""}`}
+      className={["pg-btn", variant, full && "full"].filter(Boolean).join(" ")}
       href={href(ctx, url)}
       {...newTab(url)}
     >

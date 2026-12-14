@@ -1348,7 +1348,13 @@ const categoryGrid = defineBlock(
           <div className="sb-grid sb-grid-3" data-repeat-list="">
             {cats.map((c, i) => (
               <a
-                className={`sb-card sb-cat-card${p.images[i]?.src ? "" : "plain"}`}
+                className={[
+                  "sb-card",
+                  "sb-cat-card",
+                  !p.images[i]?.src && "plain",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
                 href={href(ctx, categoryPath(c))}
                 key={c.id}
               >

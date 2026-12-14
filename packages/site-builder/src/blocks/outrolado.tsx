@@ -176,7 +176,10 @@ function ScrollButton({
 }) {
   if (!label) return null;
   return (
-    <a className={`ol-scroll${glow ? "glow" : ""}`} href={href(ctx, url)}>
+    <a
+      className={["ol-scroll", glow && "glow"].filter(Boolean).join(" ")}
+      href={href(ctx, url)}
+    >
       {label}
     </a>
   );
