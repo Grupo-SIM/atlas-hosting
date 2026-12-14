@@ -12,6 +12,14 @@ import { NetworkGlyph } from "../blocks/helpers.js";
 import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
 import type { FieldDef } from "../blocks/types.js";
 import type { PostSource, Site } from "../model/index.js";
+import {
+  FRAME_ZOOM_MAX,
+  FRAME_ZOOM_MIN,
+  type Frame,
+  formatFrame,
+  isDefaultFrame,
+  parseFrame,
+} from "../model/style.js";
 import { fontStack, SITE_FONTS } from "../renderer/fonts.js";
 import { mediaKindOf, uploadSizeError } from "../upload-limits.js";
 import { ColorPickerButton } from "./ColorPicker.js";
@@ -447,6 +455,10 @@ export interface QuickMedia {
   /** Imagem do cartão selecionado (não a imagem clicada): o botão diz "Trocar imagem" ou "Adicionar imagem". */
   card?: boolean;
   field: FieldDef;
+  /** Enquadramento da <img> que o item mostra (`frame` do estilo dela: "zoom x y"). */
+  frame?: { onChange: (value: string | undefined) => void; value: string };
+  /** Tamanho (px) do lugar da imagem no canvas: o tamanho ideal no ⓘ. */
+  ideal?: { h: number; w: number };
   mode: MediaMode;
   onChange: (value: string) => void;
   onUpload?: (file: File) => Promise<string>;
@@ -607,6 +619,61 @@ function ImportedEditor({ media }: { media: QuickMedia }) {
   );
 }
 
+/** Zoom e posição da imagem dentro do lugar dela (o que passa das bordas é cortado), como nos anúncios. */
+function FrameControls({ frame }: { frame: NonNullable<QuickMedia["frame"]> }) {
+  const f = parseFrame(frame.value);
+  const save = (patch: Partial<Frame>) => {
+    const next = { ...f, ...patch };
+    frame.onChange(isDefaultFrame(next) ? undefined : formatFrame(next));
+  };
+  return (
+    <div className="sbfx">
+      <b>Enquadramento</b>
+      {(
+        [
+          [
+            "Zoom",
+            "z",
+            FRAME_ZOOM_MIN * 100,
+            FRAME_ZOOM_MAX * 100,
+            Math.round(f.z * 100),
+            "%",
+          ],
+          ["Horizontal", "x", -100, 100, f.x, ""],
+          ["Vertical", "y", -100, 100, f.y, ""],
+        ] as const
+      ).map(([label, key, min, max, value, suffix]) => (
+        <label className="sbe-line" key={key}>
+          <span>{label}</span>
+          <input
+            max={max}
+            min={min}
+            onChange={e => {
+              const v = Number(e.target.value);
+              save({ [key]: key === "z" ? v / 100 : v });
+            }}
+            type="range"
+            value={value}
+          />
+          <span className="sbfx-val">
+            {value}
+            {suffix}
+          </span>
+        </label>
+      ))}
+      {isDefaultFrame(f) ? null : (
+        <button
+          className="sbe-btn"
+          onClick={() => frame.onChange(undefined)}
+          type="button"
+        >
+          Restaurar enquadramento
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Janela de edição da imagem ou do vídeo clicado; começa fechada (abre no botão "Imagem"/"Vídeo"). */
 function MediaMenu({ media }: { media: QuickMedia }) {
   const { open, ref, setOpen } = usePopover();
@@ -634,12 +701,18 @@ function MediaMenu({ media }: { media: QuickMedia }) {
       {open ? (
         <div className="sbq-pop sbq-media">
           {media.mode === "image" ? (
-            <FieldInput
-              field={{ ...media.field, label: "Imagem" }}
-              onChange={v => media.onChange(String(v ?? ""))}
-              onUpload={media.onUpload}
-              value={media.value}
-            />
+            <>
+              <FieldInput
+                field={{ ...media.field, label: "Imagem" }}
+                ideal={media.ideal}
+                onChange={v => media.onChange(String(v ?? ""))}
+                onUpload={media.onUpload}
+                value={media.value}
+              />
+              {media.frame && media.value ? (
+                <FrameControls frame={media.frame} />
+              ) : null}
+            </>
           ) : media.mode === "link" ? (
             <LinkEditor media={media} />
           ) : (

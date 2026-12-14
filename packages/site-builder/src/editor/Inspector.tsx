@@ -40,6 +40,7 @@ import {
 } from "../model/index.js";
 import {
   FRAME_ZOOM_MAX,
+  FRAME_ZOOM_MIN,
   type Frame,
   formatFrame,
   isDefaultFrame,
@@ -618,7 +619,8 @@ export function matchItem(
         matchFields(fields, props, defaults, ctx[i] ?? ""),
         props,
         defaults,
-        ctx.slice(i)
+        ctx.slice(i),
+        hint.inner
       );
       if (items.length === 1 && items[0]?.kind === "item") {
         out = items;
@@ -657,24 +659,26 @@ export function matchItem(
   }
   return withRelated(
     fields,
-    narrowItems(out, props, defaults, [
-      hint?.value ?? "",
-      ...(hint?.context ?? []),
-    ]),
+    narrowItems(
+      out,
+      props,
+      defaults,
+      [hint?.value ?? "", ...(hint?.context ?? [])],
+      hint?.inner
+    ),
     seen
   );
 }
+
+const isUrlish = (t: string) =>
+  /^(https?:|\/|#|data:|mailto:|tel:|www\.)/i.test(t) ||
+  /^[\w.-]+\.(jpe?g|png|webp|gif|svg|avif|mp4)$/i.test(t);
 
 /** Textos que um item de lista mostra (campos e sublistas), sem endereço, cor nem caminho de imagem. */
 function itemTexts(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") {
     const t = plain(value);
-    if (
-      t.length >= 2 &&
-      !/^(https?:|\/|#|data:|mailto:|tel:|www\.)/i.test(t) &&
-      !/^[\w.-]+\.(jpe?g|png|webp|gif|svg|avif|mp4)$/i.test(t)
-    )
-      out.push(t);
+    if (t.length >= 2 && !isUrlish(t)) out.push(t);
   } else if (Array.isArray(value)) {
     for (const v of value) itemTexts(v, out);
   } else if (value && typeof value === "object") {
@@ -682,6 +686,25 @@ function itemTexts(value: unknown, out: string[] = []): string[] {
   }
   return out;
 }
+
+/** Endereços que um item guarda (imagem, vídeo, link), sem `#âncora`. */
+function itemUrls(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") {
+    const t = value.trim();
+    if (t.length >= 4 && isUrlish(t) && !t.startsWith("#")) out.push(t);
+  } else if (Array.isArray(value)) {
+    for (const v of value) itemUrls(v, out);
+  } else if (value && typeof value === "object") {
+    for (const v of Object.values(value)) itemUrls(v, out);
+  }
+  return out;
+}
+
+/** O endereço guardado é o que está na tela (a tela pode ter o endereço inteiro, ou com `?w=` de redimensionar). */
+const sameUrl = (stored: string, shown: string) =>
+  stored === shown ||
+  (stored.length >= 8 && shown.includes(stored)) ||
+  (shown.length >= 8 && stored.includes(shown));
 
 /**
  * Vários itens da mesma lista casaram (o texto clicado existe em todos — o botão "Assinar" de cada cartão, ou uma
@@ -693,7 +716,9 @@ function narrowItems(
   matches: FieldMatch[],
   props: Record<string, unknown>,
   defaults: Record<string, unknown>,
-  texts: string[]
+  texts: string[],
+  /** Endereços dentro do item clicado: testados logo depois do próprio texto dele. */
+  inner?: string[]
 ): FieldMatch[] {
   const groups = new Map<string, number[]>();
   for (const m of matches)
@@ -709,7 +734,33 @@ function narrowItems(
     const own = all.map(list =>
       list.filter(t => !all.every(other => other.includes(t)))
     );
-    for (const raw of texts) {
+    // Pelo que o item clicado mostra de imagem/link: o item cujas imagens/links próprios estão ali.
+    const byUrl = (): number[] | undefined => {
+      if (!inner?.length) return undefined;
+      const urls = indexes.map(i => itemUrls(items[i]));
+      const mine = urls.map(list =>
+        list.filter(u => !urls.every(other => other.includes(u)))
+      );
+      const score = mine.map(
+        list => list.filter(u => inner.some(w => sameUrl(u, w))).length
+      );
+      const best = Math.max(...score);
+      if (best <= 0) return undefined;
+      const keep = indexes.filter((_, k) => score[k] === best);
+      return keep.length < indexes.length ? keep : undefined;
+    };
+    const passes: (string | "urls")[] = [
+      texts[0] ?? "",
+      "urls",
+      ...texts.slice(1),
+    ];
+    for (const raw of passes) {
+      if (raw === "urls") {
+        const keep = byUrl();
+        if (!keep) continue;
+        for (const i of indexes) if (!keep.includes(i)) drop.add(`${key}#${i}`);
+        break;
+      }
       const text = plain(raw);
       if (!text) continue;
       const score = own.map(list => {
@@ -778,6 +829,7 @@ function adFields(fields: FieldDef[]): FieldMatch[] {
 
 /** Os campos de UM item de uma lista (ex.: um card), sem mostrar a lista inteira. */
 function ItemFields({
+  ideal,
   index,
   list,
   onChange,
@@ -785,6 +837,7 @@ function ItemFields({
   onUpload,
   value,
 }: {
+  ideal?: { h: number; w: number };
   index: number;
   list: FieldDef;
   onChange: (value: unknown) => void;
@@ -807,6 +860,7 @@ function ItemFields({
         .map(f => (
           <FieldInput
             field={f}
+            ideal={f.kind === "image" ? ideal : undefined}
             key={f.key}
             onChange={v =>
               onChange(
@@ -911,6 +965,8 @@ export interface FocusHint {
    * itens de uma lista ("Assinar" em todos os cartões), o cartão em volta diz qual é.
    */
   context?: string[];
+  /** Endereços de imagem, vídeo e link dentro do item clicado: desempatam itens com o mesmo texto (o "Ver mais"). */
+  inner?: string[];
   /** O item está numa lista cuja quantidade vem do campo `limit` do bloco (`data-repeat-list`). */
   repeat?: boolean;
   n: number;
@@ -919,6 +975,8 @@ export interface FocusHint {
 
 interface Props {
   crumbs: { id?: string; label: string }[];
+  /** Tamanho (px) do lugar da imagem que o item selecionado mostra: o tamanho ideal no ⓘ do campo da imagem. */
+  mediaIdeal?: { h: number; w: number };
   /** O bloco está numa parte que se repete (cabeçalho, rodapé, layout dos posts…): o aviso de onde mais muda. */
   sharedNote?: string;
   elLabel?: string;
@@ -1394,6 +1452,7 @@ export function Inspector({
   onDuplicatePost,
   onReplicate,
   getLiveColors,
+  mediaIdeal,
   selected,
   site,
 }: Props) {
@@ -2131,6 +2190,11 @@ export function Inspector({
                     <FieldInput
                       adSpec={adSpecFor(m.field)}
                       field={m.field}
+                      ideal={
+                        m.field.kind === "image" && !m.other
+                          ? mediaIdeal
+                          : undefined
+                      }
                       key={m.field.key}
                       onChange={v => onProp(m.field.key, v)}
                       onResolveChannel={onResolveChannel}
@@ -2141,6 +2205,7 @@ export function Inspector({
                     />
                   ) : (
                     <ItemFields
+                      ideal={m.other ? undefined : mediaIdeal}
                       index={m.index}
                       key={`${m.field.key}-${m.index}`}
                       list={m.field}
@@ -2516,7 +2581,7 @@ export function Inspector({
                   <Slider
                     label="Zoom"
                     max={FRAME_ZOOM_MAX * 100}
-                    min={100}
+                    min={FRAME_ZOOM_MIN * 100}
                     onChange={v => save({ z: v / 100 })}
                     suffix="%"
                     value={Math.round(f.z * 100)}

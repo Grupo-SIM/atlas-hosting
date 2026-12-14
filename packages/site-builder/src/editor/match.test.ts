@@ -153,3 +153,29 @@ describe("matchItem — item certo quando o texto se repete nos itens", () => {
     expect(indexes("Assinar")).toEqual([0, 1, 2]);
   });
 });
+
+describe("matchItem — mesmo texto, imagens diferentes", () => {
+  const def = getBlockDefinition("afCtaCards");
+  if (!def) throw new Error("afCtaCards não registrado");
+  const items = ["a", "b", "c"].map(k => ({
+    buttonLabel: "Ver mais",
+    buttonUrl: `https://loja.com/${k}`,
+    image: `https://img.com/${k}.jpg`,
+    text: "",
+    title: "",
+  }));
+  const indexes = (value: string, inner?: string[]) =>
+    matchItem(def.fields, { items }, def.defaults, { inner, n: 1, value })
+      .filter(m => m.kind === "item" && !m.other)
+      .map(m => (m.kind === "item" ? m.index : -1));
+
+  test("o cartão clicado (só “Ver mais” de texto) é achado pela imagem e pelo link dele", () => {
+    expect(
+      indexes("Ver mais", ["https://img.com/b.jpg?w=800", "https://loja.com/b"])
+    ).toEqual([1]);
+  });
+
+  test("sem imagem nem link dentro, continuam todos", () => {
+    expect(indexes("Ver mais")).toEqual([0, 1, 2]);
+  });
+});

@@ -26,3 +26,35 @@ describe("enquadramento de imagem", () => {
     expect(elementStylesCss("b1", { "1": { frame: "lixo" } })).toBe("");
   });
 });
+
+describe("zoom para menos (imagem inteira dentro do lugar)", () => {
+  test("aceita até 50% e encolhe a imagem no centro", async () => {
+    const { frameDecls, isDefaultFrame, parseFrame } = await import(
+      "./style.js"
+    );
+    const f = parseFrame("0.6 0 0");
+    expect(f.z).toBe(0.6);
+    expect(isDefaultFrame(f)).toBe(false);
+    expect(frameDecls(f).transform).toBe("scale(0.6)");
+    expect(parseFrame("0.1 0 0").z).toBe(0.5);
+  });
+});
+
+describe("enquadramento de imagem de fundo (cartão com background)", () => {
+  test("zoom pelo lado que enche o lugar e posição", async () => {
+    const { elementStylesCss, formatFrame, parseFrame } = await import(
+      "./style.js"
+    );
+    expect(parseFrame("1.5 20 0 h")).toEqual({
+      axis: "h",
+      x: 20,
+      y: 0,
+      z: 1.5,
+    });
+    expect(formatFrame({ axis: "w", x: 0, y: 0, z: 0.8 })).toBe("0.8 0 0 w");
+    const css = elementStylesCss("b1", { "1": { frame: "1.5 20 0 h" } });
+    expect(css).toContain("background-size:auto 150%!important");
+    expect(css).toContain("background-position:40% 50%!important");
+    expect(css).not.toContain("object-fit");
+  });
+});

@@ -218,3 +218,15 @@ describe("cardMediaTarget — imagem do cartão selecionado", () => {
     expect(t).toEqual({ id: "p1", kind: "post", value: "/capa.jpg" });
   });
 });
+
+describe("idealPx — tamanho para enviar", () => {
+  test("o dobro do lugar, arredondado", async () => {
+    const { idealPx } = await import("./fields.js");
+    expect(idealPx({ h: 300, w: 540 })).toEqual({ h: 600, w: 1080 });
+  });
+
+  test("lugar largo: até 2000 px de largura, mesma proporção", async () => {
+    const { idealPx } = await import("./fields.js");
+    expect(idealPx({ h: 600, w: 1600 })).toEqual({ h: 750, w: 2000 });
+  });
+});

@@ -64,6 +64,7 @@ import {
 } from "../model/site-merge.js";
 import {
   FRAME_ZOOM_MAX,
+  FRAME_ZOOM_MIN,
   type Frame,
   formatFrame,
   frameDecls,
@@ -1073,6 +1074,56 @@ interface InlineEdit {
   finish: (commit: boolean) => void;
 }
 
+/** `url(…)` de um atributo `style` (com aspas — a textura `data:` tem `'` e `)` dentro — ou sem). */
+function bgUrlOf(style: string): string | undefined {
+  return (
+    /url\(\s*"((?:[^"\\]|\\.)*)"\s*\)/.exec(style)?.[1] ??
+    /url\(\s*'([^']*)'\s*\)/.exec(style)?.[1] ??
+    /url\(\s*([^\s"')]+)\s*\)/.exec(style)?.[1]
+  );
+}
+
+const aspects = new Map<string, number>();
+/** Largura ÷ altura da imagem (carrega na primeira vez; até lá, `undefined`). */
+function imageAspect(url: string): number | undefined {
+  const hit = aspects.get(url);
+  if (hit !== undefined) return hit || undefined;
+  aspects.set(url, 0);
+  const img = new Image();
+  img.onload = () => {
+    if (img.naturalWidth && img.naturalHeight)
+      aspects.set(url, img.naturalWidth / img.naturalHeight);
+  };
+  img.src = url;
+  return undefined;
+}
+
+/** Endereços de imagem, vídeo e link dentro do item (e dele mesmo): dizem qual item de lista ele mostra. */
+function innerUrls(el: Element, basePath: string): string[] | undefined {
+  const out = new Set<string>();
+  const add = (v: string | null | undefined) => {
+    const t = stripBase((v ?? "").trim(), basePath);
+    if (t && !t.startsWith("#") && t.length < 4000) out.add(t);
+  };
+  for (const x of [el, ...Array.from(el.querySelectorAll("*")).slice(0, 400)]) {
+    if (out.size >= 40) break;
+    if (x instanceof HTMLImageElement) add(x.getAttribute("src"));
+    else if (x instanceof HTMLVideoElement) {
+      add(x.getAttribute("src"));
+      add(x.getAttribute("poster"));
+    } else if (x instanceof HTMLIFrameElement || x.tagName === "SOURCE")
+      add(x.getAttribute("src"));
+    else if (x instanceof HTMLAnchorElement) add(x.getAttribute("href"));
+    const style = x.getAttribute("style");
+    if (style?.includes("url("))
+      add(
+        /url\(\s*"((?:[^"\\]|\\.)*)"\s*\)/.exec(style)?.[1] ??
+          /url\(\s*'?([^'")]*)'?\s*\)/.exec(style)?.[1]
+      );
+  }
+  return out.size ? [...out] : undefined;
+}
+
 /** Texto de cada contêiner acima do item, do mais próximo até o bloco (sem repetir o mesmo texto). */
 function contextTexts(el: Element): string[] | undefined {
   const out: string[] = [];
@@ -1112,6 +1163,7 @@ export function hintOf(
   const under = mediaUnder(el, point);
   const repeat = isRepeated(el) || undefined;
   const context = contextTexts(el);
+  const inner = innerUrls(el, basePath);
   // O bloco diz de qual campo é o elemento (logo em SVG, imagem repetida): vale mais que casar pelo texto.
   const field =
     el.closest("[data-sb-field]")?.getAttribute("data-sb-field") || undefined;
@@ -1139,6 +1191,7 @@ export function hintOf(
     return {
       context,
       field,
+      inner,
       itemHref,
       levels,
       repeat,
@@ -1149,6 +1202,7 @@ export function hintOf(
     return {
       context,
       field,
+      inner,
       itemHref,
       levels,
       repeat,
@@ -1160,6 +1214,7 @@ export function hintOf(
     return {
       context,
       field,
+      inner,
       itemHref,
       levels,
       repeat,
@@ -1173,6 +1228,7 @@ export function hintOf(
     context,
     field,
     href: href || undefined,
+    inner,
     itemHref,
     levels,
     // Só para trecho em destaque dentro de um título; um link não casa pelo texto do pai (a coluna do menu inteira
@@ -6578,7 +6634,7 @@ export function SiteEditor({
 
   const zoomFrame = (delta: number) => {
     const f = currentFrame();
-    const z = Math.min(FRAME_ZOOM_MAX, Math.max(1, f.z + delta));
+    const z = Math.min(FRAME_ZOOM_MAX, Math.max(FRAME_ZOOM_MIN, f.z + delta));
     commitFrame({ ...f, z: Math.round(z * 100) / 100 });
   };
 
@@ -9521,11 +9577,7 @@ export function SiteEditor({
     }
     // Caixa com imagem de fundo própria (o selo sobre a foto, um cartão com fundo): o campo dessa imagem.
     // `url("…")` (o que os blocos gravam; a textura `data:` tem `'` e `)` dentro) ou sem aspas.
-    const styleAttr = el.getAttribute("style") ?? "";
-    const ownBg =
-      /url\(\s*"((?:[^"\\]|\\.)*)"\s*\)/.exec(styleAttr)?.[1] ??
-      /url\(\s*'([^']*)'\s*\)/.exec(styleAttr)?.[1] ??
-      /url\(\s*([^\s"')]+)\s*\)/.exec(styleAttr)?.[1];
+    const ownBg = bgUrlOf(el.getAttribute("style") ?? "");
     if (def && !media && ownBg && (kind === "box" || kind === "text")) {
       const target = mediaTarget({
         currentPost,
@@ -9597,6 +9649,73 @@ export function SiteEditor({
             ),
           onUpload: onUploadImage,
           value: target.value,
+        };
+    }
+    // A imagem que o item mostra (ele mesmo, o fundo dele ou a maior de dentro): o tamanho do lugar dela vira o
+    // "Tamanho ideal" do campo, e uma <img> ganha o enquadramento na barra (zoom e posição, como nos anúncios).
+    const shown = ((): HTMLElement | null => {
+      if (mediaEl instanceof HTMLImageElement || isEmptyImage(mediaEl))
+        return mediaEl;
+      if (ownBg) return el;
+      let best: HTMLElement | null = null;
+      let area = 0;
+      for (const x of Array.from(
+        el.querySelectorAll<HTMLElement>("img,.sb-img-empty,[style*='url(']")
+      )) {
+        const r = x.getBoundingClientRect();
+        if (r.width * r.height > area) {
+          best = x;
+          area = r.width * r.height;
+        }
+      }
+      return best;
+    })();
+    const shownRect = shown?.getBoundingClientRect();
+    const mediaIdeal =
+      shownRect && shownRect.width > 8 && shownRect.height > 8
+        ? {
+            h: Math.round(shownRect.height / zoom),
+            w: Math.round(shownRect.width / zoom),
+          }
+        : undefined;
+    if (media && mediaIdeal) media.ideal = mediaIdeal;
+    // Imagem de fundo: o enquadramento grava por qual lado ela enche o lugar (`axis`), medido aqui.
+    const shownBg =
+      shown && !(shown instanceof HTMLImageElement)
+        ? bgUrlOf(shown.getAttribute("style") ?? "")
+        : undefined;
+    if (
+      media &&
+      node &&
+      shown &&
+      (shown instanceof HTMLImageElement || shownBg)
+    ) {
+      const framePath = pathWithin(shown, node);
+      const blockId = selected.id;
+      const box = shown.getBoundingClientRect();
+      const axisNow = (): "h" | "w" | undefined => {
+        if (!shownBg) return undefined;
+        const a = imageAspect(shownBg);
+        return a && box.height > 0 && a > box.width / box.height ? "h" : "w";
+      };
+      axisNow();
+      if (framePath)
+        media.frame = {
+          onChange: value =>
+            edit(
+              updateElementStyle(siteRef.current, blockId, framePath, {
+                frame:
+                  value && shownBg
+                    ? formatFrame({ ...parseFrame(value), axis: axisNow() })
+                    : value,
+              }),
+              {
+                id: blockId,
+                key: `frame:${blockId}:${framePath}`,
+                label: `Enquadramento · ${labelOf(selected.type)}`,
+              }
+            ),
+          value: String(selected.elStyles?.[framePath]?.frame ?? ""),
         };
     }
     // Item que é um link (botão, item de menu, "Especial" do cabeçalho): o campo que guarda o endereço vira o
@@ -9985,6 +10104,7 @@ export function SiteEditor({
         : undefined,
       liveText: live,
       media,
+      mediaIdeal,
       resolve,
       row,
       social,
@@ -11352,6 +11472,7 @@ export function SiteEditor({
               elPath={elPath}
               focusHint={focusHint}
               getLiveColors={readColors}
+              mediaIdeal={quick?.mediaIdeal}
               onAction={blockAction}
               onAnchor={anchor =>
                 selected &&

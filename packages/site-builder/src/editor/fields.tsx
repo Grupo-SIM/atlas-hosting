@@ -140,6 +140,7 @@ export function FieldInput({
   field,
   frame,
   hideLabel,
+  ideal,
   onChange,
   onFramed,
   onProp,
@@ -155,6 +156,8 @@ export function FieldInput({
   frame?: AdFrame;
   /** Sem o título em cima (ex.: o texto do post em "Conteúdo do item", onde a caixa já diz o que é). */
   hideLabel?: boolean;
+  /** Imagem: tamanho (px) do lugar onde ela aparece no canvas — o ⓘ "Tamanho e formatos" diz o ideal para ele. */
+  ideal?: { h: number; w: number };
   onChange: (value: unknown) => void;
   /** Mídia de anúncio: grava a mídia e o enquadramento juntos (sem isso, o modal da prévia não ajusta o zoom). */
   onFramed?: (src: string, frame: AdFrame | undefined) => void;
@@ -280,6 +283,7 @@ export function FieldInput({
         adSpec={adSpec}
         field={field}
         frame={frame}
+        ideal={ideal}
         media={field.kind === "media" || field.key !== "favicon"}
         onChange={onChange}
         onFramed={onFramed}
@@ -643,10 +647,24 @@ function FieldsModal({
   );
 }
 
+/**
+ * Tamanho para enviar: o dobro do lugar (telas de alta densidade), até 2000 px de largura, na mesma proporção,
+ * arredondado de 10 em 10.
+ */
+export function idealPx(size: { h: number; w: number }): {
+  h: number;
+  w: number;
+} {
+  const k = Math.min(2, 2000 / Math.max(1, size.w));
+  const r = (v: number) => Math.max(10, Math.round((v * k) / 10) * 10);
+  return { h: r(size.h), w: r(size.w) };
+}
+
 function ImageField({
   adSpec,
   field,
   frame,
+  ideal,
   media = false,
   onChange,
   onFramed,
@@ -658,6 +676,7 @@ function ImageField({
   field: FieldDef;
   /** Enquadramento (zoom e posição) da mídia de anúncio. */
   frame?: AdFrame;
+  ideal?: { h: number; w: number };
   /** Grava mídia + enquadramento; trocar a mídia (colar outra URL, remover) volta ao enquadramento padrão. */
   onFramed?: (src: string, frame: AdFrame | undefined) => void;
   /** Aceita também vídeo (anúncios). */
@@ -836,7 +855,18 @@ function ImageField({
                     ...(adSpec.note ? [adSpec.note] : []),
                     "O que passar das bordas é cortado, a partir do centro.",
                   ]
-                : []),
+                : ideal
+                  ? [
+                      <>
+                        Tamanho ideal aqui:{" "}
+                        <b>
+                          {idealPx(ideal).w} × {idealPx(ideal).h} px
+                        </b>{" "}
+                        ({ratioLabel(ideal.w, ideal.h)})
+                      </>,
+                      "Medido no lugar onde a imagem aparece, nesta tela. Outra proporção é cortada; o enquadramento escolhe a parte que aparece.",
+                    ]
+                  : []),
               `Imagens: ${IMAGE_FORMATS}`,
               `Fotos JPG, PNG e WebP: até ${SHRINK_SOURCE_MB} MB (sobem reduzidas para ${SHRINK_WIDTH}px de largura, como ficam no site) · GIF, SVG e HEIC: até ${UPLOAD_LIMIT_MB.image} MB`,
               ...(media

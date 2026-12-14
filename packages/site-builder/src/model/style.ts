@@ -618,31 +618,51 @@ export function translateCss(
  * para a direita/baixo). O zoom é `scale` dentro da moldura, que passa a cortar o que sobra (`overflow:hidden`).
  */
 export interface Frame {
+  /**
+   * Imagem de fundo (`background`, não `<img>`): por qual lado a imagem enche o lugar no zoom 100% — `w` (largura) ou
+   * `h` (altura), medido no editor com a proporção da imagem e a do lugar. Sem isso, o enquadramento é de `<img>`.
+   */
+  axis?: "h" | "w";
   x: number;
   y: number;
   z: number;
 }
 
 export const FRAME_ZOOM_MAX = 4;
+/** Zoom abaixo de 100%: a imagem encolhe dentro do lugar (aparece inteira, com sobra em volta). */
+export const FRAME_ZOOM_MIN = 0.5;
 const clamp = (n: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : 0));
 
 export function parseFrame(value: unknown): Frame {
-  const [z, x, y] = String(value ?? "")
+  const parts = String(value ?? "")
     .trim()
-    .split(/\s+/)
-    .map(Number);
+    .split(/\s+/);
+  const [z, x, y] = parts.map(Number);
+  const axis = parts[3] === "w" || parts[3] === "h" ? parts[3] : undefined;
   return {
+    ...(axis ? { axis } : {}),
     x: clamp(x ?? 0, -100, 100),
     y: clamp(y ?? 0, -100, 100),
-    z: clamp(z ?? 1, 1, FRAME_ZOOM_MAX) || 1,
+    // Sem zoom gravado (ou 0, ou lixo): 100%.
+    z: z && z > 0 ? clamp(z, FRAME_ZOOM_MIN, FRAME_ZOOM_MAX) : 1,
   };
 }
 
-export const isDefaultFrame = (f: Frame) => f.z <= 1 && f.x === 0 && f.y === 0;
+export const isDefaultFrame = (f: Frame) => f.z === 1 && f.x === 0 && f.y === 0;
 
 export const formatFrame = (f: Frame): string =>
-  `${Math.round(clamp(f.z, 1, FRAME_ZOOM_MAX) * 100) / 100} ${Math.round(clamp(f.x, -100, 100))} ${Math.round(clamp(f.y, -100, 100))}`;
+  `${Math.round(clamp(f.z, FRAME_ZOOM_MIN, FRAME_ZOOM_MAX) * 100) / 100} ${Math.round(clamp(f.x, -100, 100))} ${Math.round(clamp(f.y, -100, 100))}${f.axis ? ` ${f.axis}` : ""}`;
+
+/** Enquadramento de imagem de fundo: tamanho pelo lado que enche o lugar, vezes o zoom, e a posição. */
+export function frameBgDecls(f: Frame): Record<string, string> {
+  const pct = `${Math.round(f.z * 1000) / 10}%`;
+  return {
+    "background-position": `${50 - f.x / 2}% ${50 - f.y / 2}%`,
+    "background-repeat": "no-repeat",
+    "background-size": f.axis === "h" ? `auto ${pct}` : `${pct} auto`,
+  };
+}
 
 /** Declarações CSS (sem `!important`) do enquadramento, como pares propriedade/valor. */
 export function frameDecls(f: Frame): Record<string, string> {
@@ -653,11 +673,13 @@ export function frameDecls(f: Frame): Record<string, string> {
     transform:
       f.z > 1
         ? `translate(${(f.x * shift).toFixed(2)}%,${(f.y * shift).toFixed(2)}%) scale(${f.z})`
-        : "none",
+        : f.z < 1
+          ? `scale(${f.z})`
+          : "none",
   };
 }
 
-const FRAME_VALUE = /^\d+(\.\d+)? -?\d+ -?\d+$/;
+const FRAME_VALUE = /^\d+(\.\d+)? -?\d+ -?\d+( [wh])?$/;
 
 export function frameCss(
   selector: string,
@@ -667,6 +689,10 @@ export function frameCss(
   if (typeof value !== "string" || !FRAME_VALUE.test(value.trim())) return "";
   const f = parseFrame(value);
   if (isDefaultFrame(f)) return "";
+  if (f.axis)
+    return `${selector}{${Object.entries(frameBgDecls(f))
+      .map(([k, v]) => `${k}:${v}!important`)
+      .join(";")}}`;
   const decls = Object.entries(frameDecls(f))
     .map(([k, v]) => `${k}:${v}!important`)
     .join(";");
