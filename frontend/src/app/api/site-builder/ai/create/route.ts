@@ -1,6 +1,7 @@
 import {
   buildLandingPrompt,
   LANDING_TOOLS,
+  OPEN_LINK_TOOL,
   runLandingTool,
   type Site,
   siteSchema,
@@ -8,6 +9,11 @@ import {
 import { db } from "@/lib/db";
 import { pgAiBuilderUsage } from "@/lib/db/schema";
 import { activeAiSubscription } from "@/lib/site-builder/ai/access";
+import { readAttachment } from "@/lib/site-builder/ai/attached-images";
+import {
+  splitAttachments,
+  withAttachments,
+} from "@/lib/site-builder/ai/attachments";
 import {
   ownsSite,
   saveAiMessage,
@@ -23,8 +29,10 @@ import {
   refundCredits,
 } from "@/lib/site-builder/ai/credits";
 import { getAiBuilderUser } from "@/lib/site-builder/ai/gate";
+import { linkFromUser, openLink } from "@/lib/site-builder/ai/open-link";
 import {
   aiModel,
+  type ProviderImage,
   type ProviderMessage,
   runProviderTurn,
 } from "@/lib/site-builder/ai/provider";
@@ -37,9 +45,12 @@ interface Message {
 }
 
 /** Rodadas com o provedor por pedido; passou disso, a IA para e pede para o usuário continuar. */
-const MAX_STEPS = 12;
+const MAX_STEPS = 30;
+/** Links abertos por pedido: cada um são vários prints na entrada da IA. */
+const MAX_LINKS = 3;
+const TOOLS = [...LANDING_TOOLS, OPEN_LINK_TOOL];
 /** Tempo total de um pedido; mesma ideia do limite de rodadas. */
-const MAX_DURATION_MS = 8 * 60_000;
+const MAX_DURATION_MS = 15 * 60_000;
 /** Sinal de vida no fluxo, para proxies não derrubarem a conexão enquanto o provedor pensa. */
 const HEARTBEAT_MS = 15_000;
 
@@ -104,11 +115,32 @@ export async function POST(request: Request) {
   if (!siteId)
     return Response.json({ error: "Projeto não encontrado." }, { status: 404 });
 
+  // A IA vê as imagens desta mensagem ou, sem nenhuma, as últimas que a pessoa mandou ("ficou diferente do print").
+  const last = messages.length - 1;
+  const sent = messages.map(m =>
+    m.role === "user"
+      ? splitAttachments(m.content)
+      : { images: [], text: m.content }
+  );
+  const shownAt = sent.findLastIndex(m => m.images.length > 0);
+  const shown = await Promise.all(
+    (sent[shownAt]?.images ?? []).map(url => readAttachment(user.id, url))
+  );
+  const images = shown.filter((image): image is ProviderImage => !!image);
+  if (shownAt === last && images.length < shown.length)
+    return Response.json(
+      {
+        error:
+          "Não foi possível abrir uma das imagens. Anexe de novo e reenvie.",
+      },
+      { status: 400 }
+    );
+
   const plan = subscription.plan;
 
   // Reserva a estimativa antes de chamar o provedor: dois pedidos ao mesmo tempo não usam o mesmo saldo.
   const requestId = crypto.randomUUID();
-  const estimatedCost = estimateCreditCost(messages.at(-1)?.content ?? "");
+  const estimatedCost = estimateCreditCost(sent[last]?.text ?? "");
   const reservation = await consumeCredits({
     credits: estimatedCost,
     metadata: { estimate: true },
@@ -150,8 +182,12 @@ export async function POST(request: Request) {
       const heartbeat = setInterval(() => emit({ type: "ping" }), HEARTBEAT_MS);
 
       let site: Site = parsed.data;
-      const providerMessages: ProviderMessage[] = messages.map(m => ({
-        content: m.content.slice(0, 6000),
+      const providerMessages: ProviderMessage[] = messages.map((m, i) => ({
+        content: withAttachments(
+          (sent[i]?.text ?? "").slice(0, 6000),
+          sent[i]?.images ?? []
+        ),
+        ...(i === shownAt && images.length ? { images } : {}),
         role: m.role,
       }));
       const changes: string[] = [];
@@ -161,16 +197,18 @@ export async function POST(request: Request) {
       let cachedInputTokens = 0;
       let outputTokens = 0;
       let toolCallsCount = 0;
+      let links = 0;
       let message = "";
       let failure: string | undefined;
       const startedAt = Date.now();
       // Igual em todas as rodadas: mudar o texto a cada rodada quebraria o cache de prompt.
       const system = buildLandingPrompt(site);
-      // Só entra imagem que o próprio usuário mandou na conversa.
+      // Só entra imagem que o próprio usuário mandou na conversa ou que está num link que ele pediu para abrir.
       const userText = messages
         .filter(m => m.role === "user")
         .map(m => m.content)
         .join("\n");
+      let allowed = userText;
 
       try {
         for (let step = 0; ; step++) {
@@ -187,7 +225,7 @@ export async function POST(request: Request) {
             messages: providerMessages,
             signal: request.signal,
             system,
-            tools: LANDING_TOOLS,
+            tools: TOOLS,
           });
           inputTokens += turn.usage.inputTokens;
           cachedInputTokens += turn.usage.cachedInputTokens ?? 0;
@@ -209,11 +247,42 @@ export async function POST(request: Request) {
                 throw new Error(
                   "A resposta passou do tamanho máximo e esta chamada chegou cortada: nada foi aplicado. Envie de novo só ela, com menos código."
                 );
+              if (call.name === OPEN_LINK_TOOL.name) {
+                const url = linkFromUser(
+                  String(call.arguments.url ?? ""),
+                  userText
+                );
+                if (!url)
+                  throw new Error(
+                    "Só abra links de sites que o usuário escreveu na conversa."
+                  );
+                if (links >= MAX_LINKS)
+                  throw new Error("Limite de links deste pedido atingido.");
+                links += 1;
+                emit({ text: `Abrindo ${url.hostname}…`, type: "status" });
+                const page = await openLink(url, request.signal).catch(
+                  (error: Error) => {
+                    console.error("[ATLAS-IA] link não abriu", error);
+                    throw new Error(
+                      `Não foi possível abrir: ${error.message}. Diga isso ao usuário e sugira colar um print da página.`
+                    );
+                  }
+                );
+                allowed += `\n${page.imageUrls.join("\n")}`;
+                providerMessages.push({
+                  content: page.text,
+                  images: page.images,
+                  role: "tool",
+                  tool_call_id: call.id,
+                });
+                emit({ text: "Analisando o site…", type: "status" });
+                continue;
+              }
               const outcome = runLandingTool(
                 site,
                 call.name,
                 call.arguments,
-                userText
+                allowed
               );
               site = outcome.site;
               result = outcome.result;
@@ -308,6 +377,8 @@ export async function POST(request: Request) {
           metadata: {
             cachedInputTokens,
             charged,
+            ...(images.length ? { images: images.length } : {}),
+            ...(links ? { links } : {}),
             failed: Boolean(failure),
             plan,
             requestId,

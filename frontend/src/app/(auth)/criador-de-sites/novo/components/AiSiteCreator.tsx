@@ -7,10 +7,12 @@ import {
   ArrowUp,
   Check,
   Eye,
+  ImagePlus,
   Loader,
   Minimize2,
   PanelLeft,
   Sparkles,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,8 +31,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  MAX_ATTACHMENTS,
+  splitAttachments,
+  withAttachments,
+} from "@/lib/site-builder/ai/attachments";
 import type { AiChat, AiChatMessage } from "@/lib/site-builder/ai/chats";
 import { type AiTopup, creditsLabel } from "@/lib/site-builder/ai/pricing";
+import { uploadEditorFile } from "@/lib/site-builder/editor-client";
 import { createAiBuilderTopup, createAiSite } from "../../ai-actions";
 import AiChatList from "./AiChatList";
 import AiCodeDialog from "./AiCodeDialog";
@@ -40,6 +48,20 @@ interface ChatMessage extends AiChatMessage {
   /** O que a IA está fazendo agora (só enquanto o pedido está aberto). */
   status?: string;
 }
+
+/** Imagem anexada na mensagem que ainda não foi enviada. */
+interface Attachment {
+  id: string;
+  name: string;
+  /** Miniatura local; HEIC não tem (o navegador não abre), e aparece quando o envio a converte. */
+  preview?: string;
+  /** Endereço na biblioteca da conta; vazio enquanto envia. */
+  url?: string;
+}
+
+const isImage = (file: File) =>
+  file.type.startsWith("image/") || /\.hei[cf]$/i.test(file.name);
+const isHeic = (file: File) => /hei[cf]/i.test(`${file.type} ${file.name}`);
 
 type StreamEvent =
   | { type: "ping" }
@@ -116,6 +138,35 @@ const DOTS: CSSProperties = {
   backgroundSize: "14px 14px",
 };
 
+/** Mensagem da pessoa: as imagens anexadas em miniatura (clique abre) e o texto. */
+function UserMessage({ content }: { content: string }) {
+  const { images, text } = splitAttachments(content);
+  return (
+    <>
+      {images.length > 0 && (
+        <div className={`flex flex-wrap gap-1.5 ${text ? "mb-2" : ""}`}>
+          {images.map((url, i) => (
+            <a
+              aria-label={`Abrir a imagem ${i + 1}`}
+              href={url}
+              key={url}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <img
+                alt={`Anexo ${i + 1}`}
+                className={`${images.length > 1 ? "size-20 object-cover" : "max-h-44 max-w-full"} rounded-md`}
+                src={url}
+              />
+            </a>
+          ))}
+        </div>
+      )}
+      {text}
+    </>
+  );
+}
+
 export default function AiSiteCreator({
   chats = [],
   credits = 0,
@@ -138,6 +189,9 @@ export default function AiSiteCreator({
   const [site, setSite] = useState(initialSite);
   const [name, setName] = useState("");
   const [draft, setDraft] = useState("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  /** Arquivo sendo arrastado sobre o chat. */
+  const [dropping, setDropping] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [busy, setBusy] = useState(false);
   /** A IA já fez a primeira alteração do pedido: só então os cursores aparecem (pensar ainda não é montar). */
@@ -158,6 +212,8 @@ export default function AiSiteCreator({
   const frameRef = useRef<HTMLDivElement>(null);
   const cursorsRef = useRef<AiCursorsHandle>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const uploading = attachments.some(a => !a.url);
 
   // Largura da área da prévia, para o site caber nela.
   useLayoutEffect(() => {
@@ -206,9 +262,47 @@ export default function AiSiteCreator({
       if (!response.ok) throw new Error();
     });
 
+  const removeAttachment = (id: string) =>
+    setAttachments(current => current.filter(a => a.id !== id));
+
+  /** Anexa imagens (botão, Ctrl+V ou arrastar): cada uma já vai para a biblioteca da conta. */
+  const attach = (files: File[]) => {
+    if (busy) return;
+    const found = files.filter(isImage);
+    if (!found.length) {
+      if (files.length) toast.error("Anexe só imagens.");
+      return;
+    }
+    const room = MAX_ATTACHMENTS - attachments.length;
+    if (found.length > room)
+      toast.error(`No máximo ${MAX_ATTACHMENTS} imagens por mensagem.`);
+    for (const file of found.slice(0, Math.max(0, room))) {
+      const id = crypto.randomUUID();
+      const preview = isHeic(file) ? undefined : URL.createObjectURL(file);
+      setAttachments(current => [...current, { id, name: file.name, preview }]);
+      void uploadEditorFile<{ ok: true; url: string }>(
+        "image",
+        file,
+        siteId
+      ).then(result => {
+        if (!result.ok) {
+          toast.error(result.error);
+          removeAttachment(id);
+          return;
+        }
+        setAttachments(current =>
+          current.map(a => (a.id === id ? { ...a, url: result.url } : a))
+        );
+      });
+    }
+  };
+
   const send = async (prompt = draft) => {
-    const text = prompt.trim();
-    if (!text || !site || busy) return;
+    const text = withAttachments(
+      prompt,
+      attachments.flatMap(a => a.url ?? [])
+    );
+    if (!text || !site || busy || uploading) return;
     const next = [...messages, { content: text, role: "user" as const }];
     /** Atualiza só a resposta em andamento (última mensagem). */
     const update = (patch: Partial<ChatMessage>) =>
@@ -221,6 +315,7 @@ export default function AiSiteCreator({
       { content: "", role: "assistant", status: "Pensando…", steps: [] },
     ]);
     setDraft("");
+    setAttachments([]);
     setBusy(true);
     const steps: string[] = [];
     try {
@@ -499,7 +594,27 @@ export default function AiSiteCreator({
         {chatOpen ? (
           <aside
             className={`${view === "chat" ? "flex" : "hidden"} relative z-[1] m-2.5 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#2a2a2e] bg-[#1e1e21] lg:flex lg:w-[340px] lg:flex-none`}
+            onDragLeave={e => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                setDropping(false);
+            }}
+            onDragOver={e => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              setDropping(!busy);
+            }}
+            onDrop={e => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              setDropping(false);
+              attach([...e.dataTransfer.files]);
+            }}
           >
+            {dropping && (
+              <div className="pointer-events-none absolute inset-1.5 z-[2] flex items-center justify-center rounded-lg border border-[#d6f34a] border-dashed bg-[#1e1e21]/90 text-[#ededed] text-[13px]">
+                Solte a imagem aqui
+              </div>
+            )}
             <div className="flex items-center justify-between px-3 py-2.5">
               <span className="flex items-center gap-[7px] text-[#a1a1a7] text-[12.5px]">
                 <Sparkles className="size-[13px] text-[#d6f34a]" />
@@ -523,7 +638,9 @@ export default function AiSiteCreator({
                   <p className="text-[#d4d4d8] text-[13px] leading-[1.55]">
                     Descreva a landing page que você quer. Peça seções, cores ou
                     textos: a prévia atualiza a cada alteração. Se quiser o
-                    código em uma linguagem, como React ou PHP, é só pedir.
+                    código em uma linguagem, como React ou PHP, é só pedir. Você
+                    também pode anexar ou colar imagens: sua logo, fotos ou o
+                    print de um site de referência.
                   </p>
                   <p className="text-[#8a8a90] text-xs leading-normal">
                     A Atlas IA cria só landing pages, sem banco de dados: nada
@@ -551,7 +668,7 @@ export default function AiSiteCreator({
                     className="max-w-[88%] self-end whitespace-pre-wrap rounded-[10px] bg-[#2a2a2e] px-[11px] py-2 text-[13px] leading-normal"
                     key={`${m.role}-${i}`}
                   >
-                    {m.content}
+                    <UserMessage content={m.content} />
                   </div>
                 ) : (
                   <div
@@ -595,6 +712,49 @@ export default function AiSiteCreator({
             </div>
             <div className="p-2.5">
               <div className="flex flex-col gap-1.5 rounded-[10px] border border-[#2c2c30] bg-[#242428] px-2.5 pt-2.5 pb-2 focus-within:border-[#3a3a40]">
+                {attachments.length > 0 && (
+                  <ul className="flex flex-wrap gap-2 pb-1">
+                    {attachments.map(a => (
+                      <li
+                        className="relative size-14 rounded-lg border border-[#3a3a40] bg-[#1e1e21]"
+                        key={a.id}
+                      >
+                        {(a.preview ?? a.url) && (
+                          <img
+                            alt={a.name || "Imagem anexada"}
+                            className={`size-full rounded-[7px] object-cover ${a.url ? "" : "opacity-40"}`}
+                            src={a.preview ?? a.url}
+                          />
+                        )}
+                        {!a.url && (
+                          <Loader
+                            aria-label="Enviando a imagem"
+                            className="absolute inset-0 m-auto size-4 animate-spin"
+                          />
+                        )}
+                        <button
+                          aria-label="Remover a imagem"
+                          className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border border-[#3a3a40] bg-[#141416] text-[#d4d4d8] hover:text-white"
+                          onClick={() => removeAttachment(a.id)}
+                          type="button"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <input
+                  accept="image/*,.heic,.heif"
+                  hidden
+                  multiple
+                  onChange={e => {
+                    attach([...(e.target.files ?? [])]);
+                    e.target.value = "";
+                  }}
+                  ref={fileRef}
+                  type="file"
+                />
                 <textarea
                   className="resize-none bg-transparent text-[13px] leading-normal outline-none placeholder:text-white/45"
                   disabled={busy}
@@ -605,18 +765,41 @@ export default function AiSiteCreator({
                       void send();
                     }
                   }}
+                  onPaste={e => {
+                    const files = [...e.clipboardData.files].filter(isImage);
+                    // Planilhas e editores copiam o texto junto com uma imagem dele: aí vale o texto.
+                    if (
+                      !files.length ||
+                      e.clipboardData.getData("text/plain").trim()
+                    )
+                      return;
+                    e.preventDefault();
+                    attach(files);
+                  }}
                   placeholder="O que você quer mudar ou criar?"
                   rows={2}
                   value={draft}
                 />
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#6c6c72] text-[10.5px]">
+                  <button
+                    aria-label="Anexar imagem"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-[7px] text-[#a1a1a7] hover:bg-[#2e2e33] hover:text-[#ededed] disabled:opacity-40"
+                    disabled={busy || attachments.length >= MAX_ATTACHMENTS}
+                    onClick={() => fileRef.current?.click()}
+                    title="Anexar imagem (ou cole com Ctrl + V)"
+                    type="button"
+                  >
+                    <ImagePlus className="size-4" />
+                  </button>
+                  <span className="flex-1 text-[#6c6c72] text-[10.5px]">
                     Enter envia · Shift + Enter quebra linha
                   </span>
                   <button
                     aria-label="Enviar"
                     className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-[#d6f34a] text-[#141416] disabled:opacity-40"
-                    disabled={busy || !draft.trim()}
+                    disabled={
+                      busy || uploading || !(draft.trim() || attachments.length)
+                    }
                     onClick={() => void send()}
                     type="button"
                   >

@@ -11,6 +11,9 @@ let plan: string;
 let reserveOk: boolean;
 let systems: string[];
 let saved: Any[];
+let sentMessages: Any[][];
+let linkFails: boolean;
+let allowed: string[];
 
 mock.module("@/lib/db", () => ({
   db: {
@@ -32,6 +35,22 @@ mock.module("@/lib/site-builder/ai/chats", () => ({
   saveAiSite: async (_: string, site: Any) => {
     saved.push(site);
     return true;
+  },
+}));
+mock.module("@/lib/site-builder/ai/attached-images", () => ({
+  readAttachment: async (userId: string, url: string) =>
+    url.includes(userId) ? { data: "AAAA", mediaType: "image/webp" } : null,
+}));
+mock.module("@/lib/site-builder/ai/open-link", () => ({
+  linkFromUser: (raw: string, text: string) =>
+    text.includes(raw) ? new URL(raw) : null,
+  openLink: async () => {
+    if (linkFails) throw new Error("o site não respondeu");
+    return {
+      images: [{ data: "BBBB", mediaType: "image/webp" }],
+      imageUrls: ["https://ref.test/foto.png"],
+      text: "medidas do site",
+    };
   },
 }));
 mock.module("@/lib/site-builder/ai/access", () => ({
@@ -68,6 +87,7 @@ mock.module("@/lib/site-builder/ai/provider", () => ({
   aiModel: () => "modelo-teste",
   runProviderTurn: async (input: Any) => {
     systems.push(input.system);
+    sentMessages.push([...input.messages]);
     const next = turns.shift();
     if (!next) throw new Error("sem turno preparado");
     return next();
@@ -76,11 +96,15 @@ mock.module("@/lib/site-builder/ai/provider", () => ({
 mock.module("@repo/site-builder", () => ({
   buildLandingPrompt: () => "só landing page",
   LANDING_TOOLS: [],
-  runLandingTool: (site: Any, name: string) => ({
-    change: `ferramenta ${name}`,
-    result: { id: "bloco-novo" },
-    site: { ...site, name: `${site.name}+${name}` },
-  }),
+  OPEN_LINK_TOOL: { name: "abrir_link" },
+  runLandingTool: (site: Any, name: string, _: Any, text: string) => {
+    allowed.push(text);
+    return {
+      change: `ferramenta ${name}`,
+      result: { id: "bloco-novo" },
+      site: { ...site, name: `${site.name}+${name}` },
+    };
+  },
   siteSchema: {
     safeParse: (value: Any) =>
       value ? { data: value, success: true } : { success: false },
@@ -102,10 +126,13 @@ const textTurn = (text: string) => async () => ({
   usage: { inputTokens: 100, outputTokens: 100 },
 });
 
-function request(siteId = "site-1") {
+function request(
+  siteId = "site-1",
+  messages: Any[] = [{ content: "crie uma página", role: "user" }]
+) {
   return new Request("http://atlas.test/api/site-builder/ai/create", {
     body: JSON.stringify({
-      messages: [{ content: "crie uma página", role: "user" }],
+      messages,
       site: { name: "Site" },
       siteId,
     }),
@@ -130,6 +157,9 @@ beforeEach(() => {
   reserveOk = true;
   systems = [];
   saved = [];
+  sentMessages = [];
+  linkFails = false;
+  allowed = [];
 });
 
 test("reserva a estimativa e devolve a sobra quando o custo real é menor", async () => {
@@ -206,7 +236,7 @@ test("falha depois de alterar mantém as alterações e cobra o que foi usado", 
 });
 
 test("rodadas esgotadas terminam com mensagem em vez de balão vazio", async () => {
-  turns = Array.from({ length: 12 }, () => toolTurn(0, 0));
+  turns = Array.from({ length: 30 }, () => toolTurn(0, 0));
   const done = (await events(await POST(request()))).at(-1);
   expect(done.message).toContain("continue");
 });
@@ -262,4 +292,79 @@ test("projeto de outra pessoa é recusado antes de gastar créditos", async () =
   const response = await POST(request("site-2"));
   expect(response.status).toBe(404);
   expect(consumeCalls).toHaveLength(0);
+});
+
+const mine = "https://img.test/user-1/foto.webp?wrap=0";
+const others = "https://img.test/user-2/foto.webp?wrap=0";
+
+test("imagem anexada chega à IA com o endereço e fica na conversa", async () => {
+  turns = [textTurn("Feito.")];
+  const content = `use esta foto\n[Imagem anexada: ${mine}]`;
+  await events(await POST(request("site-1", [{ content, role: "user" }])));
+  expect(sentMessages[0]).toEqual([
+    {
+      content,
+      images: [{ data: "AAAA", mediaType: "image/webp" }],
+      role: "user",
+    },
+  ]);
+  expect(saved[0]).toEqual({ content, role: "user" });
+  expect(usageRows[0].metadata.images).toBe(1);
+});
+
+test("imagem que não é da conta é recusada antes de gastar créditos", async () => {
+  const response = await POST(
+    request("site-1", [
+      { content: `[Imagem anexada: ${others}]`, role: "user" },
+    ])
+  );
+  expect(response.status).toBe(400);
+  expect(consumeCalls).toHaveLength(0);
+});
+
+test("a IA continua vendo a última imagem; apagada da biblioteca, o pedido segue sem ela", async () => {
+  const chat = (url: string) => [
+    { content: `igual ao print\n[Imagem anexada: ${url}]`, role: "user" },
+    { content: "Feito.", role: "assistant" },
+    { content: "ficou diferente", role: "user" },
+  ];
+  turns = [textTurn("Ok."), textTurn("Ok.")];
+  await events(await POST(request("site-1", chat(mine))));
+  expect(sentMessages[0]?.[0].images).toHaveLength(1);
+  expect((await POST(request("site-1", chat(others)))).status).toBe(200);
+});
+
+const openTurn = (url: string) => async () => ({
+  ...(await toolTurn(10, 10)()),
+  toolCalls: [{ arguments: { url }, id: "l1", name: "abrir_link" }],
+});
+const ask = [{ content: "igual a https://ref.test/pt", role: "user" }];
+
+test("link citado: a IA recebe os prints e pode usar as imagens do site", async () => {
+  turns = [
+    openTurn("https://ref.test/pt"),
+    toolTurn(10, 10),
+    textTurn("Feito."),
+  ];
+  const list = await events(await POST(request("site-1", ask)));
+  expect(list.map(e => e.text)).toContain("Abrindo ref.test…");
+  expect(sentMessages[1]?.at(-1)).toEqual({
+    content: "medidas do site",
+    images: [{ data: "BBBB", mediaType: "image/webp" }],
+    role: "tool",
+    tool_call_id: "l1",
+  });
+  expect(allowed[0]).toContain("https://ref.test/foto.png");
+  expect(usageRows[0].metadata.links).toBe(1);
+});
+
+test("link que o usuário não citou ou que não abre: a IA recebe o motivo e segue", async () => {
+  turns = [openTurn("https://outro.test/"), textTurn("Ok.")];
+  await events(await POST(request("site-1", ask)));
+  expect(sentMessages[1]?.at(-1).content).toContain("Só abra links");
+  linkFails = true;
+  turns = [openTurn("https://ref.test/pt"), textTurn("Ok.")];
+  const list = await events(await POST(request("site-1", ask)));
+  expect(sentMessages[3]?.at(-1).content).toContain("o site não respondeu");
+  expect(list.at(-1).failed).toBe(false);
 });

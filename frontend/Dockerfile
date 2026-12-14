@@ -40,9 +40,11 @@ ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# Criador de Sites: o deploy dos sites usa ssh/scp (com sshpass para VPS de cliente) e tar.
+# Criador de Sites: o deploy dos sites usa ssh/scp (com sshpass para VPS de cliente) e tar. A Atlas IA abre os links
+# que o usuário cita no chromium (roda como `nobody`); o tini recolhe os processos que ele deixa.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssh-client sshpass \
+    chromium fonts-liberation fonts-noto-color-emoji tini \
   && rm -rf /var/lib/apt/lists/*
 
 # Copia apenas o necessário para rodar a aplicação (Modo Standalone)
@@ -57,4 +59,5 @@ EXPOSE 3000
 
 # No modo standalone, o ponto de entrada é o frontend/server.js
 # Usamos Node aqui para garantir 100% de compatibilidade com o servidor standalone do Next
+ENTRYPOINT ["tini", "-s", "--"]
 CMD ["node", "frontend/server.js"]

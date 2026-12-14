@@ -99,7 +99,7 @@ test("OpenAI: autenticação, limites e continuação de ferramentas com IDs pre
   expect(requests[0].url).toBe("https://api.openai.com/v1/chat/completions");
   expect(requests[0].headers.get("authorization")).toBe("Bearer openai-test");
   expect(requests[0].body.temperature).toBeUndefined();
-  expect(requests[0].body.max_completion_tokens).toBe(8192);
+  expect(requests[0].body.max_completion_tokens).toBe(16_000);
   expect(requests[1].body.messages).toEqual([
     { content: "Atlas", role: "system" },
     ...messages,
@@ -160,8 +160,8 @@ test("Claude: API nativa, ferramentas paralelas, blocos assinados e tokens em ca
   expect(requests[0].body.system).toEqual([
     { cache_control: { type: "ephemeral" }, text: "Atlas", type: "text" },
   ]);
-  // Padrão (claude-sonnet-4-6): sem raciocínio quando o campo é omitido.
-  expect(requests[0].body.thinking).toBeUndefined();
+  // Raciocínio ligado por padrão.
+  expect(requests[0].body.thinking).toEqual({ type: "adaptive" });
   expect(requests[0].body.messages).toEqual([
     {
       content: [
@@ -242,11 +242,11 @@ test("Claude: ATLAS_AI_MAX_OUTPUT_TOKENS e ATLAS_AI_THINKING chegam à requisiç
   }) as typeof fetch;
   const messages: ProviderMessage[] = [{ content: "Oi", role: "user" }];
   await runProviderTurn({ messages, system: "Atlas", tools });
-  process.env.ATLAS_AI_THINKING = "on";
+  process.env.ATLAS_AI_THINKING = "off";
   await runProviderTurn({ messages, system: "Atlas", tools });
   expect(bodies[0].max_tokens).toBe(16000);
-  expect(bodies[0].thinking).toEqual({ type: "between_tools" });
-  expect(bodies[1].thinking).toEqual({ type: "adaptive" });
+  expect(bodies[0].thinking).toEqual({ type: "adaptive" });
+  expect(bodies[1].thinking).toEqual({ type: "between_tools" });
 });
 
 test("mantém endpoint/modelo personalizados e modo compatível anterior", async () => {
@@ -336,4 +336,49 @@ test("não ignora argumentos de ferramentas malformados", async () => {
   await expect(
     runProviderTurn({ messages: [], system: "Atlas", tools })
   ).rejects.toThrow();
+});
+
+test("imagem anexada: cada provedor recebe no seu formato, e o `compatible` só o texto", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const messages: ProviderMessage[] = [
+    {
+      content: "igual a este print",
+      images: [{ data: "AAAA", mediaType: "image/webp" }],
+      role: "user",
+    },
+  ];
+  for (const provider of ["anthropic", "openai", "compatible"]) {
+    setup(provider);
+    globalThis.fetch = (async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return Response.json({
+        choices: [{ message: { content: "Ok." } }],
+        content: [{ text: "Ok.", type: "text" }],
+      });
+    }) as typeof fetch;
+    await runProviderTurn({ messages, system: "s", tools: [] });
+  }
+  expect(bodies[0]?.messages).toMatchObject([
+    {
+      content: [
+        {
+          source: { data: "AAAA", media_type: "image/webp", type: "base64" },
+          type: "image",
+        },
+        { text: "igual a este print", type: "text" },
+      ],
+      role: "user",
+    },
+  ]);
+  expect((bodies[1]?.messages as unknown[] | undefined)?.[1]).toEqual({
+    content: [
+      { image_url: { url: "data:image/webp;base64,AAAA" }, type: "image_url" },
+      { text: "igual a este print", type: "text" },
+    ],
+    role: "user",
+  });
+  expect((bodies[2]?.messages as unknown[] | undefined)?.[1]).toEqual({
+    content: "igual a este print",
+    role: "user",
+  });
 });

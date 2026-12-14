@@ -14,6 +14,7 @@ export {
   LANDING_TEMPLATE_ID,
   LANDING_TOOLS,
   landingSite,
+  OPEN_LINK_TOOL,
   runLandingTool,
 } from "./landing.js";
 export { type AiContext, buildAiSystemPrompt } from "./prompt.js";

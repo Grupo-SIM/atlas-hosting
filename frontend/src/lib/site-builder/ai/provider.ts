@@ -8,8 +8,19 @@ export interface ProviderUsage {
   cachedInputTokens?: number;
 }
 
+/** Imagem que a IA vê (base64, sem o prefixo `data:`). */
+export interface ProviderImage {
+  data: string;
+  mediaType: string;
+}
+
 export interface ProviderMessage {
   content: string;
+  /**
+   * Imagens anexadas pelo usuário ou prints de um link aberto (`role: "tool"`). O provedor `compatible` não as recebe
+   * (nem todo modelo aceita), e na OpenAI resultado de ferramenta vai só com o texto.
+   */
+  images?: ProviderImage[];
   role: "assistant" | "user" | "tool";
   tool_call_id?: string;
   tool_calls?: unknown[];
@@ -68,15 +79,15 @@ function configuration() {
       : provider === "anthropic"
         ? "https://api.anthropic.com/v1/messages"
         : "https://api.deepseek.com/chat/completions");
-  const maxTokens = Number(process.env.ATLAS_AI_MAX_OUTPUT_TOKENS || 8192);
+  const maxTokens = Number(process.env.ATLAS_AI_MAX_OUTPUT_TOKENS || 16_000);
   if (!Number.isSafeInteger(maxTokens) || maxTokens < 1)
     throw new Error("ATLAS_AI_MAX_OUTPUT_TOKENS deve ser um inteiro positivo.");
   return { endpoint, key, maxTokens, model: aiModel(), provider };
 }
 
 /**
- * Raciocínio estendido do Claude: desligado por padrão para economizar tokens de saída
- * (`ATLAS_AI_THINKING=on` volta a ligar). Cada família desliga de um jeito, e enviar o
+ * Raciocínio estendido do Claude: ligado por padrão, porque a IA planeja a página antes de escrever
+ * (`ATLAS_AI_THINKING=off` desliga, para gastar menos). Cada família desliga de um jeito, e enviar o
  * formato errado é erro 400:
  * - Sonnet 5.5: `between_tools` (recusa `disabled`);
  * - Opus 5.5, Fable e Mythos: não desligam; o mínimo é `effort: low`;
@@ -85,7 +96,7 @@ function configuration() {
  */
 export function anthropicThinking(
   model: string,
-  enabled = process.env.ATLAS_AI_THINKING?.trim().toLowerCase() === "on"
+  enabled = process.env.ATLAS_AI_THINKING?.trim().toLowerCase() !== "off"
 ): Record<string, unknown> {
   const id = model.toLowerCase();
   if (enabled)
@@ -136,6 +147,11 @@ const record = (value: unknown): Record<string, unknown> => {
 const count = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 
+const anthropicImage = (image: ProviderImage) => ({
+  source: { data: image.data, media_type: image.mediaType, type: "base64" },
+  type: "image",
+});
+
 /** Resultados paralelos de ferramentas precisam ir juntos numa mensagem user do Claude. */
 function anthropicMessages(messages: ProviderMessage[]) {
   const output: { role: "assistant" | "user"; content: unknown[] }[] = [];
@@ -145,18 +161,29 @@ function anthropicMessages(messages: ProviderMessage[]) {
       message.role === "tool"
         ? [
             {
-              content: message.content,
+              content: message.images?.length
+                ? [
+                    { text: message.content, type: "text" },
+                    ...message.images.map(anthropicImage),
+                  ]
+                : message.content,
               tool_use_id: message.tool_call_id,
               type: "tool_result",
             },
           ]
-        : (message.nativeContent ?? [{ text: message.content, type: "text" }]);
+        : (message.nativeContent ?? [
+            ...(message.images ?? []).map(anthropicImage),
+            { text: message.content, type: "text" },
+          ]);
     const previous = output.at(-1);
     if (previous?.role === role) previous.content.push(...content);
     else output.push({ content: [...content], role });
   }
   return output;
 }
+
+/** Páginas completas passam de 2 minutos por rodada. O `fetch` do Node desiste sozinho aos 5. */
+const TURN_MS = 290_000;
 
 export async function runProviderTurn(input: {
   messages: ProviderMessage[];
@@ -193,7 +220,24 @@ export async function runProviderTurn(input: {
         // Omitir temperature mantém compatibilidade com modelos de raciocínio GPT.
         messages: [
           { content: input.system, role: "system" },
-          ...input.messages.map(({ nativeContent: _, ...message }) => message),
+          ...input.messages.map(({ images, nativeContent: _, ...message }) =>
+            images?.length &&
+            config.provider === "openai" &&
+            message.role === "user"
+              ? {
+                  ...message,
+                  content: [
+                    ...images.map(image => ({
+                      image_url: {
+                        url: `data:${image.mediaType};base64,${image.data}`,
+                      },
+                      type: "image_url",
+                    })),
+                    { text: message.content, type: "text" },
+                  ],
+                }
+              : message
+          ),
         ],
         ...(input.tools.length
           ? {
@@ -218,7 +262,7 @@ export async function runProviderTurn(input: {
       headers["anthropic-workspace-id"] =
         process.env.ATLAS_AI_ANTHROPIC_WORKSPACE_ID.trim();
   } else headers.authorization = `Bearer ${config.key}`;
-  const timeout = AbortSignal.timeout(120_000);
+  const timeout = AbortSignal.timeout(TURN_MS);
   const response = await fetch(config.endpoint, {
     body: JSON.stringify(body),
     headers,
