@@ -71,7 +71,7 @@ export default function AiCursors({
   ref,
   stageRef,
 }: {
-  /** A IA está trabalhando: os cursores aparecem e passeiam entre uma alteração e outra. */
+  /** A IA começou a montar a página: os cursores aparecem e passeiam entre uma alteração e outra. */
   active: boolean;
   /** Elemento onde o site é desenhado. */
   frameRef: RefObject<HTMLDivElement | null>;
@@ -352,6 +352,7 @@ export default function AiCursors({
       return v && { x: v.x + v.w * x, y: v.y + v.h * y };
     };
     for (const c of CURSORS) {
+      if (c.id === acting.current) continue;
       const p = spot(c.rest[0], c.rest[1]);
       if (p) place(c.id, p);
     }

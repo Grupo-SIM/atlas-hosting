@@ -64,6 +64,7 @@ test("o prompt é curto e não leva o manual do editor nem os templates", () => 
   expect(prompt.length).toBeLessThan(12_000);
   expect(prompt).not.toMatch(/kit[A-Z]|Ctrl\+|painel da direita/);
   expect(prompt).toContain("Destaque | #topo");
+  expect(prompt.startsWith("Idioma: português do Brasil")).toBe(true);
 });
 
 test("a seção sai na página com o HTML e o CSS dela", () => {
@@ -79,16 +80,70 @@ test("a seção sai na página com o HTML e o CSS dela", () => {
   expect(next.pages[0].blocks[0].id).toBe(id);
 });
 
-test("formulário, script e imagem inventada são recusados com explicação", () => {
+test("formulário, script e imagem inventada saem, e o resto da seção fica", () => {
   const create = (html: string, user = "") =>
     runLandingTool(site, "criar_secao", { html, nome: "X" }, user);
-  expect(() => create("<form><input></form>")).toThrow("form");
-  expect(() => create("<p>a</p><script>1</script>")).toThrow("script");
   const img = '<p>a</p><img src="https://x.test/a.png" alt="A">';
-  expect(() => create(img)).toThrow("não foi enviada");
+  for (const [html, aviso] of [
+    ["<p>a</p><form><input></form>", "form"],
+    ["<p>a</p><script>1</script>", "script"],
+    [img, "não foi enviada"],
+  ]) {
+    const out = create(html);
+    expect(JSON.stringify(out.result)).toContain(aviso);
+    expect(out.site.pages[0].blocks[0].props).toMatchObject({
+      html: "<p>{{t:0}}</p>",
+      images: [],
+    });
+  }
+  expect(() => create("<form><input></form>")).toThrow("conteúdo visível");
   expect(page(create(img, "use https://x.test/a.png").site)).toContain(
     'src="https://x.test/a.png"'
   );
+});
+
+test("seções criadas juntas se encontram pelo nome, e a âncora não se repete", () => {
+  const { id, site: first } = withHero();
+  const add = (s: Site, nome: string, depois_de: string, ancora = "") =>
+    runLandingTool(s, "criar_secao", {
+      ancora,
+      depois_de,
+      html: "<p>a</p>",
+      nome,
+    });
+  const second = add(first, "Preços", "destaque", "topo").site;
+  expect(second.pages[0].blocks.map(b => b.anchor)).toEqual([
+    undefined,
+    "topo",
+  ]);
+  const third = add(second, "Fim", "seção que não há");
+  expect(third.site.pages[0].blocks.at(-1)?.props.name).toBe("Fim");
+  expect(JSON.stringify(third.result)).toContain("entrou no fim");
+  const edited = runLandingTool(third.site, "editar_secao", {
+    id: "Destaque",
+    nome: "Início",
+  }).site;
+  expect(edited.pages[0].blocks[0]).toMatchObject({
+    id,
+    props: { name: "Início" },
+  });
+});
+
+test("main e button viram outra tag sem perder o estilo", () => {
+  const out = runLandingTool(site, "criar_secao", {
+    css: 'main{padding:9px}main h2,.a > button:hover{color:red}[data-x="main"] .main{top:0}',
+    html: '<div class="a"><aside>x</aside><main class="b"><div>y</div><h2>t</h2></main><button class="btn">ok</button></div>',
+    nome: "App",
+  }).site;
+  const html = page(out);
+  expect(html).toContain(
+    '<div class="x-tag-main x-b"><div>y</div><h2>t</h2></div><span class="x-tag-button x-btn">ok</span></div>'
+  );
+  expect(html).toContain(".x-tag-main{padding:9px}");
+  expect(html).toMatch(
+    /\.x-tag-main h2,\.sb \.ais-\w+ \.x-a > \.x-tag-button:hover\{color:red\}/
+  );
+  expect(html).toContain('[data-x="main"] .x-main{top:0}');
 });
 
 test("trocar_trecho muda texto e CSS e guarda o que a pessoa editou", () => {

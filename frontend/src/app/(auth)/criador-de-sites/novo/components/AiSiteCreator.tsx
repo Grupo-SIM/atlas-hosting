@@ -140,6 +140,8 @@ export default function AiSiteCreator({
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [busy, setBusy] = useState(false);
+  /** A IA já fez a primeira alteração do pedido: só então os cursores aparecem (pensar ainda não é montar). */
+  const [building, setBuilding] = useState(false);
   const [creditBalance, setCreditBalance] = useState(credits);
   /** No celular, chat e prévia dividem a tela em abas; no desktop ficam lado a lado. */
   const [view, setView] = useState<"chat" | "chats" | "preview">("chat");
@@ -243,6 +245,7 @@ export default function AiSiteCreator({
         if (event.type === "status") update({ status: event.text });
         else if (event.type === "change") {
           steps.push(event.text);
+          setBuilding(true);
           // Os cursores levam a alteração até a prévia, uma de cada vez.
           const apply = () => setSite(event.site);
           if (cursorsRef.current)
@@ -289,6 +292,7 @@ export default function AiSiteCreator({
     } finally {
       // Conexão caiu no meio: o próximo pedido só pode partir do site com tudo que já chegou.
       await cursorsRef.current?.drain();
+      setBuilding(false);
       setBusy(false);
     }
   };
@@ -692,7 +696,7 @@ export default function AiSiteCreator({
                 <SiteRenderer frameQueries path="/" site={site} skipFxRuntime />
               </div>
               <AiCursors
-                active={busy}
+                active={building}
                 frameRef={frameRef}
                 ref={cursorsRef}
                 stageRef={stageRef}

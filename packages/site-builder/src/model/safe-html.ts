@@ -1,4 +1,4 @@
-import { AI_PREFIX } from "./safe-css.js";
+import { AI_PREFIX, TAG_ALIAS } from "./safe-css.js";
 
 /**
  * HTML escrito pela Atlas IA (seções livres) → árvore só com o que é permitido. A árvore é desenhada com elementos do
@@ -30,7 +30,7 @@ export const VOID = new Set(["br", "hr", "img"]);
 /** Some com tudo que tem dentro. */
 const DROP_WHOLE =
   /<(script|style|iframe|object|template|noscript|textarea|select|form|video|audio|canvas|math|embed)\b[\s\S]*?(<\/\1\s*>|$)/gi;
-/** O que a IA não pode usar: a ferramenta recusa e explica, em vez de sumir em silêncio. */
+/** O que sai da seção. A ferramenta avisa a IA, em vez de sumir em silêncio. */
 export const FORBIDDEN_TAG =
   /<(script|iframe|object|embed|form|input|textarea|select|video|audio|canvas|link|meta|base)\b/i;
 
@@ -107,6 +107,9 @@ function attributes(source: string): Record<string, string> {
   return out;
 }
 
+const hasClass = (el: SafeElement, name: string) =>
+  (el.attrs.class ?? "").split(" ").includes(name);
+
 /** Lê o HTML. Tag desconhecida some e o conteúdo dela fica; tag que não fecha é fechada no fim do pai. */
 export function parseSafeHtml(html: string): SafeNode[] {
   const source = html
@@ -128,10 +131,16 @@ export function parseSafeHtml(html: string): SafeNode[] {
       else list.push(text);
       continue;
     }
-    const tag = (m[2] as string).toLowerCase();
+    const written = (m[2] as string).toLowerCase();
+    const alias = Object.hasOwn(TAG_ALIAS, written)
+      ? TAG_ALIAS[written]
+      : undefined;
+    const tag = alias ?? written;
     if (!TAGS.has(tag)) continue;
     if (m[1]) {
-      const at = stack.findLastIndex(e => e.tag === tag);
+      const at = stack.findLastIndex(
+        e => e.tag === tag && (!alias || hasClass(e, `tag-${written}`))
+      );
       if (at > 0) stack.length = at;
       continue;
     }
@@ -139,6 +148,7 @@ export function parseSafeHtml(html: string): SafeNode[] {
     if ((tag === "li" || tag === "p") && top().tag === tag) stack.pop();
     const raw = m[3] ?? "";
     const el: SafeElement = { attrs: attributes(raw), children: [], tag };
+    if (alias) el.attrs.class = `tag-${written} ${el.attrs.class ?? ""}`.trim();
     top().children.push(el);
     if (!VOID.has(tag) && !/\/\s*$/.test(raw)) stack.push(el);
   }

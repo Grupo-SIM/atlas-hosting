@@ -155,6 +155,8 @@ export async function POST(request: Request) {
         role: m.role,
       }));
       const changes: string[] = [];
+      /** Chamadas recusadas: cada uma é texto que a IA escreve de novo, e o usuário paga. Fica no registro de uso. */
+      const toolErrors: string[] = [];
       let inputTokens = 0;
       let cachedInputTokens = 0;
       let outputTokens = 0;
@@ -232,6 +234,9 @@ export async function POST(request: Request) {
                     ? error.message
                     : "Não foi possível executar a ferramenta.",
               };
+              toolErrors.push(
+                `${call.name}: ${String((result as { error: string }).error).slice(0, 160)}`
+              );
             }
             providerMessages.push({
               content: JSON.stringify(result).slice(0, 20_000),
@@ -307,6 +312,9 @@ export async function POST(request: Request) {
             plan,
             requestId,
             toolCalls: toolCallsCount,
+            ...(toolErrors.length
+              ? { toolErrors: toolErrors.slice(0, 20) }
+              : {}),
           },
           model: aiModel(),
           outputTokens,

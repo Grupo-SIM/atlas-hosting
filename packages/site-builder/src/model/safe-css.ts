@@ -9,6 +9,20 @@ export const AI_PREFIX = "x-";
 /** Tamanho máximo do CSS de uma seção (ou do CSS comum da página). */
 export const AI_CSS_MAX = 30_000;
 
+/**
+ * Tags que a IA usa e que não vão para a página com o próprio nome (`<main>` já é do site; botão e rótulo são de
+ * formulário): o HTML sai com outra tag e a classe `tag-…`, e o CSS que cita a tag passa a citar a classe.
+ */
+export const TAG_ALIAS: Record<string, string> = {
+  button: "span",
+  label: "span",
+  main: "div",
+};
+const TAG_SELECTOR = new RegExp(
+  `("[^"]*"|'[^']*'|\\[[^\\]]*\\])|(?<![\\w.#:-])(${Object.keys(TAG_ALIAS).join("|")})(?![\\w-])`,
+  "g"
+);
+
 const SELECTOR = /^[\w\s.#:>+~*()[\]="'^$|%,-]+$/;
 const PROPERTY = /^(--[\w-]+|-?[a-z][a-z-]*)$/;
 const BLOCKED_PROPERTY = /^(behavior|-moz-binding|-ms-behavior)$/;
@@ -78,7 +92,10 @@ function scopeSelector(
 ): string | null {
   const s = selector.trim().replace(/\s+/g, " ");
   if (!s || !SELECTOR.test(s) || /^[>+~]/.test(s)) return null;
-  const named = s.replace(
+  const tagged = s.replace(TAG_SELECTOR, (whole, kept: string, tag: string) =>
+    kept ? whole : `.tag-${tag}`
+  );
+  const named = tagged.replace(
     /("[^"]*"|'[^']*')|\.(-?[A-Za-z_][\w-]*)/g,
     (whole, quoted: string, name: string) =>
       quoted ? whole : `.${prefix}${name}`

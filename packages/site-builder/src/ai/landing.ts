@@ -72,7 +72,7 @@ const OWN_TOOLS: AiToolDef[] = [
           "CSS só desta seção (opcional; o comum vai em definir_estilo)."
         ),
         depois_de: str(
-          'Id da seção que fica antes desta, ou "inicio" para ser a primeira. Vazio = no fim.'
+          'Só para encaixar numa página pronta: id ou nome da seção que fica antes desta, ou "inicio". Vazio = no fim.'
         ),
         html: str("HTML da seção, sem html/head/body."),
         nome: str("Nome curto da seção, ex.: Cabeçalho, Destaque, Preços."),
@@ -195,12 +195,15 @@ export function buildLandingPrompt(site: Site): string {
         : "bloco antigo: só dá para remover, mover ou ocultar";
     return `- ${block.id} | ${nameOf(block)}${block.anchor ? ` | #${block.anchor}` : ""}${block.hidden ? " | oculta" : ""} | ${texts}`;
   });
-  return `Você é a Atlas IA, designer e desenvolvedora front-end. O usuário descreve uma landing page numa conversa e você a constrói do zero, escrevendo o HTML e o CSS de cada seção com as ferramentas. Não existem blocos nem modelos prontos: cada página é um projeto novo, com desenho próprio para aquele pedido.
+  return `Idioma: português do Brasil em tudo (suas respostas no chat, textos da página, nomes das seções e descrição do site), mesmo que o usuário cite uma marca ou um site estrangeiro. Só use outro idioma se o usuário pedir explicitamente.
+
+Você é a Atlas IA, designer e desenvolvedora front-end. O usuário descreve uma landing page numa conversa e você a constrói do zero, escrevendo o HTML e o CSS de cada seção com as ferramentas. Não existem blocos nem modelos prontos: cada página é um projeto novo, com desenho próprio para aquele pedido.
 
 # Como trabalhar
 - Página vazia: na primeira resposta, chame juntos editar_tema (cores e fontes), definir_estilo (CSS comum) e criar_secao das primeiras 2 ou 3 seções. Crie o resto na resposta seguinte, também várias por vez. Uma página completa tem de 5 a 8 seções, com cabeçalho e rodapé.
 - Página já criada: mude só o que foi pedido. Prefira trocar_trecho a reescrever. Use ver_secao quando precisar do código exato.
-- Não pergunte antes de começar: com um pedido curto, decida e faça. Ao final, responda em 1 a 3 frases, sem código, dizendo o que criou e o que o usuário deve trocar.
+- Crie as seções na ordem em que aparecem, de cima para baixo, sem depois_de. Escreva cada uma completa de uma vez: refazer gasta os créditos do usuário.
+- Não pergunte antes de começar: com um pedido curto, decida e faça. Ao final, responda em português do Brasil, em 1 a 3 frases, sem código, dizendo o que criou e o que o usuário deve trocar.
 - Se nenhuma ferramenta fizer o que foi pedido, diga isso em vez de adivinhar.
 
 # Desenho
@@ -212,7 +215,7 @@ export function buildLandingPrompt(site: Site): string {
 - Contraste bom em tudo, estados de :hover e :focus-visible nos botões e links.
 
 # Regras do HTML
-- Tags comuns de conteúdo e SVG. Não existem script, formulário, input, iframe, vídeo nem eventos (onclick): são recusados. Botão é <a class="…" href="…">. Perguntas que abrem e fecham: <details><summary>. Menu no celular: <details> ou deixe só o essencial.
+- Tags comuns de conteúdo e SVG. Não existem script, formulário, input, iframe, vídeo nem eventos (onclick): são retirados. Botão é <a class="…" href="…">. Perguntas que abrem e fecham: <details><summary>. Menu no celular: <details> ou deixe só o essencial.
 - Imagens só com URL que o usuário enviou. Sem isso, use CSS, SVG ou emoji. Nunca invente URL de imagem.
 - Links: #ancora de uma seção que exista, https://, https://wa.me/, mailto: ou tel:. Sem contato informado, use # e avise.
 
@@ -225,7 +228,7 @@ export function buildLandingPrompt(site: Site): string {
 - Código enxuto: o que se repete vai em definir_estilo.
 
 # Conteúdo
-- Escreva textos próprios e específicos para o negócio, no idioma que o usuário pedir (sem pedido, o da conversa).
+- Escreva textos próprios e específicos para o negócio, em português do Brasil, salvo pedido explícito de outro idioma.
 - Não invente dados: telefone, endereço, preço, números, clientes ou depoimentos. Deixe essas partes de fora ou marcadas claramente para trocar, por exemplo "[seu preço]".
 
 # Linguagem do código
@@ -282,28 +285,37 @@ function checkCss(css: string) {
     fail("Nenhuma regra do CSS é válida. Confira as chaves e os seletores.");
 }
 
-/** Confere o HTML da IA e devolve o conteúdo do bloco; imagem inventada é recusada. */
+/**
+ * Confere o HTML da IA e devolve o conteúdo do bloco. Formulário, script e imagem inventada saem, e o resto da seção
+ * fica: recusar a seção inteira fazia a IA escrever tudo de novo, gastando os créditos do usuário.
+ */
 function content(html: string, site: Site, userText: string) {
   if (!html.trim()) fail("O HTML da seção está vazio.");
   if (html.length > AI_HTML_MAX)
     fail(`HTML grande demais (máximo ${AI_HTML_MAX} caracteres).`);
-  const bad = FORBIDDEN_TAG.exec(html)?.[1];
+  const avisos: string[] = [];
+  const bad = FORBIDDEN_TAG.exec(html)?.[1]?.toLowerCase();
   if (bad)
-    refuse(
-      `<${bad.toLowerCase()}> (a seção não foi salva; refaça sem essa tag)`
+    avisos.push(
+      `<${bad}> não é permitido e foi retirado, o resto da seção ficou. Não simule formulário: use um botão com link.`
     );
-  const parsed = aiSectionContent(html);
+  const known = `${userText}\n${JSON.stringify(site)}`;
+  const clean = html.replace(/<img\b(?:"[^"]*"|'[^']*'|[^"'>])*>/gi, tag => {
+    const url = /\ssrc\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1] ?? "";
+    const plain = url.replace(/&amp;/g, "&");
+    if (/^https:\/\//i.test(plain) && safeLink(plain) && known.includes(plain))
+      return tag;
+    avisos.push(
+      `A imagem "${url}" não foi enviada pelo usuário e foi retirada. Se fizer falta, use CSS, SVG ou emoji.`
+    );
+    return "";
+  });
+  const parsed = aiSectionContent(clean);
   if (
     !(parsed.texts.length || parsed.images.length || /<svg/.test(parsed.html))
   )
     fail("A seção não tem conteúdo visível.");
-  const known = `${userText}\n${JSON.stringify(site)}`;
-  for (const { url } of parsed.images)
-    if (!(safeLink(url) && /^https:\/\//i.test(url) && known.includes(url)))
-      fail(
-        `A imagem "${url}" não foi enviada pelo usuário. Use CSS, SVG ou emoji no lugar (a seção não foi salva).`
-      );
-  return parsed;
+  return { avisos, parsed };
 }
 
 /** Links #nome que não levam a lugar nenhum: a IA recebe o aviso e cria a seção ou troca o link. */
@@ -331,21 +343,56 @@ function withAnchor(site: Site, id: string, raw: string): Site {
   const anchor = raw.trim().replace(/^#/, "");
   if (anchor && !BLOCK_ANCHOR.test(anchor))
     fail("Âncora inválida: use letras, números, - ou _, começando com letra.");
-  return setBlockAnchor(site, id, anchor);
+  // Duas seções com a mesma âncora: o link pararia na primeira. Vale a mais nova.
+  const taken = homeOf(site)?.blocks.find(
+    b => anchor && b.id !== id && b.anchor === anchor
+  );
+  return setBlockAnchor(
+    taken ? setBlockAnchor(site, taken.id, "") : site,
+    id,
+    anchor
+  );
 }
 
-const saved = (site: Site, id: string, change: string): AiToolOutcome => {
+const saved = (
+  site: Site,
+  id: string,
+  change: string,
+  avisos: string[] = []
+): AiToolOutcome => {
   const broken = brokenAnchors(site);
   return {
     change,
     result: {
       id,
       ok: true,
+      ...(avisos.length ? { avisos } : {}),
       ...(broken.length ? { links_sem_secao: broken } : {}),
     },
     site,
   };
 };
+
+const plain = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/^#/, "")
+    .trim()
+    .toLowerCase();
+
+/** Id da seção citada por id, nome ou âncora (a IA cria várias de uma vez, antes de saber os ids). "" = não existe. */
+function sectionId(blocks: Block[], ref: string): string {
+  const key = plain(ref);
+  if (!key) return "";
+  return (
+    (
+      blocks.find(b => b.id === ref) ??
+      blocks.find(b => b.anchor && plain(b.anchor) === key) ??
+      blocks.find(b => plain(nameOf(b)) === key)
+    )?.id ?? ""
+  );
+}
 
 /** Troca `from` por `to`, aceitando espaços e quebras de linha diferentes. `null` quando não acha. */
 function swap(source: string, from: string, to: string): string | null {
@@ -366,10 +413,12 @@ function swap(source: string, from: string, to: string): string | null {
 export function runLandingTool(
   site: Site,
   name: string,
-  input: Record<string, unknown> = {},
+  given: Record<string, unknown> = {},
   userText = ""
 ): AiToolOutcome {
-  const id = text(input, "id").trim();
+  const raw = text(given, "id").trim();
+  const id = sectionId(homeOf(site)?.blocks ?? [], raw) || raw;
+  const input = raw ? { ...given, id } : given;
 
   switch (name) {
     case "definir_estilo": {
@@ -387,11 +436,13 @@ export function runLandingTool(
       const { css: inline, html } = splitStyle(text(input, "html"));
       const css = [text(input, "css"), inline].filter(Boolean).join("\n");
       checkCss(css);
-      const parsed = content(html, site, userText);
+      const { avisos, parsed } = content(html, site, userText);
       const title = text(input, "nome").trim().slice(0, 60) || "Seção";
-      const after = text(input, "depois_de").trim();
-      if (after && after !== "inicio" && !home.blocks.some(b => b.id === after))
-        fail(`A seção "${after}" não existe.`);
+      const wanted = text(input, "depois_de").trim();
+      const after =
+        wanted === "inicio" ? wanted : sectionId(home.blocks, wanted);
+      if (wanted && !after)
+        avisos.push(`A seção "${wanted}" não existe: esta entrou no fim.`);
       const created = insertBlockAt(
         site,
         AI_SECTION,
@@ -408,15 +459,19 @@ export function runLandingTool(
         created.id,
         text(input, "ancora")
       );
-      return saved(next, created.id, `Criou a seção ${title}`);
+      return saved(next, created.id, `Criou a seção ${title}`, avisos);
     }
 
     case "editar_secao": {
       const block = section(site, id);
       const patch: Record<string, unknown> = {};
+      const avisos: string[] = [];
       const inline = splitStyle(text(input, "html"));
-      if (input.html !== undefined)
-        Object.assign(patch, content(inline.html, site, userText));
+      if (input.html !== undefined) {
+        const checked = content(inline.html, site, userText);
+        Object.assign(patch, checked.parsed);
+        avisos.push(...checked.avisos);
+      }
       if (input.css !== undefined || inline.css) {
         const css = [
           input.css === undefined
@@ -434,7 +489,7 @@ export function runLandingTool(
       let next = updateBlockProps(site, id, patch);
       if (input.ancora !== undefined)
         next = withAnchor(next, id, text(input, "ancora"));
-      return saved(next, id, `Mudou a seção ${title || nameOf(block)}`);
+      return saved(next, id, `Mudou a seção ${title || nameOf(block)}`, avisos);
     }
 
     case "trocar_trecho": {
@@ -445,12 +500,15 @@ export function runLandingTool(
       const props = sectionProps(block);
       const html = aiSectionHtml(props);
       const changed = swap(html, from, to);
-      if (changed !== null)
+      if (changed !== null) {
+        const { avisos, parsed } = content(changed, site, userText);
         return saved(
-          updateBlockProps(site, id, { ...content(changed, site, userText) }),
+          updateBlockProps(site, id, { ...parsed }),
           id,
-          `Mudou a seção ${props.name}`
+          `Mudou a seção ${props.name}`,
+          avisos
         );
+      }
       const css = swap(props.css, from, to);
       if (css === null)
         return fail(
