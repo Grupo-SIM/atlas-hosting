@@ -113,7 +113,10 @@ export const editorCss = `
 .sbe-link{background:transparent;border:0;font-size:12px;color:#55524c;text-decoration:underline;padding:0}
 .sbe-spacer{flex:1}
 
-.sbe-canvas{flex:1;overflow:auto;background:#f3f1ec;padding:16px;min-height:0;touch-action:pan-x pan-y}
+.sbe-canvas{flex:1;overflow:auto;background:#f3f1ec;padding:0 16px 16px;min-height:0;touch-action:pan-x pan-y}
+/* Espaço acima da página: num ::before, não no padding — o sticky gruda dentro do padding do canvas e o cabeçalho fixo
+   dos templates deixava uma fresta de 16px por onde a página aparecia ao rolar (no site publicado ele cola no topo). */
+.sbe-canvas::before{content:"";display:block;height:16px}
 /* Zoom com pinça em andamento: as barras flutuantes (posicionadas pelo zoom antigo) somem até terminar. */
 .sbe-zooming .sbq-bar,.sbe-zooming .sbe-carnav,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
 .sbe-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;border-radius:10px;overflow:clip;box-shadow:0 0 0 1px var(--field),0 10px 30px rgba(30,28,24,.08)}
@@ -1215,7 +1218,7 @@ export const editorCss = `
 .sbe-phone .sbe-ads{padding:6px 10px;font-size:12px;gap:6px}
 .sbe-phone .sbe-lime{padding:7px 12px}
 .sbe-phone .sbe-bar2{padding:4px 8px}
-.sbe-phone .sbe-canvas{padding:8px}
+.sbe-phone .sbe-canvas{padding:0 8px 8px}.sbe-phone .sbe-canvas::before{height:8px}
 .sbe-phone .sbe-leftfoot{gap:6px;padding:8px}
 .sbe-phone .sbe-leftfoot .sbe-btn{padding:8px 4px;font-size:12px;gap:4px}
 .sbe .sbe-newpost-fab{position:absolute;right:16px;bottom:calc(58px + env(safe-area-inset-bottom,0px) + 16px);z-index:38;display:flex;align-items:center;gap:6px;padding:12px 18px;border:0;border-radius:999px;background:var(--lime);color:var(--ink);font-size:14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.22)}

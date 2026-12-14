@@ -6653,7 +6653,6 @@ export function SiteEditor({
       if (after === before) return;
       const r0 = frame.getBoundingClientRect();
       frame.style.zoom = String(after);
-      frame.style.setProperty("--sb-sticky-top", `${-16 / after}px`);
       const r1 = frame.getBoundingClientRect();
       const { dx, dy } = anchorScroll({
         frameAfter: r1,
@@ -10783,10 +10782,6 @@ export function SiteEditor({
             className={deviceOnly ? "sbe-frame sbe-scoped" : "sbe-frame"}
             style={
               {
-                // Cabeçalho fixo (sticky) dos temas gruda na borda do padding de 16px do canvas, deixando
-                // uma fresta por onde a página aparece ao rolar; este deslocamento o leva ao topo visível,
-                // como no site publicado. Dividido pelo zoom porque o frame é escalado.
-                "--sb-sticky-top": `${-16 / zoom}px`,
                 background: site.theme.bg,
                 width: devW,
                 zoom,
