@@ -207,6 +207,7 @@ import {
 import { fitQuickBar } from "./quick-fit.js";
 import {
   applyMedia,
+  cardMediaTarget,
   type MediaTarget,
   mediaMode,
   mediaTarget,
@@ -9517,6 +9518,86 @@ export function SiteEditor({
           value: target.value,
         };
       }
+    }
+    // Caixa com imagem de fundo própria (o selo sobre a foto, um cartão com fundo): o campo dessa imagem.
+    // `url("…")` (o que os blocos gravam; a textura `data:` tem `'` e `)` dentro) ou sem aspas.
+    const styleAttr = el.getAttribute("style") ?? "";
+    const ownBg =
+      /url\(\s*"((?:[^"\\]|\\.)*)"\s*\)/.exec(styleAttr)?.[1] ??
+      /url\(\s*'([^']*)'\s*\)/.exec(styleAttr)?.[1] ??
+      /url\(\s*([^\s"')]+)\s*\)/.exec(styleAttr)?.[1];
+    if (def && !media && ownBg && (kind === "box" || kind === "text")) {
+      const target = mediaTarget({
+        currentPost,
+        defaults: def.defaults,
+        fields: def.fields,
+        hint: { ...focusHint, field: undefined, value: ownBg },
+        props: selected.props,
+        site,
+      });
+      if (target && target.kind !== "post")
+        media = {
+          card: true,
+          field: target.field,
+          mode: "image",
+          onChange: value =>
+            edit(
+              applyMedia(siteRef.current, selected.id, target, value, {
+                defaults: def.defaults,
+                props: selected.props,
+              }),
+              {
+                id: selected.id,
+                key: `media:${selected.id}:${focusHint.n}`,
+                label: `Mídia · ${labelOf(selected.type)}`,
+              }
+            ),
+          onUpload: onUploadImage,
+          value: target.value,
+        };
+    }
+    // Cartão ou caixa de um item de lista (não a imagem em si): a imagem do item entra na barra — trocar ou pôr uma.
+    if (def && !media && (kind === "box" || kind === "text")) {
+      // Os links de dentro do próprio cartão primeiro: o do post que ele mostra.
+      const inside = [
+        ...new Set(
+          Array.from(el.querySelectorAll("a[href]"))
+            .map(a => stripBase(a.getAttribute("href") ?? "", basePath))
+            .filter(h => h && !h.startsWith("#"))
+        ),
+      ];
+      const target = cardMediaTarget({
+        defaults: def.defaults,
+        fields: def.fields,
+        hint: inside.length
+          ? { ...focusHint, levels: [inside, ...(focusHint.levels ?? [])] }
+          : focusHint,
+        props: selected.props,
+        site,
+      });
+      if (target)
+        media = {
+          card: true,
+          field:
+            target.kind === "post"
+              ? { key: "coverImage", kind: "image", label: "Imagem" }
+              : target.field,
+          mode: "image",
+          onChange: value =>
+            edit(
+              applyMedia(siteRef.current, selected.id, target, value, {
+                defaults: def.defaults,
+                props: selected.props,
+              }),
+              {
+                id: selected.id,
+                key: `media:${selected.id}:${focusHint.n}`,
+                label: `Mídia · ${labelOf(selected.type)}`,
+              }
+            ),
+          onUpload: onUploadImage,
+          value: target.value,
+        };
     }
     // Item que é um link (botão, item de menu, "Especial" do cabeçalho): o campo que guarda o endereço vira o
     // botão "Link" da barra, para trocar ali mesmo, sem procurar no painel.

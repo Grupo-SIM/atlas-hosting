@@ -130,3 +130,66 @@ export function applyMedia(
     ),
   });
 }
+
+/**
+ * Cartão (ou outra caixa de um item de lista) selecionado que não é a própria imagem: a imagem do item — trocar ou,
+ * vazia, pôr uma — vira o botão de imagem da barra. Só quando o clique leva a um item só e ele tem um campo de
+ * imagem só (com dois, a escolha fica para o painel).
+ */
+export function cardMediaTarget(input: {
+  defaults: Record<string, unknown>;
+  fields: FieldDef[];
+  hint: FocusHint;
+  props: Record<string, unknown>;
+  /** Com o site: cartão de post (feed, destaques) usa a capa do post. */
+  site?: Site;
+}): MediaTarget | null {
+  const { defaults, fields, hint, props } = input;
+  const fromList = listMediaTarget(fields, props, defaults, hint);
+  if (fromList) return fromList;
+  // Cartão de um post (o link do cartão, ou o de uma caixa em volta, aponta para ele): a capa do post. Só pelos
+  // links: pelo texto, qualquer caixa da página do post acharia o post aberto.
+  if (input.site) {
+    const post = resolveSiteItem(input.site, {
+      href: hint.href,
+      levels: hint.levels,
+    }).post;
+    if (post)
+      return { id: post.id, kind: "post", value: post.coverImage ?? "" };
+  }
+  return null;
+}
+
+function listMediaTarget(
+  fields: FieldDef[],
+  props: Record<string, unknown>,
+  defaults: Record<string, unknown>,
+  hint: FocusHint
+): Extract<MediaTarget, { kind: "item" }> | null {
+  const items = matchItem(fields, props, defaults, hint).filter(
+    (m): m is Extract<typeof m, { kind: "item" }> =>
+      m.kind === "item" && !m.other
+  );
+  const first = items[0];
+  if (
+    !first ||
+    items.some(m => m.field.key !== first.field.key || m.index !== first.index)
+  )
+    return null;
+  const media = (first.field.itemFields ?? []).filter(f => f.kind === "image");
+  const sub = media.length === 1 ? media[0] : undefined;
+  if (!sub) return null;
+  const list = props[first.field.key] ?? defaults[first.field.key];
+  const item = Array.isArray(list)
+    ? (list[first.index] as Record<string, unknown> | undefined)
+    : undefined;
+  if (!item) return null;
+  return {
+    field: sub,
+    index: first.index,
+    key: first.field.key,
+    kind: "item",
+    sub: sub.key,
+    value: String(item[sub.key] ?? ""),
+  };
+}

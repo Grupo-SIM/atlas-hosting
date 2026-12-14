@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Site } from "../model/index.js";
 import {
   applyMedia,
+  cardMediaTarget,
   type MediaTarget,
   mediaMode,
   mediaTarget,
@@ -156,5 +157,64 @@ describe("applyMedia", () => {
       { photo: "/1.jpg" },
       { photo: "/novo.jpg" },
     ]);
+  });
+});
+
+describe("cardMediaTarget — imagem do cartão selecionado", () => {
+  const props = {
+    cards: [
+      { photo: "/a.jpg", title: "Primeiro cartão" },
+      { photo: "", title: "Segundo cartão" },
+    ],
+  };
+  const card = (value: string, extra = {}) =>
+    cardMediaTarget({
+      defaults: {},
+      fields,
+      hint: { n: 1, value, ...extra },
+      props,
+      site,
+    });
+
+  test("a caixa do cartão leva à foto dele", () => {
+    expect(card("Primeiro cartão")).toMatchObject({
+      index: 0,
+      key: "cards",
+      kind: "item",
+      sub: "photo",
+      value: "/a.jpg",
+    });
+  });
+
+  test("cartão sem foto: o campo vazio, para adicionar uma", () => {
+    expect(card("Segundo cartão")).toMatchObject({ index: 1, value: "" });
+  });
+
+  test("sem item de lista nem post: nada", () => {
+    expect(card("Outro texto")).toBeNull();
+  });
+
+  test("cartão de post (link para o post): a capa do post", () => {
+    const withPost = {
+      ...site,
+      posts: [
+        {
+          blocks: [],
+          categoryId: null,
+          coverImage: "/capa.jpg",
+          id: "p1",
+          slug: "meu-post",
+          title: "Meu post",
+        },
+      ],
+    } as unknown as Site;
+    const t = cardMediaTarget({
+      defaults: {},
+      fields,
+      hint: { levels: [["/meu-post"]], n: 1, value: "Meu post" },
+      props: {},
+      site: withPost,
+    });
+    expect(t).toEqual({ id: "p1", kind: "post", value: "/capa.jpg" });
   });
 });

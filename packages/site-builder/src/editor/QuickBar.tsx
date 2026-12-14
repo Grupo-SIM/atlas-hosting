@@ -444,6 +444,8 @@ export interface LiveText {
 }
 
 export interface QuickMedia {
+  /** Imagem do cartão selecionado (não a imagem clicada): o botão diz "Trocar imagem" ou "Adicionar imagem". */
+  card?: boolean;
   field: FieldDef;
   mode: MediaMode;
   onChange: (value: string) => void;
@@ -609,11 +611,15 @@ function ImportedEditor({ media }: { media: QuickMedia }) {
 function MediaMenu({ media }: { media: QuickMedia }) {
   const { open, ref, setOpen } = usePopover();
   const label =
-    media.mode === "image"
-      ? "Imagem"
-      : media.mode === "link"
-        ? "Vídeo (link)"
-        : "Vídeo (importado)";
+    media.card && media.mode === "image"
+      ? media.value
+        ? "Trocar imagem"
+        : "Adicionar imagem"
+      : media.mode === "image"
+        ? "Imagem"
+        : media.mode === "link"
+          ? "Vídeo (link)"
+          : "Vídeo (importado)";
   return (
     <div className="sbq-menu" ref={ref}>
       <button
@@ -1365,6 +1371,7 @@ export function QuickBar({
         )
       ) : (
         <>
+          {media ? <MediaMenu key={media.value} media={media} /> : null}
           {textTools ? (
             <select
               aria-label="Fonte"
