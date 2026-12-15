@@ -79,12 +79,12 @@ describe("site-builder caddy", () => {
     );
   });
 
-  test("script só mexe em /srv/www/<dominio> e no Caddyfile.base, com lock e backup", () => {
+  test("script só mexe em /srv/www/<dominio> e no atlas.conf, com lock e backup", () => {
     const script = buildDeployScript(base);
     expect(script).toContain(`"${WEB_ROOT}/a.com"`);
     expect(script).toContain(CADDYFILE_BASE);
     expect(script).toContain("flock 9");
-    expect(script).toContain(`${CADDYFILE_BASE}.atlas-bak`);
+    expect(script).toContain(`${CADDYFILE_BASE}.bak`);
     // A checagem de conflito acontece antes de trocar qualquer arquivo.
     expect(script.indexOf("já está configurado")).toBeLessThan(
       script.indexOf("tar -xzf")
@@ -102,7 +102,7 @@ describe("site-builder caddy", () => {
   // Executa o trecho de Caddyfile do script de verdade (awk/grep) contra um arquivo temporário.
   test("redeploy substitui o bloco do site sem duplicar nem tocar no resto", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "caddy-test-"));
-    const caddyfile = path.join(dir, "Caddyfile.base");
+    const caddyfile = path.join(dir, "atlas.conf");
     writeFileSync(
       caddyfile,
       '{\n\temail ops@x.com\n}\n\nother.com {\n\trespond "ok"\n}\n'
@@ -141,14 +141,12 @@ describe("site-builder caddy", () => {
     expect(result).toContain("email ops@x.com");
     expect(result).toContain("a.com {");
     expect(result).not.toContain("www.a.com");
-    expect(readFileSync(`${caddyfile}.atlas-bak`, "utf8")).toContain(
-      "www.a.com"
-    );
+    expect(readFileSync(`${caddyfile}.bak`, "utf8")).toContain("www.a.com");
   });
 
   test("recusa domínio já configurado fora do Atlas", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "caddy-test-"));
-    const caddyfile = path.join(dir, "Caddyfile.base");
+    const caddyfile = path.join(dir, "atlas.conf");
     writeFileSync(caddyfile, 'a.com {\n\trespond "manual"\n}\n');
     const script = buildDeployScript(base)
       .split("\n")
@@ -168,7 +166,7 @@ describe("deploy local: arquivos já gravados na release (sem tar)", () => {
   const prepare = () => {
     const dir = mkdtempSync(path.join(tmpdir(), "caddy-local-"));
     const webRoot = path.join(dir, "www");
-    const caddyfile = path.join(dir, "Caddyfile.base");
+    const caddyfile = path.join(dir, "atlas.conf");
     writeFileSync(caddyfile, 'other.com {\n\trespond "ok"\n}\n');
     mkdirSync(path.join(webRoot, "a.com"), { recursive: true });
     writeFileSync(path.join(webRoot, "a.com", "velho.html"), "velho");
@@ -234,7 +232,7 @@ describe("buildRemoveScript", () => {
 
   test("executa: tira só o bloco do domínio e mantém o resto do Caddyfile", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "caddy-rm-"));
-    const caddyfile = path.join(dir, "Caddyfile.base");
+    const caddyfile = path.join(dir, "atlas.conf");
     const nodeWebRoot = path.join(dir, "sites");
     const webRoot = toWslPath(nodeWebRoot);
     writeFileSync(

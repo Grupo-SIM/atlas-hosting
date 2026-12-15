@@ -1293,15 +1293,15 @@ para rodar no Node do container) → DNS A no Cloudflare → grava `builder_publ
 O scheduler verifica as assinaturas a cada 15 minutos: emite/cobra a renovação mensal, abre a carência configurada em caso de falha e substitui temporariamente o site por uma página de suspensão depois dela. Ao pagar, o site é republicado automaticamente. A senha SSH de uma VPS do usuário só existe na publicação sem cobrança; uma entrega pós-checkout usa a chave do Atlas e nunca persiste essa senha.
 
 Premissa: as VPS rodam **caddy-docker-proxy** com `/srv/www` visível ao container no mesmo caminho e o
-Caddyfile base em `/opt/caddy/Caddyfile.base`. Para cada site o script remoto (`lib/site-builder/caddy.ts`):
+arquivo de configuração do Caddy em `/opt/caddy/atlas.conf`. Para cada site o script remoto (`lib/site-builder/caddy.ts`):
 
-1. sob `flock`, confere que o domínio não está configurado no `Caddyfile.base` fora do Atlas (se estiver, aborta);
+1. sob `flock`, confere que o domínio não está configurado no `atlas.conf` fora do Atlas (se estiver, aborta);
 2. extrai os arquivos em `/srv/www/<dominio>.new-*` e troca `/srv/www/<dominio>`. No **deploy local** (`local: true`: o
    Atlas roda na própria VM dos sites) não há pacote: o Node grava os arquivos direto nessa release (`releaseDir`,
    `writeSiteFiles`, 32 de cada vez) e o script (`buildDeployScript` com `archive: null`) só confere e troca. Empacotar
    65 MB de um portal de ~280 páginas levava ~5 s, mais ~1 s para extrair; se o script falhar, a release é apagada;
-3. substitui (ou acrescenta) no `Caddyfile.base` o bloco do site, entre os marcadores
-   `# BEGIN atlas-site <dominio>` / `# END atlas-site <dominio>`, guardando backup em `Caddyfile.base.atlas-bak`.
+3. substitui (ou acrescenta) no `atlas.conf` o bloco do site, entre os marcadores
+   `# BEGIN atlas-site <dominio>` / `# END atlas-site <dominio>`, guardando backup em `atlas.conf.bak`.
    O arquivo é regravado no mesmo inode, então funciona mesmo montado no container.
 
 **Tempo da publicação.** Gerar o HTML desenha cada página com o mesmo objeto do site; o que depende só do site é
@@ -1329,7 +1329,7 @@ suspensão também são `no-cache`. Um site já publicado só recebe o bloco nov
 O HTTPS é automático (Let's Encrypt no primeiro acesso, depois do DNS propagar) — não há passo de certificado.
 **O script não recarrega o Caddy**: o caddy-docker-proxy relê o arquivo base no próximo ciclo de polling
 (`--polling-interval`, 30 s por padrão). Se as VPS usarem outro valor ou desligarem o polling, o site só aparece
-após um reload manual. Um bloco inválido no `Caddyfile.base` derruba todos os sites da VPS: por isso o bloco é
+após um reload manual. Um bloco inválido no `atlas.conf` derruba todos os sites da VPS: por isso o bloco é
 gerado só de domínio validado, com backup a cada deploy.
 
 Variáveis de ambiente (ver `lib/site-builder/config.ts`):
@@ -1341,6 +1341,7 @@ Variáveis de ambiente (ver `lib/site-builder/config.ts`):
 - `SITE_BUILDER_SSH_KEY_PATH` — chave privada do Atlas para acessar as VMs.
 - `SITE_BUILDER_DEPLOY_MODE=local` — o Atlas roda **na própria VM** dos sites: o script de deploy roda dentro do container (bash), sem SSH/chave. Exige montar `/opt/caddy:/opt/caddy` no container.
 - `SITE_BUILDER_WEB_ROOT` / `SITE_BUILDER_CADDY_ROOT` — pasta dos sites na VM e o mesmo caminho como o container do Caddy a enxerga (ex.: `/opt/caddy/sites` e `/config/caddy/sites`; padrão `/srv/www` nos dois).
+- `SITE_BUILDER_CADDYFILE` — arquivo do Caddy onde os blocos dos sites são gravados (padrão: `/opt/caddy/atlas.conf`). Caminho absoluto; vale para o Atlas e para os scripts remotos.
 
 Notas de segurança:
 
@@ -1355,7 +1356,7 @@ Notas de segurança:
 - As imagens e os 2 JSON Lottie do `seguidores-em-alta` ainda apontam para o WordPress original e para o LottieFiles (`plans/seguidoresemalta-imagens.md`): copiar para o storage.
 - As imagens do `marketing-raiz` (logo, capas e imagens dos 42 posts, carrossel, categorias, blogs) ainda apontam para o WordPress original; copiar para o storage (`plans/marketingraiz-imagens.md`). A captura de e-mail do funil não tem backend: informe a URL do formulário da ferramenta de e-mail marketing. O editor ainda não tem opção de página sem cabeçalho/rodapé (`bare`): só os templates a definem.
 - As imagens do `pagatg` (logo, ícones, fotos, fundos, `.avif` das taxas) ainda apontam para `pagatg.com/wp-content/uploads/2025/04`; copiar para o storage.
-- Despublicar (remover pasta em /srv/www e o bloco do Caddyfile.base).
+- Despublicar (remover pasta em /srv/www e o bloco do atlas.conf).
 - `fundacao-semente-viva`: fotos do Unsplash (placeholders), PIX e QR de exemplo (o editor avisa), CNPJ `00.000.000/0001-00` e contatos fictícios; formulário de contato sem backend (informe a URL no bloco); o mapa é um iframe do Google Maps pelo endereço.
 - As imagens do `sim-intermediacoes` (logo, fotos, 40 miniaturas de vídeo, logos e prints dos carrosséis) ainda apontam para o WordPress original (`simintermediacoes.com/wp-content/uploads`); copiar para o storage. O `fx` do template depende da ordem dos filhos de cada bloco (comentada em `blocks/sim*.tsx`).
 - As imagens do `marketplace` são placeholders; as originais (lista em `plans/marketplace-imagens.md`) só entram depois de aprovadas e copiadas para o storage (trocar em `images.ts`).

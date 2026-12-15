@@ -30,6 +30,8 @@ export interface SimpayCardPaymentParams {
   installments: number;
   /** Loja no Simpay; se omitido, usa ATLAS_SIMPAY_STORE / SIMPAY_STORE / "atlas" */
   store?: string;
+  /** Atribuição de afiliado (`aff` = código na Simpay); ver `affiliateTrackingForInvoice`. */
+  tracking?: SimpayTracking;
 }
 
 export interface SimpayPaymentResponse {
@@ -56,6 +58,8 @@ export interface SimpayPixPaymentParams {
   description: string;
   /** Loja no Simpay; se omitido, usa ATLAS_SIMPAY_STORE / SIMPAY_STORE / "atlas" */
   store?: string;
+  /** Atribuição de afiliado (`aff` = código na Simpay); ver `affiliateTrackingForInvoice`. */
+  tracking?: SimpayTracking;
 }
 
 export interface SimpayPixCreateResponse {
@@ -65,6 +69,48 @@ export interface SimpayPixCreateResponse {
   paymentId?: string;
   transactionId?: string;
   message?: string;
+}
+
+export interface SimpayTracking {
+  aff?: string;
+}
+
+/** Pessoa dona de uma carteira Simpay: a conta é criada com estes dados se não existir. */
+export interface SimpayWalletOwner {
+  cpf: string;
+  email: string;
+  name: string;
+}
+
+export interface SimpayAffiliateEnsureResponse {
+  /** `true` quando a Simpay criou a conta agora (a pessoa recebe o link de senha). */
+  created: boolean;
+  /** Código do afiliado na plataforma Atlas da Simpay (vai em `tracking.aff`). */
+  code: string;
+  percentageBps: number;
+  userId: string;
+}
+
+export interface SimpayAffiliateReceipt {
+  /** Valor da comissão, em reais. */
+  amount: number;
+  createdAt: string;
+  description?: string;
+  isRenewal: boolean;
+  /** `AVAILABLE` | `LOCKED` | `REVERSED`. */
+  state: string;
+  transactionId: string;
+}
+
+export interface SimpayAffiliateReceipts {
+  items: SimpayAffiliateReceipt[];
+  summary: { credited: number; locked: number; reversed: number };
+  total: number;
+}
+
+export interface SimpayWalletCreditResponse {
+  balance: number;
+  id: string;
 }
 
 export interface SimpayWithdrawalParams {
@@ -114,8 +160,8 @@ function resolveSimpayStore(override?: string): string {
  * antifraude, etc.). A mensagem é segura para exibir ao cliente final.
  */
 export class SimpayPaymentDeclinedError extends Error {
-  public readonly gatewayStatus: string;
-  public readonly paymentId?: string;
+  readonly gatewayStatus: string;
+  readonly paymentId?: string;
 
   constructor(gatewayStatus: string, message?: string, paymentId?: string) {
     super(
@@ -244,7 +290,11 @@ class SimpayApi {
         `[SIMPAY] ✗ Pagamento NÃO aprovado (status="${gatewayStatus}"). Resposta completa:`,
         data
       );
-      throw new SimpayPaymentDeclinedError(gatewayStatus, undefined, paymentId ? String(paymentId) : undefined);
+      throw new SimpayPaymentDeclinedError(
+        gatewayStatus,
+        undefined,
+        paymentId ? String(paymentId) : undefined
+      );
     }
 
     console.log("[SIMPAY] ✓ Pagamento criado com sucesso:", {
@@ -434,6 +484,88 @@ class SimpayApi {
     }
 
     return data;
+  }
+
+  private get internalHeaders(): Record<string, string> {
+    const token =
+      process.env.ATLAS_SIMPAY_INTERNAL_TOKEN ||
+      process.env.SIMPAY_INTERNAL_TOKEN ||
+      process.env.DOM_API_KEY ||
+      "";
+    return {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "x-internal-token": token,
+    };
+  }
+
+  private async internalRequest<T>(
+    method: "GET" | "POST" | "PUT",
+    path: string,
+    body?: unknown
+  ): Promise<T> {
+    const response = await fetch(
+      `${resolveSimpayBaseUrl()}/internal/atlas/finance/${path}`,
+      {
+        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: this.internalHeaders,
+        method,
+      }
+    );
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(
+        formatSimpayErrorMessage(data) ||
+          `Erro na Simpay (${path}, HTTP ${response.status})`
+      );
+    }
+    return data as T;
+  }
+
+  /**
+   * Garante a conta Simpay do afiliado (nome, CPF e e-mail dele) e o cadastro
+   * dele como afiliado da plataforma Atlas. Idempotente: devolve o código a
+   * mandar em `tracking.aff`. A comissão cai direto na carteira da pessoa.
+   */
+  ensureAffiliate(
+    params: SimpayWalletOwner & { percentageBps: number }
+  ): Promise<SimpayAffiliateEnsureResponse> {
+    return this.internalRequest("PUT", "affiliates", {
+      ...params,
+      cpf: params.cpf.replace(/\D/g, ""),
+    });
+  }
+
+  /** Comissões do afiliado na carteira dele (fonte única; o Atlas só exibe). */
+  getAffiliateReceipts(
+    owner: Pick<SimpayWalletOwner, "cpf" | "email">,
+    page = 1,
+    limit = 100
+  ): Promise<SimpayAffiliateReceipts> {
+    const query = new URLSearchParams({
+      cpf: owner.cpf.replace(/\D/g, ""),
+      email: owner.email,
+      limit: String(limit),
+      page: String(page),
+    });
+    return this.internalRequest("GET", `affiliate/receipts?${query}`);
+  }
+
+  /**
+   * Repassa à carteira da pessoa um valor que o Atlas intermediou (venda de
+   * exclusividade de template). Idempotente por `referenceId`.
+   */
+  creditWallet(
+    params: SimpayWalletOwner & {
+      amount: number;
+      description: string;
+      referenceId: string;
+    }
+  ): Promise<SimpayWalletCreditResponse> {
+    return this.internalRequest("POST", "wallet-credit", {
+      ...params,
+      cpf: params.cpf.replace(/\D/g, ""),
+    });
   }
 }
 

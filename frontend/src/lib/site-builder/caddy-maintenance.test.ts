@@ -37,7 +37,7 @@ const run = (dir: string, name: string, script: string) => {
 
 function setup() {
   const dir = mkdtempSync(path.join(tmpdir(), "caddy-maint-"));
-  const caddyfile = path.join(dir, "Caddyfile.base");
+  const caddyfile = path.join(dir, "atlas.conf");
   const nodeWebRoot = path.join(dir, "sites");
   const webRoot = toWslPath(nodeWebRoot);
   writeFileSync(

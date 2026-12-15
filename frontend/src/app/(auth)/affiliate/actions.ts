@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { v4 as uuidv4 } from "uuid";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { pgAffiliateCommission, pgWithdrawalRequests } from "@/lib/db/schema";
+import { pgWithdrawalRequests } from "@/lib/db/schema";
 import simpayApi from "@/lib/server/apis/simpay";
 import { getWalletBalance } from "@/lib/wallet/balance";
 
@@ -27,7 +27,7 @@ export async function getAffiliateBalance(userId: string): Promise<{
     return { available: 0, pendingWithdrawals: 0 };
   }
 
-  // Saldo da carteira única do Atlas (comissões + vendas de exclusividade).
+  // Saldo da carteira Simpay da própria pessoa (comissões + vendas de exclusividade).
   const { available, pendingWithdrawals } = await getWalletBalance(userId);
   return { available, pendingWithdrawals };
 }
@@ -173,30 +173,10 @@ export async function syncWithdrawalStatus(
     const normalizedStatus = remote.status?.toLowerCase();
 
     if (["approved", "completed", "aprovada"].includes(normalizedStatus)) {
-      await db.transaction(async tx => {
-        await tx
-          .update(pgWithdrawalRequests)
-          .set({ status: "approved", updatedAt: new Date() })
-          .where(eq(pgWithdrawalRequests.id, withdrawalId));
-
-        const commissions = await tx.query.pgAffiliateCommission.findMany({
-          orderBy: (t, { asc }) => [asc(t.createdAt)],
-          where: and(
-            eq(pgAffiliateCommission.affiliateUserId, user.id),
-            eq(pgAffiliateCommission.status, "available")
-          ),
-        });
-
-        let remaining = withdrawal.amount;
-        for (const commission of commissions) {
-          if (remaining < 0.001) break;
-          await tx
-            .update(pgAffiliateCommission)
-            .set({ status: "withdrawn" })
-            .where(eq(pgAffiliateCommission.id, commission.id));
-          remaining -= commission.commissionAmount;
-        }
-      });
+      await db
+        .update(pgWithdrawalRequests)
+        .set({ status: "approved", updatedAt: new Date() })
+        .where(eq(pgWithdrawalRequests.id, withdrawalId));
     } else if (
       ["rejected", "recusada", "failed", "expired"].includes(normalizedStatus)
     ) {
@@ -211,7 +191,7 @@ export async function syncWithdrawalStatus(
     }
 
     revalidatePath("/affiliate");
-  revalidatePath("/carteira");
+    revalidatePath("/carteira");
   } catch (err) {
     console.error("[WITHDRAWAL-SYNC] Erro ao verificar status:", err);
   }
