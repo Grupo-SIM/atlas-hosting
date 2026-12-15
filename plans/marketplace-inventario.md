@@ -121,7 +121,10 @@ em `SITE_FONTS`. Variante `marketplace` (`renderer/marketplace.ts`, escopo `.sb-
 
 ## 8. Diferenças aceitas desde já
 
-- Imagens: placeholders (Unsplash + SVG gerado para logo e SIMINT) — originais listadas em `plans/marketplace-imagens.md`, aguardando aprovação.
-- Ícones dos 4 tipos: ícones de traço do editor em laranja (o original usa Font Awesome sólido).
-- Ranking: miniaturas são as capas dos produtos; o selo 🔥 é emoji (o original usa `fire-logo.webp`).
-- Página de produto: os sites externos que recusam `iframe` aparecem em branco no original e no template; o template mostra o link para abrir.
+- Imagens: desde 2026-12-15 são as originais, em `frontend/public/marketplace/` (ver `plans/marketplace-imagens.md`). Só aparecem no site publicado depois do deploy do frontend.
+- Ícones dos 4 tipos: Font Awesome sólido em laranja, como no original (`bookReader`, `addressBook`, `asymmetrik`, `objectUngroup` em `blocks/central.tsx`).
+- Contagem das categorias: calculada pelos posts do site (o original mostra números desatualizados).
+- "Powered by" escrito certo (o original escreve "Powerd by").
+- `/pesquisa/` lista todos os produtos; a página do produto tem o link "abrir em nova aba" (sites que recusam `iframe` ficam em branco no original).
+- Celular: o texto do hero usa o mesmo do computador; os cartões de Parceiros têm 20px entre si (o original tem um vão de 2px entre o 4º e o 5º).
+- Tablet: o "Mais quentes" é uma grade só de 2 colunas (o original divide em duas listas de 5, deixando 05 e 10 sozinhos e "Viral Pack" alinhado à direita); as alturas dos cartões TOP seguem `calc(289px + 20vh)` iguais (no original o 1º e o 3º crescem um pouco com o texto).

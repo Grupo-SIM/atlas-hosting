@@ -1,7 +1,7 @@
 /**
  * Textos legais do Marketplace (Política de Privacidade e Termos de Uso), como estão no site original.
  * Nome, e-mail e domínio vêm da marca (`brand.ts`): trocar a marca troca os textos.
- * Formato: "h" = título de seção, "p" = parágrafo, "li" = item de lista.
+ * Formato: "h" = título de seção, "s" = subtítulo, "p" = parágrafo, "li" = item de lista.
  */
 export interface LegalBrand {
   domain: string;
@@ -9,7 +9,7 @@ export interface LegalBrand {
   name: string;
 }
 
-export type LegalItem = [kind: "h" | "p" | "li", text: string];
+export type LegalItem = [kind: "h" | "s" | "p" | "li", text: string];
 
 export const privacidade = (b: LegalBrand): LegalItem[] => [
   [
@@ -52,7 +52,7 @@ export const privacidade = (b: LegalBrand): LegalItem[] => [
     "p",
     `A ${b.name} utiliza cookies, que são pequenos arquivos de texto armazenados no seu dispositivo, e outras tecnologias de rastreamento para melhorar a experiência do usuário em nosso site ${b.domain}, entender como nossos serviços são utilizados e otimizar nossas estratégias de marketing.`,
   ],
-  ["h", "Tipos de Cookies Utilizados:"],
+  ["s", "Tipos de Cookies Utilizados:"],
   [
     "li",
     "Cookies Essenciais: Essenciais para o funcionamento do site, permitindo que você navegue e use suas funcionalidades. Sem esses cookies, serviços como carrinho de compras e processamento de pagamento não podem ser fornecidos.",

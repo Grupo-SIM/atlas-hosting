@@ -5,7 +5,12 @@ import { applyDraft } from "../editor/post-draft.js";
 import type { Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { getTemplate, listTemplates } from "../templates/index.js";
-import { coverFocusCss, coverFocusOf, withCoverFocus } from "./post-cover.js";
+import {
+  coverFocusCss,
+  coverFocusOf,
+  postPageShowsCover,
+  withCoverFocus,
+} from "./post-cover.js";
 
 async function postPage(site: Site, path: string): Promise<string> {
   const { prelude } = await prerender(
@@ -64,7 +69,10 @@ describe("o que se põe no post aparece no topo dele (e na prévia do Novo post)
           postBody(await postPage(res.site, res.path), res.path),
           cover
         );
-        if (n !== 1) problems.push(`${cover.split("/").pop()} aparece ${n}x`);
+        // Template com a capa desligada no "Conteúdo do post" (o Novo post avisa): a capa fica só nos cartões.
+        const want = postPageShowsCover(site) ? 1 : 0;
+        if (n !== want)
+          problems.push(`${cover.split("/").pop()} aparece ${n}x`);
       }
 
       // Post de vídeo (botão Vídeos): capa = miniatura do YouTube, corpo começa com o vídeo.

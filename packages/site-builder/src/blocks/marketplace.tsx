@@ -180,6 +180,10 @@ const mkCards = defineBlock(
         z.object({
           image: str(),
           linkLabel: str("Adquirir agora"),
+          /** Degradê CSS sobre a foto (o original ajusta cartão a cartão); vazio usa o padrão. */
+          shade: str(),
+          /** Degradê no celular; vazio usa o padrão do celular. */
+          shadeMobile: str(),
           tag: str(),
           text: str(),
           title: str(),
@@ -233,7 +237,15 @@ const mkCards = defineBlock(
               key={it.title + i}
               {...newTab(it.url)}
             >
-              <div className="sb-mk-card-in">
+              <div
+                className="sb-mk-card-in"
+                style={
+                  {
+                    "--mk-shade": it.shade || undefined,
+                    "--mk-shade-m": it.shadeMobile || undefined,
+                  } as CSSProperties
+                }
+              >
                 <Img alt="" className="sb-mk-card-img" src={it.image} />
                 {it.tag ? (
                   <span className="sb-mk-tag">{it.tag}</span>
@@ -265,6 +277,7 @@ const mkCards = defineBlock(
 const mkRank = defineBlock(
   z.object({
     badge: str("🔥"),
+    badgeImage: str(),
     columns: int(1, 6, 5),
     items: z
       .array(z.object({ image: str(), title: str(), url: str("#") }))
@@ -281,6 +294,11 @@ const mkRank = defineBlock(
         key: "badge",
         kind: "text",
         label: "Selo sobre a miniatura (emoji; vazio = sem selo)",
+      },
+      {
+        key: "badgeImage",
+        kind: "image",
+        label: "Selo em imagem (no lugar do emoji)",
       },
       {
         itemFields: [
@@ -307,7 +325,11 @@ const mkRank = defineBlock(
                 <span className="n">{String(i + 1).padStart(2, "0")}</span>
                 <span className="th">
                   <Img alt="" src={it.image} />
-                  {p.badge ? <i aria-hidden="true">{p.badge}</i> : null}
+                  {p.badgeImage ? (
+                    <Img alt="" className="badge" src={p.badgeImage} />
+                  ) : p.badge ? (
+                    <i aria-hidden="true">{p.badge}</i>
+                  ) : null}
                 </span>
                 <strong>{it.title}</strong>
               </a>
@@ -418,6 +440,7 @@ const textMarquee = defineBlock(
 const mkBanner = defineBlock(
   z.object({
     leftImage: str(),
+    midImage: str(),
     rightImage: str(),
     title: str(),
   }),
@@ -425,10 +448,16 @@ const mkBanner = defineBlock(
     fields: [
       {
         key: "title",
-        kind: "text",
-        label: "Título (vazio = nome da categoria ou do post aberto)",
+        kind: "textarea",
+        label:
+          "Título (Enter quebra a linha; vazio = nome da categoria ou do post aberto)",
       },
       { key: "leftImage", kind: "image", label: "Foto da esquerda" },
+      {
+        key: "midImage",
+        kind: "image",
+        label: "Fundo da caixa do meio (vazio = cor lisa)",
+      },
       { key: "rightImage", kind: "image", label: "Foto da direita" },
     ],
     group: "layout",
@@ -438,7 +467,12 @@ const mkBanner = defineBlock(
         <div className="side l">
           <Img alt="" src={p.leftImage} />
         </div>
-        <div className="mid">
+        <div
+          className="mid"
+          style={
+            p.midImage ? { backgroundImage: cssUrl(p.midImage) } : undefined
+          }
+        >
           <h1>
             {p.title ||
               ctx.current.category?.name ||
@@ -459,7 +493,9 @@ const mkBanner = defineBlock(
 
 const mkVideo = defineBlock(
   z.object({
+    background: str(),
     image: str(),
+    playImage: str(),
     playLabel: str("Assistir ao vídeo"),
     videoUrl: str(),
   }),
@@ -467,6 +503,16 @@ const mkVideo = defineBlock(
     autoVideo: { cover: "image", url: "videoUrl" },
     fields: [
       { key: "image", kind: "image", label: "Imagem de capa" },
+      {
+        key: "background",
+        kind: "image",
+        label: "Fundo da seção, atrás da capa (vazio = sem fundo)",
+      },
+      {
+        key: "playImage",
+        kind: "image",
+        label: "Imagem do botão de play (vazio = círculo em gradiente)",
+      },
       {
         key: "videoUrl",
         kind: "url",
@@ -482,28 +528,48 @@ const mkVideo = defineBlock(
     group: "media",
     label: "Capa de vídeo com play",
     render: p => (
-      <section className="sb-container sb-mk-video">
-        <div
-          className="sb-mk-video-box"
-          style={{ backgroundImage: cssUrl(p.image) }}
-        >
-          {p.videoUrl ? (
-            <a
-              aria-label={p.playLabel || "Assistir ao vídeo"}
-              className="sb-mk-play"
-              data-sb-video={popupVideoEmbed(p.videoUrl) ?? undefined}
-              href={safeUrl(p.videoUrl)}
-              rel="noopener"
-              target="_blank"
-            >
-              <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M8 5.5v13l11-6.5z" />
-              </svg>
-              <span className="sb-mk-sr">
-                {p.playLabel || "Assistir ao vídeo"}
-              </span>
-            </a>
-          ) : null}
+      <section className="sb-mk-video">
+        {/* Primeiro filho: as linhas de fundo (o parallax do template mexe só nelas, como no original). */}
+        {p.background ? (
+          <span
+            aria-hidden="true"
+            className="sb-mk-video-bg"
+            style={{ backgroundImage: cssUrl(p.background) }}
+          />
+        ) : (
+          <span hidden />
+        )}
+        <div className="sb-container sb-mk-video-in">
+          <div
+            className="sb-mk-video-box"
+            style={{ backgroundImage: cssUrl(p.image) }}
+          >
+            {p.videoUrl ? (
+              <a
+                aria-label={p.playLabel || "Assistir ao vídeo"}
+                className={p.playImage ? "sb-mk-play has-img" : "sb-mk-play"}
+                data-sb-video={popupVideoEmbed(p.videoUrl) ?? undefined}
+                href={safeUrl(p.videoUrl)}
+                rel="noopener"
+                target="_blank"
+              >
+                {p.playImage ? (
+                  <Img alt="" src={p.playImage} />
+                ) : (
+                  <svg
+                    aria-hidden="true"
+                    fill="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path d="M8 5.5v13l11-6.5z" />
+                  </svg>
+                )}
+                <span className="sb-mk-sr">
+                  {p.playLabel || "Assistir ao vídeo"}
+                </span>
+              </a>
+            ) : null}
+          </div>
         </div>
       </section>
     ),

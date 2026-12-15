@@ -11,15 +11,16 @@ import { categories, posts } from "./posts.js";
 
 /**
  * Template "Marketplace": migração do marketplace.centraldomarketing.com (WordPress + Elementor) com a
- * variante `marketplace`. Textos, produtos, categorias e efeitos vêm do original; imagens são placeholders
- * (`images.ts`); marca e contatos ficam em `brand.ts`. Inventário: `plans/marketplace-inventario.md`.
+ * variante `marketplace`. Textos, produtos, categorias, efeitos e imagens vêm do original (as imagens ficam
+ * hospedadas no Atlas, ver `images.ts`); marca e contatos ficam em `brand.ts`. Inventário:
+ * `plans/marketplace-inventario.md`.
  */
 
 let seq = 0;
 const block = (
   type: string,
   props: Record<string, unknown>,
-  extra?: Pick<Block, "elStyles" | "fx" | "style">
+  extra?: Pick<Block, "byDevice" | "elStyles" | "fx" | "style">
 ): Block => ({ id: `mk-${seq++}`, props, type, ...extra });
 
 const page = (
@@ -37,11 +38,35 @@ const page = (
 });
 
 /** Título de seção centralizado ("TOP Produtos 💥"…), que desce suave como no original. */
-const sectionTitle = (text: string, extra?: Pick<Block, "elStyles">) =>
+const sectionTitle = (
+  text: string,
+  /** Respiro no celular (o original muda de seção para seção). */
+  mobilePadding: string,
+  extra?: Pick<Block, "elStyles">,
+  /** Respiro no tablet; vazio mantém o do computador. */
+  tabletPadding?: string
+) =>
   block(
     "heading",
     { align: "center", level: "h2", subtitle: "", text },
-    { fx: { "1": { enter: "fadeInDown" } }, ...extra }
+    {
+      byDevice: {
+        mobile: {
+          elStyles: { "1": { padding: "0" } },
+          style: { padding: mobilePadding },
+        },
+        ...(tabletPadding
+          ? {
+              tablet: {
+                elStyles: { "1": { padding: "0" } },
+                style: { padding: tabletPadding },
+              },
+            }
+          : {}),
+      },
+      fx: { "1": { enter: "fadeInDown" } },
+      ...extra,
+    }
   );
 
 const rise: Fx = { enter: "fadeInUp" };
@@ -55,6 +80,7 @@ const LEGAL_BRAND: LegalBrand = {
 const banner = (title: string) =>
   block("mkBanner", {
     leftImage: IMG.bannerLeft,
+    midImage: IMG.bannerMid,
     rightImage: IMG.bannerRight,
     title,
   });
@@ -68,15 +94,23 @@ const search = () =>
     selectLabel: "Selecionar categoria",
   });
 
-const productGrid = (moreLabel: string, emptyText: string) =>
-  block("postList", {
-    buttonLabel: moreLabel,
-    cardStyle: "product",
-    emptyText,
-    includeCurrent: "yes",
-    limit: 100,
-    title: "",
-  });
+const productGrid = (
+  moreLabel: string,
+  emptyText: string,
+  extra?: Pick<Block, "byDevice" | "style">
+) =>
+  block(
+    "postList",
+    {
+      buttonLabel: moreLabel,
+      cardStyle: "product",
+      emptyText,
+      includeCurrent: "yes",
+      limit: 100,
+      title: "",
+    },
+    extra
+  );
 
 /* ───────────────────────── conteúdos repetidos ───────────────────────── */
 
@@ -84,6 +118,7 @@ const productGrid = (moreLabel: string, emptyText: string) =>
 const PARTNERS = [
   {
     image: IMG.partner("seguidores"),
+    shade: "linear-gradient(rgba(17,17,17,0) 38%,rgba(17,17,17,0.95) 73%)",
     tag: "Redes Sociais",
     text: "Tudo sobre o algoritmo das plataformas, tendências, estratégias e muito mais…",
     title: "Seguidores em Alta",
@@ -91,6 +126,7 @@ const PARTNERS = [
   },
   {
     image: IMG.partner("marketingRaiz"),
+    shade: "linear-gradient(rgba(17,17,17,0) 55%,rgba(17,17,17,0.9) 70%)",
     tag: "Marketing",
     text: "Conteúdo para quem quer aprender marketing digital de verdade, sem enrolação…",
     title: "Marketing Raiz",
@@ -98,6 +134,7 @@ const PARTNERS = [
   },
   {
     image: IMG.partner("spy"),
+    shade: "linear-gradient(rgba(17,17,17,0) 46%,rgba(17,17,17,0.9) 70%)",
     tag: "Tecnologia",
     text: "Noticias tecnológicas, IA, guias, tutoriais, tendências e muito mais…",
     title: "007SpyHacker",
@@ -105,6 +142,7 @@ const PARTNERS = [
   },
   {
     image: IMG.partner("renovada"),
+    shade: "linear-gradient(rgba(17,17,17,0) 39%,rgba(17,17,17,0.9) 70%)",
     tag: "Cristão",
     text: "Seja edificado pela palavra de Deus e fortaleça a sua fé…",
     title: "Renovada",
@@ -112,6 +150,7 @@ const PARTNERS = [
   },
   {
     image: IMG.partner("zyrion"),
+    shade: "linear-gradient(rgba(17,17,17,0) 42%,rgba(17,17,17,0.9) 69%)",
     tag: "Jornal",
     text: "Notícias, informações e entretenimento de qualidade para uma experiência incrível…",
     title: "Zyrion Brazil",
@@ -119,6 +158,7 @@ const PARTNERS = [
   },
   {
     image: IMG.partner("central"),
+    shade: "linear-gradient(rgba(17,17,17,0) 50%,rgba(17,17,17,0.7) 80%)",
     tag: "Marketing",
     text: "O portal mais completo de conteúdos voltados ao mundo digital…",
     title: "Central do Marketing",
@@ -126,37 +166,37 @@ const PARTNERS = [
   },
 ].map(p => ({ ...p, linkLabel: "Acessar" }));
 
-const partnerCards = (extra?: Pick<Block, "style">) =>
+const partnerCards = (extra?: Pick<Block, "byDevice" | "style">) =>
   block(
     "mkCards",
     { avatar: IMG.avatar, columns: 3, items: PARTNERS },
     { fx: { "1.1": { ...rise, each: true, stagger: 100 } }, ...extra }
   );
 
-/** Os 4 tipos de produto (home e /categorias/). Ícones de traço do editor, em laranja. */
-const productTypes = () =>
+/** Os 4 tipos de produto (home e /categorias/). Ícones sólidos em laranja, os mesmos do original. */
+const productTypes = (extra?: Pick<Block, "byDevice" | "style">) =>
   block(
     "featureGrid",
     {
       columns: 4,
       items: [
         {
-          icon: "book",
+          icon: "bookReader",
           text: "Do básico ao avançado: tudo que você precisa para evoluir",
           title: "Cursos",
         },
         {
-          icon: "news",
+          icon: "addressBook",
           text: "Conteúdos ricos, estratégicos e prontos para aplicar",
           title: "E-books",
         },
         {
-          icon: "devices",
+          icon: "asymmetrik",
           text: "Menos tarefas manuais, mais tempo para crescer",
           title: "Sistemas",
         },
         {
-          icon: "layout",
+          icon: "objectUngroup",
           text: "O que não se encaixa nas outras categorias, mas faz total sentido pra você",
           title: "Outros",
         },
@@ -170,27 +210,50 @@ const productTypes = () =>
       })),
       style: "icon",
     },
-    { fx: { "1.1": { ...rise, each: true, stagger: 100 } } }
+    { fx: { "1.1": { ...rise, each: true, stagger: 100 } }, ...extra }
   );
 
-const powered = () => [
-  block(
-    "text",
-    { text: BRAND.poweredBy.label },
-    {
-      style: {
-        color: BRAND.colors.title,
-        padding: "60px 0 0",
-        textAlign: "center",
+/** "Powered by" + selo SIMINT. Na home o selo é menor e fica mais longe dos cartões do que em /blogs/. */
+const powered = (size: "home" | "blogs") => {
+  const home = size === "home";
+  return [
+    block(
+      "text",
+      { text: BRAND.poweredBy.label },
+      {
+        byDevice: {
+          mobile: { style: { padding: "82px 0 0" } },
+          tablet: { style: { padding: home ? "80px 0 0" : "96px 0 0" } },
+        },
+        style: {
+          color: BRAND.colors.title,
+          padding: home ? "155px 0 0" : "96px 0 0",
+          textAlign: "center",
+        },
+      }
+    ),
+    block(
+      "image",
+      {
+        alt: BRAND.poweredBy.alt,
+        src: IMG.poweredBy,
+        url: BRAND.poweredBy.url,
       },
-    }
-  ),
-  block(
-    "image",
-    { alt: BRAND.poweredBy.alt, src: IMG.poweredBy, url: BRAND.poweredBy.url },
-    { style: { margin: "0 auto", maxWidth: "380px", padding: "30px 0 70px" } }
-  ),
-];
+      {
+        byDevice: {
+          mobile: {
+            style: home
+              ? { margin: "-30px auto 0", maxWidth: "250px" }
+              : { margin: "-10px auto 0", maxWidth: "271px" },
+          },
+        },
+        style: home
+          ? { margin: "-15px auto 0", maxWidth: "390px", padding: "0 0 40px" }
+          : { margin: "30px auto 0", maxWidth: "516px", padding: "0 0 30px" },
+      }
+    ),
+  ];
+};
 
 /* ───────────────────────── páginas ───────────────────────── */
 
@@ -201,17 +264,25 @@ const TOP = [
 ];
 
 /** Ranking "Mais quentes" do original. "Resolvit" não tem página lá (404): aponta para /produtos/. */
-const HOT: [title: string, slug: string | null][] = [
-  ["Insta Fan Fortune", "insta-fan-fortune"],
-  ["Habilidades de Comunicação", "ebook-habilidades-de-comunicacao"],
-  ["Academia do Corte", "academia-do-corte"],
-  ["Atlas Hosting", "atlashosting"],
-  ["Resolvit", null],
-  ["Viral Pack", "viralpack"],
-  ["757 Presets", "757-presets"],
-  ["VSL milionário", "e-book-vsl-milionario"],
-  ["ÁreaFlix", "areaflix-area-de-membros"],
-  ["Gestão Patrimonial", "controle-patrimonial"],
+const HOT: [
+  title: string,
+  slug: string | null,
+  thumb: Parameters<typeof IMG.rank>[0],
+][] = [
+  ["Insta Fan Fortune", "insta-fan-fortune", "insta-fan-fortune"],
+  [
+    "Habilidades de Comunicação",
+    "ebook-habilidades-de-comunicacao",
+    "habilidades-de-comunicacao",
+  ],
+  ["Academia do Corte", "academia-do-corte", "academia-do-corte"],
+  ["Atlas Hosting", "atlashosting", "atlashosting"],
+  ["Resolvit", null, "resolvit"],
+  ["Viral Pack", "viralpack", "viralpack"],
+  ["757 Presets", "757-presets", "757-presets"],
+  ["VSL milionário", "e-book-vsl-milionario", "vsl-milionario"],
+  ["ÁreaFlix", "areaflix-area-de-membros", "areaflix"],
+  ["Gestão Patrimonial", "controle-patrimonial", "gestao-patrimonial"],
 ];
 
 /** Categorias da home: ordem e rótulo com emoji, como no original (a contagem é calculada). */
@@ -229,7 +300,7 @@ const HOME_CATEGORIES: [slug: string, label: string][] = [
 const categoryCards = (
   list: [slug: string, label: string][],
   labelStyle: "caption" | "tag",
-  extra?: Pick<Block, "fx" | "style">
+  extra?: Pick<Block, "byDevice" | "fx" | "style">
 ) =>
   block(
     "categoryGrid",
@@ -255,7 +326,7 @@ const home = page("", "Marketplace", [
     "mkHero",
     {
       background: IMG.stars,
-      button2Label: "Ver produtos",
+      button2Label: "Ver Produtos",
       button2Url: "/produtos/",
       buttonLabel: "Explorar",
       buttonUrl: "/categorias/",
@@ -265,7 +336,7 @@ const home = page("", "Marketplace", [
       imageHover: IMG.heroHover,
       layout: "hero",
       level: "h1",
-      text: "Aqui temos soluções para elevar seu jogo para o próximo nível. Transforme conhecimento em resultados agora mesmo!",
+      text: "Aqui temos soluções para levar seu jogo para o próximo nível. Transforme conhecimento em resultados agora mesmo!",
       title: "Tudo o que você precisa para crescer no digital, em um só lugar",
     },
     {
@@ -280,7 +351,7 @@ const home = page("", "Marketplace", [
       },
     }
   ),
-  sectionTitle("TOP Produtos 💥"),
+  sectionTitle("TOP Produtos 💥", "0 0 20px", undefined, "0 0 19px"),
   block(
     "mkCards",
     {
@@ -290,8 +361,19 @@ const home = page("", "Marketplace", [
         const p = productOf(slug);
         const tags = ["Neuromarketing", "Marketing", "Dinheiro e Finanças"];
         return {
-          image: IMG.productTall(slug),
+          image: IMG.top[i] ?? IMG.product(slug),
           linkLabel: "Adquirir agora",
+          // Degradês do original, cartão a cartão (computador e celular).
+          shade: [
+            "linear-gradient(rgba(0,0,0,0) 50%,#000 90%)",
+            "linear-gradient(rgba(17,17,17,0) 72%,rgba(17,17,17,0.7) 95%)",
+            "linear-gradient(rgba(17,17,17,0) 59%,rgba(17,17,17,0.95) 70%)",
+          ][i],
+          shadeMobile: [
+            "linear-gradient(rgba(0,0,0,0) 0%,rgba(0,0,0,0.95) 77%)",
+            "linear-gradient(rgba(17,17,17,0) 27%,rgba(17,17,17,0.83) 62%)",
+            "linear-gradient(rgba(17,17,17,0) 11%,rgba(17,17,17,0.88) 50%)",
+          ][i],
           tag: tags[i],
           text: p?.excerpt ?? "",
           title: [
@@ -303,23 +385,36 @@ const home = page("", "Marketplace", [
         };
       }),
     },
-    { fx: { "1.1": rise } }
+    {
+      // No celular o texto dos 3 cartões TOP tem 25px a mais de respiro que os de Parceiros.
+      byDevice: {
+        mobile: {
+          elStyles: Object.fromEntries(
+            [1, 2, 3].map(n => [`1.1.${n}.1.3.2`, { padding: "5px 0 20px" }])
+          ),
+        },
+        // No tablet as linhas de cartões TOP encostam uma na outra.
+        tablet: { elStyles: { "1.1": { gap: "0" } } },
+      },
+      fx: { "1.1": rise },
+    }
   ),
-  sectionTitle("Mais quentes 🔥"),
+  sectionTitle("Mais quentes 🔥", "60px 0 20px", undefined, "90px 0 20px"),
   block(
     "mkRank",
     {
       badge: "🔥",
+      badgeImage: IMG.fire,
       columns: 5,
-      items: HOT.map(([title, slug]) => ({
-        image: slug ? IMG.product(slug) : IMG.category("sistemas"),
+      items: HOT.map(([title, slug, thumb]) => ({
+        image: IMG.rank(thumb),
         title,
         url: slug ? `/${slug}/` : "/produtos/",
       })),
     },
     { fx: { "1.1": { ...rise, each: true, stagger: 60 } } }
   ),
-  sectionTitle("Categorias 🚀"),
+  sectionTitle("Categorias 🚀", "70px 0 30px", undefined, "89px 0 31px"),
   categoryCards(HOME_CATEGORIES, "caption", {
     fx: { "1.1": { each: true, enter: "fadeIn", stagger: 80 } },
   }),
@@ -335,24 +430,57 @@ const home = page("", "Marketplace", [
       sizeMobile: 60,
       sizeTablet: 90,
     },
-    { style: { padding: "110px 0 0" } }
+    {
+      byDevice: {
+        mobile: { style: { padding: "100px 0 0" } },
+        tablet: { style: { padding: "120px 0 0" } },
+      },
+      style: { padding: "214px 0 0" },
+    }
   ),
   productTypes(),
-  sectionTitle("Por que somos os melhores? ⚡", {
-    elStyles: { "1": { padding: "0 0 30px" } },
-  }),
+  sectionTitle(
+    "Por que somos os melhores? ⚡",
+    "45px 0 21px",
+    { elStyles: { "1": { padding: "0 0 30px" } } },
+    "0 0 30px"
+  ),
   block(
     "mkVideo",
-    { image: IMG.video, playLabel: "Assistir ao vídeo", videoUrl: BRAND.video },
+    {
+      background: IMG.videoBg,
+      image: IMG.video,
+      playImage: IMG.play,
+      playLabel: "Assistir ao vídeo",
+      videoUrl: BRAND.video,
+    },
+    // Parallax nas linhas de fundo (1º filho), como no original.
     { fx: { "1.1": { parallax: -4 } } }
   ),
-  sectionTitle("Parceiros:", { elStyles: { "1": { padding: "0 0 30px" } } }),
-  partnerCards(),
-  ...powered(),
+  sectionTitle(
+    "Parceiros:",
+    "75px 0 22px",
+    { elStyles: { "1": { padding: "0 0 30px" } } },
+    "100px 0 20px"
+  ),
+  // No tablet o original põe a Central do Marketing na 2ª linha, antes do 007SpyHacker.
+  partnerCards({
+    byDevice: {
+      tablet: {
+        elStyles: Object.fromEntries(
+          [1, 2, 6, 3, 4, 5].map((n, i) => [
+            `1.1.${n}`,
+            { order: String(i + 1) },
+          ])
+        ),
+      },
+    },
+  }),
+  ...powered("home"),
 ]);
 
 const produtos = page("produtos", "Produtos", [
-  banner("Seu negócio merece mais do que o básico"),
+  banner("Seu negócio merece\nmais do que o básico"),
   search(),
   productGrid("Ver mais »", "Nenhum produto encontrado."),
 ]);
@@ -371,15 +499,31 @@ const CATEGORY_PAGE: [string, string][] = [
 
 const categoriasPage = page("categorias", "Categorias", [
   categoryCards(CATEGORY_PAGE, "tag", {
+    byDevice: {
+      mobile: { style: { padding: "21px 0 0" } },
+      tablet: { style: { padding: "21px 0 0" } },
+    },
     fx: { "1.1": { ...rise, each: true, stagger: 100 } },
     style: { padding: "110px 0 0" },
   }),
-  productTypes(),
+  productTypes({
+    byDevice: {
+      mobile: { style: { padding: "21px 0 109px" } },
+      tablet: { style: { padding: "20px 0 71px" } },
+    },
+    style: { padding: "63px 0 0" },
+  }),
 ]);
 
 const blogs = page("blogs", "Blogs", [
-  partnerCards({ style: { padding: "100px 0 0" } }),
-  ...powered(),
+  partnerCards({
+    byDevice: {
+      mobile: { style: { padding: "50px 0 0" } },
+      tablet: { style: { padding: "50px 0 0" } },
+    },
+    style: { padding: "100px 0 0" },
+  }),
+  ...powered("blogs"),
 ]);
 
 const pesquisa = page("pesquisa", "Resultado da pesquisa", [
@@ -410,21 +554,47 @@ const notFound = page("404", "Página não encontrada", [
       direction: "left",
       items: [{ text: "DESCULPE" }, { text: "PÁGINA NÃO ENCONTRADA" }],
       seconds: 40,
-      separator: "·",
+      separator: "•",
       size: 200,
       sizeMobile: 60,
       sizeTablet: 90,
     },
-    { style: { padding: "0 0 110px" } }
+    // Sobe 90 px sobre o cartão, como no original.
+    {
+      // No tablet o original esconde o letreiro.
+      byDevice: {
+        mobile: { style: { margin: "0", padding: "0 0 60px" } },
+        tablet: { style: { display: "none" } },
+      },
+      style: { margin: "-110px 0 0", padding: "0 0 110px" },
+    }
   ),
 ]);
 
-const legalBlocks = (items: LegalItem[]): Block[] =>
-  items.map(([kind, text]) =>
-    kind === "h"
-      ? block("heading", { align: "left", level: "h2", subtitle: "", text })
-      : block("text", { text: kind === "li" ? `• ${text}` : text })
-  );
+/**
+ * Texto legal num bloco de texto só, como no original (um widget com parágrafos, títulos e listas):
+ * "## " é título de seção, "### " subtítulo e itens de lista seguidos formam uma lista.
+ */
+const legalText = (items: LegalItem[]) => {
+  const parts: string[] = [];
+  let list: string[] = [];
+  const flush = () => {
+    if (list.length) parts.push(list.map(t => `• ${t}`).join("\n"));
+    list = [];
+  };
+  for (const [kind, text] of items) {
+    if (kind === "li") {
+      list.push(text);
+      continue;
+    }
+    flush();
+    parts.push(
+      kind === "h" ? `## ${text}` : kind === "s" ? `### ${text}` : text
+    );
+  }
+  flush();
+  return block("text", { text: parts.join("\n\n") });
+};
 
 const legalPage = (slug: string, title: string, items: LegalItem[]) =>
   page(
@@ -432,9 +602,9 @@ const legalPage = (slug: string, title: string, items: LegalItem[]) =>
     title,
     [
       banner(title),
-      ...legalBlocks(items),
+      legalText(items),
       block("button", {
-        buttonLabel: "← Voltar",
+        buttonLabel: "Voltar",
         buttonUrl: "/",
         variant: "primary",
       }),
@@ -449,7 +619,10 @@ const site: Site = {
   categoryLayout: [
     banner(""),
     search(),
-    productGrid("", "Ainda não há produtos nesta categoria."),
+    // A página da categoria tem mais respiro antes do rodapé que /produtos/, como no original.
+    productGrid("", "Ainda não há produtos nesta categoria.", {
+      style: { padding: "0 0 41px" },
+    }),
   ],
   footer: [
     block("ctFooter", {
@@ -500,13 +673,15 @@ const site: Site = {
     ),
     legalPage("termos-de-uso", "Termos de Uso", termos(LEGAL_BRAND)),
   ],
-  postLayout: [block("postContent", { showMeta: "no" })],
+  // A página do produto é só o site dele incorporado (sem capa nem título), como no original.
+  postLayout: [block("postContent", { metaCover: "no", showMeta: "no" })],
   posts,
   theme: {
     accent: BRAND.colors.accent,
     active: BRAND.colors.active,
     bg: BRAND.colors.bg,
     card: BRAND.colors.surface,
+    favicon: IMG.favicon,
     fg: BRAND.colors.muted,
     fontBody: "'Roboto', sans-serif",
     fontHeading: "'Sora', sans-serif",
@@ -521,7 +696,7 @@ const site: Site = {
 
 export const marketplace: SiteTemplate = {
   description:
-    "Vitrine de produtos digitais escura com gradiente laranja e rosa: hero com foto inclinada, destaques, ranking, categorias, letreiro, vídeo e parceiros; 16 produtos em 8 categorias, cada um com a página do próprio site incorporada, busca e páginas legais. Migrado do Marketplace Central do Marketing.",
+    "Vitrine de produtos digitais escura com gradiente laranja e rosa: hero com foto inclinada, destaques, ranking, categorias, letreiro, vídeo e parceiros; 16 produtos em 8 categorias, cada um com a página do próprio site incorporada, busca e páginas legais. Igual ao Marketplace Central do Marketing, com as imagens originais.",
   id: "marketplace",
   name: "Marketplace — Vitrine de Produtos",
   preview: IMG.hero,

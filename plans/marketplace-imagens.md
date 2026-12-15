@@ -1,5 +1,7 @@
 # Marketplace — imagens do original × placeholders do template
 
+> **Atualização (2026-12-15):** a pedido do Breno (dono do site), o template passou a usar as imagens originais, convertidas para WebP e servidas de `frontend/public/marketplace/` (`https://atlashosting.com.br/marketplace/`, constante `MEDIA_BASE` em `images.ts`). Logo, selo 🔥, play, enfeites do hero, ilustração do 404 e SIMINT também são os arquivos originais (não mais SVG gerado/emoji/CSS). O teste `marketplace.test.ts` confere que todo arquivo referenciado existe na pasta. Este levantamento fica como histórico.
+
 Nenhuma imagem do original foi baixada nem é referenciada pelo template. Todas as imagens do template ficam em
 `packages/site-builder/src/templates/marketplace/images.ts` (placeholders do Unsplash, conferidos com HTTP 200, e SVGs gerados
 para a logo e o selo "Powered by"). Para usar as originais, **depois de aprovado**: copiar cada arquivo para o storage do Atlas e

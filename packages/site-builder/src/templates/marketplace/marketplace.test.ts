@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { prerender } from "react-dom/static";
 import { getBlockDefinition } from "../../blocks/registry.js";
@@ -8,6 +10,7 @@ import { SiteRenderer } from "../../renderer/SiteRenderer.js";
 import { exportSiteToStatic } from "../../static/exportStatic.js";
 import { getTemplate, listTemplates } from "../index.js";
 import { BRAND } from "./brand.js";
+import { IMG, MEDIA_BASE } from "./images.js";
 
 const template = getTemplate("marketplace");
 if (!template) throw new Error("template marketplace não registrado");
@@ -96,8 +99,40 @@ describe("template marketplace", () => {
     expect(new Set(site.posts.map(p => p.slug)).size).toBe(site.posts.length);
   });
 
-  test("nenhuma imagem aponta para o WordPress original (só placeholders)", () => {
-    expect(JSON.stringify(site)).not.toContain("wp-content/uploads");
+  test("imagens são as do original, servidas pelo Atlas (nada do WordPress nem placeholder)", () => {
+    const json = JSON.stringify(site);
+    expect(json).not.toContain("wp-content/uploads");
+    expect(json).not.toContain("unsplash.com");
+    const files = [
+      ...new Set(
+        [
+          ...json.matchAll(
+            /https:\/\/atlashosting\.com\.br\/marketplace\/([^"\\)\s]+)/g
+          ),
+        ].map(m => m[1] ?? "")
+      ),
+    ];
+    expect(files.length).toBeGreaterThan(40);
+    const dir = fileURLToPath(
+      new URL("../../../../../frontend/public/marketplace/", import.meta.url)
+    );
+    const missing = files.filter(f => !existsSync(dir + decodeURIComponent(f)));
+    expect(missing).toEqual([]);
+    expect(MEDIA_BASE).toBe("https://atlashosting.com.br/marketplace/");
+  });
+
+  test("degradê por cartão, selo do ranking e play do vídeo saem no HTML", async () => {
+    const home = await html(site, "/");
+    expect(home).toContain(
+      "--mk-shade:linear-gradient(rgba(0,0,0,0) 50%,#000 90%)"
+    );
+    expect(home).toContain("--mk-shade-m:");
+    expect(home).toContain(
+      ".sb-mk-card-in::before{background:var(--mk-shade-m,"
+    );
+    expect(home).toContain(IMG.fire);
+    expect(home).toContain(IMG.play);
+    expect(home).toContain(IMG.videoBg);
   });
 
   test("marca e contatos vêm de brand.ts", () => {
@@ -195,7 +230,7 @@ describe("template marketplace", () => {
   test("hero troca a foto no hover; sem foto alternativa (ou no 404) não troca", async () => {
     const home = await html(site, "/");
     expect(home).toContain('class="sb-mk-hero-photo sb-mk-hero-alt"');
-    expect(home).toContain("photo-1593508512255-86ab42a8e620");
+    expect(home).toContain(IMG.heroHover);
     // só a foto dispara a troca: a mídia tem 110px vazios à direita e a faixa atrás
     expect(home).toContain(".sb-mk-hero-alt:hover{opacity:1}");
     expect(home).not.toContain(".sb-mk-hero-media:hover");
