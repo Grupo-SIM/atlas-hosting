@@ -695,6 +695,11 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    motivo fica no lugar em que estava no banco e volta ao editor em `mesclar` (que o põe de volta na posição de
    `savedRef`). Editor sem `excluidos` (aberto antes do deploy) segue a regra antiga.
 
+   **Salvar e publicar por rotas de endereço fixo**: o editor de sites salva por `POST /api/site-builder/sites/[siteId]/save`
+   e publica por `POST /api/site-builder/sites/[siteId]/publish` (`republishSite`, corpo `{ password? }`), via
+   `postEditorJson`. Server action muda de id a cada deploy: o editor aberto antes de uma atualização recebia "Failed to
+   find Server Action" ao publicar e o post ficava salvo, mas fora do ar ("página não encontrada" no link).
+
    **Salvamento automático, retentativa e inatividade** (vale para sites e templates): o selo de salvamento da barra de cima
    é o `SaveControl` (`editor/SaveControl.tsx`): abre a chave **Salvar automaticamente** (padrão ligado; desligada fica em
    `localStorage["sbe-autosave"] = "off"`, por navegador). Desligada, o efeito de autosave não roda, aparece o botão
