@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { visiblePosts } from "../../blocks/helpers.js";
 import { FX_RUNTIME } from "../../renderer/fx-runtime.js";
 import { SiteRenderer } from "../../renderer/SiteRenderer.js";
+import { siteCss } from "../../renderer/styles.js";
 import {
   getTemplate,
   isAdminTemplate,
@@ -40,5 +41,18 @@ describe("template spyhacker", () => {
       );
     }
     expect(FX_RUNTIME).toContain(".sb-mag-cats select,.sb-sidebar .sb-select");
+  });
+
+  test("no celular o post em destaque empilha (no site e no preview estreito) e não passa da tela", () => {
+    const css = siteCss.replace(/\s+/g, " ");
+    const mobile = css.slice(css.indexOf("@media (max-width:760px){"));
+    for (const scope of [".sb", ".sb-narrow"]) {
+      expect(mobile).toContain(
+        `${scope} .sb-featured-inner{flex-direction:column;gap:24px}`
+      );
+      expect(mobile).toContain(
+        `${scope} .sb-featured-wrap .sb-featured-inner>.sb-card.sb-featured-post{max-width:100%!important}`
+      );
+    }
   });
 });

@@ -39,6 +39,9 @@ ${scope} .sb-nav-item>a i{display:none}
 ${scope} .sb-hero{background-position:center bottom}
 ${scope} .sb-hero .sb-btn{display:block;width:100%;text-align:center}
 ${scope} .sb-stats{flex-direction:column;align-items:center;gap:32px}
+/* post em destaque: a imagem em cima e o cartão embaixo; a largura puxada no computador não passa da tela */
+${scope} .sb-featured-inner{flex-direction:column;gap:24px}
+${scope} .sb-featured-wrap .sb-featured-inner>.sb-card.sb-featured-post{max-width:100%!important}
 `;
 
 export const siteCss = `
@@ -495,7 +498,6 @@ ${mobileRules(".sb-narrow")}
 .sb-narrow .sb-link-card{flex-basis:100%}
 .sb-narrow .sb-mag,.sb-narrow .sb-grid-3{grid-template-columns:1fr}
 .sb-narrow .sb-split,.sb-narrow .sb-two-cols,.sb-narrow .sb-footer-grid{grid-template-columns:1fr}
-.sb-narrow .sb-featured-inner{flex-direction:column;gap:24px}
 .sb-narrow .sb-float{position:sticky;margin-left:auto;width:max-content}
 /* botão flutuante "pílula" (whatsappFloat layout=pill): ícone + texto; até 600px vira círculo e o texto sobe para fora dele */
 .sb .sb-float.sb-float-pill{position:fixed;right:20px;bottom:20px;z-index:9999;display:flex;align-items:center;margin:0;width:auto;padding:10px 16px;border-radius:40px;background:var(--fl-bg,#25d366);box-shadow:0 4px 8px rgba(0,0,0,.2);font-family:'Inter',sans-serif;font-size:14px;font-weight:700;line-height:1.2;transition:background .3s}
