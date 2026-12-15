@@ -187,7 +187,7 @@ export function PeopleMenu({
                   title={
                     on
                       ? "Parar de seguir"
-                      : `Seguir ${p.name}: sua tela acompanha a tela de ${p.name} até você mexer nela (ou apertar Esc)`
+                      : `Seguir ${p.name}: sua tela vai atrás do cursor de ${p.name} (o zoom não para; rolar, clicar ou Esc param)`
                   }
                   type="button"
                 >

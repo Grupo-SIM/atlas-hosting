@@ -35,7 +35,7 @@ import {
   uploadSiteMedia,
 } from "../../components/upload-media";
 import { useSiteLive } from "../../components/useSiteLive";
-import { republishSite, setSiteMaintenance } from "../../publish-actions";
+import { setSiteMaintenance } from "../../publish-actions";
 import PublishSetupModal, {
   type PublishSetup,
   slug,
@@ -172,13 +172,12 @@ export default function SiteEditorClient({
         onPreviewImage={previewEditorImage}
         onPublish={
           memberCan("publish")
-            ? async (_site, password) => {
-                try {
-                  return await republishSite({ password, siteId });
-                } catch (error) {
-                  return { error: friendlyError(error), ok: false };
-                }
-              }
+            ? (_site, password) =>
+                // Rota de endereço fixo, como o salvar: publica mesmo com o editor aberto desde antes de um deploy.
+                postEditorJson<{ ok: true }>(
+                  `/api/site-builder/sites/${siteId}/publish`,
+                  { password }
+                )
             : undefined
         }
         onResolveChannel={async input => {

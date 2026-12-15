@@ -6,9 +6,11 @@ import {
   pgTemplateExclusivity,
   pgTemplateProposal,
   pgTemplateProposalEvent,
+  pgUser,
   pgWalletEntry,
 } from "@/lib/db/schema";
 import { notifyUser } from "@/lib/notifications/inbox";
+import simpayApi from "@/lib/server/apis/simpay";
 import { scheduleEvictions } from "./evictions";
 import { templateName } from "./names";
 import { reportPaidWithoutDelivery } from "./report";
@@ -18,6 +20,52 @@ import { exclusivityData, expirePendingInvoices, LOG_PREFIX } from "./shared";
 /** Referência idempotente do crédito do vendedor numa revenda. */
 export function saleReference(proposalId: string): string {
   return `template_sale:${proposalId}`;
+}
+
+/**
+ * Repassa o crédito da venda para a carteira Simpay do vendedor (conta no nome
+ * e CPF dele). Idempotente por proposta: pode rodar de novo com segurança, e é
+ * chamado também quando a revenda já estava transferida, para repetir um
+ * repasse que falhou antes.
+ */
+async function creditSellerWallet(proposalId: string): Promise<boolean> {
+  try {
+    const [entry] = await db
+      .select()
+      .from(pgWalletEntry)
+      .where(eq(pgWalletEntry.referenceId, saleReference(proposalId)));
+    if (!entry) return false;
+    const [seller] = await db
+      .select({
+        billingDocument: pgUser.billingDocument,
+        email: pgUser.email,
+        name: pgUser.name,
+      })
+      .from(pgUser)
+      .where(eq(pgUser.id, entry.userId));
+    const cpf = seller?.billingDocument?.replace(/\D/g, "") ?? "";
+    if (!seller || cpf.length !== 11) {
+      console.error(
+        `${LOG_PREFIX} ✗ Vendedor ${entry.userId} sem CPF: crédito da proposta ${proposalId} aguardando dados de faturamento.`
+      );
+      return false;
+    }
+    await simpayApi.creditWallet({
+      amount: entry.amountBrl,
+      cpf,
+      description: entry.description,
+      email: seller.email,
+      name: seller.name,
+      referenceId: entry.referenceId,
+    });
+    return true;
+  } catch (err) {
+    console.error(
+      `${LOG_PREFIX} ✗ Falha ao creditar a carteira Simpay (proposta ${proposalId}):`,
+      err
+    );
+    return false;
+  }
 }
 
 /**
@@ -141,7 +189,10 @@ export async function transferExclusivity(
     };
   });
 
-  if (outcome.kind === "already") return { ok: true, reason: "já transferida" };
+  if (outcome.kind === "already") {
+    await creditSellerWallet(proposalId);
+    return { ok: true, reason: "já transferida" };
+  }
   if (outcome.kind !== "transferred") {
     await reportPaidWithoutDelivery(
       invoice,
@@ -152,12 +203,13 @@ export async function transferExclusivity(
 
   const { credit, expiresAt, others, proposal, templateId } = outcome;
   const name = templateName(templateId);
+  await creditSellerWallet(proposal.id);
   console.log(
     `${LOG_PREFIX} ✓ Template ${templateId} transferido (proposta ${proposal.id}, ${formatBrl(proposal.amountBrl)})`
   );
 
   await notifyUser(proposal.sellerUserId, {
-    body: `Você vendeu a exclusividade do template "${name}" por ${formatBrl(proposal.amountBrl)}. ${formatBrl(credit)} já estão na sua carteira do Atlas. Seus sites com esse template saem do ar em 7 dias.`,
+    body: `Você vendeu a exclusividade do template "${name}" por ${formatBrl(proposal.amountBrl)}. ${formatBrl(credit)} já estão na sua carteira SimIntPay. Seus sites com esse template saem do ar em 7 dias.`,
     email: { actionText: "Ver minha carteira", severity: "success" },
     href: "/carteira",
     kind: "template_sale_done",

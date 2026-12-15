@@ -30,7 +30,7 @@ import { after } from "next/server";
 import { auth, signIn, signOut } from "@/auth";
 import type { SavedCard } from "@/components/checkout/ModernCheckoutForm";
 import { recordAttribution } from "@/lib/affiliate/attribution";
-import { triggerCommissionIfApplicable } from "@/lib/affiliate/commission";
+import { affiliateTrackingForInvoice } from "@/lib/affiliate/tracking";
 import { secureCookie } from "@/lib/auth/secure-cookie";
 import {
   CART_CHILD_PAYMENT_ERROR,
@@ -1257,9 +1257,6 @@ async function settleNonCardInvoice(
       contact,
       invoice,
       logPrefix,
-      onFulfilled: async () => {
-        await triggerCommissionIfApplicable(invoice as any).catch(() => {});
-      },
     });
 
     if (!fulfillment.ok) return false;
@@ -1301,7 +1298,6 @@ async function settleNonCardInvoice(
 
   // O agendador chama este fluxo sem contexto HTTP; renovação não usa after().
   if (invoice.type === "vps" && (invoice.metadata as any).isRenewal) {
-    await triggerCommissionIfApplicable(invoice as any).catch(() => {});
     await triggerPurchaseNotifications(
       invoice,
       user,
@@ -1319,7 +1315,6 @@ async function settleNonCardInvoice(
   }
 
   after(async () => {
-    await triggerCommissionIfApplicable(invoice as any).catch(() => {});
     await processInvoiceAfterPayment(invoice, user);
     if (!(invoice.metadata as any).isRenewal)
       await handleVpsNonCardPaid(invoice, user, method);
@@ -1479,9 +1474,6 @@ async function settleCartInvoice(
           contact: contact!,
           invoice: child,
           logPrefix,
-          onFulfilled: async () => {
-            await triggerCommissionIfApplicable(child as any).catch(() => {});
-          },
         });
         if (fulfillment.ok) delivered.push(child.id);
         else failed.push(child.id);
@@ -1494,7 +1486,6 @@ async function settleCartInvoice(
         .update(pgInvoice)
         .set({ status: "paid", updatedAt: new Date() })
         .where(eq(pgInvoice.id, child.id));
-      await triggerCommissionIfApplicable(child as any).catch(() => {});
       await createVpsSubscriptionIfNeeded(
         child,
         user,
@@ -1882,6 +1873,7 @@ export async function initiateCheckoutPix(
       mobile_phone: billing.phoneNumber.replace(/\D/g, ""),
       name: `${billing.firstName} ${billing.lastName}`.trim(),
       price: invoice.amount,
+      tracking: await affiliateTrackingForInvoice(invoice),
     });
 
     const paymentId = pixRes.paymentId ?? pixRes.id ?? "";
@@ -2855,6 +2847,7 @@ export async function completeCheckout(
         name: `${values.firstName} ${values.lastName}`.trim(),
         price: chargeAmount,
         token: cardToken,
+        tracking: await affiliateTrackingForInvoice(invoice),
       });
       console.log("[SIMPAY] ✓ Pagamento do carrinho registrado:", {
         paymentId: simpayResult.paymentId,
@@ -2927,6 +2920,7 @@ export async function completeCheckout(
         name: `${values.firstName} ${values.lastName}`.trim(),
         price: chargeAmount,
         token: cardToken,
+        tracking: await affiliateTrackingForInvoice(invoice),
       });
       console.log("[SIMPAY] ✓ Pagamento registrado na Simpay:", {
         paymentId: simpayResult.paymentId,
@@ -2978,7 +2972,6 @@ export async function completeCheckout(
       contact,
       invoice,
       onFulfilled: async () => {
-        await triggerCommissionIfApplicable(invoice as any).catch(() => {});
         after(async () => {
           await sendWelcomePasswordEmailIfGuest(invoice, user as any);
         });
@@ -3019,6 +3012,7 @@ export async function completeCheckout(
       name: `${values.firstName} ${values.lastName}`.trim(),
       price: chargeAmount,
       token: cardToken,
+      tracking: await affiliateTrackingForInvoice(invoice),
     });
     console.log("[SIMPAY] ✓ Assinatura registrada na Simpay:", {
       paymentId: result.paymentId,
@@ -3044,7 +3038,6 @@ export async function completeCheckout(
     .update(pgInvoice)
     .set({ status: "paid" })
     .where(eq(pgInvoice.id, invoiceId));
-  await triggerCommissionIfApplicable(invoice as any).catch(() => {});
   await createVpsSubscriptionIfNeeded(invoice as Invoice, user, {
     cardToken,
     paymentMethod: "credit_card",
@@ -3328,6 +3321,7 @@ export async function completeCheckoutWithSavedCard(
         name: `${values.firstName} ${values.lastName}`.trim(),
         price: savedChargeAmount,
         token: cardToken,
+        tracking: await affiliateTrackingForInvoice(invoice),
       });
       console.log(
         "[SIMPAY] ✓ Pagamento do carrinho registrado (cartão salvo):",
@@ -3405,6 +3399,7 @@ export async function completeCheckoutWithSavedCard(
         name: `${values.firstName} ${values.lastName}`.trim(),
         price: savedChargeAmount,
         token: cardToken,
+        tracking: await affiliateTrackingForInvoice(invoice),
       });
       console.log("[SIMPAY] ✓ Pagamento registrado na Simpay:", {
         paymentId: domResult.paymentId,
@@ -3455,9 +3450,6 @@ export async function completeCheckoutWithSavedCard(
       contact,
       invoice,
       logPrefix: "[NAMECHEAP/CARTÃO SALVO]",
-      onFulfilled: async () => {
-        await triggerCommissionIfApplicable(invoice as any).catch(() => {});
-      },
     });
 
     if (!fulfillment.ok) {
@@ -3495,6 +3487,7 @@ export async function completeCheckoutWithSavedCard(
       name: `${values.firstName} ${values.lastName}`.trim(),
       price: savedChargeAmount,
       token: cardToken,
+      tracking: await affiliateTrackingForInvoice(invoice),
     });
     console.log("[SIMPAY] ✓ Assinatura registrada na Simpay (cartão salvo):", {
       paymentId: result.paymentId,
@@ -3521,7 +3514,6 @@ export async function completeCheckoutWithSavedCard(
     .update(pgInvoice)
     .set({ status: "paid" })
     .where(eq(pgInvoice.id, invoiceId));
-  await triggerCommissionIfApplicable(invoice as any).catch(() => {});
 
   await createVpsSubscriptionIfNeeded(invoice as Invoice, user, {
     cardToken,

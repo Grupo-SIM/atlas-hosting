@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -20,14 +20,13 @@ import {
 } from "@/components/ui/table";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import {
-  pgAffiliateCommission,
-  pgWalletEntry,
-  pgWithdrawalRequests,
-} from "@/lib/db/schema";
+import { pgWalletEntry, pgWithdrawalRequests } from "@/lib/db/schema";
 import { toBrl } from "@/lib/utils";
-import { getWalletBalance } from "@/lib/wallet/balance";
-import { SyncWithdrawalButton, WithdrawButton } from "./components/WalletActions";
+import { getWalletSnapshot } from "@/lib/wallet/balance";
+import {
+  SyncWithdrawalButton,
+  WithdrawButton,
+} from "./components/WalletActions";
 
 export const metadata: Metadata = {
   description: "Saldo, extrato e saques da sua carteira no Atlas",
@@ -55,19 +54,8 @@ export default async function WalletPage() {
   const minWithdrawal = Number(process.env.AFFILIATE_MIN_WITHDRAWAL) || 100;
   const fee = Number(process.env.AFFILIATE_WITHDRAWAL_FEE) || 2;
 
-  const [balance, commissions, entries, withdrawals] = await Promise.all([
-    getWalletBalance(user.id),
-    db
-      .select()
-      .from(pgAffiliateCommission)
-      .where(
-        and(
-          eq(pgAffiliateCommission.affiliateUserId, user.id),
-          ne(pgAffiliateCommission.status, "cancelled")
-        )
-      )
-      .orderBy(desc(pgAffiliateCommission.createdAt))
-      .limit(100),
+  const [balance, entries, withdrawals] = await Promise.all([
+    getWalletSnapshot(user.id),
     db
       .select()
       .from(pgWalletEntry)
@@ -83,13 +71,15 @@ export default async function WalletPage() {
   ]);
 
   const rows: StatementRow[] = [
-    ...commissions.map(item => ({
-      amount: item.commissionAmount,
-      date: item.createdAt,
-      description: "Comissão de afiliado",
-      id: `c-${item.id}`,
-      kind: "commission" as const,
-    })),
+    ...balance.commissionRows
+      .filter(item => item.state !== "REVERSED")
+      .map(item => ({
+        amount: item.amount,
+        date: new Date(item.createdAt),
+        description: "Comissão de afiliado",
+        id: `c-${item.transactionId}`,
+        kind: "commission" as const,
+      })),
     ...entries.map(item => ({
       amount: item.amountBrl,
       date: item.createdAt,
@@ -116,15 +106,24 @@ export default async function WalletPage() {
         <h1 className="font-bold text-3xl tracking-tight">Carteira</h1>
         <p className="mt-1 text-muted-foreground">
           Comissões de afiliado e vendas de exclusividade de templates caem
-          aqui. O saque é feito por PIX.
+          aqui. O saldo fica numa carteira SimIntPay no seu nome e CPF, e o
+          saque é feito por PIX.
         </p>
+        {!balance.reachable && (
+          <p className="mt-2 text-amber-600 text-sm">
+            Não foi possível consultar a carteira SimIntPay agora. Confirme que
+            seu CPF está nos dados de faturamento e tente novamente.
+          </p>
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Disponível para saque</CardDescription>
-            <CardTitle className="text-3xl">{toBrl(balance.available)}</CardTitle>
+            <CardTitle className="text-3xl">
+              {toBrl(balance.available)}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <WithdrawButton
@@ -190,13 +189,17 @@ export default async function WalletPage() {
                         <span className="flex items-center gap-1">
                           <Badge
                             variant={
-                              row.status === "rejected" ? "destructive" : "secondary"
+                              row.status === "rejected"
+                                ? "destructive"
+                                : "secondary"
                             }
                           >
                             {WITHDRAWAL_STATUS[row.status ?? ""] ?? row.status}
                           </Badge>
                           {row.status === "pending" && row.withdrawalId && (
-                            <SyncWithdrawalButton withdrawalId={row.withdrawalId} />
+                            <SyncWithdrawalButton
+                              withdrawalId={row.withdrawalId}
+                            />
                           )}
                         </span>
                       ) : (

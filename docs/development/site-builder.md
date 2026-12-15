@@ -647,7 +647,7 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    ligada, aparece o aviso de que são templates de demonstração, **clicar na imagem do cartão abre a edição do template (não cria um site e não vai para "Meus sites"; "Usar este template" some)** e cada cartão ganha **Editar template**, o selo **Editado** e
    **Descartar edições**; desligada, a galeria é a do cliente. O editor do template
    (`/criador-de-sites/templates/[templateId]`, `requireTemplateEditor`) abre o editor normal sem publicação, com a Atlas IA,
-   "Restaurar original" = template do código, uma **faixa fixa "MODO DEV"** (prop `banner` do `SiteEditor`) e, **toda vez que a
+   "Restaurar original" = template do código, uma **faixa fixa "MODO DEV"** (prop `banner` do `SiteEditor`; sempre aberta — tem uma linha só, recolher não ganhava espaço) e, **toda vez que a
    página abre**, um **modal de entrada** (`TemplateEditorClient`, estado nunca guardado) que só fecha em "Entendi, entrar no
    modo Dev" ou "Voltar à galeria".
 
@@ -681,6 +681,24 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    feita em cima do site de antes de uma junção (envio de imagem que terminou depois) é reconhecida por `madeBefore` e
    juntada de novo; a cópia do navegador guarda a base (`readDraftBase`) e "Recuperar" junta em vez de sobrescrever. Editor
    aberto antes desta regra (sem `rev`) grava como antes. Sites de clientes não passam `initialRev` (salvam como sempre).
+
+   **Posts de várias pessoas no mesmo site** (`model/posts-merge.ts`, sites de clientes com subcontas): o salvamento manda
+   `PostsSync` (`conhecidos` = posts de `savedRef`, `alterados`); o servidor só apaga post que estava em `conhecidos` e não veio,
+   e devolve em `mesclar` os posts dos outros. Ao receber `mesclar`, o editor troca `savedRef` **e `siteRef`** na hora (como
+   o `rebase`): o próximo salvamento da fila (`saveRun`: o automático seguido do "Salvar post" que publica, ou do Ctrl+S) roda
+   antes de o React redesenhar, e com o `siteRef` antigo o post novo de outra pessoa ia como "excluído por este editor" —
+   saía do site segundos depois de publicado (evento `mantido` seguido de `excluido` da mesma pessoa em `builder_post_events`,
+   oalertacapital.com, 15/12/2026) e voltava num salvamento seguinte como `criado`.
+   Segunda trava: o editor manda também `excluidos`, os posts que a **pessoa** excluiu (`deletedRef`, preenchido só por
+   `edit`, desfazer e refazer — `trackPosts`/`postIdsDiff` — e não pelas junções com os outros; o que voltou ao estado por
+   Descartar/Recuperar sai da lista). Com `excluidos`, `mergePosts` só apaga esses: post conhecido que não veio por outro
+   motivo fica no lugar em que estava no banco e volta ao editor em `mesclar` (que o põe de volta na posição de
+   `savedRef`). Editor sem `excluidos` (aberto antes do deploy) segue a regra antiga.
+
+   **Salvar e publicar por rotas de endereço fixo**: o editor de sites salva por `POST /api/site-builder/sites/[siteId]/save`
+   e publica por `POST /api/site-builder/sites/[siteId]/publish` (`republishSite`, corpo `{ password? }`), via
+   `postEditorJson`. Server action muda de id a cada deploy: o editor aberto antes de uma atualização recebia "Failed to
+   find Server Action" ao publicar e o post ficava salvo, mas fora do ar ("página não encontrada" no link).
 
    **Salvamento automático, retentativa e inatividade** (vale para sites e templates): o selo de salvamento da barra de cima
    é o `SaveControl` (`editor/SaveControl.tsx`): abre a chave **Salvar automaticamente** (padrão ligado; desligada fica em
@@ -721,8 +739,12 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    pessoa (como no Figma; sem página conhecida, abre a lista), e a setinha (ou o "+N") abre a lista; **Ir até** (`focus`) e **Seguir** (`follow`) usam o mesmo
    alvo: outra página ou aparelho → `onGo` (`goTo` + `setDevice`) uma vez e espera o canvas redesenhar; depois rola o
    canvas para o ponto ficar no centro (Ir até de uma vez, com o cursor dela se estiver na página; Seguir aos poucos a
-   cada quadro). Seguir para com `wheel`/`pointerdown`/`touchstart` no canvas, Esc, o X da faixa (`FollowBadge`, sticky
-   no topo do canvas) ou a pessoa saindo; enquanto segue, a borda do canvas fica na cor dela.
+   cada quadro). **Seguir acompanha o cursor** da pessoa enquanto ele está no site (página e aparelho que ela vê): o
+   cursor anda livre até `FOLLOW_ZONE` (15% da tela para cada lado do centro) e, passou disso, a minha tela rola junto
+   (`beyond`) — também com zoom, então dá para chegar perto e ir atrás dela. Cursor fora do site (nos painéis): o centro
+   da tela dela (`view`). No meio de um zoom meu (`.sbe-zooming`) não mexe. Seguir para com a roda sem Ctrl
+   (`wheel`), `pointerdown`, um dedo (`touchstart`) no canvas, Esc, o X da faixa (`FollowBadge`, sticky no topo do
+   canvas) ou a pessoa saindo — o zoom (Ctrl + roda, pinça) não para; enquanto segue, a borda do canvas fica na cor dela.
 
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,
@@ -1271,15 +1293,15 @@ para rodar no Node do container) → DNS A no Cloudflare → grava `builder_publ
 O scheduler verifica as assinaturas a cada 15 minutos: emite/cobra a renovação mensal, abre a carência configurada em caso de falha e substitui temporariamente o site por uma página de suspensão depois dela. Ao pagar, o site é republicado automaticamente. A senha SSH de uma VPS do usuário só existe na publicação sem cobrança; uma entrega pós-checkout usa a chave do Atlas e nunca persiste essa senha.
 
 Premissa: as VPS rodam **caddy-docker-proxy** com `/srv/www` visível ao container no mesmo caminho e o
-Caddyfile base em `/opt/caddy/Caddyfile.base`. Para cada site o script remoto (`lib/site-builder/caddy.ts`):
+arquivo de configuração do Caddy em `/opt/caddy/atlas.conf`. Para cada site o script remoto (`lib/site-builder/caddy.ts`):
 
-1. sob `flock`, confere que o domínio não está configurado no `Caddyfile.base` fora do Atlas (se estiver, aborta);
+1. sob `flock`, confere que o domínio não está configurado no `atlas.conf` fora do Atlas (se estiver, aborta);
 2. extrai os arquivos em `/srv/www/<dominio>.new-*` e troca `/srv/www/<dominio>`. No **deploy local** (`local: true`: o
    Atlas roda na própria VM dos sites) não há pacote: o Node grava os arquivos direto nessa release (`releaseDir`,
    `writeSiteFiles`, 32 de cada vez) e o script (`buildDeployScript` com `archive: null`) só confere e troca. Empacotar
    65 MB de um portal de ~280 páginas levava ~5 s, mais ~1 s para extrair; se o script falhar, a release é apagada;
-3. substitui (ou acrescenta) no `Caddyfile.base` o bloco do site, entre os marcadores
-   `# BEGIN atlas-site <dominio>` / `# END atlas-site <dominio>`, guardando backup em `Caddyfile.base.atlas-bak`.
+3. substitui (ou acrescenta) no `atlas.conf` o bloco do site, entre os marcadores
+   `# BEGIN atlas-site <dominio>` / `# END atlas-site <dominio>`, guardando backup em `atlas.conf.bak`.
    O arquivo é regravado no mesmo inode, então funciona mesmo montado no container.
 
 **Tempo da publicação.** Gerar o HTML desenha cada página com o mesmo objeto do site; o que depende só do site é
@@ -1307,7 +1329,7 @@ suspensão também são `no-cache`. Um site já publicado só recebe o bloco nov
 O HTTPS é automático (Let's Encrypt no primeiro acesso, depois do DNS propagar) — não há passo de certificado.
 **O script não recarrega o Caddy**: o caddy-docker-proxy relê o arquivo base no próximo ciclo de polling
 (`--polling-interval`, 30 s por padrão). Se as VPS usarem outro valor ou desligarem o polling, o site só aparece
-após um reload manual. Um bloco inválido no `Caddyfile.base` derruba todos os sites da VPS: por isso o bloco é
+após um reload manual. Um bloco inválido no `atlas.conf` derruba todos os sites da VPS: por isso o bloco é
 gerado só de domínio validado, com backup a cada deploy.
 
 Variáveis de ambiente (ver `lib/site-builder/config.ts`):
@@ -1319,6 +1341,7 @@ Variáveis de ambiente (ver `lib/site-builder/config.ts`):
 - `SITE_BUILDER_SSH_KEY_PATH` — chave privada do Atlas para acessar as VMs.
 - `SITE_BUILDER_DEPLOY_MODE=local` — o Atlas roda **na própria VM** dos sites: o script de deploy roda dentro do container (bash), sem SSH/chave. Exige montar `/opt/caddy:/opt/caddy` no container.
 - `SITE_BUILDER_WEB_ROOT` / `SITE_BUILDER_CADDY_ROOT` — pasta dos sites na VM e o mesmo caminho como o container do Caddy a enxerga (ex.: `/opt/caddy/sites` e `/config/caddy/sites`; padrão `/srv/www` nos dois).
+- `SITE_BUILDER_CADDYFILE` — arquivo do Caddy onde os blocos dos sites são gravados (padrão: `/opt/caddy/atlas.conf`). Caminho absoluto; vale para o Atlas e para os scripts remotos.
 
 Notas de segurança:
 
@@ -1333,7 +1356,7 @@ Notas de segurança:
 - As imagens e os 2 JSON Lottie do `seguidores-em-alta` ainda apontam para o WordPress original e para o LottieFiles (`plans/seguidoresemalta-imagens.md`): copiar para o storage.
 - As imagens do `marketing-raiz` (logo, capas e imagens dos 42 posts, carrossel, categorias, blogs) ainda apontam para o WordPress original; copiar para o storage (`plans/marketingraiz-imagens.md`). A captura de e-mail do funil não tem backend: informe a URL do formulário da ferramenta de e-mail marketing. O editor ainda não tem opção de página sem cabeçalho/rodapé (`bare`): só os templates a definem.
 - As imagens do `pagatg` (logo, ícones, fotos, fundos, `.avif` das taxas) ainda apontam para `pagatg.com/wp-content/uploads/2025/04`; copiar para o storage.
-- Despublicar (remover pasta em /srv/www e o bloco do Caddyfile.base).
+- Despublicar (remover pasta em /srv/www e o bloco do atlas.conf).
 - `fundacao-semente-viva`: fotos do Unsplash (placeholders), PIX e QR de exemplo (o editor avisa), CNPJ `00.000.000/0001-00` e contatos fictícios; formulário de contato sem backend (informe a URL no bloco); o mapa é um iframe do Google Maps pelo endereço.
 - As imagens do `sim-intermediacoes` (logo, fotos, 40 miniaturas de vídeo, logos e prints dos carrosséis) ainda apontam para o WordPress original (`simintermediacoes.com/wp-content/uploads`); copiar para o storage. O `fx` do template depende da ordem dos filhos de cada bloco (comentada em `blocks/sim*.tsx`).
 - As imagens do `outro-lado-internet` (fundos por tela, selos, 10 do carrossel) ainda apontam para o WordPress original (`lp.centraldomarketing.com/wp-content/uploads`): copiar para o storage. O painel branco da oferta continua desenhado no fundo `Limpa-5-scaled.jpg` e pode aparecer por trás do cartão em certas larguras; se incomodar, trocar por fundos sem o painel.

@@ -328,7 +328,7 @@ export default async function ProposalPage({
                 </div>
                 <span className="text-[12px] text-[color:var(--sbx-mute)] leading-[1.45]">
                   {seller
-                    ? "O valor cai na sua carteira do Atlas depois que o comprador pagar."
+                    ? "O valor cai na sua carteira SimIntPay depois que o comprador pagar."
                     : `Depois do aceite, você paga por PIX ou cartão em até ${PAYMENT_WINDOW_HOURS}h.`}
                 </span>
               </div>

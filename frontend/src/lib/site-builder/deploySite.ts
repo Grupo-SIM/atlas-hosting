@@ -31,7 +31,7 @@ export interface DeployTarget {
   user?: string;
   /**
    * O Atlas roda na própria VM que hospeda os sites: roda o script aqui mesmo (bash local), sem SSH.
-   * Exige `webRoot` e o `Caddyfile.base` montados no container com o mesmo caminho do servidor.
+   * Exige `webRoot` e o `atlas.conf` montados no container com o mesmo caminho do servidor.
    */
   local?: boolean;
   /** Pasta dos sites no servidor e como o Caddy a enxerga (ver `caddy.ts`). */

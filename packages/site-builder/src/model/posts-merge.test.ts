@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Post, Site } from "./index.js";
-import { mergePosts, postsSync } from "./posts-merge.js";
+import { mergePosts, postIdsDiff, postsSync } from "./posts-merge.js";
 
 const post = (id: string, title = id, extra: Partial<Post> = {}): Post =>
   ({ id, slug: id, title, ...extra }) as Post;
@@ -72,5 +72,78 @@ describe("mergePosts", () => {
     const agora = [{ ...velho, title: "mexi" }];
     const r = mergePosts([novo], agora, postsSync(site([velho]), site(agora)));
     expect(r.posts[0].title).toBe("v2");
+  });
+});
+
+describe("exclusão explícita (excluidos)", () => {
+  test("post conhecido que não veio e a pessoa não excluiu fica no lugar e volta ao editor", () => {
+    // O caso do oalertacapital (15/12): o salvo já tinha o post da outra pessoa, o estado mandado não.
+    const salvo = [post("outro"), post("a"), post("b")];
+    const enviado = [post("a", "A editado"), post("b")];
+    const sync = postsSync(site(salvo), site(enviado), new Set());
+    expect(sync.excluidos).toEqual([]);
+    const r = mergePosts(salvo, enviado, sync);
+    expect(r.posts.map(p => p.id)).toEqual(["outro", "a", "b"]);
+    expect(r.posts[1].title).toBe("A editado");
+    expect(r.deles.map(p => p.id)).toEqual(["outro"]);
+  });
+
+  test("mantido volta na posição em que estava no banco", () => {
+    const salvo = [post("a"), post("meio"), post("b")];
+    const enviado = [post("a"), post("b")];
+    const r = mergePosts(
+      salvo,
+      enviado,
+      postsSync(site(salvo), site(enviado), new Set())
+    );
+    expect(r.posts.map(p => p.id)).toEqual(["a", "meio", "b"]);
+  });
+
+  test("exclusão feita pela pessoa continua valendo", () => {
+    const salvo = [post("a"), post("b")];
+    const agora = [post("a")];
+    const sync = postsSync(site(salvo), site(agora), new Set(["b"]));
+    expect(sync.excluidos).toEqual(["b"]);
+    const r = mergePosts(salvo, agora, sync);
+    expect(r.posts.map(p => p.id)).toEqual(["a"]);
+    expect(r.deles).toEqual([]);
+  });
+
+  test("só sai o que está nos excluídos, mesmo com outros ausentes", () => {
+    const salvo = [post("x"), post("a"), post("b")];
+    const agora = [post("a")];
+    const r = mergePosts(
+      salvo,
+      agora,
+      postsSync(site(salvo), site(agora), new Set(["b"]))
+    );
+    expect(r.posts.map(p => p.id)).toEqual(["x", "a"]);
+  });
+
+  test("excluído e criado de novo no editor não vai como exclusão", () => {
+    const salvo = [post("a")];
+    const agora = [post("a")];
+    expect(
+      postsSync(site(salvo), site(agora), new Set(["a"])).excluidos
+    ).toEqual([]);
+  });
+
+  test("sem a lista (editor antigo), vale a regra de antes", () => {
+    const salvo = [post("a"), post("b")];
+    const agora = [post("a")];
+    const sync = postsSync(site(salvo), site(agora));
+    expect(sync.excluidos).toBeUndefined();
+    expect(mergePosts(salvo, agora, sync).posts.map(p => p.id)).toEqual(["a"]);
+  });
+
+  test("postIdsDiff: o que saiu e o que entrou", () => {
+    expect(
+      postIdsDiff(site([post("a"), post("b")]), site([post("b"), post("c")]))
+    ).toEqual({ added: ["c"], removed: ["a"] });
+    const mesmo = site([post("a")]);
+    expect(postIdsDiff(mesmo, { ...mesmo } as Site)).toEqual({
+      added: [],
+      removed: [],
+    });
   });
 });

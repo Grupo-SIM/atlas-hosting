@@ -54,7 +54,11 @@ import {
 } from "../model/device.js";
 import type { Block, PostSource, Site } from "../model/index.js";
 import { dropPlace, movePlace, type Place } from "../model/place.js";
-import { type PostsSync, postsSync } from "../model/posts-merge.js";
+import {
+  type PostsSync,
+  postIdsDiff,
+  postsSync,
+} from "../model/posts-merge.js";
 import { onlyPostsChanged } from "../model/posts-only.js";
 import {
   changedPaths,
@@ -1346,6 +1350,13 @@ const floatingButton = (
     ? block.querySelector<HTMLElement>(":scope > :not(style)")
     : null;
 
+/** Registra as exclusões (e as voltas, ao desfazer) de uma mudança feita pela pessoa: edição, desfazer, refazer. */
+function trackPosts(deleted: Set<string>, before: Site, after: Site) {
+  const { added, removed } = postIdsDiff(before, after);
+  for (const id of removed) deleted.add(id);
+  for (const id of added) deleted.delete(id);
+}
+
 export function SiteEditor({
   access,
   postsOnly = false,
@@ -1407,6 +1418,11 @@ export function SiteEditor({
       }
     : undefined;
   const savedRef = useRef(initialSite);
+  /**
+   * Posts que a pessoa excluiu neste editor (excluir, desfazer a criação) e ainda não foram salvos. Só eles vão como
+   * `excluidos` no salvamento: um post que sumiu do estado por qualquer outro motivo não é apagado no servidor.
+   */
+  const deletedRef = useRef(new Set<string>());
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
   // Versão do servidor de `savedRef` (com `initialRev`): os dois mudam sempre juntos.
@@ -1887,6 +1903,7 @@ export function SiteEditor({
         lastEdit.current.key === meta.key &&
         (meta.key.startsWith("ai:") || now - lastEdit.current.at < 1000);
       lastEdit.current = { at: now, key: meta.key ?? "" };
+      trackPosts(deletedRef.current, h.present, n);
       return {
         future: [],
         past: merge ? h.past : [...h.past.slice(-99), h.present],
@@ -1929,6 +1946,7 @@ export function SiteEditor({
       if (!prev) return h;
       const present = catchUp(prev);
       if (!present) return { ...h, past: [] };
+      trackPosts(deletedRef.current, h.present, present);
       return {
         future: [h.present, ...h.future],
         past: h.past.slice(0, -1),
@@ -1943,6 +1961,7 @@ export function SiteEditor({
       if (!next) return h;
       const present = catchUp(next);
       if (!present) return { ...h, future: [] };
+      trackPosts(deletedRef.current, h.present, present);
       return { future: rest, past: [...h.past, h.present], present };
     });
   }, [catchUp]);
@@ -1992,12 +2011,14 @@ export function SiteEditor({
       const current = siteRef.current;
       if (current === savedRef.current) return true;
       setSaveState("saving");
+      // Excluído e depois trazido de volta por um caminho que não é edição (Descartar, Recuperar): não é exclusão.
+      const ids = new Set(current.posts.map(p => p.id));
+      for (const id of deletedRef.current)
+        if (ids.has(id)) deletedRef.current.delete(id);
+      const base = savedRef.current;
+      const sync = postsSync(base, current, deletedRef.current);
       try {
-        const result = await onSaveRef.current(
-          current,
-          postsSync(savedRef.current, current),
-          revRef.current
-        );
+        const result = await onSaveRef.current(current, sync, revRef.current);
         // Outra pessoa salvou antes: junta com o dela e salva de novo (nada foi gravado).
         if (!result.ok && result.conflito && tries < 5) {
           if (rebase(result.conflito.site, result.conflito.rev))
@@ -2005,6 +2026,8 @@ export function SiteEditor({
           continue;
         }
         if (result.ok && result.rev !== undefined) revRef.current = result.rev;
+        if (result.ok)
+          for (const id of sync.excluidos ?? []) deletedRef.current.delete(id);
         if (result.ok) {
           const extra = result.mesclar;
           const removidos = new Set(extra?.removidos ?? []);
@@ -2016,38 +2039,62 @@ export function SiteEditor({
           ) {
             const deles = new Map(extra.posts.map(p => [p.id, p]));
             const enviados = new Map(current.posts.map(p => [p.id, p]));
+            // Post que este editor já conhecia e o servidor manteve (não estava nos excluídos): volta ao lugar dele.
+            const ordem = new Map(base.posts.map((p, i) => [p.id, i]));
             // `s` é `current` ou o que o usuário editou durante o salvamento: post que ele mexeu nesse meio fica como está.
             const junta = (s: Site): Site => {
               const cats = new Set(s.categories.map(c => c.id));
               const tem = new Set(s.posts.map(p => p.id));
               const intocado = (id: string, p: unknown) =>
                 !enviados.has(id) || enviados.get(id) === p;
+              const fora = extra.posts.filter(
+                p => !tem.has(p.id) && !enviados.has(p.id)
+              );
+              const posts = [
+                ...fora.filter(p => !ordem.has(p.id)),
+                ...s.posts.flatMap(p => {
+                  if (!intocado(p.id, p)) return [p];
+                  if (removidos.has(p.id)) return [];
+                  return [deles.get(p.id) ?? p];
+                }),
+              ];
+              for (const p of fora) {
+                const at = ordem.get(p.id);
+                if (at === undefined) continue;
+                const depois = posts.findIndex(
+                  q => (ordem.get(q.id) ?? -1) > at
+                );
+                posts.splice(depois < 0 ? posts.length : depois, 0, p);
+              }
               return {
                 ...s,
                 categories: [
                   ...s.categories,
                   ...extra.categories.filter(c => !cats.has(c.id)),
                 ],
-                posts: [
-                  ...extra.posts.filter(
-                    p => !tem.has(p.id) && !enviados.has(p.id)
-                  ),
-                  ...s.posts.flatMap(p => {
-                    if (!intocado(p.id, p)) return [p];
-                    if (removidos.has(p.id)) return [];
-                    return [deles.get(p.id) ?? p];
-                  }),
-                ],
+                posts,
               };
             };
             // O banco já tem `current` mesclado com os posts dos outros; edição feita no meio continua pendente.
-            savedRef.current = junta(current);
+            const merged = junta(current);
+            savedRef.current = merged;
+            // O `siteRef` muda já, não no próximo render (como no `rebase`): o salvamento seguinte da fila (o do
+            // "Salvar post" que publica, logo atrás do automático) roda antes de o React redesenhar. Com o `siteRef`
+            // antigo, sem os posts dos outros que já estão em `savedRef`, ele os mandava como excluídos por este
+            // editor — o post novo de outra pessoa sumia do site segundos depois de ir ao ar.
+            const live = siteRef.current;
+            const nextLive = live === current ? merged : junta(live);
+            siteRef.current = nextLive;
             // Desfazer e refazer também: um estado antigo sem os posts dos outros, salvo de novo, viraria exclusão.
             setHistory(h => ({
               future: h.future.map(junta),
               past: h.past.map(junta),
               present:
-                h.present === current ? savedRef.current : junta(h.present),
+                h.present === current
+                  ? merged
+                  : h.present === live
+                    ? nextLive
+                    : junta(h.present),
             }));
             const novos = extra.posts.filter(p => !enviados.has(p.id)).length;
             flash(

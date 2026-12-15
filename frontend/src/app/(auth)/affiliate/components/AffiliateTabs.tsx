@@ -50,9 +50,8 @@ import { WithdrawalModal } from "./WithdrawalModal";
 
 export interface CommissionRow {
   id: string;
-  grossAmount: number;
   commissionAmount: number;
-  commissionRate: number;
+  description: string;
   status: string;
   createdAt: Date;
 }
@@ -600,9 +599,8 @@ export function AffiliateTabs({
                     <SelectContent>
                       <SelectItem value="all">Todos</SelectItem>
                       <SelectItem value="pending">Pendente</SelectItem>
-                      <SelectItem value="approved">Aprovado</SelectItem>
-                      <SelectItem value="withdrawn">Saque efetuado</SelectItem>
-                      <SelectItem value="rejected">Rejeitado</SelectItem>
+                      <SelectItem value="available">Disponível</SelectItem>
+                      <SelectItem value="cancelled">Cancelada</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -621,7 +619,7 @@ export function AffiliateTabs({
                     <TableHeader>
                       <TableRow>
                         <TableHead>Data</TableHead>
-                        <TableHead>Valor da compra</TableHead>
+                        <TableHead>Venda</TableHead>
                         <TableHead>Sua comissão</TableHead>
                         <TableHead>Status</TableHead>
                       </TableRow>
@@ -634,7 +632,7 @@ export function AffiliateTabs({
                               locale: ptBR,
                             })}
                           </TableCell>
-                          <TableCell>{toBrl(c.grossAmount)}</TableCell>
+                          <TableCell>{c.description}</TableCell>
                           <TableCell className="font-medium text-green-600">
                             {toBrl(c.commissionAmount)}
                           </TableCell>

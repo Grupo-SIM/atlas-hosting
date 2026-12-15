@@ -1,79 +1,81 @@
-import { and, eq, inArray, ne, sum } from "drizzle-orm";
+import { eq, sum } from "drizzle-orm";
 import { db } from "@/lib/db";
-import {
-  pgAffiliateCommission,
-  pgWalletEntry,
-  pgWithdrawalRequests,
-} from "@/lib/db/schema";
-import { round2, walletAvailable } from "@/lib/template-exclusivity/rules";
+import { pgUser, pgWalletEntry } from "@/lib/db/schema";
+import simpayApi, {
+  type SimpayAffiliateReceipt,
+} from "@/lib/server/apis/simpay";
+import { round2 } from "@/lib/template-exclusivity/rules";
 
 export interface WalletBalance {
   available: number;
   pendingWithdrawals: number;
-  /** Comissões de afiliado não canceladas (já sacadas ou não). */
+  /** Comissões de afiliado creditadas ou em liberação na carteira Simpay. */
   commissions: number;
-  /** Vendas de exclusividade e outros créditos da carteira. */
+  /** Vendas de exclusividade repassadas à carteira Simpay (registro do Atlas). */
   sales: number;
+  /** `false` quando a Simpay não respondeu ou a pessoa não tem CPF cadastrado. */
+  reachable: boolean;
+}
+
+export type WalletCommission = SimpayAffiliateReceipt;
+
+export interface WalletSnapshot extends WalletBalance {
+  commissionRows: WalletCommission[];
 }
 
 /**
- * Saldo da carteira do Atlas: comissões de afiliado + créditos de
- * `wallet_entries` (vendas de exclusividade) − saques pendentes ou aprovados.
- *
- * Funciona como razão: não depende de marcar comissões como `withdrawn`, então
- * a sobra de uma comissão sacada pela metade continua no saldo.
+ * Carteira da pessoa: fica na Simpay, numa conta com o nome e o CPF dela. O
+ * Atlas não guarda saldo — só lê e exibe (comissões de afiliado e vendas de
+ * exclusividade são creditadas direto lá).
  *
  * Não confere sessão: quem chama garante que `userId` é do usuário logado.
+ * Nunca lança: Simpay fora do ar devolve zeros com `reachable: false`.
  */
-export async function getWalletBalance(userId: string): Promise<WalletBalance> {
-  const [[commissionRow], [entryRow], [outRow], [pendingRow]] =
-    await Promise.all([
-      db
-        .select({ total: sum(pgAffiliateCommission.commissionAmount) })
-        .from(pgAffiliateCommission)
-        .where(
-          and(
-            eq(pgAffiliateCommission.affiliateUserId, userId),
-            ne(pgAffiliateCommission.status, "cancelled")
-          )
-        ),
+export async function getWalletSnapshot(
+  userId: string
+): Promise<WalletSnapshot> {
+  const empty: WalletSnapshot = {
+    available: 0,
+    commissionRows: [],
+    commissions: 0,
+    pendingWithdrawals: 0,
+    reachable: false,
+    sales: 0,
+  };
+
+  const user = await db.query.pgUser.findFirst({
+    columns: { billingDocument: true, email: true },
+    where: eq(pgUser.id, userId),
+  });
+  const cpf = user?.billingDocument?.replace(/\D/g, "") ?? "";
+  if (!user || cpf.length !== 11) return empty;
+
+  try {
+    const owner = { cpf, email: user.email };
+    const [summary, receipts, [salesRow]] = await Promise.all([
+      simpayApi.getSummary(owner),
+      simpayApi.getAffiliateReceipts(owner),
       db
         .select({ total: sum(pgWalletEntry.amountBrl) })
         .from(pgWalletEntry)
         .where(eq(pgWalletEntry.userId, userId)),
-      db
-        .select({ total: sum(pgWithdrawalRequests.amount) })
-        .from(pgWithdrawalRequests)
-        .where(
-          and(
-            eq(pgWithdrawalRequests.userId, userId),
-            inArray(pgWithdrawalRequests.status, ["pending", "approved"])
-          )
-        ),
-      db
-        .select({ total: sum(pgWithdrawalRequests.amount) })
-        .from(pgWithdrawalRequests)
-        .where(
-          and(
-            eq(pgWithdrawalRequests.userId, userId),
-            eq(pgWithdrawalRequests.status, "pending")
-          )
-        ),
     ]);
 
-  const commissions = Number(commissionRow?.total ?? 0);
-  const sales = Number(entryRow?.total ?? 0);
-  const pendingWithdrawals = Number(pendingRow?.total ?? 0);
+    return {
+      available: round2(summary.availableBalance),
+      commissionRows: receipts.items,
+      commissions: round2(receipts.summary.credited + receipts.summary.locked),
+      pendingWithdrawals: round2(summary.pendingWithdraws),
+      reachable: true,
+      sales: round2(Number(salesRow?.total ?? 0)),
+    };
+  } catch (err) {
+    console.error(`[WALLET] Simpay indisponível para ${userId}:`, err);
+    return empty;
+  }
+}
 
-  return {
-    available: walletAvailable({
-      commissions,
-      entries: sales,
-      pendingWithdrawals,
-      withdrawals: Number(outRow?.total ?? 0),
-    }),
-    commissions: round2(commissions),
-    pendingWithdrawals: round2(pendingWithdrawals),
-    sales: round2(sales),
-  };
+export async function getWalletBalance(userId: string): Promise<WalletBalance> {
+  const { commissionRows: _rows, ...balance } = await getWalletSnapshot(userId);
+  return balance;
 }
