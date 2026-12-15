@@ -259,11 +259,12 @@ outro (o site foi publicado de novo com outro CSS). O log "HTML estático gerado
 agora em paralelo) e `msHtml`.
 
 **Divulgar** (`editor/PostShareBar.tsx`): com o canvas num post, a barra abaixo do zoom copia a matéria no formato do
-WhatsApp (`*título*`, primeiro parágrafo, link — `postShareText` em `blocks/post-share.ts`), o link, a capa (vira PNG
+WhatsApp (`*título*`, subtítulo, link — `postShareText` em `blocks/post-share.ts`; o padrão das redações, sem o
+primeiro parágrafo; post sem o campo Subtítulo usa a primeira linha do texto se ela for `### `), o link, a capa (vira PNG
 num canvas para o `ClipboardItem`; se o navegador recusar ou o CORS barrar, mostra "Abrir a capa") e abre
 `wa.me/?text=`. Avisa post em rascunho, site sem domínio e alterações não publicadas (`log` do editor; "Revisar e
-publicar" abre o `ReviewDialog`). O primeiro parágrafo (`postLead`) vem dos blocos "Post" e "Texto", pulando
-subtítulos e mídias; sem texto, o resumo.
+publicar" abre o `ReviewDialog`). O primeiro parágrafo (`postLead`, usado no resumo da prévia do link) vem dos
+blocos "Post" e "Texto", pulando subtítulos e mídias; sem texto, o resumo.
 
 **Prévia do link** (Open Graph): `shareTags` em `static/exportStatic.tsx` põe `og:*`/`twitter:card` em toda página.
 Post: título, `postSummary` (resumo ou primeiro parágrafo), `postShareImage` (capa sem o `#sbf`, ou miniatura do

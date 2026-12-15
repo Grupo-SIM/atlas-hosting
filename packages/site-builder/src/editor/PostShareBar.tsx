@@ -36,7 +36,7 @@ async function pngOf(src: string): Promise<Blob> {
 
 /**
  * Barra "Divulgar" na página de um post (canvas do editor): copia a matéria no formato do WhatsApp (título em
- * negrito, primeiro parágrafo e link), o link, a capa, ou abre o WhatsApp com o texto. Avisa quando há alterações
+ * negrito, subtítulo e link), o link, a capa, ou abre o WhatsApp com o texto. Avisa quando há alterações
  * não publicadas — o link só mostra o post (ou o que mudou nele) depois de "Revisar e publicar". Publicando, mostra a
  * porcentagem e segura o link (copiar, WhatsApp) até terminar: um post novo daria "página não encontrada" antes.
  */
@@ -105,13 +105,13 @@ export function PostShareBar({
           void copyText(
             text,
             url
-              ? "Matéria copiada (título, primeiro parágrafo e link)."
-              : "Matéria copiada (título e primeiro parágrafo; o link entra quando o site tiver domínio)."
+              ? "Matéria copiada (título, subtítulo e link)."
+              : "Matéria copiada (título e subtítulo; o link entra quando o site tiver domínio)."
           )
         }
         title={
           wait ||
-          "Copia o título em negrito, o primeiro parágrafo e o link, no formato do WhatsApp"
+          "Copia o título em negrito, o subtítulo e o link, no formato do WhatsApp"
         }
         type="button"
       >

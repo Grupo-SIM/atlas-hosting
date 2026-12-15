@@ -82,16 +82,33 @@ export function postShareImage(
 }
 
 /**
- * Matéria pronta para o WhatsApp: o título em negrito, o subtítulo (se o post tem), o primeiro parágrafo e o link. O
- * `*` do negrito não pode aparecer dentro do título (o WhatsApp fecharia o negrito ali).
+ * Subtítulo de um post sem o campo "Subtítulo": a primeira linha do texto, se for um subtítulo (`### `, o botão
+ * Subtítulo da barra — como nos posts de antes do campo). `""` sem ele.
+ */
+function bodySubtitle(post: Pick<Post, "blocks">): string {
+  for (const text of bodyTexts(post.blocks ?? [])) {
+    for (const line of text.split(/\n/)) {
+      const raw = line.trim();
+      if (!raw || MEDIA_LINE.test(raw)) continue;
+      return /^###\s/.test(raw) ? plainText(raw) : "";
+    }
+  }
+  return "";
+}
+
+/**
+ * Matéria pronta para divulgar (WhatsApp): o título em negrito, o subtítulo (o do campo ou, sem ele, o do começo do
+ * texto) e o link — o padrão das redações; o primeiro parágrafo não vai (todo mundo apagava). O `*` do negrito não
+ * pode aparecer dentro do título (o WhatsApp fecharia o negrito ali).
  */
 export function postShareText(
-  post: Pick<Post, "blocks" | "excerpt" | "subtitle" | "title">,
+  post: Pick<Post, "blocks" | "subtitle" | "title">,
   url: string
 ): string {
   const title = post.title.replace(/\*/g, "").replace(/\s+/g, " ").trim();
-  const subtitle = (post.subtitle ?? "").replace(/\s+/g, " ").trim();
-  return [title ? `*${title}*` : "", subtitle, postLead(post), url.trim()]
+  const subtitle =
+    (post.subtitle ?? "").replace(/\s+/g, " ").trim() || bodySubtitle(post);
+  return [title ? `*${title}*` : "", subtitle, url.trim()]
     .filter(Boolean)
     .join("\n\n");
 }

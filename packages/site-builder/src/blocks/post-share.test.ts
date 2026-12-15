@@ -69,13 +69,21 @@ describe("divulgação do post", () => {
     expect(s.length).toBeLessThan(long.length);
   });
 
-  test("matéria no formato do WhatsApp", () => {
+  test("matéria no formato do WhatsApp: título, subtítulo e link (sem o primeiro parágrafo)", () => {
     const p = post({
       blocks: [block("text", { text: "Primeiro parágrafo.\nSegundo." })],
       title: "Chuva *forte* em SP",
     });
     expect(postShareText(p, "https://site.com.br/chuva-forte/")).toBe(
-      "*Chuva forte em SP*\n\nPrimeiro parágrafo.\n\nhttps://site.com.br/chuva-forte/"
+      "*Chuva forte em SP*\n\nhttps://site.com.br/chuva-forte/"
+    );
+    expect(
+      postShareText(
+        { ...p, subtitle: "Alerta  vale até domingo" },
+        "https://site.com.br/chuva-forte/"
+      )
+    ).toBe(
+      "*Chuva forte em SP*\n\nAlerta vale até domingo\n\nhttps://site.com.br/chuva-forte/"
     );
     expect(postShareText(post({ title: "Só título" }), "")).toBe("*Só título*");
     expect(whatsappShareUrl("*A* b\n\nhttps://x.com/?a=1&b=2")).toBe(
@@ -103,5 +111,29 @@ describe("divulgação do post", () => {
     expect(
       postShareImage(post({ blocks: [block("image", { src: "abcdefghijk" })] }))
     ).toBeNull();
+  });
+
+  test("post sem o campo Subtítulo: usa o subtítulo do começo do texto (###)", () => {
+    const comSub = post({
+      blocks: [
+        block("postItem", {
+          description:
+            "![foto](https://x.com/a.jpg)\n### Moeda **acumula** alta\nO dólar fechou em alta.",
+        }),
+      ],
+      title: "Dólar sobe",
+    });
+    expect(postShareText(comSub, "https://s.com/d/")).toBe(
+      "*Dólar sobe*\n\nMoeda acumula alta\n\nhttps://s.com/d/"
+    );
+    // Subtítulo no meio do texto não é o do post; o campo vale mais que o texto.
+    const meio = post({
+      blocks: [block("text", { text: "Abertura.\n### Seção" })],
+      title: "T",
+    });
+    expect(postShareText(meio, "")).toBe("*T*");
+    expect(postShareText({ ...comSub, subtitle: "Do campo" }, "")).toBe(
+      "*Dólar sobe*\n\nDo campo"
+    );
   });
 });

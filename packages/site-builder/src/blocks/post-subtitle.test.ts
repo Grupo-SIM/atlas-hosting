@@ -175,7 +175,7 @@ describe("subtítulo do post (embaixo do título)", () => {
     );
     const saved = after.posts.find(p => p.id === post.id) as Post;
     expect(postShareText(saved, "https://site.test/x/")).toBe(
-      `*${TITLE}*\n\n${SUB}\n\nO dólar comercial encerrou a sexta-feira cotado a R$ 5,75.\n\nhttps://site.test/x/`
+      `*${TITLE}*\n\n${SUB}\n\nhttps://site.test/x/`
     );
     expect(postShareText(post, "https://site.test/x/")).not.toContain(SUB);
   });
