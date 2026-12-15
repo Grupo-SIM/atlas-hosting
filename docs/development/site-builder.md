@@ -739,8 +739,12 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    pessoa (como no Figma; sem página conhecida, abre a lista), e a setinha (ou o "+N") abre a lista; **Ir até** (`focus`) e **Seguir** (`follow`) usam o mesmo
    alvo: outra página ou aparelho → `onGo` (`goTo` + `setDevice`) uma vez e espera o canvas redesenhar; depois rola o
    canvas para o ponto ficar no centro (Ir até de uma vez, com o cursor dela se estiver na página; Seguir aos poucos a
-   cada quadro). Seguir para com `wheel`/`pointerdown`/`touchstart` no canvas, Esc, o X da faixa (`FollowBadge`, sticky
-   no topo do canvas) ou a pessoa saindo; enquanto segue, a borda do canvas fica na cor dela.
+   cada quadro). **Seguir acompanha o cursor** da pessoa enquanto ele está no site (página e aparelho que ela vê): o
+   cursor anda livre até `FOLLOW_ZONE` (15% da tela para cada lado do centro) e, passou disso, a minha tela rola junto
+   (`beyond`) — também com zoom, então dá para chegar perto e ir atrás dela. Cursor fora do site (nos painéis): o centro
+   da tela dela (`view`). No meio de um zoom meu (`.sbe-zooming`) não mexe. Seguir para com a roda sem Ctrl
+   (`wheel`), `pointerdown`, um dedo (`touchstart`) no canvas, Esc, o X da faixa (`FollowBadge`, sticky no topo do
+   canvas) ou a pessoa saindo — o zoom (Ctrl + roda, pinça) não para; enquanto segue, a borda do canvas fica na cor dela.
 
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,

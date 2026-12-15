@@ -25,6 +25,15 @@ export const CLAP_TOUCH_PX = 26;
 /** Precisam se afastar mais que isto antes de bater de novo. */
 const CLAP_APART_PX = 70;
 const CLAP_COOLDOWN_MS = 2500;
+/**
+ * Seguindo: o cursor da pessoa pode andar até esta fração da tela a partir do centro (para cada lado) sem mexer a minha;
+ * passou disso, a minha tela anda junto. Assim ela acompanha o cursor sem tremer a cada movimento pequeno.
+ */
+export const FOLLOW_ZONE = 0.15;
+
+/** Quanto `d` passa da folga `zone` (para os dois lados); 0 dentro dela. */
+export const beyond = (d: number, zone: number) =>
+  d > zone ? d - zone : d < -zone ? d + zone : 0;
 
 interface Live {
   /** Bloco do último ponto (para não procurar no DOM a cada quadro). */
@@ -416,23 +425,30 @@ export function LiveCursors({
     };
   }, [focus]);
 
-  // Seguindo: mexer na tela (rolar, clicar, zoom) ou Esc para de seguir, como no Figma.
+  // Seguindo: rolar a tela, clicar ou Esc para de seguir, como no Figma. O zoom (Ctrl + roda, pinça) não para: dá para
+  // chegar perto do cursor da pessoa e continuar acompanhando.
   useEffect(() => {
     if (!follow) return;
     asked.current = "";
     const canvas = canvasRef.current;
     const stop = () => calls.current.onFollowEnd?.();
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) stop();
+    };
+    const touch = (e: TouchEvent) => {
+      if (e.touches.length < 2) stop();
+    };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") stop();
     };
-    canvas?.addEventListener("wheel", stop, { passive: true });
+    canvas?.addEventListener("wheel", wheel, { passive: true });
     canvas?.addEventListener("pointerdown", stop);
-    canvas?.addEventListener("touchstart", stop, { passive: true });
+    canvas?.addEventListener("touchstart", touch, { passive: true });
     window.addEventListener("keydown", key);
     return () => {
-      canvas?.removeEventListener("wheel", stop);
+      canvas?.removeEventListener("wheel", wheel);
       canvas?.removeEventListener("pointerdown", stop);
-      canvas?.removeEventListener("touchstart", stop);
+      canvas?.removeEventListener("touchstart", touch);
       window.removeEventListener("keydown", key);
     };
   }, [follow, canvasRef]);
@@ -464,10 +480,12 @@ export function LiveCursors({
       const now = performance.now();
       // Leva o centro da tela da pessoa (ou o cursor dela) para o centro da minha. Outra página ou aparelho: abre o
       // dela primeiro (uma vez) e espera o canvas redesenhar. `jump`: de uma vez (Ir até); senão, acompanhando.
+      // `zone`: folga em volta do centro (fração da tela) em que o ponto pode andar sem mexer a minha tela.
       const aim = (
         to: PresenceCursor,
         anchor: Pick<Live, "anchor" | "cursor">,
-        jump: boolean
+        jump: boolean,
+        zone = 0
       ): boolean => {
         if (to.p !== p || to.d !== d) {
           const want = `${to.p}|${to.d}`;
@@ -479,8 +497,8 @@ export function LiveCursors({
         }
         const at = locate(frame, fr, z, anchor, p, d);
         if (!at) return false;
-        const dx = at.x - (cr.left + cr.width / 2);
-        const dy = at.y - (cr.top + cr.height / 2);
+        const dx = beyond(at.x - (cr.left + cr.width / 2), cr.width * zone);
+        const dy = beyond(at.y - (cr.top + cr.height / 2), cr.height * zone);
         if (jump)
           canvas.scrollTo({
             behavior: "smooth",
@@ -496,7 +514,19 @@ export function LiveCursors({
       const followed = followRef.current
         ? peers.current.get(followRef.current)
         : undefined;
-      if (followed?.view) {
+      // Seguindo: o cursor da pessoa, enquanto ele está no site (na página e no aparelho que ela vê) — a minha tela anda
+      // com ele, também com zoom. Cursor fora do site (nos painéis): o centro da tela dela. No meio de um zoom meu, espera
+      // (o zoom já está mexendo na rolagem).
+      const cur = followed?.cursor;
+      const seen = followed?.view?.c;
+      if (
+        followed &&
+        cur &&
+        (!seen || (cur.p === seen.p && cur.d === seen.d))
+      ) {
+        if (!canvas.closest(".sbe-zooming"))
+          aim(cur, followed, false, FOLLOW_ZONE);
+      } else if (followed?.view) {
         const target = { anchor: followed.viewAnchor, cursor: followed.view.c };
         aim(followed.view.c, target, false);
         followed.viewAnchor = target.anchor;
