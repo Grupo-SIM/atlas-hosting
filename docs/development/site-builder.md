@@ -647,7 +647,7 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    ligada, aparece o aviso de que são templates de demonstração, **clicar na imagem do cartão abre a edição do template (não cria um site e não vai para "Meus sites"; "Usar este template" some)** e cada cartão ganha **Editar template**, o selo **Editado** e
    **Descartar edições**; desligada, a galeria é a do cliente. O editor do template
    (`/criador-de-sites/templates/[templateId]`, `requireTemplateEditor`) abre o editor normal sem publicação, com a Atlas IA,
-   "Restaurar original" = template do código, uma **faixa fixa "MODO DEV"** (prop `banner` do `SiteEditor`) e, **toda vez que a
+   "Restaurar original" = template do código, uma **faixa fixa "MODO DEV"** (prop `banner` do `SiteEditor`; sempre aberta — tem uma linha só, recolher não ganhava espaço) e, **toda vez que a
    página abre**, um **modal de entrada** (`TemplateEditorClient`, estado nunca guardado) que só fecha em "Entendi, entrar no
    modo Dev" ou "Voltar à galeria".
 

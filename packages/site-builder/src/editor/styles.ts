@@ -650,10 +650,7 @@ export const editorCss = `
 .sbe-devstatus{flex-shrink:0;font-weight:600}
 .sbe-devactions{display:flex;align-items:center;gap:6px;flex-shrink:0;max-width:100%;overflow-x:auto}
 .sbe-devactions .sbe-btn,.sbe-devactions .sbe-lime{padding:3px 10px;font-size:12px;line-height:1.4}
-.sbe-devtoggle,.sbe-devchip{display:inline-flex;align-items:center;gap:2px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:6px;padding:3px}
-.sbe-devtoggle:hover,.sbe-devchip:hover{background:#f6e2c4}
 .sbe-banner:has(.sbe-devbar){padding:5px 14px}
-.sbe-banner:has(.sbe-devbar[data-collapsed]){padding:3px 14px}
 .sbe-devactions button:disabled{opacity:.45;cursor:not-allowed}
 .sbe-leftfoot{flex:none;padding:10px;border-top:1px solid var(--line2);background:var(--panel)}
 .sbe-leftfoot{display:grid;grid-template-columns:1fr 1fr;gap:8px}

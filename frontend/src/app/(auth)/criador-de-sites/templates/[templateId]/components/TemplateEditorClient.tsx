@@ -7,7 +7,7 @@ import {
   SiteEditor,
 } from "@repo/site-builder/editor";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -42,9 +42,6 @@ import {
   publishTemplateDraft,
   type TemplateDraftSave,
 } from "../../../template-actions";
-
-/** Guarda se a faixa do modo Dev está recolhida. */
-const DEVBAR_KEY = "atlas:devbar-collapsed";
 
 /**
  * Editor do template (modo Dev). Tudo o que se edita vai para um **rascunho** (salvo sozinho, ou pelo botão Salvar com o
@@ -93,23 +90,6 @@ export default function TemplateEditorClient({
   const [hasPublished, setHasPublished] = useState(initialPublished);
   const [confirm, setConfirm] = useState<"discard" | "publish" | null>(null);
   const [pending, startTransition] = useTransition();
-  // Faixa do modo Dev recolhida (só "</> MODO DEV"): a escolha fica guardada neste navegador.
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => {
-    try {
-      setCollapsed(localStorage.getItem(DEVBAR_KEY) === "1");
-    } catch {
-      // sem armazenamento (janela privada): começa aberta.
-    }
-  }, []);
-  const toggleBar = (next: boolean) => {
-    setCollapsed(next);
-    try {
-      localStorage.setItem(DEVBAR_KEY, next ? "1" : "0");
-    } catch {
-      // sem armazenamento: vale só nesta visita.
-    }
-  };
 
   const publish = () =>
     startTransition(async () => {
@@ -171,97 +151,60 @@ export default function TemplateEditorClient({
       <SiteEditor
         ai={aiConfig}
         banner={
-          collapsed ? (
-            <div className="sbe-devbar" data-collapsed="">
+          <div className="sbe-devbar">
+            <div className="sbe-devtext" title={about}>
+              <code>{"</>"}</code>
+              <b>MODO DEV</b>
+              <span className="sbe-devname">“{templateName}”</span>
+              <span className="sbe-devstatus" title={statusFull}>
+                {status}
+              </span>
+            </div>
+            <div className="sbe-devactions">
+              <a
+                className="sbe-btn"
+                href={`/criador-de-sites/preview/${templateId}`}
+                onClick={e => {
+                  if (!unsaved) return;
+                  // Salva antes: a prévia mostra o rascunho do servidor. A aba abre já (no clique), senão o
+                  // navegador a bloqueia como pop-up; o endereço vai depois de salvar.
+                  e.preventDefault();
+                  const tab = window.open("", "_blank");
+                  void saveFirst().then(ok => {
+                    if (!tab) return;
+                    if (!ok) {
+                      tab.close();
+                      toast.error("Não foi possível salvar antes da prévia.");
+                      return;
+                    }
+                    tab.opener = null;
+                    tab.location.href = `/criador-de-sites/preview/${templateId}`;
+                  });
+                }}
+                rel="noreferrer"
+                target="_blank"
+                title="Abre a prévia do rascunho em outra aba"
+              >
+                Pré-visualizar rascunho
+              </a>
               <button
-                aria-expanded={false}
-                className="sbe-devchip"
-                onClick={() => toggleBar(false)}
-                title={`Modo Dev · ${statusFull}. Clique para abrir a faixa.`}
+                className="sbe-lime"
+                disabled={!(hasDraft || unsaved) || pending}
+                onClick={() => setConfirm("publish")}
                 type="button"
               >
-                <code>{"</>"}</code>
-                <b>MODO DEV</b>
+                Publicar no template
+              </button>
+              <button
+                className="sbe-btn"
+                disabled={!hasDraft || pending}
+                onClick={() => setConfirm("discard")}
+                type="button"
+              >
+                Descartar rascunho
               </button>
             </div>
-          ) : (
-            <div className="sbe-devbar">
-              <div className="sbe-devtext" title={about}>
-                <code>{"</>"}</code>
-                <b>MODO DEV</b>
-                <span className="sbe-devname">“{templateName}”</span>
-                <span className="sbe-devstatus" title={statusFull}>
-                  {status}
-                </span>
-              </div>
-              <div className="sbe-devactions">
-                <a
-                  className="sbe-btn"
-                  href={`/criador-de-sites/preview/${templateId}`}
-                  onClick={e => {
-                    if (!unsaved) return;
-                    // Salva antes: a prévia mostra o rascunho do servidor. A aba abre já (no clique), senão o
-                    // navegador a bloqueia como pop-up; o endereço vai depois de salvar.
-                    e.preventDefault();
-                    const tab = window.open("", "_blank");
-                    void saveFirst().then(ok => {
-                      if (!tab) return;
-                      if (!ok) {
-                        tab.close();
-                        toast.error("Não foi possível salvar antes da prévia.");
-                        return;
-                      }
-                      tab.opener = null;
-                      tab.location.href = `/criador-de-sites/preview/${templateId}`;
-                    });
-                  }}
-                  rel="noreferrer"
-                  target="_blank"
-                  title="Abre a prévia do rascunho em outra aba"
-                >
-                  Pré-visualizar rascunho
-                </a>
-                <button
-                  className="sbe-lime"
-                  disabled={!(hasDraft || unsaved) || pending}
-                  onClick={() => setConfirm("publish")}
-                  type="button"
-                >
-                  Publicar no template
-                </button>
-                <button
-                  className="sbe-btn"
-                  disabled={!hasDraft || pending}
-                  onClick={() => setConfirm("discard")}
-                  type="button"
-                >
-                  Descartar rascunho
-                </button>
-                <button
-                  aria-expanded
-                  aria-label="Recolher a faixa do modo Dev"
-                  className="sbe-devtoggle"
-                  onClick={() => toggleBar(true)}
-                  title="Recolher (fica só </> MODO DEV)"
-                  type="button"
-                >
-                  <svg
-                    aria-hidden="true"
-                    fill="none"
-                    height="14"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    viewBox="0 0 24 24"
-                    width="14"
-                  >
-                    <path d="m18 15-6-6-6 6" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          )
+          </div>
         }
         basePath={`/criador-de-sites/templates/${templateId}`}
         controlRef={editor}
