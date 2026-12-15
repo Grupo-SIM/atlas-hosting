@@ -2041,13 +2041,25 @@ export function SiteEditor({
               };
             };
             // O banco já tem `current` mesclado com os posts dos outros; edição feita no meio continua pendente.
-            savedRef.current = junta(current);
+            const merged = junta(current);
+            savedRef.current = merged;
+            // O `siteRef` muda já, não no próximo render (como no `rebase`): o salvamento seguinte da fila (o do
+            // "Salvar post" que publica, logo atrás do automático) roda antes de o React redesenhar. Com o `siteRef`
+            // antigo, sem os posts dos outros que já estão em `savedRef`, ele os mandava como excluídos por este
+            // editor — o post novo de outra pessoa sumia do site segundos depois de ir ao ar.
+            const live = siteRef.current;
+            const nextLive = live === current ? merged : junta(live);
+            siteRef.current = nextLive;
             // Desfazer e refazer também: um estado antigo sem os posts dos outros, salvo de novo, viraria exclusão.
             setHistory(h => ({
               future: h.future.map(junta),
               past: h.past.map(junta),
               present:
-                h.present === current ? savedRef.current : junta(h.present),
+                h.present === current
+                  ? merged
+                  : h.present === live
+                    ? nextLive
+                    : junta(h.present),
             }));
             const novos = extra.posts.filter(p => !enviados.has(p.id)).length;
             flash(

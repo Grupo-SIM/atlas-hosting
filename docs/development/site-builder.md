@@ -682,6 +682,14 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    juntada de novo; a cópia do navegador guarda a base (`readDraftBase`) e "Recuperar" junta em vez de sobrescrever. Editor
    aberto antes desta regra (sem `rev`) grava como antes. Sites de clientes não passam `initialRev` (salvam como sempre).
 
+   **Posts de várias pessoas no mesmo site** (`model/posts-merge.ts`, sites de clientes com subcontas): o salvamento manda
+   `PostsSync` (`conhecidos` = posts de `savedRef`, `alterados`); o servidor só apaga post que estava em `conhecidos` e não veio,
+   e devolve em `mesclar` os posts dos outros. Ao receber `mesclar`, o editor troca `savedRef` **e `siteRef`** na hora (como
+   o `rebase`): o próximo salvamento da fila (`saveRun`: o automático seguido do "Salvar post" que publica, ou do Ctrl+S) roda
+   antes de o React redesenhar, e com o `siteRef` antigo o post novo de outra pessoa ia como "excluído por este editor" —
+   saía do site segundos depois de publicado (evento `mantido` seguido de `excluido` da mesma pessoa em `builder_post_events`,
+   oalertacapital.com, 15/12/2026) e voltava num salvamento seguinte como `criado`.
+
    **Salvamento automático, retentativa e inatividade** (vale para sites e templates): o selo de salvamento da barra de cima
    é o `SaveControl` (`editor/SaveControl.tsx`): abre a chave **Salvar automaticamente** (padrão ligado; desligada fica em
    `localStorage["sbe-autosave"] = "off"`, por navegador). Desligada, o efeito de autosave não roda, aparece o botão
