@@ -1,122 +1,113 @@
 /**
- * Todas as imagens do template passam por aqui: é o único lugar para trocar placeholders por
- * imagens reais (ou pelas do WordPress original, se forem aprovadas — ver
- * `plans/centraldomarketing-imagens.md`). Nada de URL de imagem solta nos outros arquivos.
+ * Imagens do template: as do centraldomarketing.com, baixadas do WordPress em 2026-12-14 e servidas pelo Atlas
+ * (`frontend/public/central-marketing/`, WebP com as proporções originais). Nada aponta para o WordPress, que vai sair
+ * do ar. O nome do arquivo segue o do original: `<ano>-<mês>-<nome>.webp`.
  */
-export const unsplash = (id: string, w = 1600) =>
-  `https://images.unsplash.com/photo-${id}?w=${w}&q=80&auto=format&fit=crop`;
+export const MEDIA_BASE = "https://atlashosting.com.br/central-marketing/";
 
-/** Fotos genéricas (marketing, tecnologia, escritório). Todas verificadas (HTTP 200). */
-export const POOL_IDS = [
-  "1460925895917-afdab827c52f",
-  "1551288049-bebda4e38f71",
-  "1432888498266-38ffec3eaf0a",
-  "1519389950473-47ba0277781c",
-  "1553877522-43269d4ea984",
-  "1556761175-5973dc0f32e7",
-  "1498050108023-c5249f4df085",
-  "1504868584819-f8e8b4b6d7e3",
-  "1522071820081-009f0129c71c",
-  "1556155092-490a1ba16284",
-  "1611162617213-7d7a39e9b1d7",
-  "1486406146926-c627a92ad1ab",
-  "1454165804606-c3d57bc86b40",
-  "1488590528505-98d2b5aba04b",
-  "1531403009284-440f080d1e12",
-] as const;
-
-/** i-ésima foto do conjunto (circula), para capas e imagens de posts. */
-export const pool = (i: number, w = 1600) =>
-  unsplash(POOL_IDS[Math.abs(i) % POOL_IDS.length], w);
-
-/** Rostos para depoimentos e avatares. */
-export const AVATARS = [
-  "1494790108377-be9c29b29330",
-  "1507003211169-0a1dd7228f2d",
-  "1500648767791-00dcc994a43e",
-  "1517048676732-d65bc937f952",
-].map(id => unsplash(id, 200));
-
-/**
- * SVG para `data:` URI, sem `;utf8`: em fundo CSS a URL passa por `cssUrl`, que recusa `;` (com ele
- * a textura dos selos virava `none`).
- */
-const svgData = (svg: string) => encodeURIComponent(svg);
-
-/**
- * Textura escura com estilhaços verdes desfocados em camadas (placeholder gerado, sem foto), no
- * espírito da imagem do original: fundo dos selos e dos cartões de categoria com imagem.
- * Cada estilhaço: [x, y, tamanho, giro em graus, opacidade, camada de desfoque 0–2].
- */
-const SHARDS: [number, number, number, number, number, 0 | 1 | 2][] = [
-  [40, 40, 70, 20, 0.55, 2],
-  [130, 210, 90, 200, 0.5, 2],
-  [330, 60, 80, 130, 0.45, 2],
-  [370, 250, 75, 300, 0.5, 2],
-  [210, 30, 40, 250, 0.6, 1],
-  [70, 150, 35, 80, 0.55, 1],
-  [270, 170, 45, 330, 0.6, 1],
-  [180, 270, 30, 40, 0.5, 1],
-  [390, 150, 35, 170, 0.5, 1],
-  [110, 90, 18, 300, 0.85, 0],
-  [250, 110, 14, 60, 0.8, 0],
-  [310, 230, 16, 190, 0.85, 0],
-  [20, 250, 15, 110, 0.75, 0],
-  [160, 150, 12, 10, 0.7, 0],
-  [360, 120, 12, 240, 0.7, 0],
-];
-
-const texture = () => {
-  const blur = ["", " filter='url(#m)'", " filter='url(#b)'"];
-  const shard = ([x, y, r, rot, op, layer]: (typeof SHARDS)[number]) =>
-    `<polygon points='0,${-r} ${r * 0.45},${r * 0.6} ${-r * 0.3},${r * 0.35}' transform='translate(${x} ${y}) rotate(${rot})' fill='#11e44f' fill-opacity='${op}'${blur[layer]}/>`;
-  return `data:image/svg+xml,${svgData(
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300' preserveAspectRatio='xMidYMid slice'><defs><filter id='b' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='9'/></filter><filter id='m' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='3'/></filter></defs><rect width='400' height='300' fill='#030604'/>${SHARDS.map(shard).join("")}</svg>`
-  )}`;
-};
+/** Endereço público de um arquivo de `frontend/public/central-marketing/`. */
+export const media = (file: string) => `${MEDIA_BASE}${file}`;
 
 export const IMG = {
-  /** Fundo do banner de título (Blogs, Categorias, Termos, Post). */
-  banner: unsplash("1550751827-4bd374c3f58b", 2000),
-  /** Banner de chamada (newsletter). */
-  ctaBanner: unsplash("1563986768609-322da13575f3", 2000),
-  /** Seção "Curiosidades". */
-  curiosities: unsplash("1519389950473-47ba0277781c", 1200),
-  /** Fundo do hero (painel com os assuntos). */
-  heroPanel: unsplash("1498050108023-c5249f4df085", 2000),
-  /** Seção "Mais pesquisados". */
-  mostSearched: unsplash("1553877522-43269d4ea984", 1200),
-  /** Imagem lateral dos posts. */
-  sidebar: unsplash("1559136555-9303baea8ebd", 800),
-  /** Seção "Em destaque". */
-  spotlight: unsplash("1486406146926-c627a92ad1ab", 1200),
-  /** Fundo decorativo dos cartões (textura). */
-  texture: texture(),
+  /** Fundo dos banners de título (Blogs, Categorias e posts): cidade verde com chuva. */
+  banner: media("2025-04-illustration-rain-futuristic-city-23-2151406593.webp"),
+  /** Banner de chamada da home (pessoa com óculos de RV em neon azul). */
+  ctaBanner: media(
+    "2025-04-pessoa-usando-oculos-vr-de-alta-tecnologia-enquanto-esta-cercada-por-cores-de-neon.webp"
+  ),
+  /** Seção "Curiosidades" (avaliação no notebook). */
+  curiosities: media("2025-04-template-16-1.webp"),
+  favicon: media("2025-04-logo-central-150x150.webp"),
+  /** Fundo do painel do hero (nômade digital em preto e branco). */
+  heroPanel: media(
+    "2025-04-retrato-em-preto-e-branco-de-nomades-digitais-23-2151254043.webp"
+  ),
+  /** Banner de título dos Termos de Uso e da Política de Privacidade. */
+  legalBanner: media("2025-04-orig-16-result-11zon.webp"),
+  /** Logo quadrada (página de links). */
+  logoSquare: media("2025-04-logo-central-300x300.webp"),
+  /** Logo com o nome (cabeçalho e rodapé), 600×150. */
+  logoWide: media("2025-04-central-do-marketing-logo-oficial.webp"),
+  /** Seção "Mais Pesquisados" (escritório à noite). */
+  mostSearched: media("2025-04-template-9.webp"),
+  /** Banner da lateral dos posts (SEO Pack). */
+  sidebar: media("2025-04-img-seo-pack.webp"),
+  /** Seção "Em Destaque" (carro em preto e branco). */
+  spotlight: media(
+    "2025-04-photo-1519245659620-e859806a8d3b-scaled-e1743641786359.webp"
+  ),
+  /** Textura escura com estilhaços verdes: fundo dos selos e dos cartões de categoria. */
+  texture: media("2025-04-06-result.webp"),
 } as const;
 
-/** Logo do site (placeholder SVG com a inicial, editável no cabeçalho/rodapé). */
-export const logoPlaceholder = (letter: string, fill = "#11e44f") =>
-  `data:image/svg+xml,${svgData(
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='${fill}'/><text x='32' y='45' font-family='Arial,Helvetica,sans-serif' font-size='40' font-weight='700' text-anchor='middle' fill='#121212'>${letter}</text></svg>`
-  )}`;
+/** Fotos dos 4 rostos ao lado do "+10M" do hero. */
+export const HERO_AVATARS = [
+  "2025-04-social-1.webp",
+  "2025-04-social-2.webp",
+  "2025-04-social-2-1.webp",
+  "2025-04-social-3.webp",
+].map(media);
 
-/** Símbolos simples (brancos, 40×40) para os logos de exemplo. */
-const MARKS = [
-  "<circle cx='20' cy='20' r='17' fill='none' stroke='#fcfcfc' stroke-width='5'/>",
-  "<rect x='4' y='4' width='32' height='32' rx='9' fill='#fcfcfc'/><path d='M13 27V13l14 14V13' fill='none' stroke='#121212' stroke-width='4' stroke-linejoin='round'/>",
-  "<path d='M20 3 37 33H3z' fill='#fcfcfc'/>",
-  "<path d='M20 2 36 11v18L20 38 4 29V11z' fill='none' stroke='#fcfcfc' stroke-width='4'/>",
-  "<path d='M4 20a16 16 0 0 1 32 0h-9a7 7 0 0 0-14 0z M4 24h32a16 16 0 0 1-32 0z' fill='#fcfcfc'/>",
-  "<rect x='2' y='14' width='16' height='16' rx='3' fill='#fcfcfc'/><rect x='16' y='4' width='22' height='22' rx='5' fill='none' stroke='#fcfcfc' stroke-width='4'/>",
-];
+/** Fotos dos 3 depoimentos ("Curiosidades"). */
+export const TESTIMONIAL_AVATARS = [
+  "2025-04-1.webp",
+  "2025-04-2.webp",
+  "2025-04-3.webp",
+].map(media);
 
-/**
- * Logo de exemplo (símbolo + nome, branco) para o carrossel de logos: troque por logos reais no
- * editor. A largura acompanha o nome para o logo ficar centralizado no espaço.
- */
-export const wordmark = (text: string, i = 0) => {
-  const w = Math.round(58 + text.length * 15);
-  return `data:image/svg+xml,${svgData(
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} 40'>${MARKS[i % MARKS.length]}<text x='52' y='29' font-family='Arial,Helvetica,sans-serif' font-size='26' font-weight='700' fill='#fcfcfc'>${text}</text></svg>`
-  )}`;
+/** Logos do carrossel, na ordem do original. */
+export const CAROUSEL_LOGOS = [
+  ["2025-04-logo-carousel-site-2.webp", "Fraternity"],
+  ["2025-04-logo-carousel-site-4.webp", "Seguidores em Alta"],
+  ["2025-04-logo-carousel-site-8.webp", "Frendz"],
+  ["2025-04-logo-spy-hacker-carousel.webp", "007 Spy Hacker"],
+  ["2025-06-logo-carousel-site-15.webp", "Área Flix"],
+  ["2025-04-marketing-raiz-branco-logo.webp", "Marketing Raiz"],
+  ["2025-04-sim-int-branco-logo.webp", "SIM Intermediações"],
+  ["2025-04-marketplace-central-branco-logo.webp", "Marketplace Central"],
+  ["2025-04-logo-carousel-site-12.webp", "SimPass"],
+  ["2025-04-logo-carousel-site-14.webp", "Atlashost"],
+].map(([file, alt]) => ({ alt, src: media(file) }));
+
+/** Fotos verticais dos cartões de produto (vitrine "Produtos"). */
+export const PRODUCT_IMAGES = {
+  academia: media("2026-06-barbeiro-em-local-de-trabalho-202606092346.webp"),
+  comunicacao: media("2025-04-comunicacao-900x1600-1.webp"),
+  gatilhos: media("2025-04-gatilhos-mentais-900x1600-1.webp"),
+  instafan: media("2025-04-insta-fan-fortune-900x1600-1.webp"),
+  outroLado: media("2025-04-selfies-6.webp"),
+  vsl: media("2025-04-vsl-milionaria-900x1600-1.webp"),
+} as const;
+
+/** Imagens dos 5 blogs parceiros (página Blogs). */
+export const BLOG_IMAGES = {
+  marketingRaiz: media("2025-04-marketingraizblog.webp"),
+  renovada: media("2025-04-renovadablog.webp"),
+  seguidores: media("2025-04-seguidoresemaltablog.webp"),
+  spyHacker: media("2025-04-007spyhackerblog.webp"),
+  zyrion: media("2025-05-zyrion-logo.webp"),
+} as const;
+
+/** Foto quadrada de cada categoria (página Categorias), por slug. */
+export const CATEGORY_IMAGES: Record<string, string> = {
+  afiliados: media("2025-04-image-fx-12.webp"),
+  branding: media(
+    "2025-04-flux-dev-a-modern-and-sophisticated-branding-scene-in-a-dark-a-2.webp"
+  ),
+  copy: media("2025-04-image-fx-1.webp"),
+  crm: media("2025-04-image-fx-15.webp"),
+  design: media("2025-04-image-fx-18.webp"),
+  "edicao-de-videos": media("2025-04-image-fx-6.webp"),
+  "email-marketing": media("2025-04-image-fx-19.webp"),
+  "funil-de-vendas": media("2025-04-image-fx-4.webp"),
+  "gestao-de-trafego": media("2025-04-image-fx-2.webp"),
+  "inbound-marketing": media("2025-04-image-fx-14.webp"),
+  "monetizacao-vendas": media("2025-04-image-fx-3.webp"),
+  neuromarketing: media("2025-04-image-fx-16.webp"),
+  produtividade: media(
+    "2025-04-flux-dev-a-futuristic-and-conceptual-digital-illustration-repr-3.webp"
+  ),
+  "redes-sociais": media("2025-04-image-fx-9.webp"),
+  seo: media("2025-04-seo-central-do-marketing.webp"),
+  sites: media("2025-04-image-fx-10.webp"),
 };

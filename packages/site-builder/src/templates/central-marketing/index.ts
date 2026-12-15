@@ -1,9 +1,21 @@
 import type { Block, Page, Site, SiteTemplate } from "../../model/index.js";
 import { BRAND } from "./brand.js";
-import { AVATARS, IMG, logoPlaceholder, pool, wordmark } from "./images.js";
-import { type LegalBrand, privacidade, termos } from "./legal.js";
-import { categorySeeds, posts } from "./posts.js";
+import {
+  BLOG_IMAGES,
+  CAROUSEL_LOGOS,
+  CATEGORY_IMAGES,
+  HERO_AVATARS,
+  IMG,
+  PRODUCT_IMAGES,
+  TESTIMONIAL_AVATARS,
+} from "./images.js";
+import { LEGAL, type LegalItem } from "./legal.js";
+import { categories, posts } from "./posts.js";
 
+/**
+ * Template do centraldomarketing.com (WordPress + Elementor do Breno, migrado para o Criador de Sites): textos, links,
+ * imagens, categorias e os 44 posts são os do original (levantamento de 2026-12-14); layout e efeitos medidos de lá.
+ */
 let seq = 0;
 const block = (
   type: string,
@@ -12,29 +24,19 @@ const block = (
   fx?: Block["fx"]
 ): Block => ({ children, fx, id: `ct-${seq++}`, props, type });
 
-/** Mesmo bloco, com âncora para links `#nome` (ex.: o "Saber Mais" da home). */
+/** Mesmo bloco, com âncora para links `#nome` (ex.: o "Saber mais" da home). */
 const anchored = (anchor: string, b: Block): Block => ({ ...b, anchor });
 
-const LEGAL_BRAND: LegalBrand = {
-  domain: "seudominio.com",
-  email: BRAND.email,
-  name: BRAND.name,
-};
-
-const LOGO = logoPlaceholder(
-  BRAND.name.slice(0, 1).toUpperCase(),
-  BRAND.accent
-);
-
+/** Redes do rodapé, na ordem do original ("Video" = Kwai). */
 const SOCIALS = [
-  "Instagram",
-  "YouTube",
-  "X",
-  "Facebook",
-  "Threads",
-  "TikTok",
-  "Video",
-].map(label => ({ label, url: "#" }));
+  ["Instagram", "https://www.instagram.com/centraldomarketingbr/"],
+  ["YouTube", BRAND.youtubeUrl],
+  ["X", "https://x.com/centraldomktbr"],
+  ["Facebook", "https://www.facebook.com/centraldomarketingbr/"],
+  ["Threads", "https://www.threads.com/@centraldomarketingbr"],
+  ["TikTok", "https://www.tiktok.com/@centraldomarketingbr"],
+  ["Video", "https://www.kwai.com/@centraldomarketing"],
+].map(([label, url]) => ({ label, url }));
 
 const page = (
   slug: string,
@@ -56,23 +58,21 @@ const stagger = (
   enter: "fadeIn" | "fadeInUp" | "fadeInRight" = "fadeInUp"
 ) => ({ each: true, enter, stagger: step });
 
-type LegalItems = ReturnType<typeof termos>;
-
-const legalBlocks = (items: LegalItems): Block[] =>
+const legalBlocks = (items: LegalItem[]): Block[] =>
   items.map(([kind, text]) =>
-    kind === "h"
-      ? block("heading", { align: "left", level: "h2", subtitle: "", text })
-      : block("text", { text: kind === "li" ? `• ${text}` : text })
+    kind === "t"
+      ? block("text", { text })
+      : block("heading", { align: "left", level: kind, subtitle: "", text })
   );
 
-const legalPage = (slug: string, title: string, items: LegalItems) =>
+const legalPage = (slug: string, title: string, items: LegalItem[]) =>
   page(
     slug,
     title,
     [
       block(
         "ctBanner",
-        { image: IMG.banner, mode: "title", title },
+        { image: IMG.legalBanner, mode: "title", title },
         undefined,
         { "1.1.1": { enter: "fadeInUp" } }
       ),
@@ -81,136 +81,149 @@ const legalPage = (slug: string, title: string, items: LegalItems) =>
     { prose: true }
   );
 
-/**
- * Vídeos recomendados: episódios públicos do canal do Sebrae SP sobre vendas e marketing para pequenos
- * negócios (incorporação liberada, conferida pelo oEmbed do YouTube). Troque pelos seus no editor.
- */
+/** Os 9 vídeos recomendados da home (canal da Central do Marketing), na ordem do original. */
 const VIDEOS = [
-  "zIXuzf9h7M4",
-  "4F4-jFOigYI",
-  "8TpBEVsdE08",
-  "4hlYY11mVy0",
-  "VGR7ugzcess",
-  "Ek4opf4RTkY",
-  "RXVf14EKbqU",
-  "c3vZBmSrALI",
-  "OJaf-oLVZgs",
+  "2z39bEyVSoI",
+  "PoJp--Et920",
+  "m4K0quoikDs",
+  "HZ80xlo9HxQ",
+  "f4SyJXW-UI0",
+  "nY26-6JnH1c",
+  "7awz3nqzMtM",
+  "aRn1sz_6PXQ",
+  "SbR-9RpPGhY",
 ].map(id => ({
   title: "",
   youtubeId: `https://www.youtube.com/watch?v=${id}`,
 }));
 
-/** Ordem dos cartões na página /categorias/. */
-const CATEGORY_ORDER = [
-  "estrategia",
-  "conteudo",
-  "anuncios",
-  "busca-organica",
-  "midias-sociais",
-  "email",
-  "dados",
-  "marca",
-  "vendas-online",
-  "video",
-  "sites",
-  "ferramentas",
+/** Ordem dos cartões na página /categorias/ (a do original) e o nome mostrado quando difere do da categoria. */
+const CATEGORY_CARDS: [slug: string, label: string][] = [
+  ["copy", ""],
+  ["gestao-de-trafego", ""],
+  ["monetizacao-vendas", ""],
+  ["funil-de-vendas", ""],
+  ["design", ""],
+  ["edicao-de-videos", ""],
+  ["email-marketing", "E-mail Marketing"],
+  ["redes-sociais", ""],
+  ["sites", ""],
+  ["seo", ""],
+  ["afiliados", ""],
+  ["inbound-marketing", ""],
+  ["crm", ""],
+  ["produtividade", ""],
+  ["branding", ""],
+  ["neuromarketing", ""],
 ];
 
-/** Os 9 temas em destaque na home (ícone, título e chamada de cada cartão). */
+/** Os 9 nichos em destaque na home (ícone, título e chamada de cada cartão). */
 const HOME_CATEGORIES = [
   {
-    icon: "chart",
-    slug: "estrategia",
-    text: "Metas claras, prioridades e um plano que cabe na rotina de quem faz tudo sozinho.",
-    title: "Estratégia",
+    icon: "keyboard",
+    slug: "copy",
+    text: "Como usar palavras que vendem e criam conexões reais com o público-alvo.",
+    title: "Copywriting",
   },
   {
-    icon: "book",
-    slug: "conteudo",
-    text: "Pautas, calendário e formatos para publicar com constância sem se esgotar.",
-    title: "Marketing de Conteúdo",
+    icon: "chatMoney",
+    slug: "monetizacao-vendas",
+    text: "Entenda como transformar audiência em lucro com táticas simples, escaláveis e reais.",
+    title: "Monetização & Vendas",
   },
   {
-    icon: "coins",
-    slug: "anuncios",
-    text: "Quanto investir, o que testar e como ler os números antes de aumentar a verba.",
-    title: "Anúncios Pagos",
+    icon: "objects",
+    slug: "gestao-de-trafego",
+    text: "Aprenda do zero ao avançado como ganhar dinheiro com anuncios online.",
+    title: "Gestão de Tráfego",
   },
   {
     icon: "news",
-    slug: "busca-organica",
-    text: "Seja encontrado no Google por quem já está procurando o que você vende.",
-    title: "SEO e Busca",
-  },
-  {
-    icon: "phone",
-    slug: "midias-sociais",
-    text: "Presença consistente nas redes, com métricas que mostram o que dá resultado.",
-    title: "Mídias Sociais",
-  },
-  {
-    icon: "mail",
-    slug: "email",
-    text: "Listas, sequências automáticas e mensagens que as pessoas querem abrir.",
-    title: "E-mail e Automação",
-  },
-  {
-    icon: "report",
-    slug: "dados",
-    text: "Um painel simples para acompanhar toda semana e decidir com menos achismo.",
-    title: "Dados e Métricas",
+    slug: "seo",
+    text: "Entenda como a otimização para motores de busca pode mudar o nível do seu negócio.",
+    title: "SEO",
   },
   {
     icon: "devices",
-    slug: "vendas-online",
-    text: "Página de produto, carrinho e pós-venda ajustados para vender mais pela internet.",
-    title: "Vendas Online",
+    slug: "edicao-de-videos",
+    text: "Dicas práticas, rápidas e aplicáveis no dia a dia, do zero ao avançado.",
+    title: "Edição de Vídeos",
+  },
+  {
+    icon: "phone",
+    slug: "redes-sociais",
+    text: "Entenda todos os segredos das plataformas mais usadas no mundo.",
+    title: "Redes Sociais",
+  },
+  {
+    icon: "funnel",
+    slug: "funil-de-vendas",
+    text: "Como construir jornadas de conversão poderosas, desde o primeiro clique até a etapa final.",
+    title: "Funil de Vendas",
+  },
+  {
+    icon: "mail",
+    slug: "email-marketing",
+    text: "Estratégias para criar campanhas que realmente geram abertura, cliques e vendas.",
+    title: "E-mail Marketing",
   },
   {
     icon: "feather",
-    slug: "marca",
-    text: "Posicionamento, tom de voz e identidade para ser lembrado pelo motivo certo.",
-    title: "Marca e Posicionamento",
+    slug: "design",
+    text: "Dicas criativas e aplicáveis no dia-a-dia para transformar suas ideias em peças visuais incríveis.",
+    title: "Design",
   },
 ];
 
-/** Materiais gratuitos de exemplo (vitrine "Materiais"): troque pelos seus no editor. */
+/** Produtos da vitrine "Conteúdos exclusivos" (e-books do Marketplace). */
 const PRODUCTS = [
   {
-    kicker: "Planilha gratuita",
-    tag: "Estratégia",
-    text: "Metas, canais e tarefas do trimestre organizados numa única página, com espaço para a revisão de cada mês.",
-    title: "Plano de Marketing em 1 Página",
+    image: PRODUCT_IMAGES.comunicacao,
+    kicker: "Guia Prático",
+    tag: "Neuromarketing",
+    text: "Aprenda como expressar suas ideias de maneira clara e convincente, conquistando a atenção e o respeito das pessoas ao seu redor.",
+    title: "Habilidades de Comunicação",
+    url: `${BRAND.marketplaceUrl}ebook-habilidades-de-comunicacao/`,
   },
   {
-    kicker: "Modelo editável",
-    tag: "Conteúdo",
-    text: "Calendário com banco de pautas, frequência realista e campos para registrar o que funcionou em cada post.",
-    title: "Calendário Editorial Pronto",
+    image: PRODUCT_IMAGES.gatilhos,
+    kicker: "Entenda os Princípios",
+    tag: "Neuromarketing",
+    text: "Você sabia que a persuasão segue princípios lógicos e científicos? Entenda como usar os gatilhos mentais a seu favor.",
+    title: "Gatilhos Mentais",
+    url: `${BRAND.marketplaceUrl}ebook-gatilhos-mentais/`,
   },
   {
-    kicker: "Guia passo a passo",
-    tag: "Anúncios",
-    text: "Do primeiro orçamento ao teste de criativos: como começar a anunciar sem queimar dinheiro nas primeiras semanas.",
-    title: "Primeira Campanha Sem Desperdício",
+    image: PRODUCT_IMAGES.instafan,
+    kicker: "Instagram Lucrativo",
+    tag: "Monetização",
+    text: "Desbloqueie um universo de oportunidades com o Instagram. Transformando seu Instagram em uma máquina de vendas recorrente.",
+    title: "Insta Fan Fortune",
+    url: `${BRAND.marketplaceUrl}insta-fan-fortune/`,
   },
   {
-    kicker: "Checklist",
-    tag: "Vendas Online",
-    text: "Fotos, descrição, frete, dúvidas frequentes e prova social: tudo o que revisar antes de mandar tráfego para a página.",
-    title: "Página de Produto que Converte",
+    image: PRODUCT_IMAGES.academia,
+    kicker: "Lucre Todos os Dias",
+    tag: "Monetização",
+    text: "A forma mais rápida de ganhar dinheiro hoje. Sem enrolação, conteúdo objetivo para você aplicar no mesmo dia.",
+    title: "Academia do Corte",
+    url: `${BRAND.marketplaceUrl}academia-do-corte/`,
   },
   {
-    kicker: "Sequência pronta",
-    tag: "E-mail",
-    text: "Cinco mensagens de boas-vindas com assunto, objetivo e estrutura de cada uma, prontas para adaptar ao seu negócio.",
-    title: "5 E-mails de Boas-Vindas",
+    image: PRODUCT_IMAGES.outroLado,
+    kicker: "Tornando-se Invisível",
+    tag: "Sites",
+    text: "Descubra os perigos ocultos da internet, a ilusão da navegação “segura” e os mistérios da DarkWeb. Tudo isso no verdadeiro anonimato.",
+    title: "O Outro Lado da Internet",
+    url: `${BRAND.marketplaceUrl}o-outro-lado-da-internet/`,
   },
   {
-    kicker: "Painel modelo",
-    tag: "Dados",
-    text: "As métricas que valem a pena olhar toda semana, já com fórmulas e um guia do que fazer quando cada uma cai.",
-    title: "Painel Semanal de Métricas",
+    image: PRODUCT_IMAGES.vsl,
+    kicker: "Criando Vídeos Persuasivos",
+    tag: "Copy",
+    text: "Tenha acesso ao guia definitivo para vídeos de vendas que convertem uma audiência engajada em clientes.",
+    title: "VSL Milionário",
+    url: `${BRAND.marketplaceUrl}e-book-vsl-milionario/`,
   },
 ];
 
@@ -218,30 +231,33 @@ const home = page("", "Início", [
   block(
     "ctHero",
     {
-      avatars: AVATARS.map((src, i) => ({ alt: `Pessoa ${i + 1}`, src })),
-      buttonLabel: "Explorar Conteúdos",
+      avatars: HERO_AVATARS.map((src, i) => ({
+        alt: `Pessoa impactada ${i + 1}`,
+        src,
+      })),
+      buttonLabel: "Ver todos os posts",
       buttonUrl: "/categorias/",
       chips: [
-        { label: "Estratégia", url: "/category/estrategia/" },
-        { label: "Anúncios Pagos", url: "/category/anuncios/" },
-        { label: "SEO e Busca", url: "/category/busca-organica/" },
-        { label: "Mídias Sociais", url: "/category/midias-sociais/" },
-        { label: "E-mail", url: "/category/email/" },
-        { label: "Vendas Online", url: "/category/vendas-online/" },
-        { label: "Vídeo", url: "/category/video/" },
-      ],
-      highlight: "Toca o Próprio Negócio",
+        ["Monetização & Vendas", "monetizacao-vendas"],
+        ["Funil de Vendas", "funil-de-vendas"],
+        ["Copy", "copy"],
+        ["Tráfego Pago", "gestao-de-trafego"],
+        ["Designer", "design"],
+        ["Edição de Vídeos", "edicao-de-videos"],
+        ["SEO", "seo"],
+      ].map(([label, slug]) => ({ label, url: `/category/${slug}/` })),
+      highlight: "marketing digital",
       panelImage: IMG.heroPanel,
-      proofLabel: "Leitores por mês",
-      proofValue: "+30 mil",
+      proofLabel: "Pessoas impactadas",
+      proofValue: "+10M",
       socials: SOCIALS.slice(0, 2),
       taglines: [
-        { text: "Guias Práticos ->" },
-        { text: "Exemplos Do Dia A Dia ->" },
-        { text: "Sempre Gratuito" },
+        { text: "Resultados Comprovados ->" },
+        { text: "Conteúdos Validados ->" },
+        { text: "Conhecimento Gratuito" },
       ],
-      text: "Guias práticos, modelos prontos e exemplos de pequenos negócios para atrair clientes, vender pela internet e medir o que dá resultado — sem jargão e sem fórmula mágica.",
-      title: "Marketing Digital Explicado Para Quem",
+      text: "Você acaba de acessar a melhor plataforma de conhecimento digital gratuito do Brasil! Se o seu objetivo é crescer no digital e aprender estratégias sem enrolação, você está no lugar certo.",
+      title: "Aprenda o que realmente funciona no",
       videoUrl: BRAND.heroVideo,
     },
     undefined,
@@ -252,22 +268,7 @@ const home = page("", "Início", [
     }
   ),
   block("logoMarquee", {
-    logos: [
-      "Sua Marca",
-      "Parceiro",
-      "Estúdio",
-      "Mídia",
-      "Agência",
-      "Escola",
-      "Loja",
-      "Portal",
-      "Studio",
-      "Hub",
-    ].map((name, i) => ({
-      alt: `${name} ${i + 1}`,
-      src: wordmark(name, i),
-      url: "",
-    })),
+    logos: CAROUSEL_LOGOS.map(l => ({ ...l, url: "" })),
     secondsPerLogo: 1.5,
     showDesktop: 5,
     showMobile: 2,
@@ -279,15 +280,16 @@ const home = page("", "Início", [
       badgeFootIcon: "trend",
       badgeIcon: "chart",
       badgeImage: IMG.texture,
-      badgeKicker: "Passo a passo",
-      badgeValue: "simples",
-      buttonLabel: "Escolher Um Tema",
+      badgeKicker: "Crescimento",
+      badgeValue: "rápido",
+      buttonLabel: "Saber mais",
       buttonUrl: "#sabermais",
-      eyebrow: "Comece Por Aqui",
+      eyebrow: "Mais Pesquisados",
       image: IMG.mostSearched,
-      imageAlt: "Equipe planejando ações de marketing",
-      text: "Você não precisa estar em todos os canais nem ter uma equipe grande para crescer no digital. Na maioria dos pequenos negócios, duas ou três ações bem feitas e acompanhadas toda semana trazem mais clientes do que dez iniciativas soltas.\n\nAqui você encontra um caminho em etapas: entender quem é o seu cliente, escolher onde aparecer, medir o que funciona e ajustar sem desperdiçar tempo nem dinheiro.",
-      title: "Por Onde Começar Quando o Tempo e o Orçamento São Curtos",
+      imageAlt: "Escritório à noite com gráficos na tela do notebook",
+      text: "O Marketing Digital não apenas ampliou as oportunidades para marcas consolidadas, mas também possibilitou que pequenos empreendedores e novos negócios disputassem espaço de forma competitiva.\n\nCom as estratégias certas, é possível aumentar a visibilidade, atrair clientes qualificados e multiplicar os lucros, independentemente do nicho de atuação.",
+      title:
+        "Como o Marketing Digital Pode Transformar Seu Negócio e Multiplicar Seus Lucros",
       variant: "feature",
     },
     undefined,
@@ -302,9 +304,9 @@ const home = page("", "Início", [
     {
       columns: 3,
       items: [
-        { title: "Linguagem simples, sem jargão" },
-        { title: "Exemplos de negócios do seu tamanho" },
-        { title: "Passos para aplicar ainda hoje" },
+        { title: "Sem promessas vazias, só resultados" },
+        { title: "Segredos revelados de vários nichos" },
+        { title: "Somente conteúdo aplicável no dia a dia" },
       ],
       style: "simple",
     },
@@ -320,7 +322,7 @@ const home = page("", "Início", [
         eyebrow: "Categorias",
         level: "h2",
         subtitle: "",
-        text: "Qual tema você quer dominar primeiro?",
+        text: "Qual nicho você quer saber mais?",
       },
       undefined,
       { "1.2": { enter: "fadeInUp" } }
@@ -344,7 +346,7 @@ const home = page("", "Início", [
     { "1.1": stagger(100, "fadeIn") }
   ),
   block("button", {
-    buttonLabel: "Ver Todas As Categorias",
+    buttonLabel: "Ver todas as categorias",
     buttonUrl: "/categorias/",
     variant: "primary",
   }),
@@ -352,14 +354,14 @@ const home = page("", "Início", [
     align: "center",
     level: "h2",
     subtitle: "",
-    text: "Vídeos recomendados",
+    text: "Videos recomendados",
   }),
   block("videoGrid", { title: "", videos: VIDEOS }, undefined, {
     "1.1": { enter: "fadeIn" },
   }),
   block("button", {
-    buttonLabel: "Ver Mais Vídeos",
-    buttonUrl: "#",
+    buttonLabel: "Ver mais videos",
+    buttonUrl: BRAND.youtubeUrl,
     variant: "primary",
   }),
   block(
@@ -369,7 +371,7 @@ const home = page("", "Início", [
       eyebrow: BRAND.name,
       level: "h2",
       subtitle: "",
-      text: "Tudo o que você precisa para crescer no digital",
+      text: "O melhor do Marketing Digital em um único lugar",
     },
     undefined,
     { "1.2": { enter: "fadeInUp" } }
@@ -379,9 +381,9 @@ const home = page("", "Início", [
     {
       columns: 3,
       items: [
-        { icon: "book", title: "Guias Passo a Passo" },
-        { icon: "layout", title: "Modelos Prontos Para Usar" },
-        { icon: "check", title: "Exemplos de Pequenos Negócios" },
+        { icon: "book", title: "Materiais Exclusivos" },
+        { icon: "report", title: "Conteúdo Multiformato" },
+        { icon: "check", title: "Estudos de Casos Reais" },
       ],
       style: "numbered",
     },
@@ -392,29 +394,26 @@ const home = page("", "Início", [
     "ctSplit",
     {
       badgeImage: IMG.texture,
-      badgeLabel: "Nota média dos leitores",
+      badgeLabel: "Fonte Confiável de Informações",
       badgeStars: 5,
       badgeValue: "4.9",
-      buttonLabel: "Ler o Guia Completo",
-      buttonUrl: "/posicionamento-de-marca-em-uma-frase/",
+      buttonLabel: "Aprender agora gratuitamente",
+      buttonUrl: "/branding-o-que-e-como-criar-e-sua-gestao/",
       eyebrow: "Em Destaque",
       image: IMG.spotlight,
-      imageAlt: "Prédios comerciais vistos de baixo",
+      imageAlt: "Carro esportivo em preto e branco num salão",
       items: [
-        { icon: "triangle", text: "Para quem exatamente você vende?" },
-        {
-          icon: "shield",
-          text: "Que problema você resolve melhor que os outros?",
-        },
-        { icon: "check", text: "Por que o cliente deveria acreditar em você?" },
+        { icon: "triangle", text: "O que é Branding?" },
+        { icon: "shield", text: "Qual a diferença entre branding e marca?" },
+        { icon: "check", text: "Quais os principais benefícios do branding?" },
         {
           icon: "coins",
-          text: "Como usar a frase no site, nas redes e nas vendas",
+          text: "Como criar um branding de forma estratégica no Marketing Digital?",
         },
       ],
-      quote: "“Quem tenta falar com todo mundo não é lembrado por ninguém.”",
+      quote: "“Ele transforma negócios comuns em marcas memoráveis.”",
       title:
-        "Posicionamento de Marca: Como Explicar o Seu Negócio em Uma Frase",
+        "Branding: O que é, como criar e como fazer a gestão da sua marca em 2025",
       variant: "spotlight",
     },
     undefined,
@@ -428,26 +427,26 @@ const home = page("", "Início", [
   block(
     "ctBanner",
     {
-      buttonLabel: "Quero Receber",
-      buttonUrl: "#",
+      buttonLabel: "Acessar gratuitamente",
+      buttonUrl: "https://007spyhacker.com/",
       image: IMG.ctaBanner,
       mode: "cta",
-      text: "Um e-mail curto toda terça-feira com uma ideia prática para testar no seu negócio naquela semana. Sem spam, e você cancela quando quiser.",
-      title: "Receba Uma Dica de Marketing Por Semana",
+      text: "IA, robôs, sistemas, ferramentas e muito mais… Até onde a Tecnologia pode chegar e como isso pode impactar você? Clique abaixo e descubra!",
+      title: "O que acha de Explorar o lado Invisível da Tecnologia?",
     },
     undefined,
     { "": { enter: "zoomIn" } }
   ),
   anchored(
-    "materiais",
+    "produtos",
     block(
       "heading",
       {
         align: "center",
-        eyebrow: "Materiais",
+        eyebrow: "Produtos",
         level: "h2",
         subtitle: "",
-        text: "Modelos e guias gratuitos",
+        text: "Conteúdos exclusivos",
       },
       undefined,
       { "1.2": { enter: "fadeInUp" } }
@@ -457,12 +456,10 @@ const home = page("", "Início", [
     "featureGrid",
     {
       columns: 3,
-      items: PRODUCTS.map((it, i) => ({
+      items: PRODUCTS.map(it => ({
         ...it,
         icon: "",
-        image: pool(i + 3, 900),
-        linkLabel: "Baixar Grátis",
-        url: "#",
+        linkLabel: "Ver agora",
       })),
       style: "product",
     },
@@ -470,44 +467,45 @@ const home = page("", "Início", [
     { "1.1": stagger(100, "fadeIn") }
   ),
   block("button", {
-    buttonLabel: "Ver Todos Os Materiais",
-    buttonUrl: "#",
+    buttonLabel: "Ver mais produtos",
+    buttonUrl: BRAND.marketplaceUrl,
     variant: "primary",
   }),
   block(
     "ctSplit",
     {
       badgeImage: IMG.texture,
-      badgeLabel: "Recomendariam a um amigo",
-      badgeNote: "Pesquisa com leitores da newsletter.",
-      badgeValue: "92%",
-      buttonLabel: "Ler o Artigo",
-      buttonUrl: "/sequencia-de-boas-vindas-por-email-em-5-mensagens/",
-      eyebrow: "Você Sabia?",
+      badgeLabel: "Aprovação dos Visitantes",
+      badgeNote: "Sua satisfação prova que estamos no caminho certo.",
+      badgeValue: "98%",
+      buttonLabel: "Ver Mais",
+      buttonUrl: "/ghost-writer-o-escritor-fantasma-o-que-e-e/",
+      eyebrow: "Curiosidades",
       image: IMG.curiosities,
-      imageAlt: "Pessoas em reunião de trabalho",
+      imageAlt:
+        "Pessoa avaliando um serviço com estrelas na frente do notebook",
       quotes: [
         {
-          avatar: AVATARS[0] ?? "",
-          name: "Cliente 1",
-          role: "Dona de confeitaria",
-          text: "Eu postava todo dia e não via retorno. Com o calendário e o painel semanal, passei a publicar menos, mas com propósito, e hoje sei quais posts trazem encomendas.",
+          avatar: TESTIMONIAL_AVATARS[0] ?? "",
+          name: "Guilherme Lima",
+          role: "Gestor de Tráfego",
+          text: "Sempre ouvi falar de tráfego pago, mas achava que era coisa complicada e cara. Depois que comecei a acompanhar os conteúdos desse site, finalmente consegui entender como funciona e aprendi a investir do jeito certo.",
         },
         {
-          avatar: AVATARS[1] ?? "",
-          name: "Cliente 2",
-          role: "Fotógrafo autônomo",
-          text: "Achava que anúncio era só para empresa grande. O guia da primeira campanha me ajudou a começar com pouco, testar dois criativos e parar de gastar no que não funcionava.",
+          avatar: TESTIMONIAL_AVATARS[1] ?? "",
+          name: "Sabrina Santos",
+          role: "Criadora de Conteúdo",
+          text: "Eu achava que ganhar dinheiro online era coisa de guru, mas depois de aprender aqui sobre marketing digital, percebi que qualquer pessoa pode fazer dinheiro na internet desde que tenha o conhecimento certo.",
         },
         {
-          avatar: AVATARS[2] ?? "",
-          name: "Cliente 3",
-          role: "Loja de roupas online",
-          text: "Muita gente colocava produto no carrinho e sumia. Ajustei a página de produto com o checklist e criei lembretes de carrinho abandonado; parte dessas vendas voltou já no primeiro mês.",
+          avatar: TESTIMONIAL_AVATARS[2] ?? "",
+          name: "Vitória Gomes",
+          role: "Copywriter",
+          text: "Nunca entendia porque eu não conseguia fazer vendas através da minha landing page, até que navegando por aqui eu encontrei o melhor conteúdo sobre copy que já ví. Depois que comecei a aplicar as estratégias e dicas na minha página, minhas vendas começaram a aparecer.",
         },
       ],
-      text: "Redes sociais mudam as regras o tempo todo, mas a sua lista de e-mails continua sua. Uma boa sequência de boas-vindas apresenta o negócio, cria confiança e prepara a primeira compra — mesmo enquanto você atende outros clientes.",
-      title: "E-mail Ainda Funciona? O Canal Que Você Controla de Verdade",
+      text: "Empresas, empreendedores e até figuras públicas recorrem a esses especialistas para dar voz aos seus projetos, sejam eles livros, artigos, discursos ou outros materiais…",
+      title: "Ghost Writer, o Escritor Fantasma: O que é e como trabalha?",
       variant: "story",
     },
     undefined,
@@ -543,11 +541,21 @@ const blogs = page("blogs", "Blogs", [
   ),
   block("categorySearch", { layout: "compact" }),
   block("linkCards", {
-    items: [1, 2, 3, 4, 5].map(n => ({
-      image: pool(n + 6, 800),
-      name: `Projeto parceiro ${n}`,
-      url: "#",
-    })),
+    items: [
+      [
+        BLOG_IMAGES.marketingRaiz,
+        "Marketing Raiz",
+        "https://marketingraiz.com/",
+      ],
+      [BLOG_IMAGES.spyHacker, "007SpyHacker", "https://007spyhacker.com/"],
+      [
+        BLOG_IMAGES.seguidores,
+        "Seguidores em Alta",
+        "https://seguidoresemalta.com/",
+      ],
+      [BLOG_IMAGES.zyrion, "Zyrion Brazil", "https://zyrionbrazil.com/"],
+      [BLOG_IMAGES.renovada, "Renovada", "https://www.renovada12.com.br/blog/"],
+    ].map(([image, name, url]) => ({ image, name, url })),
     title: "",
   }),
 ]);
@@ -571,8 +579,11 @@ const categorias = page("categorias", "Categorias", [
       buttonLabel: "",
       buttonUrl: "",
       headImage: IMG.texture,
-      images: CATEGORY_ORDER.map((_, i) => ({ src: pool(i, 700), text: "" })),
-      items: CATEGORY_ORDER.map(category => ({ category, label: "" })),
+      images: CATEGORY_CARDS.map(([slug]) => ({
+        src: CATEGORY_IMAGES[slug] ?? "",
+        text: "",
+      })),
+      items: CATEGORY_CARDS.map(([category, label]) => ({ category, label })),
       limit: 0,
       subtitle: "",
       title: "",
@@ -586,27 +597,39 @@ const links = page(
   "links",
   "Links",
   [
-    block("image", { alt: BRAND.name, src: LOGO }),
+    block("image", { alt: BRAND.name, src: IMG.logoSquare }),
     block("heading", {
       align: "center",
       level: "h1",
       subtitle: BRAND.tagline,
       text: BRAND.name,
     }),
-    block("socialIcons", { items: SOCIALS.slice(0, 3) }),
+    block("socialIcons", {
+      items: [
+        {
+          label: "Facebook",
+          url: "https://www.facebook.com/centraldomarketingbr/",
+        },
+        { label: "YouTube", url: "https://youtube.com/@marketingraiz" },
+        {
+          label: "TikTok",
+          url: "https://www.tiktok.com/@centraldomarketingbr",
+        },
+      ],
+    }),
     block("button", {
-      buttonLabel: "Artigos do Blog",
+      buttonLabel: "Conteúdo Gratuito",
       buttonUrl: "/",
       variant: "wide",
     }),
     block("button", {
-      buttonLabel: "Materiais Gratuitos",
-      buttonUrl: "/#materiais",
+      buttonLabel: "Comunidades",
+      buttonUrl: BRAND.communitiesUrl,
       variant: "wide",
     }),
     block("button", {
-      buttonLabel: "Fale Conosco",
-      buttonUrl: "#",
+      buttonLabel: "Marketplace",
+      buttonUrl: BRAND.marketplaceUrl,
       variant: "wide",
     }),
   ],
@@ -634,28 +657,23 @@ const notFound = page("404", "Página não encontrada", [
     buttonUrl: "/",
     code: "404",
     mode: "error",
-    text: "O endereço pode ter mudado ou sido digitado com algum erro. Volte para a página inicial ou use a busca para encontrar o conteúdo que você procurava.",
+    text: "Parece que a página que você está procurando não existe ou pode ter sido movida. Nossa equipe é dedicada a fornecer soluções inovadoras e queremos ter certeza de que você encontre o que está procurando.",
     title: "Página não encontrada",
   }),
 ]);
 
 const site: Site = {
-  categories: categorySeeds.map(([slug, name]) => ({
-    id: `cat-${slug}`,
-    name,
-    slug,
-  })),
+  categories,
   categoryLayout: [
     block("categorySearch", {}),
-    block("categoryHeader", { backLabel: "Voltar", backUrl: "/categorias/" }),
+    block("categoryHeader", { backLabel: "Voltar", backUrl: "/" }),
     block("postList", { cardStyle: "archive", limit: 30, title: "" }),
   ],
   footer: [
     block("ctFooter", {
       columns: [
         {
-          links:
-            "Categorias | /categorias/\nBlogs | /blogs/\nMateriais | /#materiais",
+          links: `Categorias | /categorias/\nBlogs | /blogs/\nMarketplace | ${BRAND.marketplaceUrl}`,
           title: "Menu",
         },
         {
@@ -663,21 +681,27 @@ const site: Site = {
             "Termos de Uso | /termos-de-uso/\nPolítica de Privacidade | /politica-de-privacidade/",
           title: "Políticas e Termos",
         },
-        { links: BRAND.email, title: "Contato" },
+        {
+          links: `${BRAND.email}\nAJUDE: Fundação Afif Arão | https://fundacaoafifarao.org.br/`,
+          title: "Contato",
+        },
       ],
       copyright: BRAND.copyright,
-      logo: LOGO,
-      logoText: BRAND.name,
+      logo: IMG.logoWide,
+      logoText: "",
       socials: SOCIALS,
     }),
-    block("whatsappFloat", { label: BRAND.whatsappLabel, url: "#" }),
+    block("whatsappFloat", {
+      label: BRAND.whatsappLabel,
+      url: BRAND.communitiesUrl,
+    }),
   ],
   header: [
     block("header", {
-      buttonLabel: "Materiais Grátis",
-      buttonUrl: "/#materiais",
-      logo: LOGO,
-      logoText: BRAND.name,
+      buttonLabel: "Marketplace",
+      buttonUrl: BRAND.marketplaceUrl,
+      logo: IMG.logoWide,
+      logoText: "",
     }),
   ],
   menu: [
@@ -692,11 +716,11 @@ const site: Site = {
     links,
     pesquisa,
     notFound,
-    legalPage("termos-de-uso", "Termos de Uso", termos(LEGAL_BRAND)),
+    legalPage("termos-de-uso", "Termos de Uso", LEGAL.termos),
     legalPage(
       "politica-de-privacidade",
       "Política de Privacidade",
-      privacidade(LEGAL_BRAND)
+      LEGAL.privacidade
     ),
   ],
   postLayout: [
@@ -708,7 +732,10 @@ const site: Site = {
     ),
     block("twoColumns", {}, [
       block("postContent", { showMeta: "yes" }),
-      block("sidebarBanner", { image: IMG.sidebar, url: "#" }),
+      block("sidebarBanner", {
+        image: IMG.sidebar,
+        url: `${BRAND.marketplaceUrl}seo-pack/`,
+      }),
     ]),
     block("postShare", { label: "Compartilhar este Post:" }),
     block("postNav", {}),
@@ -723,6 +750,7 @@ const site: Site = {
     accent: BRAND.accent,
     bg: "#121212",
     card: "#121212",
+    favicon: IMG.favicon,
     fg: "#dafae4",
     fontBody: "'Content', sans-serif",
     fontHeading: "'Red Hat Text', sans-serif",
@@ -735,7 +763,7 @@ const site: Site = {
 
 export const centralMarketing: SiteTemplate = {
   description:
-    "Portal de marketing digital escuro com verde neon: home de landing (hero, carrossel de logos, categorias, vídeos, materiais, depoimentos), blog com 16 artigos de exemplo em 12 categorias, busca e página de links. Troque nome, cores, textos e imagens no editor.",
+    "Cópia do centraldomarketing.com: portal de marketing digital escuro com verde neon. Home de landing (hero, carrossel de logos, nichos, vídeos, produtos, depoimentos), os 44 artigos do blog em 16 categorias com as imagens originais, busca, blogs parceiros e página de links.",
   id: "central-marketing",
   name: `${BRAND.name} — Portal de Marketing`,
   preview: IMG.heroPanel,

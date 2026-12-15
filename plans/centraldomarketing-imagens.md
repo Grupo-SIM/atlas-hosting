@@ -1,6 +1,6 @@
 # Imagens do site original — centraldomarketing.com
 
-> **Aviso:** Nenhuma imagem foi baixada nem referenciada pelo template; o template usa placeholders Unsplash definidos em `packages/site-builder/src/templates/central-marketing/images.ts`. Para usar as originais, aprove e troque os valores desse arquivo.
+> **Atualização (2026-12-14):** a pedido do Breno (dono do site), o template passou a usar as imagens originais: as 378 foram baixadas e servidas de `frontend/public/central-marketing/` (ver `docs/development/site-builder.md`, template `central-marketing`). Este levantamento de 2026-11-06 fica como histórico.
 
 Fonte: árvore de widgets do Elementor por página (`*-outline.json`, URLs resolvidas por `currentSrc`), HTML renderizado (`dom/*.html`), CSS do Elementor (`post-<id>.css`, para fundos) e REST do WordPress (`media.json`, `posts.json`, `pages.json`, `categories.json`). Levantamento feito em 2026-11-06.
 

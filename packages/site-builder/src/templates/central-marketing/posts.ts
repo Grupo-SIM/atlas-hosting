@@ -1,24 +1,35 @@
-import type { Block, Post } from "../../model/index.js";
-import { pool } from "./images.js";
-import type { PostItem, PostSeed } from "./post-seed.js";
-import { POSTS_A } from "./posts-a.js";
-import { POSTS_B } from "./posts-b.js";
+import type { Block, Category, Post } from "../../model/index.js";
+import { media } from "./images.js";
+import { RAW_POSTS } from "./posts-data.js";
 
-/** Categorias de exemplo (slug → nome). Textos e ícones dos cartões da home ficam em `index.ts`. */
+/**
+ * As 16 categorias do original (slug, nome), em ordem alfabética como no seletor do WordPress. "Sem categoria" fica
+ * de fora: o único post nela também está em Monetização & Vendas.
+ */
 export const categorySeeds = [
-  ["estrategia", "Estratégia"],
-  ["conteudo", "Marketing de Conteúdo"],
-  ["anuncios", "Anúncios Pagos"],
-  ["busca-organica", "SEO e Busca"],
-  ["midias-sociais", "Mídias Sociais"],
-  ["email", "E-mail e Automação"],
-  ["dados", "Dados e Métricas"],
-  ["marca", "Marca e Posicionamento"],
-  ["vendas-online", "Vendas Online"],
-  ["video", "Vídeo"],
-  ["sites", "Sites e Experiência"],
-  ["ferramentas", "Ferramentas e IA"],
+  ["afiliados", "Afiliados"],
+  ["branding", "Branding"],
+  ["copy", "Copy"],
+  ["crm", "CRM"],
+  ["design", "Design"],
+  ["edicao-de-videos", "Edição de Vídeos"],
+  ["email-marketing", "Email-Marketing"],
+  ["funil-de-vendas", "Funil de Vendas"],
+  ["gestao-de-trafego", "Gestão de Tráfego"],
+  ["inbound-marketing", "Inbound Marketing"],
+  ["monetizacao-vendas", "Monetização & Vendas"],
+  ["neuromarketing", "Neuromarketing"],
+  ["produtividade", "Produtividade"],
+  ["redes-sociais", "Redes Sociais"],
+  ["seo", "SEO"],
+  ["sites", "Sites"],
 ] as const;
+
+export const categories: Category[] = categorySeeds.map(([slug, name]) => ({
+  id: `cat-${slug}`,
+  name,
+  slug,
+}));
 
 let seq = 0;
 const block = (type: string, props: Record<string, unknown>): Block => ({
@@ -27,35 +38,25 @@ const block = (type: string, props: Record<string, unknown>): Block => ({
   type,
 });
 
-/** Corpo compacto → blocos; cada imagem pega a próxima foto do conjunto genérico (a partir de `first`). */
-function bodyOf(items: PostItem[], first: number): Block[] {
-  let photo = first;
-  return items.map(([kind, value]) => {
-    if (kind === "t") return block("text", { text: value });
-    if (kind === "i")
-      return block("image", { alt: value, src: pool(photo++, 1200) });
+/** Posts do original (mais recente primeiro), com o corpo em blocos de texto, título e imagem. */
+export const posts: Post[] = RAW_POSTS.map((raw, i) => ({
+  blocks: raw.body.map(item => {
+    if (item[0] === "i")
+      return block("image", { alt: item[1], src: media(item[2]), url: "" });
+    if (item[0] === "t") return block("text", { text: item[1] });
     return block("heading", {
       align: "left",
-      level: kind,
+      level: item[0],
       subtitle: "",
-      text: value,
+      text: item[1],
     });
-  });
-}
-
-/** Posts de exemplo escritos para o template (mais recente primeiro). */
-const seeds: PostSeed[] = [...POSTS_A, ...POSTS_B].sort((a, b) =>
-  b.date.localeCompare(a.date)
-);
-
-export const posts: Post[] = seeds.map((s, i) => ({
-  blocks: bodyOf(s.body, i * 2 + 1),
-  categoryId: `cat-${s.category}`,
-  coverImage: pool(i, 1200),
-  excerpt: s.excerpt,
+  }),
+  categoryId: `cat-${raw.category}`,
+  coverImage: raw.cover ? media(raw.cover) : null,
+  excerpt: raw.excerpt,
   id: `post-${i + 1}`,
-  publishedAt: s.date,
-  slug: s.slug,
+  publishedAt: raw.date,
+  slug: raw.slug,
   status: "published",
-  title: s.title,
+  title: raw.title,
 }));

@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { prerender } from "react-dom/static";
 import { runAiTool } from "../../ai/tools.js";
@@ -40,9 +42,9 @@ describe("template central-marketing", () => {
     expect(parsed.success).toBe(true);
   });
 
-  test("tem conteúdo próprio: 16 posts, 12 categorias, páginas e layouts", () => {
-    expect(site.posts).toHaveLength(16);
-    expect(site.categories).toHaveLength(12);
+  test("tem o conteúdo do original: 44 posts, 16 categorias, páginas e layouts", () => {
+    expect(site.posts).toHaveLength(44);
+    expect(site.categories).toHaveLength(16);
     // todo post tem corpo de verdade e cai numa categoria existente
     for (const p of site.posts) expect(p.blocks.length).toBeGreaterThan(5);
     const slugs = site.pages.map(p => p.slug);
@@ -78,29 +80,57 @@ describe("template central-marketing", () => {
     expect(new Set(site.posts.map(p => p.slug)).size).toBe(site.posts.length);
   });
 
-  test("não aponta para imagens do domínio original", () => {
-    expect(JSON.stringify(site)).not.toContain("centraldomarketing.com");
-  });
-
-  test("não traz textos nem a marca do site original", () => {
+  test("nenhuma imagem vem do WordPress (que vai sair do ar) nem de fora do Atlas", () => {
     const json = JSON.stringify(site);
-    for (const original of [
-      "Central do Marketing",
-      "Marketplace",
-      "Insta Fan Fortune",
-      "Ghost Writer",
-      "Pessoas impactadas",
-      "Inbound Marketing",
-    ])
-      expect(json).not.toContain(original);
+    expect(json).not.toContain("/wp-content/");
+    expect(json).not.toContain("images.unsplash.com");
+    expect(json).not.toContain("googleusercontent.com");
   });
 
-  test("o nome da marca vem de um lugar só (tema, cabeçalho e rodapé)", () => {
+  test("toda imagem do Atlas existe em frontend/public/central-marketing", () => {
+    const json = JSON.stringify(site);
+    const files = new Set(
+      [
+        ...json.matchAll(
+          /atlashosting\.com\.br\/central-marketing\/([^"\\)\s]+)/g
+        ),
+      ].map(m => m[1] ?? "")
+    );
+    expect(files.size).toBeGreaterThan(300);
+    const dir = fileURLToPath(
+      new URL(
+        "../../../../../frontend/public/central-marketing/",
+        import.meta.url
+      )
+    );
+    const missing = [...files].filter(f => !existsSync(dir + f));
+    expect(missing).toEqual([]);
+  });
+
+  test("links internos dos posts apontam para posts, páginas e categorias que existem", () => {
+    const routes = new Set([
+      ...site.pages.map(p => `/${p.slug}${p.slug ? "/" : ""}`),
+      ...site.posts.map(p => `/${p.slug}/`),
+      ...site.categories.map(c => `/category/${c.slug}/`),
+    ]);
+    const broken: string[] = [];
+    for (const p of site.posts)
+      for (const b of p.blocks) {
+        const text = String(b.props.text ?? "");
+        for (const m of text.matchAll(/\]\((\/[^)\s#?]*)/g))
+          if (!routes.has(m[1] ?? "")) broken.push(`${p.slug}: ${m[1]}`);
+      }
+    expect(broken).toEqual([]);
+  });
+
+  test("o nome da marca vem de um lugar só; cabeçalho e rodapé usam a logo com o nome", () => {
     expect(site.name).toBe(BRAND.name);
-    const header = site.header[0]?.props.logoText;
-    const footer = site.footer[0]?.props.logoText;
-    expect(header).toBe(BRAND.name);
-    expect(footer).toBe(BRAND.name);
+    for (const b of [site.header[0], site.footer[0]]) {
+      expect(b?.props.logoText).toBe("");
+      expect(String(b?.props.logo)).toContain(
+        "central-do-marketing-logo-oficial"
+      );
+    }
   });
 
   test(
@@ -124,7 +154,7 @@ describe("template central-marketing", () => {
       }
       expect(paths.has("index.html")).toBe(true);
       expect(paths.has("404.html")).toBe(true);
-      expect(paths.has("category/estrategia/index.html")).toBe(true);
+      expect(paths.has("category/monetizacao-vendas/index.html")).toBe(true);
     },
     EXPORT_TIMEOUT
   );
@@ -154,11 +184,9 @@ describe("template central-marketing", () => {
       const home = files.find(f => f.path === "index.html")?.content ?? "";
       expect(home).toContain('class="sb-ct-play"');
       expect(home).toContain(
-        'data-sb-video="https://www.youtube-nocookie.com/embed/4F4-jFOigYI"'
+        'data-sb-video="https://player.vimeo.com/video/1086587681"'
       );
-      expect(home).toContain(
-        'href="https://www.youtube.com/watch?v=4F4-jFOigYI"'
-      );
+      expect(home).toContain('href="https://vimeo.com/1086587681"');
       expect(home).toContain("a[data-sb-video]");
       // o script vai como string: um escape errado quebra tudo sem erro de tipo
       expect(() => new Function(NAV_RUNTIME)).not.toThrow();
@@ -201,8 +229,10 @@ describe("página Categorias", () => {
       const files = await exportOnce();
       const html =
         files.find(f => f.path === "categorias/index.html")?.content ?? "";
-      expect(html).toContain("--cat-head-img:url(&quot;data:image/svg+xml,");
-      expect(html.match(/class="sb-card sb-cat-card"/g)?.length).toBe(12);
+      expect(html).toContain(
+        "--cat-head-img:url(&quot;https://atlashosting.com.br/central-marketing/2025-04-06-result.webp"
+      );
+      expect(html.match(/class="sb-card sb-cat-card"/g)?.length).toBe(16);
     },
     EXPORT_TIMEOUT
   );
@@ -219,10 +249,12 @@ describe("responsividade e conteúdo", () => {
         'class="sb-container sb-mag sb-cat-search l-compact"'
       );
       const post =
-        files.find(f => f.path === "plano-de-marketing-de-90-dias/index.html")
-          ?.content ?? "";
+        files.find(
+          f =>
+            f.path === "o-que-e-low-ticket-como-aplicar-estrategia/index.html"
+        )?.content ?? "";
       expect(post).toContain(
-        "<li>“Melhorar as redes sociais” — vago, impossível de avaliar.</li><li>"
+        "<li>Mini cursos em vídeo ou gravados, com duração reduzida e preço simbólico.</li><li>"
       );
       expect(post).not.toMatch(/<li>[^<]*• /);
     },
@@ -256,9 +288,11 @@ describe("âncora de bloco", () => {
     async () => {
       const files = await exportOnce();
       const home = files.find(f => f.path === "index.html")?.content ?? "";
-      expect(home).toContain("--ct-img:url(&quot;data:image/svg+xml,");
       expect(home).toContain(
-        '<span class="kick">Passo a passo</span><strong>simples</strong>'
+        "--ct-img:url(&quot;https://atlashosting.com.br/central-marketing/2025-04-06-result.webp"
+      );
+      expect(home).toContain(
+        '<span class="kick">Crescimento</span><strong>rápido</strong>'
       );
       expect(home).toContain('class="foot"');
       // cartões de categoria: 2º, 4º, 6º e 8º com imagem de fundo (como no original)

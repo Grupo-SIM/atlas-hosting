@@ -39,6 +39,15 @@ const ICONS: Record<string, { label: string; path: ReactNode }> = {
     label: "Gráfico",
     path: <path d="M4 20V10M10 20V4M16 20v-7M2 20h20" />,
   },
+  chatMoney: {
+    label: "Conversa com cifrão",
+    path: (
+      <>
+        <path d="M21 11.5a8.5 8 0 0 1-12.4 7.1L3 20l1.6-4.4A8 8 0 1 1 21 11.5z" />
+        <path d="M12 7.5v8M14.2 9.2c0-.8-1-1.3-2.2-1.3s-2.2.6-2.2 1.5 1 1.3 2.2 1.6 2.2.7 2.2 1.6-1 1.5-2.2 1.5-2.2-.5-2.2-1.3" />
+      </>
+    ),
+  },
   check: {
     label: "Confirmado",
     path: (
@@ -113,6 +122,16 @@ const ICONS: Record<string, { label: string; path: ReactNode }> = {
       <>
         <rect height="16" rx="2" width="18" x="3" y="4" />
         <path d="M7 8h5v4H7zM15 8h2M15 12h2M7 16h10" />
+      </>
+    ),
+  },
+  objects: {
+    label: "Grupo de objetos",
+    path: (
+      <>
+        <rect height="16" rx="1" width="16" x="4" y="4" />
+        <path d="M2 2h4v4H2zM18 2h4v4h-4zM2 18h4v4H2zM18 18h4v4h-4z" />
+        <path d="M8 8h5v4H8zM11 12v4h5v-5h-3" />
       </>
     ),
   },

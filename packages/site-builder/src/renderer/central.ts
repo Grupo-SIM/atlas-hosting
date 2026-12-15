@@ -84,19 +84,22 @@ ${x} .sb-ct-marquee{--ct-show:var(--ct-show-t)}
 
 /** Celular (≤ 767). */
 const mobile = (x: string) => `
-${x} .sb-ct-hero h1{font-size:40px;line-height:48px;margin-bottom:24px}
+${x} .sb-ct-hero h1{font-size:40px;line-height:48px;margin-bottom:31px}
 ${x} .sb-ct-split{grid-template-columns:minmax(0,1fr);gap:32px}
 ${x} .sb-ct-split.v-feature{grid-template-areas:"text" "media"}
 ${x} .sb-ct-split.v-spotlight{grid-template-areas:"media" "text"}
 ${x} .sb-ct-split.v-story{grid-template-areas:"text" "media" "quotes"}
-${x} .sb-ct-proof{flex-direction:column;text-align:center}
-${x} .sb-ct-intro{text-align:center}
-${x} .sb-ct-panel{padding:20px;min-height:0;gap:32px}
-${x} .sb-ct-chips{gap:8px}
-${x} .sb-ct-chips a{padding:6px 16px;font-size:14px;line-height:20px}
-${x} .sb-ct-panel-foot{flex-direction:column-reverse;align-items:flex-start;gap:20px}
+${x} .sb-ct-proof{flex-direction:column;gap:50px;text-align:center}
+${x} .sb-ct-proof strong{font-size:24px;line-height:28.8px}
+/* no celular o original põe o texto antes dos avatares */
+${x} .sb-ct-intro{display:flex;flex-direction:column;gap:44px;padding:0 0 76px;text-align:center}
+${x} .sb-ct-intro p{order:-1}
+${x} .sb-ct-panel{padding:32px;min-height:650px;gap:32px}
+${x} .sb-ct-chips{gap:13px 20px}
+${x} .sb-ct-chips a{padding:8px 32px;font-size:16px;line-height:29px}
+${x} .sb-ct-panel-foot{flex-direction:column;align-items:flex-start;gap:20px}
 ${x} .sb-ct-hero-foot{flex-direction:column;align-items:center;text-align:center}
-${x} .sb-ct-hero-foot ul{flex-direction:column;gap:8px}
+${x} .sb-ct-hero-foot ul{flex-direction:column;gap:20px}
 ${x} .sb-ct-fg-grid,${x} .sb-ct-fg.v-icon .sb-ct-fg-grid,${x} .sb-ct-fg.v-product .sb-ct-fg-grid{grid-template-columns:minmax(0,1fr)}
 ${x} .sb-ct-split-text h2,${x} .sb-heading>h2,${x} .sb-ct-banner h2{font-size:30px;line-height:36px}
 ${x} .sb-ct-banner h1{font-size:34px;line-height:40px}
@@ -153,6 +156,8 @@ ${S} .sb-header.sb-container{width:min(1366px,100% - 32px);min-height:132px;padd
 ${S} .sb-logo{gap:12px;flex:none}
 ${S} .sb-logo img{width:auto;height:44px;border-radius:10px}
 ${S} .sb-logo strong{font-family:var(--sb-font-heading);font-size:22px;font-weight:600;color:var(--ct-title)}
+/* logo só com imagem (o nome já está nela, como no original): 273×68 */
+${S} .sb-logo:not(:has(strong)) img{height:68px;max-width:min(273px,60vw);object-fit:contain;object-position:left center;border-radius:0}
 ${S} .sb-nav{margin:0 72px 0 auto;padding:0;gap:0;border:0;border-radius:0;background:none;color:var(--ct-title);font-family:var(--sb-font-body);font-size:16px;line-height:22.4px;text-transform:none}
 ${S} .sb-nav-item>a{padding:0 15px}
 ${S} .sb-nav-item>a:hover{color:var(--sb-accent)}
@@ -227,7 +232,7 @@ ${S} .v-feature .sb-ct-split-media{padding:0 0 64px 32px}
 ${S} .v-feature .sb-ct-split-media>img,${S} .v-feature .sb-ct-split-media>.sb-img-empty{aspect-ratio:651/434}
 ${S} .v-spotlight .sb-ct-split-media>img,${S} .v-spotlight .sb-ct-split-media>.sb-img-empty{aspect-ratio:651/783}
 ${S} .v-story .sb-ct-split-media>img,${S} .v-story .sb-ct-split-media>.sb-img-empty{aspect-ratio:619/487}
-${S} .sb-ct-badge{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:240px;max-width:342px;padding:32px;border:1px solid var(--ct-line);border-radius:25px;background:linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.4)),var(--ct-img,none) center/cover,var(--sb-bg);text-align:center;color:#fcfcfc}
+${S} .sb-ct-badge{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:240px;max-width:342px;padding:32px;border:1px solid var(--ct-line);border-radius:25px;background:linear-gradient(rgba(18,18,18,.8),rgba(18,18,18,.8)),var(--ct-img,none) center/cover,var(--sb-bg);text-align:center;color:#fcfcfc}
 ${S} .v-feature .sb-ct-badge{left:0;bottom:0;width:273px;min-height:281px;gap:12px}
 ${S} .v-feature .sb-ct-badge .ic svg{width:40px;height:40px}
 ${S} .v-spotlight .sb-ct-badge{right:-33px;bottom:-96px}
@@ -271,6 +276,8 @@ ${S} .sb-ct-fg .ic{display:flex}
 ${S} .v-simple .item{display:flex;align-items:center;justify-content:center;min-height:171px;padding:0 33px}
 ${S} .v-icon .item{isolation:isolate;display:flex;flex-direction:column;align-items:center;min-height:327px;padding:32px 33px 36px;overflow:hidden;transition:border-color .4s}
 ${S} .v-icon .item.has-img{background:linear-gradient(rgba(0,0,0,.19),rgba(0,0,0,.19)),var(--ct-img,none) center/cover no-repeat}
+/* a textura fica desfocada (5px) por uma camada de vidro, como no original */
+${S} .v-icon .item.has-img::after{content:"";position:absolute;inset:0;z-index:-2;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
 /* hover do original: o cartão inteiro fica verde (cobrindo a imagem), textos escuros, círculo escuro com ícone branco */
 ${S} .v-icon .item::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--sb-accent);opacity:0;transition:opacity .4s}
 ${S} .v-icon .item h3,${S} .v-icon .item p,${S} .v-icon .item .more{transition:color .4s}
@@ -319,9 +326,12 @@ ${S} .sb-ct-foot-brand{display:flex;flex-direction:column;align-items:center;gap
 ${S} .sb-ct-foot a.sb-logo{display:flex;align-items:center;gap:12px;margin:0}
 ${S} .sb-ct-foot-brand .sb-logo img{height:64px}
 ${S} .sb-ct-foot-brand .sb-logo strong{font-size:30px}
+${S} .sb-ct-foot-brand .sb-logo:not(:has(strong)) img{height:84px;max-width:min(335px,80vw);object-position:center}
 ${S} .sb-ct-foot h4{margin:0 0 20px;color:var(--sb-accent);font-size:22px;font-weight:600;line-height:26.4px}
 ${S} .sb-ct-foot a{display:block;margin:0 0 10px;color:#fcfcfc;font-size:16px;line-height:22.4px}
 ${S} .sb-ct-foot a:hover{color:var(--sb-accent)}
+/* texto sem link (e-mail de contato) numa linha só, como no original */
+${S} .sb-ct-foot span{display:block;margin:0 0 10px;font-size:16px;line-height:22.4px;overflow-wrap:normal;word-break:normal}
 ${S} .sb-socials{gap:5px}
 ${S} .sb-socials a{display:flex;align-items:center;justify-content:center;width:40px;height:40px;margin:0;border-radius:50%;background:var(--sb-accent);color:#121212}
 ${S} .sb-socials a:hover{color:#121212;opacity:.85}
@@ -451,13 +461,23 @@ ${S}.sb-prose .sb-text.sb-container{padding-block:0}
 ${S}.sb-prose .sb-text p{margin:0 0 16px}
 ${S}.sb-prose .sb-text .sb-inline-link{color:var(--sb-accent)}
 ${S}.sb-prose main>.sb-block:nth-child(2){padding-top:64px}
-${S}.sb-bare main{padding:56px 0}
-${S}.sb-bare .sb-container{width:min(480px,100% - 32px);padding-block:12px;text-align:center}
-${S}.sb-bare .sb-image img{width:120px;margin:0 auto;border-radius:25px}
+/* página de links (sem cabeçalho): medidas do "link na bio" do original — coluna de 280px, logo 115px, ícones brancos */
+${S}.sb-bare main{padding:0 0 56px}
+${S}.sb-bare .sb-container{width:min(280px,100% - 32px);padding-block:0;text-align:center}
+${S}.sb-bare .sb-image img{width:115px;margin:0 auto;border-radius:25px}
 ${S}.sb-bare .sb-heading{padding:0}
-${S}.sb-bare .sb-heading>h1{font-size:28px;line-height:33.6px;text-transform:none}
-${S}.sb-bare .sb-sub{color:var(--sb-fg)}
-${S}.sb-bare .sb-social-row a{color:var(--sb-accent)}
+${S}.sb-bare .sb-heading>h1{font-size:28px;line-height:33.6px;font-weight:600;text-transform:none}
+${S}.sb-bare .sb-sub{color:#fff;font-size:16px;line-height:24px;font-weight:300}
+${S}.sb-bare .sb-social-row{justify-content:center;gap:29px}
+${S}.sb-bare .sb-social-row a{color:#fff}
+${S}.sb-bare .sb-social-row svg{width:25px;height:25px}
+${S}.sb-bare .sb-btn-wide{width:100%;margin:0 auto;padding:16px 20px;border-radius:20px;font-size:16px;line-height:20px;font-weight:500;letter-spacing:0}
+${S}.sb-bare .sb-block[data-block-type=image]{padding-top:38px}
+${S}.sb-bare .sb-block[data-block-type=heading]{padding-top:61px}
+${S}.sb-bare .sb-heading .sb-sub{margin-top:8px}
+${S}.sb-bare .sb-block[data-block-type=socialIcons]{padding-top:36px}
+${S}.sb-bare .sb-block[data-block-type=button] .sb-container{padding-top:22px}
+${S}.sb-bare .sb-block[data-block-type=socialIcons]+.sb-block[data-block-type=button] .sb-container{padding-top:31px}
 
 @media (max-width:1024px){${tablet(S)}}
 @media (max-width:767px){${mobile(S)}}
