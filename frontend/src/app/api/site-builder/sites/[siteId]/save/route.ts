@@ -16,10 +16,13 @@ const ids = (v: unknown): string[] | null =>
 /** Editor de antes da mesclagem por post não manda `sync`: o servidor só não apaga nada que já está no banco. */
 function readSync(v: unknown): PostsSync | undefined {
   if (!v || typeof v !== "object") return undefined;
-  const { alterados, conhecidos } = v as Record<string, unknown>;
+  const { alterados, conhecidos, excluidos } = v as Record<string, unknown>;
   const a = ids(alterados);
   const c = ids(conhecidos);
-  return a && c ? { alterados: a, conhecidos: c } : undefined;
+  if (!(a && c)) return undefined;
+  // Editor que manda `excluidos`: só esses posts saem do banco (ver `mergePosts`). Malformado = nenhum.
+  if (excluidos === undefined) return { alterados: a, conhecidos: c };
+  return { alterados: a, conhecidos: c, excluidos: ids(excluidos) ?? [] };
 }
 
 /**

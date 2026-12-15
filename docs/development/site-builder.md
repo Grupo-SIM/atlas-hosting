@@ -689,6 +689,11 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    antes de o React redesenhar, e com o `siteRef` antigo o post novo de outra pessoa ia como "excluído por este editor" —
    saía do site segundos depois de publicado (evento `mantido` seguido de `excluido` da mesma pessoa em `builder_post_events`,
    oalertacapital.com, 15/12/2026) e voltava num salvamento seguinte como `criado`.
+   Segunda trava: o editor manda também `excluidos`, os posts que a **pessoa** excluiu (`deletedRef`, preenchido só por
+   `edit`, desfazer e refazer — `trackPosts`/`postIdsDiff` — e não pelas junções com os outros; o que voltou ao estado por
+   Descartar/Recuperar sai da lista). Com `excluidos`, `mergePosts` só apaga esses: post conhecido que não veio por outro
+   motivo fica no lugar em que estava no banco e volta ao editor em `mesclar` (que o põe de volta na posição de
+   `savedRef`). Editor sem `excluidos` (aberto antes do deploy) segue a regra antiga.
 
    **Salvamento automático, retentativa e inatividade** (vale para sites e templates): o selo de salvamento da barra de cima
    é o `SaveControl` (`editor/SaveControl.tsx`): abre a chave **Salvar automaticamente** (padrão ligado; desligada fica em
