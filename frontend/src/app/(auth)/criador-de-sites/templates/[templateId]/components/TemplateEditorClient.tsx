@@ -65,6 +65,7 @@ export default function TemplateEditorClient({
   originalSite,
   templateId,
   templateName,
+  wordpress = false,
 }: {
   /** Já existe rascunho salvo (o editor abre nele). */
   hasDraft: boolean;
@@ -77,6 +78,8 @@ export default function TemplateEditorClient({
   originalSite: Site;
   templateId: string;
   templateName: string;
+  /** Lado do modo Dev: template do WordPress (cópia `wp-…`, só o admin master) ou template dos clientes. */
+  wordpress?: boolean;
 }) {
   const router = useRouter();
   // Imagens e vídeos da conta de quem edita o template (aba "Mídia").
@@ -214,6 +217,17 @@ export default function TemplateEditorClient({
             <div className="sbe-devtext" title={about}>
               <code>{"</>"}</code>
               <b>MODO DEV</b>
+              <span
+                className="sbe-devside"
+                data-side={wordpress ? "wp" : "clientes"}
+                title={
+                  wordpress
+                    ? "Template do WordPress (sites importados): só o admin master edita"
+                    : "Template dos clientes: o que aparece na galeria para todos"
+                }
+              >
+                {wordpress ? "WordPress" : "Clientes"}
+              </span>
               <span className="sbe-devname">“{templateName}”</span>
               <span
                 aria-live="polite"
@@ -357,8 +371,18 @@ export default function TemplateEditorClient({
             <AlertDialogDescription asChild>
               <div className="space-y-2 text-sm">
                 <p>
-                  Você vai editar o template <b>“{templateName}”</b>, que é uma{" "}
-                  <b>demonstração</b> mostrada aos clientes na galeria.
+                  {wordpress ? (
+                    <>
+                      Você vai editar o template <b>“{templateName}”</b> do lado{" "}
+                      <b>WordPress</b> (sites importados; só o admin master).
+                    </>
+                  ) : (
+                    <>
+                      Você vai editar o template <b>“{templateName}”</b> do lado{" "}
+                      <b>Clientes</b>: a demonstração mostrada a todos na
+                      galeria.
+                    </>
+                  )}
                 </p>
                 <ul className="list-disc space-y-1 pl-5">
                   <li>

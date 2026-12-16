@@ -15,6 +15,7 @@ import {
   sanitizeCursor,
   sanitizeView,
 } from "@/lib/site-builder/presence-hub";
+import { mayEditTemplate } from "@/lib/site-builder/wordpress-access";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,8 +28,10 @@ const MAX_LIFE_MS = 30 * 60_000;
 /** `template:<id>` ou `site:<uuid>`: só quem pode abrir aquele editor entra na sala. */
 async function canJoin(room: string): Promise<boolean> {
   const [kind, id = ""] = room.split(/:(.*)/s);
-  if (kind === "template")
-    return Boolean(getTemplate(id)) && Boolean(await getTemplateEditor());
+  if (kind === "template") {
+    const user = getTemplate(id) ? await getTemplateEditor() : null;
+    return Boolean(user && mayEditTemplate(user, id));
+  }
   if (kind === "site") {
     const user = await getBuilderUser();
     return Boolean(user && (await resolveSiteActor(user, id)));

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { getTemplate } from "@repo/site-builder";
 
-let editor: { id: string } | null = { id: "u1" };
+let editor: { email?: string; id: string; isAdmin?: boolean } | null = {
+  id: "u1",
+};
 const inserted: {
   conflict?: Record<string, unknown>;
   values?: Record<string, unknown>;
@@ -181,5 +183,42 @@ describe("discardTemplateDraft", () => {
     });
     editor = null;
     expect((await discardTemplateDraft("margem")).ok).toBe(false);
+  });
+});
+
+describe("templates do WordPress (modo Dev, lado WordPress)", () => {
+  const master = {
+    email: "contatosimintermediacoes@gmail.com",
+    id: "m1",
+    isAdmin: true,
+  };
+
+  test('quem tem "Editar templates" mas não é o admin master não salva, não publica nem descarta a cópia wp-…', async () => {
+    editor = { email: "equipe@example.com", id: "u1", isAdmin: false };
+    draftRow = { draft: site() };
+    expect((await saveTemplateDraft("wp-margem", site())).ok).toBe(false);
+    expect((await publishTemplateDraft("wp-margem")).ok).toBe(false);
+    expect((await discardTemplateDraft("wp-margem")).ok).toBe(false);
+    expect(inserted).toHaveLength(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  test("a mesma pessoa continua editando os templates dos clientes", async () => {
+    editor = { email: "equipe@example.com", id: "u1", isAdmin: false };
+    expect((await saveTemplateDraft("margem", site())).ok).toBe(true);
+  });
+
+  test("o admin master salva e publica a cópia wp-…", async () => {
+    editor = master;
+    const r = await saveTemplateDraft("wp-margem", site());
+    expect(r.ok).toBe(true);
+    expect(inserted[0]?.values).toEqual({ templateId: "wp-margem" });
+    draftRow = { draft: site() };
+    expect((await publishTemplateDraft("wp-margem")).ok).toBe(true);
+  });
+
+  test("outro admin completo (não master) também não mexe na cópia wp-…", async () => {
+    editor = { email: "admin@example.com", id: "a1", isAdmin: true };
+    expect((await saveTemplateDraft("wp-margem", site())).ok).toBe(false);
   });
 });

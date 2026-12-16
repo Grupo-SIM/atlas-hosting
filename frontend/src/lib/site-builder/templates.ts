@@ -7,7 +7,7 @@ import {
 } from "@repo/site-builder";
 import { eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { pgBuilderTemplateOverride } from "@/lib/db/schema";
+import { pgBuilderTemplateOverride, pgUser } from "@/lib/db/schema";
 
 /**
  * Versões dos templates editadas à mão pelo admin master (`builder_template_overrides`), por id.
@@ -70,6 +70,37 @@ export async function getTemplateDrafts(): Promise<Record<string, Site>> {
       out[row.templateId] = swapDeadPhotos(parsed.data, row.templateId);
   }
   return out;
+}
+
+/**
+ * Quando e por quem cada rascunho do modo Dev foi salvo por último (o cartão da galeria mostra: o trabalho está guardado,
+ * só falta publicar). Falhou a leitura: vazio, a galeria segue sem a linha.
+ */
+export async function getTemplateDraftInfo(): Promise<
+  Record<string, { at: number; by: string | null }>
+> {
+  try {
+    const rows = await db
+      .select({
+        at: pgBuilderTemplateOverride.draftUpdatedAt,
+        name: pgUser.name,
+        templateId: pgBuilderTemplateOverride.templateId,
+      })
+      .from(pgBuilderTemplateOverride)
+      .leftJoin(pgUser, eq(pgUser.id, pgBuilderTemplateOverride.draftUpdatedBy))
+      .where(isNotNull(pgBuilderTemplateOverride.draftContent));
+    return Object.fromEntries(
+      rows.flatMap(r =>
+        r.at ? [[r.templateId, { at: r.at.getTime(), by: r.name ?? null }]] : []
+      )
+    );
+  } catch (error) {
+    console.error(
+      "[templates] não foi possível ler quem salvou os rascunhos:",
+      error
+    );
+    return {};
+  }
 }
 
 /** O template como os usuários o veem: a versão editada pelo master, se houver, senão a do código. */

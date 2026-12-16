@@ -89,9 +89,9 @@ export async function requireTemplateEditor(): Promise<User> {
 }
 
 /**
- * Cópias dos templates para sites importados do WordPress (ids `wp-…`): só o admin master e quem ele liberou (a mesma
- * permissão "Editar templates", em qualquer nível). Os demais admins e clientes não as veem nem as usam.
+ * Templates do WordPress (cópias para sites importados, ids `wp-…`): só o admin master (Lucas) os vê, usa e edita.
+ * Quem ele liberou para editar templates fica com os templates dos clientes; os demais admins e clientes não os veem.
  */
 export async function canUseWordpressTemplates(user: User): Promise<boolean> {
-  return await hasAreaAccess(user, "admin_templates", "view");
+  return isMasterAdmin(user);
 }

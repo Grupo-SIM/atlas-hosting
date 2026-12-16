@@ -1,9 +1,22 @@
 "use client";
 
 import { format } from "date-fns";
-import { ArrowRight, Crown, Eye, Lock, Search, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  Crown,
+  Eye,
+  Info,
+  Lock,
+  Search,
+  Sparkles,
+} from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { formatBrl } from "@/lib/template-exclusivity/rules";
 import {
   BuyExclusivityButton,
@@ -20,13 +33,21 @@ import UseTemplateButton from "./UseTemplateButton";
 export interface GalleryTemplate {
   /** Estado da exclusividade para quem está vendo (ausente = template livre). */
   exclusivity?: ExclusivityView;
-  /** Admin master: o template já foi editado à mão (mostra o selo e "Descartar edições"); ausente = não é master. */
-  master?: { draft: boolean; edited: boolean };
+  /**
+   * Modo Dev: o template já foi editado à mão (mostra o selo e "Descartar edições") e, com rascunho, quando e por quem
+   * ele foi salvo por último (ms e nome); ausente = quem vê não edita templates.
+   */
+  master?: {
+    draft: boolean;
+    draftAt?: number;
+    draftBy?: string;
+    edited: boolean;
+  };
   id: string;
   name: string;
   previewBackground: string;
   tags: string[];
-  /** Cópia para sites importados do WordPress (só o admin master e quem ele liberou recebem). */
+  /** Template do WordPress (cópia para sites importados): só o admin master recebe. */
   wordpress?: boolean;
   /** Miniatura menor para a grade. */
   thumb: ReactNode;
@@ -53,6 +74,9 @@ function cardFrame(state?: ExclusivityView): string {
 }
 
 const DEV_KEY = "sb-dev-mode";
+/** Lado do modo Dev ("clientes" ou "wp"), lembrado neste navegador. */
+const DEV_SIDE_KEY = "sb-dev-side";
+type DevSide = "clientes" | "wp";
 
 export default function TemplateGallery({
   aiAvailable = false,
@@ -67,14 +91,29 @@ export default function TemplateGallery({
 }) {
   // Modo Dev: lembra a escolha neste navegador. Começa desligado (como o cliente vê) e liga depois de ler a escolha.
   const [dev, setDev] = useState(false);
+  const [devSide, setDevSide] = useState<DevSide>("clientes");
   useEffect(() => {
     if (!devAvailable) return;
     try {
       setDev(localStorage.getItem(DEV_KEY) === "1");
+      setDevSide(
+        localStorage.getItem(DEV_SIDE_KEY) === "wp" ? "wp" : "clientes"
+      );
     } catch {
       // sem acesso ao armazenamento: segue desligado
     }
   }, [devAvailable]);
+  const changeDevSide = (side: DevSide) => {
+    setDevSide(side);
+    setTag(null);
+    setSub(null);
+    setExclusivity("all");
+    try {
+      localStorage.setItem(DEV_SIDE_KEY, side);
+    } catch {
+      // sem acesso ao armazenamento: vale só nesta visita
+    }
+  };
   const changeDev = (on: boolean) => {
     setDev(on);
     try {
@@ -91,10 +130,11 @@ export default function TemplateGallery({
   // Dois grupos: os templates de sempre e as cópias para sites importados do WordPress (só para quem tem acesso).
   const [wp, setWp] = useState(false);
   const hasWordpress = allTemplates.some(t => t.wordpress);
+  // Modo Dev ligado: a chave de dois lados (Clientes | WordPress) escolhe o grupo; desligado, as abas de sempre.
+  const showWp = hasWordpress && (devOn ? devSide === "wp" : wp);
   const templates = useMemo(
-    () =>
-      allTemplates.filter(t => Boolean(t.wordpress) === (hasWordpress && wp)),
-    [allTemplates, hasWordpress, wp]
+    () => allTemplates.filter(t => Boolean(t.wordpress) === showWp),
+    [allTemplates, showWp]
   );
   const changeGroup = (value: boolean) => {
     setWp(value);
@@ -157,12 +197,24 @@ export default function TemplateGallery({
               />
             </button>
           </div>
+          {devOn && hasWordpress ? (
+            <DevSideSwitch
+              onChange={changeDevSide}
+              side={devSide}
+              wordpressCount={allTemplates.filter(t => t.wordpress).length}
+            />
+          ) : null}
           {devOn ? (
             <div
               className="rounded-[14px] border border-[color:var(--sbx-warn-line)] bg-[color:var(--sbx-warn-bg)] px-4 py-3 text-[color:var(--sbx-warn-fg)] text-sm leading-[1.5]"
               role="status"
             >
-              <strong className="font-medium">{"</>"} Modo Dev ligado.</strong>{" "}
+              <strong className="font-medium">
+                {"</>"} Modo Dev ligado ·{" "}
+                {showWp
+                  ? "editando os templates do WordPress."
+                  : "editando os templates dos clientes."}
+              </strong>{" "}
               Estes são <strong>templates de demonstração</strong>. Em{" "}
               <em>Editar template</em> o que você mexe fica em{" "}
               <strong>rascunho</strong> e só vira a versão que os clientes
@@ -211,7 +263,7 @@ export default function TemplateGallery({
         </Link>
       )}
 
-      {hasWordpress ? (
+      {hasWordpress && !devOn ? (
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             className={chip(!wp)}
@@ -232,8 +284,7 @@ export default function TemplateGallery({
           </button>
           {wp ? (
             <span className="text-[color:var(--sbx-mute)] text-xs">
-              Cópias de todos os templates, só para você e para quem você
-              liberou.
+              Cópias de todos os templates, só para o admin master.
             </span>
           ) : null}
         </div>
@@ -298,6 +349,73 @@ export default function TemplateGallery({
           Nenhum template encontrado.
         </div>
       )}
+    </div>
+  );
+}
+
+/** Chave de dois lados do modo Dev: editar os templates dos clientes ou os do WordPress (só o admin master a vê). */
+function DevSideSwitch({
+  onChange,
+  side,
+  wordpressCount,
+}: {
+  onChange: (side: DevSide) => void;
+  side: DevSide;
+  wordpressCount: number;
+}) {
+  const option = (value: DevSide, label: string, count?: number) => (
+    <button
+      aria-pressed={side === value}
+      className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-[13px] transition-colors ${
+        side === value
+          ? value === "wp"
+            ? "bg-[#2563eb] font-medium text-white"
+            : "bg-[color:var(--sbx-ink)] font-medium text-[color:var(--sbx-on-ink)]"
+          : "text-[color:var(--sbx-ink)]"
+      }`}
+      onClick={() => onChange(value)}
+      type="button"
+    >
+      {label}
+      {count !== undefined ? (
+        <span className="text-[11px] opacity-60">{count}</span>
+      ) : null}
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[color:var(--sbx-line-b)] bg-[color:var(--sbx-card)] px-4 py-3">
+      <span className="font-medium text-sm">Editar</span>
+      <fieldset
+        aria-label="Lado do modo Dev"
+        className="m-0 flex min-w-[320px] flex-1 gap-1 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-fill-b)] p-1 sm:max-w-[460px]"
+      >
+        {option("clientes", "Templates dos clientes")}
+        {option("wp", "Templates do WordPress", wordpressCount)}
+      </fieldset>
+      <Popover>
+        <PopoverTrigger
+          aria-label="Sobre os dois lados do modo Dev"
+          className="flex size-7 items-center justify-center rounded-full text-[color:var(--sbx-mute)] hover:bg-[color:var(--sbx-fill-b)]"
+        >
+          <Info className="size-4" />
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-80 text-[13px] leading-[1.45]">
+          <ul className="list-disc space-y-1.5 pl-4">
+            <li>
+              <b>Templates dos clientes</b>: os da galeria, que todos recebem em
+              “Usar este template”.
+            </li>
+            <li>
+              <b>Templates do WordPress</b>: as cópias para sites importados, só
+              do admin master.
+            </li>
+            <li>
+              Cada lado tem os próprios rascunhos e publicações: editar um não
+              muda o outro.
+            </li>
+          </ul>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -386,6 +504,19 @@ function TemplateCard({
 
       <div className="flex flex-1 flex-col gap-2 px-4 py-3.5">
         <div className="font-medium text-sm">{t.name}</div>
+        {dev && t.master?.draft ? (
+          <div
+            className="text-[#92400e] text-[12px] leading-[1.35]"
+            suppressHydrationWarning
+            title="O rascunho está guardado. Os clientes só recebem depois de Publicar no template, dentro do editor."
+          >
+            Rascunho salvo
+            {t.master.draftAt
+              ? ` ${format(new Date(t.master.draftAt), "dd/MM HH:mm")}`
+              : ""}
+            {t.master.draftBy ? ` por ${t.master.draftBy}` : ""} · não publicado
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-1.5">
           {t.tags.map(tagName => (
             <span

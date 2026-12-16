@@ -1,8 +1,9 @@
-import { getTemplate } from "@repo/site-builder";
+import { getTemplate, isWordpressTemplate } from "@repo/site-builder";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireTemplateEditor } from "@/lib/site-builder/access";
 import { readTemplateDraftState } from "@/lib/site-builder/templates";
+import { mayEditTemplate } from "@/lib/site-builder/wordpress-access";
 import TemplateEditorClient from "./components/TemplateEditorClient";
 
 export const metadata: Metadata = {
@@ -18,10 +19,11 @@ export default async function TemplateEditorPage({
 }: {
   params: Promise<{ templateId: string }>;
 }) {
-  await requireTemplateEditor();
+  const user = await requireTemplateEditor();
   const { templateId } = await params;
   const template = getTemplate(templateId);
-  if (!template) notFound();
+  // Templates do WordPress: só o admin master.
+  if (!(template && mayEditTemplate(user, template.id))) notFound();
   // O site e a versão dele numa leitura só (várias pessoas editam o mesmo template). Se a leitura falhar, a página dá
   // erro (com "tentar de novo"): abrir no template do código, sem versão, fazia o primeiro salvamento automático gravar
   // o original por cima do rascunho — o trabalho de horas sumia.
@@ -36,6 +38,7 @@ export default async function TemplateEditorPage({
       originalSite={template.site}
       templateId={template.id}
       templateName={template.name}
+      wordpress={isWordpressTemplate(template.id)}
     />
   );
 }

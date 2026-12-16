@@ -16,8 +16,15 @@ import {
   latestTemplateSite,
   readTemplateDraftState,
 } from "@/lib/site-builder/templates";
+import { mayEditTemplate } from "@/lib/site-builder/wordpress-access";
 
 type ActionResult = { aviso?: string; ok: true } | { error: string; ok: false };
+
+/** Quem pode mexer neste template: "Editar templates", e as cópias do WordPress só o admin master (`mayEditTemplate`). */
+async function editorFor(templateId: string) {
+  const user = await getTemplateEditor();
+  return user && mayEditTemplate(user, templateId) ? user : null;
+}
 
 const refresh = (templateId: string) => {
   revalidatePath("/criador-de-sites/novo");
@@ -47,7 +54,7 @@ export async function saveTemplateDraft(
   content: unknown,
   rev?: string
 ): Promise<TemplateDraftSave> {
-  const user = await getTemplateEditor();
+  const user = await editorFor(templateId);
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
   if (!getTemplate(templateId)) {
     return { error: "Template não encontrado.", ok: false };
@@ -108,7 +115,7 @@ export async function latestTemplateDraft(
 ): Promise<
   { ok: true; rev: string; site?: Site } | { error: string; ok: false }
 > {
-  const user = await getTemplateEditor();
+  const user = await editorFor(templateId);
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
   if (!getTemplate(templateId)) {
     return { error: "Template não encontrado.", ok: false };
@@ -136,7 +143,7 @@ export async function latestTemplateDraft(
 export async function publishTemplateDraft(
   templateId: string
 ): Promise<ActionResult> {
-  const user = await getTemplateEditor();
+  const user = await editorFor(templateId);
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
   try {
     const published = await db.transaction(async tx => {
@@ -175,7 +182,7 @@ export async function publishTemplateDraft(
 export async function discardTemplateDraft(
   templateId: string
 ): Promise<ActionResult> {
-  const user = await getTemplateEditor();
+  const user = await editorFor(templateId);
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
   try {
     await db
@@ -203,7 +210,7 @@ export async function discardTemplateDraft(
 export async function resetTemplateOverride(
   templateId: string
 ): Promise<ActionResult> {
-  const user = await getTemplateEditor();
+  const user = await editorFor(templateId);
   if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
   try {
     await db

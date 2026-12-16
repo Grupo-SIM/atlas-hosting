@@ -10,6 +10,7 @@ import {
   sessionExpired,
 } from "@/lib/site-builder/editor-route";
 import { syncMediaResponse } from "@/lib/site-builder/sync-media";
+import { mayEditTemplate } from "@/lib/site-builder/wordpress-access";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -25,8 +26,9 @@ export async function POST(
   if (!isSameOrigin(request.headers)) return forbiddenOrigin();
   if (!(await hasSession())) return sessionExpired();
   const user = await getTemplateEditor();
-  if (!user) return Response.json({ error: FORBIDDEN_MESSAGE, ok: false });
   const { templateId } = await params;
+  if (!(user && mayEditTemplate(user, templateId)))
+    return Response.json({ error: FORBIDDEN_MESSAGE, ok: false });
   if (!getTemplate(templateId))
     return Response.json({ error: "Template não encontrado.", ok: false });
   return syncMediaResponse(request, user.id, { templateId });

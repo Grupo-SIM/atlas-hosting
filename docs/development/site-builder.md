@@ -638,7 +638,7 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    primeiros blocos, sem rodapé. Com `thumbnail`, vídeos de fundo (`atlas`, `ads`, `universo`) não têm `src` nem
    autoplay, e iframes ficam sem `src` (`frameProps`). Os links dos cartões usam `prefetch={false}`. `startSiteFx`
    (`@repo/site-builder/fx`) continua exportado, mas a galeria não o usa.
-   **Editar templates à mão (modo Dev `</>`):** quem pode é o **admin master** (`contatosimintermediacoes@gmail.com`, desde que
+   **Editar templates à mão (modo Dev `</>`; dois lados, Clientes e WordPress — ver "Cópias para sites importados do WordPress"):** quem pode é o **admin master** (`contatosimintermediacoes@gmail.com`, desde que
    também seja `isAdmin`; `lib/permissions/master.ts`) e **quem ele liberar**, pessoa por pessoa, pela permissão **"Editar templates
    (modo Dev)"** (área `admin_templates`, Administração → Usuários → Equipe). Ela é `MASTER_ONLY_AREAS`: só o master concede
    (`normalizeGrant(…, { master })`), fica fora de "Todas as áreas" e do perfil Administrador, e **nem outro admin completo a tem**
@@ -761,9 +761,15 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
 
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,
-   `wordpressSourceId`). Ficam **fora** de `listTemplates` e só aparecem, na aba "Importados do WordPress" de `/novo`, para quem tem a
-   permissão `admin_templates` (o master e quem ele liberou; `canUseWordpressTemplates` em `lib/site-builder/access.ts`). A checagem
-   é do servidor: `createSite` e a prévia recusam o id `wp-…` para os demais, e a exclusividade (compra e admin) não aceita cópias.
+   `wordpressSourceId`). Ficam **fora** de `listTemplates` e só aparecem, na aba "Importados do WordPress" de `/novo`, para o
+   **admin master** (`canUseWordpressTemplates` em `lib/site-builder/access.ts` = `isMasterAdmin`; desde 16/12/2026 quem ele
+   liberou com "Editar templates" não as vê mais). A checagem é do servidor: `createSite` e a prévia recusam o id `wp-…` para
+   os demais, e a exclusividade (compra e admin) não aceita cópias.
+   **Dois lados do modo Dev:** com o modo Dev ligado, a galeria troca as abas por uma chave de dois lados (`DevSideSwitch`,
+   lembrada em `localStorage["sb-dev-side"]`): **Templates dos clientes** e **Templates do WordPress** (só aparece para o
+   master). Editar uma cópia `wp-…` exige `mayEditTemplate` (`lib/site-builder/wordpress-access.ts`: não é `wp-…` ou é o master)
+   na página do editor, em todas as ações de `template-actions.ts` (`editorFor`), em `sync-media` e na sala dos cursores; quem
+   tem "Editar templates" sem ser master edita só os dos clientes. A faixa do editor mostra o lado (`.sbe-devside`).
    Começam iguais ao original (a miniatura reaproveita a dele) e passam a ter vida própria: o modo Dev grava em `builder_template_overrides`
    com o id `wp-…`, sem mexer no original. Nenhuma tabela nova.
 

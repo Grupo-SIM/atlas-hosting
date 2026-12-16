@@ -19,6 +19,7 @@ import { canUseAiBuilder } from "@/lib/site-builder/ai/gate";
 import { isSubaccount } from "@/lib/site-builder/members";
 import { templateThumb } from "@/lib/site-builder/template-thumbs";
 import {
+  getTemplateDraftInfo,
   getTemplateDrafts,
   getTemplateOverrides,
 } from "@/lib/site-builder/templates";
@@ -40,14 +41,17 @@ export default async function NewSitePage() {
   if (await isSubaccount(user.id)) redirect("/criador-de-sites");
   // Admin master e quem ele liberou veem a chave do modo Dev (editar os templates de demonstração).
   const devAvailable = await hasAreaAccess(user, "admin_templates", "edit");
-  const [exclusivity, overrides, drafts] = await Promise.all([
+  const [exclusivity, overrides, drafts, draftInfo] = await Promise.all([
     getTemplateExclusivityMap(user.id),
     getTemplateOverrides(),
     // Rascunhos do modo Dev só importam para quem edita templates.
     devAvailable ? getTemplateDrafts() : Promise.resolve({}),
+    devAvailable
+      ? getTemplateDraftInfo()
+      : Promise.resolve<Awaited<ReturnType<typeof getTemplateDraftInfo>>>({}),
   ]);
 
-  // Cópias para sites importados do WordPress: só o admin master e quem ele liberou.
+  // Templates do WordPress (cópias para sites importados): só o admin master. No modo Dev são o lado "WordPress".
   const wordpress = await canUseWordpressTemplates(user);
   const metas = [
     ...listTemplates().map(meta => ({ meta, wordpress: false })),
@@ -74,7 +78,12 @@ export default async function NewSitePage() {
         exclusivity: exclusivity[meta.id],
         id: meta.id,
         master: devAvailable
-          ? { draft: meta.id in drafts, edited: meta.id in overrides }
+          ? {
+              draft: meta.id in drafts,
+              draftAt: draftInfo[meta.id]?.at,
+              draftBy: draftInfo[meta.id]?.by ?? undefined,
+              edited: meta.id in overrides,
+            }
           : undefined,
         name: meta.name,
         previewBackground: site.theme.bg ?? "#030712",
