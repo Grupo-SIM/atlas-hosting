@@ -11,6 +11,7 @@ import { LayoutTemplate } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { hasAreaAccess } from "@/lib/permissions/access";
+import { isTemplateMaster } from "@/lib/permissions/master";
 import {
   canUseWordpressTemplates,
   requireBuilderUser,
@@ -40,7 +41,9 @@ export default async function NewSitePage() {
   // Subconta só escreve posts nos sites liberados; criar site é com a conta principal.
   if (await isSubaccount(user.id)) redirect("/criador-de-sites");
   // Admin master e quem ele liberou veem a chave do modo Dev (editar os templates de demonstração).
-  const devAvailable = await hasAreaAccess(user, "admin_templates", "edit");
+  const devAvailable =
+    isTemplateMaster(user) ||
+    (await hasAreaAccess(user, "admin_templates", "edit"));
   const [exclusivity, overrides, drafts, draftInfo] = await Promise.all([
     getTemplateExclusivityMap(user.id),
     getTemplateOverrides(),

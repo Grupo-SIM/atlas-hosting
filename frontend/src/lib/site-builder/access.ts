@@ -8,7 +8,7 @@ export const FORBIDDEN_MESSAGE =
 const SITE_BUILDER_ALLOWED_EMAIL = "brenohslima@gmail.com";
 
 import { hasAreaAccess } from "@/lib/permissions/access";
-import { isMasterAdmin } from "@/lib/permissions/master";
+import { isMasterAdmin, isTemplateMaster } from "@/lib/permissions/master";
 
 export { isMasterAdmin };
 
@@ -33,6 +33,8 @@ export function hasComplimentaryAtlasHosting(): boolean {
 /** Esta conta usa o Criador de Sites: autorizada pela lista, ou por permissão (templates, ou a área "Criador de Sites"). */
 async function mayUseBuilder(user: User): Promise<boolean> {
   if (canAccessSiteBuilder(user)) return true;
+  // Admins master dos templates (lista em `TEMPLATE_MASTER_EMAILS`) entram para usar o modo Dev.
+  if (isTemplateMaster(user)) return true;
   // Quem o admin master liberou para editar templates entra no Criador de Sites (galeria e editor do template), e
   // quem recebeu a área "Criador de Sites" usa o Criador com a própria conta.
   if (await hasAreaAccess(user, "admin_templates", "view")) return true;
@@ -78,6 +80,7 @@ export async function requireBuilderUser(): Promise<User> {
  */
 export async function getTemplateEditor(): Promise<User | null> {
   const user = await getRealUser();
+  if (isTemplateMaster(user)) return user;
   return (await hasAreaAccess(user, "admin_templates", "edit")) ? user : null;
 }
 
@@ -89,9 +92,10 @@ export async function requireTemplateEditor(): Promise<User> {
 }
 
 /**
- * Templates do WordPress (cópias para sites importados, ids `wp-…`): só o admin master (Lucas) os vê, usa e edita.
- * Quem ele liberou para editar templates fica com os templates dos clientes; os demais admins e clientes não os veem.
+ * Templates do WordPress (cópias para sites importados, ids `wp-…`): só os admins master dos templates (o Lucas e a lista
+ * `TEMPLATE_MASTER_EMAILS`) os veem, usam e editam. Quem só tem "Editar templates" fica com os templates dos clientes;
+ * os demais admins e clientes não os veem.
  */
 export async function canUseWordpressTemplates(user: User): Promise<boolean> {
-  return isMasterAdmin(user);
+  return isTemplateMaster(user);
 }

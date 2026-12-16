@@ -10,6 +10,7 @@ import { getUser } from "@/lib/auth";
 import { isEmailProEnabled } from "@/lib/email-pro/service";
 import { hasAnyAdminArea, hasAreaAccess } from "@/lib/permissions/access";
 import { clientAreasFor } from "@/lib/permissions/client";
+import { isTemplateMaster } from "@/lib/permissions/master";
 import {
   canAccessSiteBuilder,
   getBuilderUser,
@@ -37,6 +38,7 @@ export default async function AuthLayout({
   // Quem o master liberou para editar templates também vê o Criador de Sites no menu.
   const showBuilder =
     canAccessSiteBuilder(user) ||
+    isTemplateMaster(user) ||
     (await hasAreaAccess(user, "admin_templates", "view")) ||
     (await hasAreaAccess(user, "client_site_builder", "view"));
   // Conta com acesso de equipe só vê as áreas do painel do cliente que foram liberadas (`null` = vê tudo).

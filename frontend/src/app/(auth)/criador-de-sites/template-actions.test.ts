@@ -217,6 +217,13 @@ describe("templates do WordPress (modo Dev, lado WordPress)", () => {
     expect((await publishTemplateDraft("wp-margem")).ok).toBe(true);
   });
 
+  test("quem está na lista dos admins master dos templates edita a cópia wp-… mesmo sem ser admin", async () => {
+    editor = { email: "Hyoretsu@gmail.com ", id: "a2", isAdmin: false };
+    expect((await saveTemplateDraft("wp-margem", site())).ok).toBe(true);
+    draftRow = { draft: site() };
+    expect((await publishTemplateDraft("wp-margem")).ok).toBe(true);
+  });
+
   test("outro admin completo (não master) também não mexe na cópia wp-…", async () => {
     editor = { email: "admin@example.com", id: "a1", isAdmin: true };
     expect((await saveTemplateDraft("wp-margem", site())).ok).toBe(false);

@@ -762,14 +762,18 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,
    `wordpressSourceId`). Ficam **fora** de `listTemplates` e só aparecem, na aba "Importados do WordPress" de `/novo`, para o
-   **admin master** (`canUseWordpressTemplates` em `lib/site-builder/access.ts` = `isMasterAdmin`; desde 16/12/2026 quem ele
-   liberou com "Editar templates" não as vê mais). A checagem é do servidor: `createSite` e a prévia recusam o id `wp-…` para
+   **admins master dos templates** (`canUseWordpressTemplates` em `lib/site-builder/access.ts` = `isTemplateMaster`, em
+   `lib/permissions/master.ts`: o master e os e-mails de `TEMPLATE_MASTER_EMAILS`, lista do Lucas de 16/12/2026 — Fernando
+   Manin, Breno (brenohslima2), Aran e nerdsolucoes.ac). Quem está na lista entra no Criador de Sites e no modo Dev com os dois
+   lados mesmo sem a permissão "Editar templates" (`mayUseBuilder`, `getTemplateEditor`, menu do layout, `devAvailable` de
+   `/novo` e a prévia do rascunho), mas não ganha os outros poderes do master (conceder permissões, créditos de IA, cursores,
+   sites de clientes). Quem só tem "Editar templates" fica com os templates dos clientes. A checagem é do servidor: `createSite` e a prévia recusam o id `wp-…` para
    os demais, e a exclusividade (compra e admin) não aceita cópias.
    **Dois lados do modo Dev:** com o modo Dev ligado, a galeria troca as abas por uma chave de dois lados (`DevSideSwitch`,
    lembrada em `localStorage["sb-dev-side"]`): **Templates dos clientes** e **Templates do WordPress** (só aparece para o
-   master). Editar uma cópia `wp-…` exige `mayEditTemplate` (`lib/site-builder/wordpress-access.ts`: não é `wp-…` ou é o master)
+   admin master dos templates). Editar uma cópia `wp-…` exige `mayEditTemplate` (`lib/site-builder/wordpress-access.ts`: não é `wp-…` ou `isTemplateMaster`)
    na página do editor, em todas as ações de `template-actions.ts` (`editorFor`), em `sync-media` e na sala dos cursores; quem
-   tem "Editar templates" sem ser master edita só os dos clientes. A faixa do editor mostra o lado (`.sbe-devside`).
+   tem "Editar templates" sem estar na lista edita só os dos clientes. A faixa do editor mostra o lado (`.sbe-devside`).
    Começam iguais ao original (a miniatura reaproveita a dele) e passam a ter vida própria: o modo Dev grava em `builder_template_overrides`
    com o id `wp-…`, sem mexer no original. Nenhuma tabela nova.
 

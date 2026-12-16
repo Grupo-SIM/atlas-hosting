@@ -222,7 +222,7 @@ export default function TemplateEditorClient({
                 data-side={wordpress ? "wp" : "clientes"}
                 title={
                   wordpress
-                    ? "Template do WordPress (sites importados): só o admin master edita"
+                    ? "Template do WordPress (sites importados): só os admins master dos templates editam"
                     : "Template dos clientes: o que aparece na galeria para todos"
                 }
               >
@@ -374,7 +374,8 @@ export default function TemplateEditorClient({
                   {wordpress ? (
                     <>
                       Você vai editar o template <b>“{templateName}”</b> do lado{" "}
-                      <b>WordPress</b> (sites importados; só o admin master).
+                      <b>WordPress</b> (sites importados; só os admins master
+                      dos templates).
                     </>
                   ) : (
                     <>

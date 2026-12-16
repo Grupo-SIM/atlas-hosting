@@ -9,6 +9,7 @@ import { notFound } from "next/navigation";
 import { ExclusivityAction } from "@/app/(auth)/criador-de-sites/exclusividades/components/ExclusivityControls";
 import UseTemplateButton from "@/app/(auth)/criador-de-sites/novo/components/UseTemplateButton";
 import { hasAreaAccess } from "@/lib/permissions/access";
+import { isTemplateMaster } from "@/lib/permissions/master";
 import {
   canUseWordpressTemplates,
   requireBuilderUser,
@@ -46,7 +47,9 @@ export default async function TemplatePreviewPage({
   const raw = await searchParams;
   // Modo Dev: quem edita templates vê o RASCUNHO na prévia (os clientes só veem a versão publicada). `?v=publicada`
   // mostra a versão que os clientes recebem, para comparar.
-  const canEdit = await hasAreaAccess(user, "admin_templates", "edit");
+  const canEdit =
+    isTemplateMaster(user) ||
+    (await hasAreaAccess(user, "admin_templates", "edit"));
   const draft = canEdit ? (await getTemplateDrafts())[template.id] : undefined;
   const showDraft = Boolean(draft) && raw.v !== "publicada";
   const query = Object.fromEntries(

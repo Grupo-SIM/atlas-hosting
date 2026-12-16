@@ -284,7 +284,8 @@ export default function TemplateGallery({
           </button>
           {wp ? (
             <span className="text-[color:var(--sbx-mute)] text-xs">
-              Cópias de todos os templates, só para o admin master.
+              Cópias de todos os templates, só para os admins master dos
+              templates.
             </span>
           ) : null}
         </div>
@@ -407,7 +408,7 @@ function DevSideSwitch({
             </li>
             <li>
               <b>Templates do WordPress</b>: as cópias para sites importados, só
-              do admin master.
+              dos admins master dos templates.
             </li>
             <li>
               Cada lado tem os próprios rascunhos e publicações: editar um não
