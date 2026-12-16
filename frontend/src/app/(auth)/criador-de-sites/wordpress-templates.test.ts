@@ -18,7 +18,10 @@ mock.module("@/lib/site-builder/access", () => ({
 mock.module("@/lib/site-builder/templates", () => {
   return {
     getEffectiveTemplate: async (id: string) => getTemplate(id),
+    getTemplateDraft: async () => null,
+    getTemplateDraftInfo: async () => ({}),
     getTemplateDrafts: async () => ({}),
+    getTemplateOverride: async () => null,
     getTemplateOverrides: async () => ({}),
   };
 });

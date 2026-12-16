@@ -3,8 +3,7 @@ import {
   listTemplates,
   listWordpressTemplates,
   peekTemplate,
-  SiteRenderer,
-  thumbnailSite,
+  thumbnailHash,
   wordpressSourceId,
 } from "@repo/site-builder";
 import { LayoutTemplate } from "lucide-react";
@@ -21,12 +20,11 @@ import { isSubaccount } from "@/lib/site-builder/members";
 import { templateThumb } from "@/lib/site-builder/template-thumbs";
 import {
   getTemplateDraftInfo,
-  getTemplateDrafts,
   getTemplateOverrides,
 } from "@/lib/site-builder/templates";
 import { getTemplateExclusivityMap } from "@/lib/template-exclusivity/status";
 import { Frame } from "../components/Frame";
-import { StaticThumb } from "../components/StaticThumb";
+import { LiveThumb } from "./components/LiveThumb";
 import TemplateGallery, {
   type GalleryTemplate,
 } from "./components/TemplateGallery";
@@ -44,11 +42,11 @@ export default async function NewSitePage() {
   const devAvailable =
     isTemplateMaster(user) ||
     (await hasAreaAccess(user, "admin_templates", "edit"));
-  const [exclusivity, overrides, drafts, draftInfo] = await Promise.all([
+  const [exclusivity, overrides, draftInfo] = await Promise.all([
     getTemplateExclusivityMap(user.id),
     getTemplateOverrides(),
-    // Rascunhos do modo Dev só importam para quem edita templates.
-    devAvailable ? getTemplateDrafts() : Promise.resolve({}),
+    // Rascunhos do modo Dev só importam para quem edita templates: quais existem, quando e por quem (sem ler o
+    // conteúdo deles, que tem até alguns MB cada).
     devAvailable
       ? getTemplateDraftInfo()
       : Promise.resolve<Awaited<ReturnType<typeof getTemplateDraftInfo>>>({}),
@@ -82,8 +80,8 @@ export default async function NewSitePage() {
         id: meta.id,
         master: devAvailable
           ? {
-              draft: meta.id in drafts,
-              draftAt: draftInfo[meta.id]?.at,
+              draft: meta.id in draftInfo,
+              draftAt: draftInfo[meta.id]?.at ?? undefined,
               draftBy: draftInfo[meta.id]?.by ?? undefined,
               edited: meta.id in overrides,
             }
@@ -97,14 +95,12 @@ export default async function NewSitePage() {
             thumb={image}
           />
         ) : (
-          <StaticThumb>
-            <SiteRenderer
-              path="/"
-              site={thumbnailSite(site)}
-              skipFxRuntime
-              thumbnail
-            />
-          </StaticThumb>
+          // Template editado (ou imagem velha): a miniatura vem à parte, só quando o cartão aparece.
+          <LiveThumb
+            name={meta.name}
+            templateId={meta.id}
+            version={thumbnailHash(site)}
+          />
         ),
         wordpress,
       },

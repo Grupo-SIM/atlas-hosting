@@ -629,6 +629,18 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    `content-visibility: auto` (o navegador não pinta o que está fora da tela, sem tirar nada do DOM). (4) `peekTemplate`
    lê o template sem clonar o site inteiro.
 
+   **Templates editados pelo modo Dev** (16/12/2026; cada template publicado perdia a imagem e voltava a ir inteiro no
+   HTML da galeria, ~140 KB por cartão mais a cópia que o React serializa e hidrata: quanto mais templates publicados,
+   mais a galeria demorava a abrir e os cliques a responder): a miniatura é `LiveThumb`, um `<iframe loading="lazy"
+   sandbox="allow-same-origin">` (sem scripts) para `/api/site-builder/templates/<id>/thumb?v=<thumbnailHash>`, que devolve
+   a página da miniatura (`renderThumbnailDocument`, `@repo/site-builder/static`; HTML em cache por versão do site, e
+   cache imutável no navegador com o `v` certo). A galeria só leva a tag; o navegador baixa a miniatura quando o cartão
+   chega perto da tela. As versões publicadas ficam em cache no processo (`getTemplateOverrides`): cada abertura só lê
+   data e tamanho (`updated_at`, `pg_column_size`) e relê o conteúdo do que mudou. Os rascunhos não são mais lidos na
+   galeria (`getTemplateDraftInfo` diz quais existem). Abrir um site de cliente ou a prévia lê só a linha daquele template
+   (`getTemplateOverride`, `getTemplateDraft`) — antes lia e validava as versões de todos; e abrir o editor do template
+   (`readTemplateDraftState`) só traz a versão publicada se o rascunho não servir.
+
    **"Meus sites" (`/criador-de-sites`)**: os sites são de cada usuário, então ficam ao vivo, mas (1) a consulta da página não
    traz o `content` (só `content->'theme'->>'bg'` para a cor do cartão); (2) cada miniatura é `SiteThumb`, um componente em
    `<Suspense>` que espera `loadThumbSites` (`lib/site-builder/thumb-sites.ts`, uma consulta só, nunca rejeita), então a

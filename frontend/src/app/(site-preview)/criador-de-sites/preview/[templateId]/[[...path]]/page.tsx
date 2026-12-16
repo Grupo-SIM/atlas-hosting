@@ -16,7 +16,7 @@ import {
 } from "@/lib/site-builder/access";
 import {
   getEffectiveTemplate,
-  getTemplateDrafts,
+  getTemplateDraft,
 } from "@/lib/site-builder/templates";
 import { blocksOthers } from "@/lib/template-exclusivity/rules";
 import { getTemplateState } from "@/lib/template-exclusivity/status";
@@ -50,7 +50,8 @@ export default async function TemplatePreviewPage({
   const canEdit =
     isTemplateMaster(user) ||
     (await hasAreaAccess(user, "admin_templates", "edit"));
-  const draft = canEdit ? (await getTemplateDrafts())[template.id] : undefined;
+  // Só o rascunho deste template (não os de todos).
+  const draft = canEdit ? await getTemplateDraft(template.id) : null;
   const showDraft = Boolean(draft) && raw.v !== "publicada";
   const query = Object.fromEntries(
     Object.entries(raw).flatMap(([k, v]) =>
