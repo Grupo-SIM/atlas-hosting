@@ -16,7 +16,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * editor, e guarda o slide em `data-sb-at`: o editor desliga e liga de novo a cada mudança no site, e ele volta onde estava.
  * Desligar no editor não desfaz o que está na tela (a próxima ligação redesenha igual, sem piscar).
  */
-export const FX_VERSION = 34;
+export const FX_VERSION = 35;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -515,8 +515,18 @@ document.addEventListener("scroll",on,{capture:true,passive:true});
 off.push(function(){document.removeEventListener("scroll",on,{capture:true});h.classList.remove("is-scrolled","is-hidden")});
 });
 }
-/* Seguidores em Alta: "carregar mais" nas listas (sem JS aparece tudo) */
-D.querySelectorAll(".sg-grid-wrap[data-step]").forEach(function(w){
+/* Seguidores em Alta: páginas numeradas ou "carregar mais" nas listas (sem JS aparece tudo) */
+D.querySelectorAll(".sg-grid-wrap[data-pager=pages]").forEach(function(w){
+var step=Number(w.getAttribute("data-step"))||6,cards=w.querySelectorAll(".sb-post-card"),bs=w.querySelectorAll(".sg-pages [data-page]");
+function go(n){
+Array.prototype.forEach.call(cards,function(c,i){if(i>=n*step&&i<(n+1)*step)c.removeAttribute("data-sg-hide");else c.setAttribute("data-sg-hide","")});
+Array.prototype.forEach.call(bs,function(b){if(Number(b.getAttribute("data-page"))===n)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+}
+function click(e){var b=e.target.closest(".sg-pages [data-page]");if(!b)return;go(Number(b.getAttribute("data-page")));var r=w.getBoundingClientRect();if(r.top<0)scrollBy(0,r.top-120)}
+w.addEventListener("click",click);
+off.push(function(){w.removeEventListener("click",click);go(0)});
+});
+D.querySelectorAll(".sg-grid-wrap[data-step]:not([data-pager])").forEach(function(w){
 var step=Number(w.getAttribute("data-step"))||6,btn=w.querySelector(".sg-more");
 function hid(){return Array.prototype.filter.call(w.querySelectorAll("[data-sg-hide]"),function(c){return c.style.display!=="none"})}
 function shown(){return Array.prototype.filter.call(w.querySelectorAll(".sb-post-card:not([data-sg-hide])"),function(c){return c.style.display!=="none"}).length}
@@ -663,29 +673,38 @@ w.querySelectorAll("[data-mr-hide]").forEach(function(c){c.removeAttribute("data
 Array.prototype.forEach.call(pager.children,function(b,k){b.hidden=false;b.classList.toggle("on",k===0)});
 });
 });
-/* Marketing Raiz: carrossel de mídia com miniaturas (efeito slide, autoplay, laço, pausa no hover, setas) */
+/* Marketing Raiz: carrossel de mídia com miniaturas (efeito slide, autoplay, laço, pausa no hover, setas). Slides
+escondidos na tela atual (ex.: sem arte de computador) ficam fora da conta; a faixa de miniaturas (repetida para fechar
+o laço) anda junto, com a miniatura do slide atual na ponta esquerda, como o swiper do original. */
 D.querySelectorAll("[data-mr-media]").forEach(function(box){
 if(box.getAttribute("data-mr-ready"))return;
 box.setAttribute("data-mr-ready","1");
-var track=box.querySelector(".mr-media-track"),th=Array.prototype.slice.call(box.querySelectorAll(".mr-thumb-btn")),n=track?track.children.length:0;
+var track=box.querySelector(".mr-media-track"),kids=track?Array.prototype.slice.call(track.children):[],strip=box.querySelector(".mr-thumbs-track"),th=Array.prototype.slice.call(box.querySelectorAll(".mr-thumb-btn"));
 off.push(function(){box.removeAttribute("data-mr-ready")});
-if(n<2)return;
+if(kids.length<2)return;
 var sec=(Number(box.getAttribute("data-mr-media"))||5)*1000,speed=Number(box.getAttribute("data-speed"))||500;
-var cur=0,t=null,hov=false,ac=new AbortController(),o={signal:ac.signal};
+var cur=0,n=kids.length,t=null,hov=false,ac=new AbortController(),o={signal:ac.signal};
+function shown(el){return window.getComputedStyle(el).display!=="none"}
 /* editor: volta ao slide onde estava sem a animação; a transição liga depois */
-track.style.transition=edit?"none":"transform "+speed+"ms ease";
-function go(i){cur=(i+n)%n;track.style.transform="translate3d("+(-cur*100)+"%,0,0)";th.forEach(function(b,k){b.classList.toggle("on",k===cur)});edKeep(box,cur)}
+function ease(on){var v=on?"transform "+speed+"ms ease":"none";track.style.transition=v;if(strip)strip.style.transition=v}
+ease(!edit);
+function go(i){var vis=kids.filter(shown),tv=th.filter(shown);n=vis.length||1;cur=(i+n)%n;
+track.style.transform="translate3d("+(-cur*100)+"%,0,0)";
+tv.forEach(function(b,k){b.classList.toggle("on",k===cur)});th.forEach(function(b){if(!shown(b))b.classList.remove("on")});
+if(strip&&tv[1])strip.style.transform="translate3d("+(-cur*(tv[1].offsetLeft-tv[0].offsetLeft))+"px,0,0)";
+edKeep(box,cur)}
 function stop(){clearTimeout(t);t=null}
 function play(){stop();if(reduce||hov)return;t=setTimeout(function(){go(cur+1);play()},sec)}
-th.forEach(function(b,k){b.addEventListener("click",function(){go(k);play()},o)});
+th.forEach(function(b){b.addEventListener("click",function(){var k=th.filter(shown).indexOf(b);if(k<0)return;go(k%Math.max(1,kids.filter(shown).length));play()},o)});
 box.querySelectorAll(".mr-arrows button").forEach(function(b,k){b.addEventListener("click",function(){go(cur+(k===0?-1:1));play()},o)});
 box.addEventListener("mouseenter",function(){hov=true;stop()},o);
 box.addEventListener("mouseleave",function(){hov=false;play()},o);
+window.addEventListener("resize",function(){ease(false);go(cur);void track.offsetHeight;ease(true)},o);
 go(edAt(box,n));
-if(edit){void track.offsetHeight;track.style.transition="transform "+speed+"ms ease"}
+if(edit){void track.offsetHeight;ease(true)}
 edNav(box,function(d){go(cur+d)},function(){return [cur,n]});
 play();
-off.push(function(){stop();ac.abort();if(edit)return;track.style.transition="";track.style.transform="";th.forEach(function(b,k){b.classList.toggle("on",k===0)})});
+off.push(function(){stop();ac.abort();if(edit)return;track.style.transition="";track.style.transform="";if(strip){strip.style.transition="";strip.style.transform=""}th.forEach(function(b,k){b.classList.toggle("on",k===0)})});
 });
 /* editor: botão atrasado, telas do funil (no editor ficam todas à mostra), voltar ao topo, antes/depois, contagem
 regressiva, palavra girando e gavetas ficam de fora */

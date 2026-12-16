@@ -49,6 +49,22 @@ const words = (text: string, n: number) => {
   return w.length <= n ? w.join(" ") : `${w.slice(0, n).join(" ")}...`;
 };
 
+/** Resumo cortado em até `n` letras sem partir palavra, como o The Post Grid do original. */
+const chars = (text: string, n: number) => {
+  const t = text.trim().replace(/\s+/g, " ");
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n + 1);
+  const end = cut.lastIndexOf(" ");
+  return `${(end > 0 ? cut.slice(0, end) : t.slice(0, n)).replace(/[\s.,;:!?…-]+$/, "")}...`;
+};
+
+/** Resumo do cartão: por letras quando `limitChars` > 0, senão por palavras. */
+const summary = (text: string, limitWords: number, limitChars: number) =>
+  limitChars > 0 ? chars(text, limitChars) : words(text, limitWords);
+
+const summaryCharsField = (d: number) =>
+  z.coerce.number().int().min(0).max(1000).default(d).catch(d);
+
 /** Linhas `Texto | endereço` (a parte do endereço é opcional). */
 const linkLines = (text: string) =>
   text
@@ -145,6 +161,7 @@ function MrCard({
   page,
   post,
   showSummary,
+  summaryChars,
   summaryWords,
 }: {
   ctx: RenderContext;
@@ -153,6 +170,7 @@ function MrCard({
   page: number;
   post: Post;
   showSummary: boolean;
+  summaryChars: number;
   summaryWords: number;
 }) {
   const url = href(ctx, postPath(post));
@@ -172,7 +190,9 @@ function MrCard({
         <a href={url}>{post.title}</a>
       </h3>
       {showSummary ? (
-        <p className="mr-csum">{words(post.excerpt, summaryWords)}</p>
+        <p className="mr-csum">
+          {summary(post.excerpt, summaryWords, summaryChars)}
+        </p>
       ) : null}
     </article>
   );
@@ -274,6 +294,7 @@ const mrHero = defineBlock(
     image: str(),
     slugs: str(),
     subtitle: str("A verdade sobre como vender na internet"),
+    summaryChars: summaryCharsField(0),
     summaryWords: z.coerce.number().int().min(5).max(60).default(17).catch(17),
     title: str("ESQUEÇA O MARKETING NUTELLA!"),
   }),
@@ -289,6 +310,11 @@ const mrHero = defineBlock(
           "Posts dos cartões — um endereço (slug) por linha (vazio = os 2 mais recentes)",
       },
       { key: "summaryWords", kind: "number", label: "Palavras do resumo" },
+      {
+        key: "summaryChars",
+        kind: "number",
+        label: "Limite do resumo em letras (0 = usar as palavras)",
+      },
     ],
     group: "content",
     label: "Hero Marketing Raiz",
@@ -323,7 +349,7 @@ const mrHero = defineBlock(
                     <div className="mr-hc-body">
                       <h3 className="mr-hc-title">{post.title}</h3>
                       <p className="mr-hc-sum">
-                        {words(post.excerpt, p.summaryWords)}
+                        {summary(post.excerpt, p.summaryWords, p.summaryChars)}
                       </p>
                     </div>
                   </a>
@@ -341,7 +367,7 @@ const mrHero = defineBlock(
 /* ───────────────────────── melhores + últimas + lateral ───────────────────────── */
 
 const SOCIAL_DEFAULT =
-  "Youtube | https://www.youtube.com/@marketingraiz | #ff0000\nInstagram | https://www.instagram.com/mktraiz.br | #c13584";
+  "Youtube | https://www.youtube.com/@marketingraiz | #cd201f\nInstagram | https://www.instagram.com/mktraiz.br | #262626";
 
 /**
  * Filhos: 1 `section` → 1.1 contêiner → 1.1.1 coluna da esquerda (1 bloco "Melhores", 2 bloco "Últimas"; cada um:
@@ -414,6 +440,7 @@ const mrHighlights = defineBlock(
               page={1}
               post={post}
               showSummary={false}
+              summaryChars={0}
               summaryWords={0}
             />
           ))}
@@ -427,7 +454,7 @@ const mrHighlights = defineBlock(
                 <h2 className="mr-st">{p.bestTitle}</h2>
                 {grid(best)}
               </div>
-              <div className="mr-block">
+              <div className="mr-block mr-boxed">
                 <h2 className="mr-st">{p.latestTitle}</h2>
                 {grid(latest)}
               </div>
@@ -460,7 +487,7 @@ const mrHighlights = defineBlock(
                         {...newTab(url ?? "")}
                       >
                         <SocialIcon label={label} />
-                        {label}
+                        <span>{label}</span>
                       </a>
                     );
                   })}
@@ -496,6 +523,7 @@ const mrPostGrid = defineBlock(
     layout: z.enum(["card", "side"]).default("card").catch("card"),
     perPage: z.coerce.number().int().min(0).max(100).default(10).catch(10),
     showSummary: yesNo("yes"),
+    summaryChars: summaryCharsField(0),
     summaryWords: z.coerce.number().int().min(5).max(80).default(30).catch(30),
     title: str(),
   }),
@@ -525,6 +553,11 @@ const mrPostGrid = defineBlock(
         options: YES_NO,
       },
       { key: "summaryWords", kind: "number", label: "Palavras do resumo" },
+      {
+        key: "summaryChars",
+        kind: "number",
+        label: "Limite do resumo em letras (0 = usar as palavras)",
+      },
       {
         key: "perPage",
         kind: "number",
@@ -608,6 +641,7 @@ const mrPostGrid = defineBlock(
                   page={per > 0 ? Math.floor(i / per) + 1 : 1}
                   post={post}
                   showSummary={p.showSummary === "yes"}
+                  summaryChars={p.summaryChars}
                   summaryWords={p.summaryWords}
                 />
               ))}
@@ -625,7 +659,50 @@ const mrPostGrid = defineBlock(
 
 /* ───────────────────────── carrossel de produtos + depoimentos ───────────────────────── */
 
-const SLIDE = z.object({ alt: str(), image: str(), url: str("#") });
+const SLIDE = z.object({
+  alt: str(),
+  image: str(),
+  imageMobile: str(),
+  imageTablet: str(),
+  url: str("#"),
+});
+
+/** Seta do carrossel (o chevron do Elementor). */
+const Chevron = ({ next = false }: { next?: boolean }) => (
+  <svg aria-hidden="true" viewBox="0 0 1000 1000">
+    <path
+      d="M646 125c-17 0-33 8-42 17L308 442c-12 12-16 29-16 45 0 17 4 34 16 46l296 321c13 13 25 21 42 21s33-4 46-17c12-12 21-29 21-46 0-16-5-33-21-45L438 487l254-262c8-8 16-21 16-38 0-16-4-33-16-45-17-13-29-17-46-17z"
+      transform={next ? "rotate(180 500 500)" : undefined}
+    />
+  </svg>
+);
+
+/** Cópias da faixa de miniaturas: o laço mostra até 5 de uma vez a partir do slide atual. */
+const thumbCopies = (n: number) => (n < 2 ? 1 : Math.ceil(5 / n) + 1);
+
+/**
+ * As artes de um slide por tela, cada uma com as classes das telas em que aparece (`d` computador, `t` tablet, `m`
+ * celular): tablet sem arte usa a do computador; celular sem arte, a do tablet. Sem arte de computador o slide não
+ * aparece no computador (`mr-no-d`), como o e-book "8 ideias" do original.
+ */
+function slideArts(s: z.infer<typeof SLIDE>) {
+  const t = s.imageTablet || s.image;
+  const m = s.imageMobile || t;
+  const arts: { cls: string; src: string }[] = [];
+  for (const [dev, src] of [
+    ["d", s.image],
+    ["t", t],
+    ["m", m],
+  ] as const) {
+    const same = arts.find(a => a.src === src);
+    if (same) same.cls += ` ${dev}`;
+    else arts.push({ cls: dev, src });
+  }
+  return {
+    arts: arts.filter(a => a.src),
+    hideDesktop: !s.image,
+  };
+}
 const TESTIMONIAL = z.object({
   image: str(),
   name: str(),
@@ -649,7 +726,22 @@ const mrShowcase = defineBlock(
     fields: [
       {
         itemFields: [
-          { key: "image", kind: "image", label: "Imagem" },
+          {
+            key: "image",
+            kind: "image",
+            label:
+              "Imagem no computador (vazio = slide só no tablet e no celular)",
+          },
+          {
+            key: "imageTablet",
+            kind: "image",
+            label: "Imagem no tablet (vazio = a do computador)",
+          },
+          {
+            key: "imageMobile",
+            kind: "image",
+            label: "Imagem no celular (vazio = a do tablet)",
+          },
           { key: "url", kind: "url", label: "Link da página" },
           { key: "alt", kind: "text", label: "Texto alternativo" },
         ],
@@ -689,37 +781,80 @@ const mrShowcase = defineBlock(
             >
               <div className="mr-media-view">
                 <div className="mr-media-track">
-                  {p.slides.map((s, i) => (
-                    <a
-                      className="mr-slide"
-                      href={href(ctx, s.url)}
-                      key={`${s.image}-${i}`}
-                      {...newTab(s.url)}
-                    >
-                      <Img alt={s.alt} src={s.image} />
-                    </a>
-                  ))}
+                  {p.slides.map((s, i) => {
+                    const { arts, hideDesktop } = slideArts(s);
+                    return (
+                      <a
+                        className={
+                          hideDesktop ? "mr-no-d mr-slide" : "mr-slide"
+                        }
+                        href={href(ctx, s.url)}
+                        key={`${s.image}-${i}`}
+                        {...newTab(s.url)}
+                      >
+                        {arts.length ? (
+                          arts.map(a => (
+                            <Img
+                              alt={s.alt}
+                              className={`mr-art ${a.cls}`}
+                              key={a.cls}
+                              src={a.src}
+                            />
+                          ))
+                        ) : (
+                          <Img alt={s.alt} src="" />
+                        )}
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
               <div className="mr-arrows">
                 <button aria-label="Anterior" type="button">
-                  ‹
+                  <Chevron />
                 </button>
                 <button aria-label="Próximo" type="button">
-                  ›
+                  <Chevron next />
                 </button>
               </div>
               <div className="mr-thumbs">
-                {p.slides.map((s, i) => (
-                  <button
-                    aria-label={`Slide ${i + 1}`}
-                    className={i === 0 ? "on mr-thumb-btn" : "mr-thumb-btn"}
-                    key={`${s.image}-${i}`}
-                    type="button"
-                  >
-                    <Img src={s.image} />
-                  </button>
-                ))}
+                <div className="mr-thumbs-track">
+                  {Array.from(
+                    { length: thumbCopies(p.slides.length) },
+                    (_, copy) =>
+                      p.slides.map((s, i) => {
+                        const { arts, hideDesktop } = slideArts(s);
+                        return (
+                          <button
+                            aria-hidden={copy ? true : undefined}
+                            aria-label={`Slide ${i + 1}`}
+                            className={[
+                              "mr-thumb-btn",
+                              i === 0 && copy === 0 ? "on" : "",
+                              hideDesktop ? "mr-no-d" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                            key={`${s.image}-${copy}-${i}`}
+                            tabIndex={copy ? -1 : undefined}
+                            type="button"
+                          >
+                            {arts.length ? (
+                              arts.map(a => (
+                                <Img
+                                  className={`mr-art ${a.cls}`}
+                                  key={a.cls}
+                                  src={a.src}
+                                />
+                              ))
+                            ) : (
+                              <Img src="" />
+                            )}
+                          </button>
+                        );
+                      })
+                  )}
+                </div>
               </div>
             </div>
           ) : null}
@@ -741,6 +876,9 @@ const mrShowcase = defineBlock(
                             {stars(t.rating)}
                           </span>
                         </div>
+                        <span aria-hidden="true" className="mr-t-ico">
+                          <SocialIcon label="Instagram" />
+                        </span>
                       </div>
                       <p>{t.text}</p>
                     </figure>
@@ -748,10 +886,10 @@ const mrShowcase = defineBlock(
                 </div>
                 <div className="sb-cslider-nav">
                   <button aria-label="Anterior" type="button">
-                    ‹
+                    <Chevron />
                   </button>
                   <button aria-label="Próximo" type="button">
-                    ›
+                    <Chevron next />
                   </button>
                 </div>
                 <div className="sg-dots">
@@ -778,9 +916,12 @@ const mrShowcase = defineBlock(
 
 const mrCategories = defineBlock(
   z.object({
+    backLabel: str(),
+    backUrl: str("/"),
     items: z
       .array(z.object({ image: str(), label: str(), slug: str() }))
       .default([]),
+    stripImage: str(),
   }),
   {
     fields: [
@@ -798,6 +939,17 @@ const mrCategories = defineBlock(
         kind: "list",
         label: "Cartões (lista vazia = todas as categorias)",
       },
+      {
+        key: "stripImage",
+        kind: "image",
+        label: "Fundo da faixa do nome (embaixo de cada imagem)",
+      },
+      {
+        key: "backLabel",
+        kind: "text",
+        label: "Botão embaixo dos cartões (vazio = sem botão)",
+      },
+      { key: "backUrl", kind: "url", label: "Link do botão" },
     ],
     group: "blog",
     label: "Cartões de categoria Marketing Raiz",
@@ -809,22 +961,34 @@ const mrCategories = defineBlock(
             label: c.name,
             slug: c.slug,
           }));
+      const strip = p.stripImage
+        ? bgVar("--mr-strip", p.stripImage)
+        : undefined;
       return (
-        <section className="mr-cats">
-          {items.map((it, i) => {
-            const cat = ctx.site.categories.find(c => c.slug === it.slug);
-            return (
-              <a
-                className="mr-cat"
-                href={cat ? href(ctx, categoryPath(cat)) : "#"}
-                key={`${it.slug}-${i}`}
-              >
-                <Img alt="" src={it.image} />
-                <span>{it.label || cat?.name || it.slug}</span>
+        <>
+          <section className="mr-cats">
+            {items.map((it, i) => {
+              const cat = ctx.site.categories.find(c => c.slug === it.slug);
+              return (
+                <a
+                  className="mr-cat"
+                  href={cat ? href(ctx, categoryPath(cat)) : "#"}
+                  key={`${it.slug}-${i}`}
+                >
+                  <Img alt="" src={it.image} />
+                  <span style={strip}>{it.label || cat?.name || it.slug}</span>
+                </a>
+              );
+            })}
+          </section>
+          {p.backLabel ? (
+            <div className="mr-cats-back">
+              <a href={href(ctx, p.backUrl)} {...newTab(p.backUrl)}>
+                {p.backLabel}
               </a>
-            );
-          })}
-        </section>
+            </div>
+          ) : null}
+        </>
       );
     },
     type: "mrCategories",
@@ -985,36 +1149,135 @@ const mrNotFound = defineBlock(
     label: "Página 404 Marketing Raiz",
     render: (p, ctx) => (
       <section className="mr-nf">
-        {p.image ? <Img alt="" src={p.image} /> : null}
-        <h1>{p.text}</h1>
-        {p.count > 0 ? (
-          <>
-            <h2>{p.latestTitle}</h2>
-            <ul>
-              {visiblePosts(ctx.site, ctx.mode)
-                .slice(0, p.count)
-                .map(post => (
-                  <li key={post.id}>
-                    <a href={href(ctx, postPath(post))}>{post.title}</a>
-                  </li>
-                ))}
-            </ul>
-          </>
-        ) : null}
-        <h2>{p.actionsTitle}</h2>
-        <div className="mr-nf-btns">
-          <a href={href(ctx, p.button1Url)} {...newTab(p.button1Url)}>
-            {p.button1Label}
-          </a>
-          {p.button2Label ? (
-            <a href={href(ctx, p.button2Url)} {...newTab(p.button2Url)}>
-              {p.button2Label}
-            </a>
+        <div className="mr-nf-top">
+          {p.image ? (
+            <div className="mr-nf-img">
+              <Img alt="" src={p.image} />
+            </div>
           ) : null}
+          <h1>{p.text}</h1>
+        </div>
+        <div className="mr-nf-in">
+          {p.count > 0 ? (
+            <>
+              <h2>{p.latestTitle}</h2>
+              <div className="mr-nf-posts">
+                {visiblePosts(ctx.site, ctx.mode)
+                  .slice(0, p.count)
+                  .map(post => {
+                    const url = href(ctx, postPath(post));
+                    return (
+                      <article className="mr-nf-post" key={post.id}>
+                        <a className="mr-nf-thumb" href={url} tabIndex={-1}>
+                          {post.coverImage ? (
+                            <Img alt="" src={post.coverImage} />
+                          ) : null}
+                        </a>
+                        <h3>
+                          <a href={url}>{post.title}</a>
+                        </h3>
+                      </article>
+                    );
+                  })}
+              </div>
+            </>
+          ) : null}
+          <h2>{p.actionsTitle}</h2>
+          <div className="mr-nf-btns">
+            <a href={href(ctx, p.button1Url)} {...newTab(p.button1Url)}>
+              {p.button1Label}
+            </a>
+            {p.button2Label ? (
+              <a href={href(ctx, p.button2Url)} {...newTab(p.button2Url)}>
+                {p.button2Label}
+              </a>
+            ) : null}
+          </div>
         </div>
       </section>
     ),
     type: "mrNotFound",
+  }
+);
+
+/* ───────────────────────── links na bio ───────────────────────── */
+
+/** Página de links (link na bio): logo, nome, frase, ícones das redes e botões empilhados. */
+const mrLinkBio = defineBlock(
+  z.object({
+    avatar: str(),
+    bio: str(),
+    items: z.array(z.object({ label: str(), url: str("#") })).default([]),
+    name: str("Nome"),
+    socials: str(),
+  }),
+  {
+    fields: [
+      { key: "avatar", kind: "image", label: "Logo ou foto" },
+      { key: "name", kind: "text", label: "Nome" },
+      { key: "bio", kind: "textarea", label: "Frase" },
+      {
+        key: "socials",
+        kind: "textarea",
+        label:
+          "Redes sociais — uma por linha: nome | link (facebook, tiktok, youtube, instagram…)",
+      },
+      {
+        itemFields: [
+          { key: "label", kind: "text", label: "Texto" },
+          { key: "url", kind: "url", label: "Link" },
+        ],
+        key: "items",
+        kind: "list",
+        label: "Botões",
+      },
+    ],
+    group: "content",
+    label: "Links na bio Marketing Raiz",
+    render: (p, ctx) => {
+      const socials = p.socials
+        .split("\n")
+        .map(l => l.trim())
+        .filter(Boolean)
+        .map(l => l.split("|").map(x => x.trim()));
+      return (
+        <section className="mr-bio">
+          <div className="mr-bio-in">
+            {p.avatar ? (
+              <Img alt="" className="mr-bio-img" src={p.avatar} />
+            ) : null}
+            <h1>{p.name}</h1>
+            {p.bio ? <p>{p.bio}</p> : null}
+            {socials.length ? (
+              <div className="mr-bio-icons">
+                {socials.map(([label = "", url = ""]) => (
+                  <a
+                    aria-label={label}
+                    href={href(ctx, url || "#")}
+                    key={`${label}-${url}`}
+                    {...newTab(url)}
+                  >
+                    <SocialIcon label={label} url={url} />
+                  </a>
+                ))}
+              </div>
+            ) : null}
+            <div className="mr-bio-links">
+              {p.items.map(it => (
+                <a
+                  href={href(ctx, it.url)}
+                  key={`${it.label}|${it.url}`}
+                  {...newTab(it.url)}
+                >
+                  {it.label}
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+      );
+    },
+    type: "mrLinkBio",
   }
 );
 
@@ -1403,6 +1666,7 @@ export const raizBlocks: BlockDefinition[] = [
   mrCategories,
   mrFooter,
   mrNotFound,
+  mrLinkBio,
   mrVsl,
   mrSteps,
   mrQuiz,

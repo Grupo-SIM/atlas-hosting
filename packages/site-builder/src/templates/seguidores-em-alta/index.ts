@@ -11,8 +11,8 @@ import { categories, MAIS_PESQUISADOS, MELHORES, posts } from "./posts.js";
 
 /**
  * Template "Seguidores em Alta": migração do seguidoresemalta.com (WordPress + Elementor) com a variante
- * `seguidores`. Textos, posts, categorias, links e efeitos vêm do original; as imagens ainda apontam para o
- * WordPress dele (`images.ts`); marca, contatos e links externos ficam em `brand.ts`.
+ * `seguidores`. Textos, posts, categorias, links e efeitos vêm do original; as imagens e os Lotties são servidos
+ * pelo Atlas (`images.ts`, `frontend/public/seguidores-em-alta/`); marca, contatos e links externos ficam em `brand.ts`.
  * Inventário: `plans/seguidoresemalta-inventario.md`.
  *
  * Os caminhos de `fx` ("1.1.1.2"…) seguem a ordem dos filhos de cada bloco, descrita em `blocks/seguidores.tsx`.
@@ -61,7 +61,7 @@ const banner = (title: string, image: string) =>
 const search = (title = "O que você procura?") =>
   block("sgSearch", {
     buttonLabel: "Pesquisar",
-    categoriesLabel: "",
+    categoriesLabel: "Categorias",
     placeholder: "Digite aqui...",
     selectLabel: "Selecionar categoria",
     title,
@@ -101,7 +101,7 @@ const home = page("", "Página Principal", [
       buttonLabel: "Ver todos os posts",
       buttonUrl: "/todos-os-posts/",
       lottie1: IMG.lottie1,
-      lottie1Ratio: 1,
+      lottie1Ratio: 1000 / 350,
       lottie2: IMG.lottie2,
       lottie2Ratio: 1,
       overlay: IMG.overlayCta,
@@ -133,6 +133,7 @@ const home = page("", "Página Principal", [
       showCategory: "no",
       showSummary: "yes",
       source: "latest",
+      summaryChars: 200,
       text: "As principais novidades do mercado digital reunidas para manter você sempre um passo à frente nas redes sociais.",
       title: "Últimas [[Novidades]]",
     },
@@ -279,7 +280,8 @@ const home = page("", "Página Principal", [
     showSummary: "yes",
     slugs: MELHORES.join("\n"),
     source: "picked",
-    title: "Melhores [[Posts]]",
+    summaryChars: 200,
+    title: "[[Melhores]] Posts",
   }),
   block(
     "sgCommunity",
@@ -304,24 +306,28 @@ const home = page("", "Página Principal", [
     background: IMG.reviewsBg,
     items: [
       {
+        icon: "instagram",
         image: IMG.reviewers[0],
         name: "Daniel Santos",
         rating: 5,
         text: "Site incrível! Simples, direto e cheio de estratégias que realmente funcionam.",
       },
       {
+        icon: "instagram",
         image: IMG.reviewers[1],
         name: "Yasmin",
         rating: 5,
         text: "Finalmente um site com conteúdo sincero e eficiente sobre marketing digital. Adorei!",
       },
       {
+        icon: "x",
         image: IMG.reviewers[2],
         name: "Elissandra Gama",
         rating: 5,
         text: "Marketing raiz de verdade! Sem enrolação e com dicas aplicáveis na prática.",
       },
       {
+        icon: "instagram",
         image: IMG.reviewers[3],
         name: "João Gabriel",
         rating: 5,
@@ -344,11 +350,13 @@ const todosOsPosts = page("todos-os-posts", "Conteúdo", [
     emptyText: "Nenhum post encontrado.",
     layout: "list",
     limit: 0,
-    loadMore: 9,
+    loadMore: 6,
     moreLabel: "Ler mais",
+    pager: "pages",
     showCategory: "yes",
     showSummary: "yes",
     source: "latest",
+    summaryChars: 200,
   }),
 ]);
 
@@ -375,7 +383,7 @@ const blogs = page("blogs", "Blogs", [
 
 const pesquisa = page("pesquisa", "Pesquisa", [
   banner("Pesquisa", IMG.bannerBlogs),
-  search(),
+  search(""),
   block("sgCategoryBar", {
     backLabel: "Voltar",
     backUrl: "/todos-os-posts/",
@@ -388,23 +396,30 @@ const pesquisa = page("pesquisa", "Pesquisa", [
     layout: "archive",
     limit: 0,
     loadMore: 6,
+    pager: "pages",
     showCategory: "no",
     showSummary: "no",
     source: "page",
   }),
 ]);
 
+/** Igual à 404 do original (tema Hello): título grande no alto, sob o cabeçalho transparente, e uma linha de texto. */
 const notFound = page("404", "Página não encontrada", [
-  banner("404", IMG.bannerBlogs),
-  block("text", {
-    text: "A página não pode ser encontrada.\n\nParece que nada foi encontrado neste local. Tente uma pesquisa ou volte ao início.",
-  }),
-  search(""),
-  block("button", {
-    buttonLabel: "Voltar ao início",
-    buttonUrl: "/",
-    variant: "primary",
-  }),
+  block(
+    "heading",
+    {
+      align: "left",
+      level: "h1",
+      subtitle: "",
+      text: "A página não pode ser encontrada.",
+    },
+    { anchor: "nao-encontrada" }
+  ),
+  block(
+    "text",
+    { text: "Parece que nada foi encontrado neste local." },
+    { anchor: "nao-encontrada-texto" }
+  ),
 ]);
 
 /* ───────────────────────── links na bio ───────────────────────── */
@@ -430,25 +445,26 @@ const links = page(
 
 /* ───────────────────────── páginas legais ───────────────────────── */
 
-const legalBlocks = (items: LegalItem[]): Block[] =>
-  items.map(([kind, text]) =>
-    kind === "h"
-      ? block("heading", { align: "left", level: "h2", subtitle: "", text })
-      : block("text", { text: kind === "li" ? `• ${text}` : text })
-  );
+/** O texto legal num bloco só, como no original: "## " vira título (h3) e "• " item de lista. */
+const legalText = (items: LegalItem[]) =>
+  items
+    .map(([kind, text]) =>
+      kind === "h" ? `## ${text}` : kind === "li" ? `• ${text}` : text
+    )
+    .join("\n\n");
 
 const legalPage = (slug: string, title: string, items: LegalItem[]) =>
   page(
     slug,
     title,
     [
-      banner(title, IMG.bannerBlogs),
-      ...legalBlocks(items),
-      block("button", {
-        buttonLabel: "← Voltar",
-        buttonUrl: "/",
-        variant: "primary",
+      block("heading", {
+        align: "center",
+        level: "h1",
+        subtitle: "",
+        text: title,
       }),
+      block("text", { text: legalText(items) }),
     ],
     { prose: true }
   );
@@ -459,7 +475,7 @@ const site: Site = {
   categories,
   categoryLayout: [
     banner("Categorias", IMG.bannerBlogs),
-    search(),
+    search(""),
     block("sgCategoryBar", {
       backLabel: "Voltar",
       backUrl: "/categorias/",
@@ -472,6 +488,7 @@ const site: Site = {
       layout: "archive",
       limit: 0,
       loadMore: 6,
+      pager: "pages",
       showCategory: "no",
       showSummary: "no",
       source: "page",
@@ -489,7 +506,7 @@ const site: Site = {
         ctaOverlay: IMG.overlayCta,
         ctaText:
           "Conteúdos gratuitos para explodir seu engajamento e ganhar seguidores.",
-        ctaTitle: "Cresça [[todos os dias]]",
+        ctaTitle: "[[Cresça]] todos os dias",
         email: BRAND.contact.email,
         legal:
           "Política de Privacidade | /politica-de-privacidade/\nTermos de Uso | /termos-de-uso/",
@@ -497,7 +514,7 @@ const site: Site = {
         others: `AJUDE: Fundação Afif Arão | ${BRAND.others.fundacao}\nIgreja Renovada | ${BRAND.others.igreja}`,
         otherTitle: "Outras Opções",
         phone: BRAND.contact.phone,
-        socials: `youtube | ${BRAND.social.youtube}\ninstagram | ${BRAND.social.instagram}\nthreads | ${BRAND.social.threads}\nx | ${BRAND.social.x}\ntiktok | ${BRAND.social.tiktok}\nkwai | ${BRAND.social.kwai}\nfacebook | ${BRAND.social.facebook}`,
+        socials: `youtube | ${BRAND.social.youtube}\ninstagram | ${BRAND.social.instagram}\nthreads | ${BRAND.social.threads}\nx | ${BRAND.social.x}\ntiktok | ${BRAND.social.tiktok}\nvideo | ${BRAND.social.kwai}\nfacebook | ${BRAND.social.facebook}`,
       },
       { fx: { "1.1.1": up() } }
     ),
@@ -512,12 +529,17 @@ const site: Site = {
   menu: [
     { href: "/todos-os-posts/", label: "Conteúdo" },
     { href: "/categorias/", label: "Categorias" },
-    { href: "/blogs/", label: "Blogs" },
-    { href: BRAND.blogs.marketingRaiz, label: "Marketing Raiz" },
-    { href: BRAND.blogs.centralMarketing, label: "Central do Marketing" },
-    { href: BRAND.blogs.renovada, label: "Renovada" },
-    { href: BRAND.blogs.spyHacker, label: "007SpyHacker" },
-    { href: BRAND.blogs.zyrion, label: "Zyrion Brazil" },
+    {
+      children: [
+        { href: BRAND.blogs.marketingRaiz, label: "Marketing Raiz" },
+        { href: BRAND.blogs.centralMarketing, label: "Central do Marketing" },
+        { href: BRAND.blogs.renovada, label: "Renovada" },
+        { href: BRAND.blogs.spyHacker, label: "007SpyHacker" },
+        { href: BRAND.blogs.zyrion, label: "Zyrion Brazil" },
+      ],
+      href: "/blogs/",
+      label: "Blogs",
+    },
     { href: BRAND.blogs.marketplace, label: "Marketplace" },
   ],
   name: BRAND.name,
@@ -538,8 +560,8 @@ const site: Site = {
   ],
   postLayout: [
     block("sgPost", {
-      bannerImage: "",
-      bannerUrl: "#",
+      bannerImage: IMG.bannerPost,
+      bannerUrl: BRAND.products.fortune,
       buttonLabel: "Pesquisar",
       categoriesLabel: "Categorias:",
       placeholder: "Digite aqui...",

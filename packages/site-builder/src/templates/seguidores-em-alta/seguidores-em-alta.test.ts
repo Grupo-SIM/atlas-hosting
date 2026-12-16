@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { prerender } from "react-dom/static";
 import { getBlockDefinition } from "../../blocks/registry.js";
@@ -8,6 +10,7 @@ import { SiteRenderer } from "../../renderer/SiteRenderer.js";
 import { exportSiteToStatic } from "../../static/exportStatic.js";
 import { getTemplate, listTemplates } from "../index.js";
 import { BRAND } from "./brand.js";
+import { MEDIA_BASE } from "./images.js";
 
 const template = getTemplate("seguidores-em-alta");
 if (!template) throw new Error("template seguidores-em-alta não registrado");
@@ -83,12 +86,17 @@ describe("template seguidores-em-alta", () => {
       "Conteúdo",
       "Categorias",
       "Blogs",
+      "Marketplace",
+    ]);
+    // "Blogs" abre o submenu com os 5 blogs, como no original
+    expect(
+      site.menu.find(m => m.label === "Blogs")?.children?.map(c => c.label)
+    ).toEqual([
       "Marketing Raiz",
       "Central do Marketing",
       "Renovada",
       "007SpyHacker",
       "Zyrion Brazil",
-      "Marketplace",
     ]);
     expect(site.theme.variant).toBe("seguidores");
     expect(site.header[0]?.type).toBe("sgHeader");
@@ -112,6 +120,28 @@ describe("template seguidores-em-alta", () => {
     const pages = new Set(site.pages.map(p => `/${p.slug}/`));
     for (const m of site.menu)
       expect(pages.has(m.href) || /^https:\/\//.test(m.href)).toBe(true);
+  });
+
+  test("imagens e Lotties vêm do Atlas: nada do WordPress nem do LottieFiles, e todo arquivo existe", () => {
+    const json = JSON.stringify(site);
+    expect(json).not.toContain("seguidoresemalta.com/wp-content");
+    expect(json).not.toContain("lottiefiles.com");
+    const pub = fileURLToPath(
+      new URL(
+        "../../../../../frontend/public/seguidores-em-alta/",
+        import.meta.url
+      )
+    );
+    const used = new Set(
+      [
+        ...json.matchAll(
+          /https:\/\/atlashosting\.com\.br\/seguidores-em-alta\/([^"\\\s)]+)/g
+        ),
+      ].map(m => decodeURIComponent(m[1] ?? ""))
+    );
+    expect(used.size).toBeGreaterThan(50);
+    expect(MEDIA_BASE).toBe("https://atlashosting.com.br/seguidores-em-alta/");
+    for (const f of used) expect(existsSync(pub + f), f).toBe(true);
   });
 
   test("marca e contatos vêm de brand.ts", () => {
@@ -181,7 +211,7 @@ describe("template seguidores-em-alta", () => {
       expect((home.match(/class="sg-blog"/g) ?? []).length).toBe(5);
       expect(home).toContain('<span class="sg-hl">Novidades</span>');
       expect(home).toContain('<span class="sg-hl">pesquisados</span>');
-      expect(home).toContain('<span class="sg-hl">todos os dias</span>');
+      expect(home).toContain('<span class="sg-hl">Cresça</span> todos os dias');
       expect(home).not.toContain('data-sg-hide=""');
       // carrossel: autoplay de 5 s
       expect(home).toContain('data-sec="5"');
@@ -227,7 +257,7 @@ describe("template seguidores-em-alta", () => {
   );
 
   test(
-    "/links/ é uma página solta; 404 existe; categoria e pesquisa trazem busca e carregar mais",
+    "/links/ é uma página solta; 404 existe; categoria e listas trazem busca e páginas numeradas",
     async () => {
       const links = await file("links/index.html");
       expect(links).not.toContain('class="sg-head"');
@@ -239,15 +269,19 @@ describe("template seguidores-em-alta", () => {
       const cat = await file("category/redes-sociais/index.html");
       expect(cat).toContain("sg-search");
       expect(cat).toContain("Categoria:");
-      expect(cat).toContain("sg-more");
+      expect(cat).toContain("Categorias");
       const posts = cat.match(/class="sb-post-card/g) ?? [];
       expect(posts).toHaveLength(
         site.posts.filter(p => p.categoryId === "cat-redes-sociais").length
       );
-      // acima de 6 posts a lista esconde o excedente só com JS
+      // 6 por página, com os números embaixo (o resto fica escondido só com JS)
       const all = await file("todos-os-posts/index.html");
-      expect(all).toContain('data-step="9"');
+      expect(all).toContain('data-pager="pages"');
+      expect(all).toContain('data-step="6"');
       expect(all).toContain('data-sg-hide=""');
+      expect(all).toContain('class="sg-pages"');
+      expect(all).toContain('aria-current="page" data-page="0"');
+      expect(all).toContain('class="sg-cat-line"');
     },
     EXPORT_TIMEOUT
   );

@@ -13,7 +13,7 @@ export const SEEDS: PostSeed[] = [
   {
     category: "redes-sociais",
     cover:
-      "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-44.jpeg",
+      "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-44.webp",
     date: "2026-01-08",
     excerpt:
       "O Instagram é uma das redes sociais mais relevantes do mundo e, para quem deseja crescer digitalmente, os números fazem toda a diferença. Nesse contexto, comprar seguidores se tornou uma prática muito comentada, adotada tanto por iniciantes quanto por perfis já consolidados. A ideia central dessa estratégia é acelerar o crescimento, dar mais visibilidade ao",
@@ -24,7 +24,7 @@ export const SEEDS: PostSeed[] = [
   },
   {
     category: "criacao-de-conteudo",
-    cover: "https://seguidoresemalta.com/wp-content/uploads/2026/01/image.jpeg",
+    cover: "https://atlashosting.com.br/seguidores-em-alta/2026-01-image.webp",
     date: "2026-01-06",
     excerpt:
       "Se antes as marcas disputavam minutos da atenção do consumidor, hoje lutam por segundos. Vivemos uma era em que a rapidez define o impacto. E nessa realidade, os vídeos curtos surgem como protagonistas absolutos. Não é exagero dizer que eles mudaram a forma como o marketing é feito, e consumido. O crescimento de plataformas como",
@@ -36,7 +36,7 @@ export const SEEDS: PostSeed[] = [
   {
     category: "monetizacao",
     cover:
-      "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-34.jpeg",
+      "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-34.webp",
     date: "2025-11-22",
     excerpt:
       "O Instagram já deixou de ser apenas uma vitrine de fotos bonitas para se tornar uma plataforma estratégica de negócios. Hoje, os Reels para empresas ocupam um papel central dentro do marketing digital e têm se mostrado uma das ferramentas mais eficazes para gerar alcance, engajamento e vendas. Se antes a rede era dominada por",
@@ -48,7 +48,7 @@ export const SEEDS: PostSeed[] = [
   {
     category: "redes-sociais",
     cover:
-      "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-28.jpeg",
+      "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-28.webp",
     date: "2025-11-22",
     excerpt:
       "As sugestões de pesquisa do Instagram podem ser extremamente úteis, mas em algumas situações, elas se tornam irritantes ou desatualizadas. Você já deve ter se perguntado “como apagar sugestões de pesquisa do Instagram” ao se deparar com recomendações de contas ou conteúdos que não têm mais relevância para você. Essas previsões surgem com base nas",
@@ -60,7 +60,7 @@ export const SEEDS: PostSeed[] = [
   {
     category: "redes-sociais",
     cover:
-      "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-22.jpeg",
+      "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-22.webp",
     date: "2025-11-22",
     excerpt:
       "O Instagram deixou de ser apenas uma rede social de compartilhamento de fotos e vídeos para se tornar um verdadeiro ecossistema de oportunidades para negócios. Aprender a vender no Instagram é essencial para qualquer empreendedor ou marca que deseja ampliar sua presença digital e aumentar resultados de forma consistente. Com mais de 2 bilhões de",
@@ -72,7 +72,7 @@ export const SEEDS: PostSeed[] = [
   {
     category: "crescimento-rapido",
     cover:
-      "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-10.png",
+      "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-10-2.webp",
     date: "2025-11-22",
     excerpt:
       "O Instagram se tornou uma das principais vitrines digitais para quem deseja alcançar visibilidade, autoridade e resultados reais. Seja você um empreendedor, criador de conteúdo, influenciador ou até mesmo uma marca em crescimento, a plataforma oferece inúmeras oportunidades de conexão com o público certo. No entanto, surge a grande questão: como ganhar seguidores de forma",
@@ -84,7 +84,7 @@ export const SEEDS: PostSeed[] = [
   {
     category: "redes-sociais",
     cover:
-      "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-4.png",
+      "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-4-2.webp",
     date: "2025-11-22",
     excerpt:
       "Vivemos em uma era em que estamos constantemente conectados. Cada curtida, comentário ou nova mensagem gera um alerta no celular, e isso pode se tornar sufocante ao longo do dia. O excesso de notificações do Instagram não só interrompe tarefas importantes, como também pode causar ansiedade e diminuir a qualidade do tempo que passamos tanto",
@@ -96,7 +96,7 @@ export const SEEDS: PostSeed[] = [
   {
     category: "criacao-de-conteudo",
     cover:
-      "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-10.jpeg",
+      "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-10.webp",
     date: "2025-11-22",
     excerpt:
       "A bio no Instagram é muito mais do que um simples espaço de texto no seu perfil. Ela funciona como a primeira impressão que qualquer visitante tem ao acessar sua página e, em poucos segundos, pode determinar se a pessoa vai ou não passar a seguir você. Por isso, investir tempo em aprender como fazer",
@@ -108,7 +108,7 @@ export const SEEDS: PostSeed[] = [
   {
     category: "ferramentas",
     cover:
-      "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-6.jpeg",
+      "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-6.webp",
     date: "2025-11-22",
     excerpt:
       "Nos últimos anos, o Instagram se tornou mais do que uma rede social, virou um palco de atenção. E dentro dele, os Stories são o centro das luzes. É ali que as pessoas decidem se continuam te acompanhando ou passam direto. Por isso, entender como aumentar o alcance dos Stories é fundamental para quem quer",
@@ -119,7 +119,7 @@ export const SEEDS: PostSeed[] = [
   },
   {
     category: "seguranca",
-    cover: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image.png",
+    cover: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image.webp",
     date: "2025-11-21",
     excerpt:
       "Nunca houve um momento tão propício para ganhar dinheiro no Instagram quanto agora. A plataforma deixou de ser apenas um espaço para fotos e curtidas, tornando-se um verdadeiro ecossistema de negócios, influência e oportunidades. Ainda assim, uma dúvida ecoa entre criadores e empreendedores: com quantos seguidores é possível realmente começar a monetizar um perfil? A",

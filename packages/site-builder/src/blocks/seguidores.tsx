@@ -81,6 +81,15 @@ const words = (text: string, n: number) => {
   return w.length <= n ? w.join(" ") : `${w.slice(0, n).join(" ")}...`;
 };
 
+/** Corta em `n` letras sem partir palavra (como o The Post Grid do WordPress). */
+const chars = (text: string, n: number) => {
+  const t = text.trim().replace(/\s+/g, " ");
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n + 1);
+  const end = cut.lastIndexOf(" ");
+  return `${(end > 0 ? cut.slice(0, end) : t.slice(0, n)).replace(/[\s,;:.]+$/, "")}...`;
+};
+
 const level = z.enum(["h1", "h2", "h3"]).default("h2").catch("h2");
 const LEVELS = [
   { label: "Título 1", value: "h1" },
@@ -441,6 +450,7 @@ function SgCard({
   post,
   showCategory,
   showSummary,
+  summaryChars,
   summaryWords,
   hidden,
 }: {
@@ -451,6 +461,7 @@ function SgCard({
   post: Post;
   showCategory: boolean;
   showSummary: boolean;
+  summaryChars: number;
   summaryWords: number;
 }) {
   const url = href(ctx, postPath(post));
@@ -469,7 +480,7 @@ function SgCard({
         ) : null}
       </a>
       <div className="sg-cbody">
-        {showCategory && layout !== "archive" && cat ? (
+        {showCategory && layout !== "archive" && layout !== "list" && cat ? (
           <a className="sg-cat" href={href(ctx, categoryPath(cat))}>
             {cat.name}
           </a>
@@ -477,8 +488,22 @@ function SgCard({
         <h3 className="sg-sc-title">
           <a href={url}>{post.title}</a>
         </h3>
+        {showCategory && layout === "list" && cat ? (
+          <span className="sg-cat-line">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M2.5 18.5V5.5h6l2 2h8v3M2.5 18.5l3-8h16l-3 8z" />
+            </svg>
+            <a className="sg-cat" href={href(ctx, categoryPath(cat))}>
+              {cat.name}
+            </a>
+          </span>
+        ) : null}
         {showSummary ? (
-          <p className="sg-sum">{words(post.excerpt, summaryWords)}</p>
+          <p className="sg-sum">
+            {summaryChars > 0
+              ? chars(post.excerpt, summaryChars)
+              : words(post.excerpt, summaryWords)}
+          </p>
         ) : null}
         {moreLabel ? (
           <a className="sg-more-link" href={url}>
@@ -512,6 +537,7 @@ const sgPostGrid = defineBlock(
     loadMoreLabel: str("Carregar mais"),
     moreLabel: str(),
     offset: z.coerce.number().int().min(0).default(0).catch(0),
+    pager: z.enum(["more", "pages"]).default("more").catch("more"),
     showCategory: yesNo("no"),
     showSummary: yesNo("yes"),
     slugs: str(),
@@ -519,6 +545,7 @@ const sgPostGrid = defineBlock(
       .enum(["latest", "picked", "category", "page"])
       .default("latest")
       .catch("latest"),
+    summaryChars: z.coerce.number().int().min(0).max(600).default(0).catch(0),
     summaryWords: z.coerce.number().int().min(5).max(80).default(30).catch(30),
     text: str(),
     title: str(),
@@ -602,6 +629,11 @@ const sgPostGrid = defineBlock(
       },
       { key: "summaryWords", kind: "number", label: "Palavras do resumo" },
       {
+        key: "summaryChars",
+        kind: "number",
+        label: "Letras do resumo (0 = contar palavras)",
+      },
+      {
         key: "moreLabel",
         kind: "text",
         label: "Texto do “Ler mais” de cada cartão (vazio = sem)",
@@ -615,6 +647,15 @@ const sgPostGrid = defineBlock(
         key: "loadMoreLabel",
         kind: "text",
         label: "Texto do botão “carregar mais”",
+      },
+      {
+        key: "pager",
+        kind: "select",
+        label: "Como mostrar os outros posts",
+        options: [
+          { label: "Botão “carregar mais”", value: "more" },
+          { label: "Páginas numeradas (1, 2…)", value: "pages" },
+        ],
       },
       {
         key: "buttonLabel",
@@ -652,6 +693,7 @@ const sgPostGrid = defineBlock(
             ) : null}
             <div
               className="sg-grid-wrap"
+              data-pager={step > 0 && p.pager === "pages" ? "pages" : undefined}
               data-step={step > 0 ? step : undefined}
             >
               {posts.length === 0 && p.emptyText ? (
@@ -674,11 +716,28 @@ const sgPostGrid = defineBlock(
                     showSummary={
                       p.showSummary === "yes" && p.layout !== "archive"
                     }
+                    summaryChars={p.summaryChars}
                     summaryWords={p.summaryWords}
                   />
                 ))}
               </div>
-              {step > 0 && posts.length > step ? (
+              {step > 0 && posts.length > step && p.pager === "pages" ? (
+                <nav aria-label="Páginas" className="sg-pages">
+                  {Array.from(
+                    { length: Math.ceil(posts.length / step) },
+                    (_, n) => (
+                      <button
+                        aria-current={n === 0 ? "page" : undefined}
+                        data-page={n}
+                        key={n}
+                        type="button"
+                      >
+                        {n + 1}
+                      </button>
+                    )
+                  )}
+                </nav>
+              ) : step > 0 && posts.length > step ? (
                 <button className="sg-btn sg-more" type="button">
                   {p.loadMoreLabel}
                 </button>
@@ -987,6 +1046,7 @@ const sgReviews = defineBlock(
     items: z
       .array(
         z.object({
+          icon: str(),
           image: str(),
           name: str(),
           rating: z.coerce.number().int().min(1).max(5).default(5).catch(5),
@@ -1016,6 +1076,11 @@ const sgReviews = defineBlock(
           { key: "name", kind: "text", label: "Nome" },
           { key: "image", kind: "image", label: "Foto" },
           { key: "rating", kind: "number", label: "Estrelas (1–5)" },
+          {
+            key: "icon",
+            kind: "text",
+            label: "Rede social (ícone à direita: instagram, x…; vazio = sem)",
+          },
         ],
         key: "items",
         kind: "list",
@@ -1048,6 +1113,11 @@ const sgReviews = defineBlock(
                         {stars(t.rating)}
                       </span>
                     </div>
+                    {t.icon ? (
+                      <span className="sg-t-icon">
+                        <SocialIcon label={t.icon} />
+                      </span>
+                    ) : null}
                   </div>
                   <p>{t.text}</p>
                 </figure>
@@ -1586,13 +1656,29 @@ const sgFooter = defineBlock(
                 <ul className="sg-foot-list">
                   {p.email ? (
                     <li>
-                      <a href={`mailto:${p.email}`}>✉ {p.email}</a>
+                      <a href={`mailto:${p.email}`}>
+                        <svg
+                          aria-hidden="true"
+                          className="sg-foot-ico"
+                          viewBox="0 0 512 512"
+                        >
+                          <path d="M502.3 190.8c3.9-3.1 9.7-.2 9.7 4.7V400c0 26.5-21.5 48-48 48H48c-26.5 0-48-21.5-48-48V195.6c0-5 5.7-7.8 9.7-4.7 22.4 17.4 52.1 39.5 154.1 113.6 21.1 15.4 56.7 47.8 92.2 47.6 35.7.3 72-32.8 92.3-47.6 102-74.1 131.6-96.3 154-113.7zM256 320c23.2.4 56.6-29.2 73.4-41.4 132.7-96.3 142.8-104.7 173.4-128.7 5.8-4.5 9.2-11.5 9.2-18.9v-19c0-26.5-21.5-48-48-48H48C21.5 64 0 85.5 0 112v19c0 7.4 3.4 14.3 9.2 18.9 30.6 23.9 40.7 32.4 173.4 128.7 16.8 12.2 50.2 41.8 73.4 41.4z" />
+                        </svg>
+                        {p.email}
+                      </a>
                     </li>
                   ) : null}
                   {p.phone ? (
                     <li>
                       <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>
-                        ✆ {p.phone}
+                        <svg
+                          aria-hidden="true"
+                          className="sg-foot-ico"
+                          viewBox="0 0 512 512"
+                        >
+                          <path d="M497.39 361.8l-112-48a24 24 0 0 0-28 6.9l-49.6 60.6A370.66 370.66 0 0 1 130.6 204.11l60.6-49.6a23.94 23.94 0 0 0 6.9-28l-48-112A24.16 24.16 0 0 0 122.6.61l-104 24A24 24 0 0 0 0 48c0 256.5 207.9 464 464 464a24 24 0 0 0 23.4-18.6l24-104a24.29 24.29 0 0 0-14.01-27.6z" />
+                        </svg>
+                        {p.phone}
                       </a>
                     </li>
                   ) : null}
