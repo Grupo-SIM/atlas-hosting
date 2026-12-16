@@ -26,6 +26,7 @@ export type {
   ElementLibrary,
   MediaItem,
   MediaLibrary,
+  PresenceActivity,
   PresenceConfig,
   PresenceCursor,
   PresenceDevice,

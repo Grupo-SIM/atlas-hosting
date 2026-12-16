@@ -34,6 +34,8 @@ export const PRESENCE_COLORS = [
 
 /** Menor intervalo entre duas posições aceitas de uma conexão (o editor manda no máximo ~14 por segundo). */
 const MOVE_MIN_MS = 40;
+/** Quanto do texto sendo escrito vai para os outros (o fim, onde está o cursor). */
+export const ACTIVITY_TEXT_MAX = 400;
 /** O mesmo para o que a pessoa está vendo (rolar a tela manda no máximo ~8 por segundo). */
 const VIEW_MIN_MS = 80;
 
@@ -109,6 +111,23 @@ export function sanitizeView(input: unknown): PresenceView | null {
     typeof s.n === "string"
   )
     out.s = { b: s.b, e: s.e, n: s.n.replace(/\s+/g, " ").trim().slice(0, 60) };
+  // O que está fazendo agora (escrevendo, com o texto até aqui, ou trocando uma imagem) e a última versão salva.
+  const a = v.a as Record<string, unknown> | null | undefined;
+  if (
+    a &&
+    typeof a === "object" &&
+    (a.k === "typing" || a.k === "image") &&
+    typeof a.b === "string" &&
+    /^[\w:.-]{1,120}$/.test(a.b) &&
+    typeof a.e === "string" &&
+    /^(\d{1,4}(\.\d{1,4}){0,40})?$/.test(a.e)
+  ) {
+    out.a = { b: a.b, e: a.e, k: a.k };
+    if (a.k === "typing" && typeof a.t === "string")
+      out.a.t = a.t.slice(-ACTIVITY_TEXT_MAX);
+    if (a.del === true) out.a.del = true;
+  }
+  if (typeof v.r === "string" && /^\d{1,16}$/.test(v.r)) out.r = v.r;
   return out;
 }
 
@@ -254,7 +273,12 @@ export class PresenceHub {
     const conn = this.conns.get(id);
     if (!(conn && sameToken(token, conn.token))) return false;
     if (!conn.on) return true;
-    if (view && now - conn.lastView < VIEW_MIN_MS) return true;
+    // O intervalo mínimo vale para rolar a tela; mudança no que a pessoa está fazendo (a última letra escrita, parou de
+    // escrever) ou na versão salva sempre passa, senão o balão dos outros ficava com o texto velho.
+    const changed =
+      JSON.stringify([view?.a ?? null, view?.r ?? null]) !==
+      JSON.stringify([conn.view?.a ?? null, conn.view?.r ?? null]);
+    if (view && !changed && now - conn.lastView < VIEW_MIN_MS) return true;
     conn.lastView = now;
     conn.view = view;
     for (const c of this.peersOf(conn))

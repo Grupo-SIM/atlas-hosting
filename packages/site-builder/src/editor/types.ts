@@ -62,11 +62,26 @@ export interface PresenceSelection {
 }
 
 /**
+ * O que a pessoa está fazendo agora num item (`b` = bloco, `e` = caminho do elemento nele): escrevendo um texto (`t`,
+ * o texto até aqui; `del` quando está apagando) ou trocando uma imagem. Os outros veem ao vivo, antes de salvar.
+ */
+export interface PresenceActivity {
+  b: string;
+  del?: boolean;
+  e: string;
+  k: "image" | "typing";
+  t?: string;
+}
+
+/**
  * O que a pessoa está vendo e mexendo: o centro da área visível do canvas (preso ao bloco, como o cursor — traz a
- * página e o aparelho) e o item selecionado. É o que "Ir até" e "Seguir" usam.
+ * página e o aparelho) e o item selecionado. É o que "Ir até" e "Seguir" usam. `a`: o que ela está fazendo agora;
+ * `r`: a última versão que ela salvou (quem edita junto busca na hora, sem esperar a busca de 3 s).
  */
 export interface PresenceView {
+  a?: PresenceActivity | null;
   c: PresenceCursor;
+  r?: string;
   s?: PresenceSelection | null;
 }
 

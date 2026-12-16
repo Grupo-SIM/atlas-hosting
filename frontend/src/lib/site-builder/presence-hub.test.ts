@@ -178,3 +178,45 @@ test("o que o navegador diz que vê é conferido", () => {
     sanitizeView({ c, s: { b: "tpl-1", e: "", n: "x".repeat(200) } })?.s?.n
   ).toHaveLength(60);
 });
+
+test("o que a pessoa está fazendo (escrevendo, trocando imagem) e a versão salva são conferidos", () => {
+  const c = { d: "desktop" as const, p: "/", x: 1, y: 2 };
+  const a = { b: "tpl-1", e: "1.2", k: "typing" as const, t: "Olá mun" };
+  expect(sanitizeView({ a, c, r: "1765900000000" })).toEqual({
+    a,
+    c,
+    r: "1765900000000",
+  });
+  expect(
+    sanitizeView({ a: { ...a, del: true, t: "x".repeat(900) }, c })?.a
+  ).toEqual({ ...a, del: true, t: "x".repeat(400) });
+  expect(
+    sanitizeView({ a: { b: "tpl-1", e: "", k: "image", t: "ignorado" }, c })?.a
+  ).toEqual({ b: "tpl-1", e: "", k: "image" });
+  // Tipo, bloco ou caminho inválido: a atividade some, o resto fica.
+  expect(sanitizeView({ a: { ...a, k: "hack" }, c })).toEqual({ c });
+  expect(sanitizeView({ a: { ...a, b: "<x>" }, c })).toEqual({ c });
+  expect(sanitizeView({ a: { ...a, e: "1;drop" }, c })).toEqual({ c });
+  expect(sanitizeView({ c, r: "abc" })).toEqual({ c });
+});
+
+test("mudança no que a pessoa está fazendo passa mesmo rápida (a última letra nunca se perde)", () => {
+  const hub = new PresenceHub();
+  hub.setSettings({ mode: "all", userIds: [] });
+  const a = join(hub, admin);
+  const b = join(hub, client);
+  const c = { d: "desktop" as const, p: "/", x: 1, y: 2 };
+  const typing = (t: string) => ({
+    a: { b: "tpl-1", e: "1", k: "typing" as const, t },
+    c,
+  });
+  hub.look(a.id, a.token, typing("O"), 1_000);
+  hub.look(a.id, a.token, typing("Ol"), 1_010);
+  expect(b.events.at(-1)).toEqual({ id: a.id, t: "view", v: typing("Ol") });
+  // Parou de escrever (sem atividade), também logo em seguida.
+  hub.look(a.id, a.token, { c }, 1_020);
+  expect(b.events.at(-1)).toEqual({ id: a.id, t: "view", v: { c } });
+  // Só rolar a tela continua espaçado.
+  hub.look(a.id, a.token, { c: { ...c, y: 50 } }, 1_030);
+  expect(b.events.at(-1)).toEqual({ id: a.id, t: "view", v: { c } });
+});

@@ -823,6 +823,17 @@ export const editorCss = `
 .sbe-cursors,.sbe-claps{position:fixed;inset:0;z-index:10;pointer-events:none;overflow:hidden}
 .sbe-peer-sels{position:fixed;left:0;top:0;z-index:9;pointer-events:none;overflow:hidden}
 .sbe-peer-sel{position:absolute;left:0;top:0;display:none;box-sizing:border-box;border:2px solid var(--c);border-radius:3px;will-change:transform}
+.sbe-peer-flashes{position:absolute;inset:0}
+.sbe-peer-flash{position:absolute;left:0;top:0;display:none;box-sizing:border-box;border:2px solid var(--c);border-radius:4px;background:color-mix(in srgb,var(--c) 12%,transparent);animation:sbe-peer-flash 2.6s ease-out forwards;will-change:transform}
+.sbe-peer-flash span{position:absolute;left:-2px;bottom:100%;margin-bottom:2px;padding:2px 8px;border-radius:4px;background:var(--c);color:#fff;font:600 11px/16px system-ui,-apple-system,sans-serif;white-space:nowrap}
+@keyframes sbe-peer-flash{0%,55%{opacity:1}100%{opacity:0}}
+.sbe-peer-act{position:absolute;left:0;top:0;display:none;box-sizing:border-box;border:2px dashed var(--c);border-radius:3px;background:color-mix(in srgb,var(--c) 7%,transparent);will-change:transform}
+.sbe-peer-act-tag{position:absolute;left:-2px;bottom:100%;margin-bottom:3px;max-width:340px;padding:4px 9px;border-radius:6px 6px 6px 2px;background:var(--c);color:#fff;font:500 12px/16px system-ui,-apple-system,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.sbe-peer-act[data-below="1"] .sbe-peer-act-tag{bottom:auto;top:100%;margin:3px 0 0;border-radius:2px 6px 6px 6px}
+.sbe-peer-act-tag b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sbe-peer-act-tag span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px;font-style:italic;opacity:.95;word-break:break-word}
+.sbe-peer-act-tag span::after{content:"|";margin-left:1px;font-style:normal;animation:sbe-caret 1s steps(1) infinite}
+@keyframes sbe-caret{50%{opacity:0}}
 .sbe-people{position:relative;flex-shrink:0}
 .sbe-people-btn{display:flex;align-items:center;gap:4px;height:32px;padding:0 2px 0 6px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--c,var(--ink))}
 .sbe-people-btn:hover,.sbe-people-btn.on{background:var(--chip)}

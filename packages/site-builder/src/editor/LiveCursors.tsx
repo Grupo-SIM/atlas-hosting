@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import type {
+  PresenceActivity,
   PresenceConfig,
   PresenceCursor,
   PresenceDevice,
@@ -18,6 +19,10 @@ import type {
 const SEND_MS = 70;
 /** O mesmo para o que estou vendo (rolar a tela, trocar de item). */
 const VIEW_MS = 150;
+/** Quanto do texto sendo escrito vai para os outros (o fim, onde está o cursor). */
+const TYPING_TEXT_MAX = 400;
+/** Quanto tempo o bloco que outra pessoa acabou de mudar fica destacado na minha tela. */
+const FLASH_MS = 2600;
 /** "Ir até" espera a página e o aparelho da pessoa abrirem no máximo isto. */
 const FOCUS_WAIT_MS = 4000;
 /** Dois cursores a menos que isto (px na tela) se encostaram: palma. */
@@ -36,6 +41,10 @@ export const beyond = (d: number, zone: number) =>
   d > zone ? d - zone : d < -zone ? d + zone : 0;
 
 interface Live {
+  /** Moldura e balão do que a pessoa está fazendo agora (escrevendo, trocando imagem). */
+  actEl: HTMLDivElement | null;
+  /** O que o balão mostra agora (para não redesenhar o texto a cada quadro). */
+  actKey: string;
   /** Bloco do último ponto (para não procurar no DOM a cada quadro). */
   anchor: { el: Element; id: string } | null;
   color: string;
@@ -169,6 +178,32 @@ function viewAt(
   return cursorAt(canvas, x, y, zoom, path, device);
 }
 
+/** O caminho `nth-child` de `el` dentro de `block` (vazio = o bloco), o inverso de `itemIn`; `null` se não está nele. */
+export function pathOf(block: Element, el: Element): string | null {
+  const steps: number[] = [];
+  let at: Element | null = el;
+  while (at && at !== block) {
+    const parent: Element | null = at.parentElement;
+    if (!parent) return null;
+    steps.unshift([...parent.children].indexOf(at) + 1);
+    at = parent;
+  }
+  return at === block && steps.length <= 40 ? steps.join(".") : null;
+}
+
+/** O que mostrar no balão de quem está fazendo algo: o que faz e, escrevendo, o fim do texto até aqui. */
+export function activityLabel(a: PresenceActivity): {
+  state: string;
+  text: string;
+} {
+  if (a.k === "image") return { state: "está trocando a imagem", text: "" };
+  const t = (a.t ?? "").trim();
+  return {
+    state: a.del ? "está apagando…" : "está escrevendo…",
+    text: t.length > 140 ? `…${t.slice(-140)}` : t,
+  };
+}
+
 /** O elemento `e` (caminho `nth-child`, vazio = o bloco) do bloco `b` no meu canvas. */
 function itemIn(frame: HTMLElement, b: string, e: string): Element | null {
   let el: Element | null = frame.querySelector(
@@ -185,19 +220,30 @@ function itemIn(frame: HTMLElement, b: string, e: string): Element | null {
  * tela acompanha a dela até eu mexer nela). Quem liga é o admin master; desligado, nada aparece nem é enviado.
  */
 export function LiveCursors({
+  activity,
   canvasRef,
+  changed,
   device,
   focus,
   follow,
   onFollowEnd,
   onGo,
+  onPeerSaved,
   onPeers,
   path,
   presence,
+  savedRev,
   selection,
   zoom,
 }: {
+  /** O que estou fazendo além de escrever (que o próprio componente percebe): trocando uma imagem. */
+  activity?: PresenceActivity | null;
   canvasRef: RefObject<HTMLDivElement | null>;
+  /**
+   * Chegou o que outra pessoa salvou (`n` muda a cada vez): os blocos de `paths` (ids do caminho de cada mudança, de
+   * fora para dentro) piscam na cor de quem salvou a versão `rev`.
+   */
+  changed?: { n: number; paths: string[][]; rev: string } | null;
   device: PresenceDevice;
   /** "Ir até": leva a minha tela uma vez até onde a pessoa está (`n` muda a cada pedido). */
   focus?: { id: string; n: number } | null;
@@ -207,10 +253,14 @@ export function LiveCursors({
   onFollowEnd?: () => void;
   /** Abrir a página e o aparelho em que a pessoa está. */
   onGo?: (path: string, device: PresenceDevice) => void;
+  /** Outra pessoa salvou a versão `rev`: buscar já, sem esperar a próxima busca. */
+  onPeerSaved?: (rev: string) => void;
   /** Quem está no editor (muda quando alguém entra, sai, troca de página ou de item). */
   onPeers?: (peers: PeerInfo[]) => void;
   path: string;
   presence: PresenceConfig;
+  /** A última versão que eu salvei, para os outros buscarem na hora. */
+  savedRev?: string;
   /** O item que eu selecionei, para os outros verem onde estou mexendo. */
   selection?: PresenceSelection | null;
   zoom: number;
@@ -221,10 +271,18 @@ export function LiveCursors({
   const link = useRef<ReturnType<PresenceConfig["connect"]> | null>(null);
   const clapsRef = useRef<HTMLDivElement>(null);
   const selsRef = useRef<HTMLDivElement>(null);
-  const view = useRef({ device, path, selection, zoom });
-  view.current = { device, path, selection, zoom };
-  const calls = useRef({ onFollowEnd, onGo, onPeers });
-  calls.current = { onFollowEnd, onGo, onPeers };
+  /** Camada dos destaques (fora do que o React desenha: os destaques entram e saem por conta própria). */
+  const flashRef = useRef<HTMLDivElement>(null);
+  const view = useRef({ activity, device, path, savedRev, selection, zoom });
+  view.current = { activity, device, path, savedRev, selection, zoom };
+  const calls = useRef({ onFollowEnd, onGo, onPeerSaved, onPeers });
+  calls.current = { onFollowEnd, onGo, onPeerSaved, onPeers };
+  /** O texto que estou escrevendo agora no canvas (o componente percebe sozinho, pelo `input` do texto editável). */
+  const typing = useRef<PresenceActivity | null>(null);
+  /** Destaques dos blocos que outra pessoa acabou de mudar (posicionados a cada quadro, somem sozinhos). */
+  const flashes = useRef<
+    { boxes: { box: HTMLDivElement; el: Element }[]; until: number }[]
+  >([]);
   const followRef = useRef(follow ?? null);
   followRef.current = follow ?? null;
   /** "Ir até" em andamento: até quando espera a página da pessoa abrir. */
@@ -258,6 +316,8 @@ export function LiveCursors({
       if (f && !peers.current.has(f)) calls.current.onFollowEnd?.();
     };
     const live = (p: PresencePeer): Live => ({
+      actEl: null,
+      actKey: "",
       anchor: null,
       color: p.color,
       cursor: p.cursor ?? null,
@@ -290,6 +350,9 @@ export function LiveCursors({
       } else if (event.t === "view") {
         const p = peers.current.get(event.id);
         if (p) {
+          // Salvou uma versão nova: quem edita junto busca já (a mudança aparece em menos de 1 s).
+          const r = event.v?.r;
+          if (r && r !== p.view?.r) calls.current.onPeerSaved?.(r);
           p.view = event.v;
           tell();
         }
@@ -374,10 +437,20 @@ export function LiveCursors({
     const send = (force = false) => {
       timer = undefined;
       last = performance.now();
-      const { device: d, path: p, selection: s, zoom: z } = view.current;
+      const {
+        activity: act,
+        device: d,
+        path: p,
+        savedRev: r,
+        selection: s,
+        zoom: z,
+      } = view.current;
       // Com a aba escondida continua valendo o último lugar: a pessoa segue naquela página (dá para ir até lá).
       const c = canvas ? viewAt(canvas, z, p, d) : null;
-      const v: PresenceView | null = c ? { c, s: s ?? null } : null;
+      const a = typing.current ?? act ?? null;
+      const v: PresenceView | null = c
+        ? { a, c, s: s ?? null, ...(r ? { r } : {}) }
+        : null;
       const key = JSON.stringify(v);
       if (key === sent && !force) return;
       sent = key;
@@ -406,14 +479,121 @@ export function LiveCursors({
     };
   }, [on, canvasRef]);
 
+  // Escrevendo no canvas: manda o texto a cada letra (espaçado como o resto), e para quando o texto perde o foco.
+  useEffect(() => {
+    if (!on) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let lastLen = 0;
+    const read = (el: HTMLElement): PresenceActivity | null => {
+      const frame = frameOf(canvas);
+      const block = el.closest<HTMLElement>("[data-block-id]");
+      if (!(frame && block && frame.contains(block) && block.dataset.blockId))
+        return null;
+      const e = pathOf(block, el);
+      if (e === null) return null;
+      const t = el.innerText.replace(/\s+/g, " ");
+      const del = t.length < lastLen;
+      lastLen = t.length;
+      return {
+        b: block.dataset.blockId,
+        e,
+        k: "typing",
+        t: t.length > TYPING_TEXT_MAX ? t.slice(-TYPING_TEXT_MAX) : t,
+        ...(del ? { del: true } : {}),
+      };
+    };
+    const host = (t: EventTarget | null) =>
+      t instanceof HTMLElement && t.isContentEditable
+        ? (t.closest<HTMLElement>("[contenteditable]") ?? t)
+        : null;
+    const onFocus = (e: FocusEvent) => {
+      const el = host(e.target);
+      if (!el) return;
+      lastLen = el.innerText.length;
+      typing.current = read(el);
+      resendView.current();
+    };
+    const onInput = (e: Event) => {
+      const el = host(e.target);
+      if (!el) return;
+      typing.current = read(el);
+      resendView.current();
+    };
+    // O editor desliga o texto editável no próprio blur (antes de este evento chegar aqui): confere logo depois se o
+    // foco ainda está num texto do canvas; se não, parei de escrever.
+    let check: ReturnType<typeof setTimeout> | undefined;
+    const onBlur = () => {
+      if (!typing.current) return;
+      clearTimeout(check);
+      check = setTimeout(() => {
+        const a = document.activeElement;
+        if (
+          a instanceof HTMLElement &&
+          a.isContentEditable &&
+          canvas.contains(a)
+        )
+          return;
+        typing.current = null;
+        resendView.current();
+      }, 0);
+    };
+    canvas.addEventListener("focusin", onFocus);
+    canvas.addEventListener("input", onInput, true);
+    canvas.addEventListener("focusout", onBlur);
+    return () => {
+      canvas.removeEventListener("focusin", onFocus);
+      canvas.removeEventListener("input", onInput, true);
+      canvas.removeEventListener("focusout", onBlur);
+      clearTimeout(check);
+      typing.current = null;
+    };
+  }, [on, canvasRef]);
+
   // Trocou de página, de aparelho, de zoom ou de item: o mesmo ponteiro (e o centro da tela) cai em outro lugar.
+  // Trocar imagem e salvar uma versão nova também vão na hora.
   const selKey = selection
     ? `${selection.b}:${selection.e}:${selection.n}`
     : "";
+  const actKey = activity ? `${activity.k}:${activity.b}:${activity.e}` : "";
   useEffect(() => {
     resend.current();
     resendView.current();
-  }, [path, device, zoom, selKey]);
+  }, [path, device, zoom, selKey, actKey, savedRev]);
+
+  // Chegou o que outra pessoa salvou: pisca o bloco de cada mudança (o mais de dentro que está na tela), na cor dela.
+  useEffect(() => {
+    if (!changed) return;
+    const frame = frameOf(canvasRef.current);
+    const layer = flashRef.current;
+    if (!(frame && layer)) return;
+    const by = [...peers.current.values()].find(p => p.view?.r === changed.rev);
+    const els = new Set<Element>();
+    for (const ids of changed.paths)
+      for (let i = ids.length - 1; i >= 0; i--) {
+        const el = frame.querySelector(
+          `[data-block-id="${CSS.escape(ids[i] ?? "")}"]`
+        );
+        if (el) {
+          els.add(el);
+          break;
+        }
+      }
+    if (!els.size) return;
+    const boxes = [...els].slice(0, 12).map((el, i) => {
+      const box = document.createElement("div");
+      box.className = "sbe-peer-flash";
+      box.style.setProperty("--c", by?.color ?? "#6b7280");
+      if (i === 0) {
+        const tag = document.createElement("span");
+        tag.textContent = `${by?.name ?? "Outra pessoa"} alterou`;
+        box.append(tag);
+      }
+      layer.append(box);
+      return { box, el };
+    });
+    flashes.current.push({ boxes, until: performance.now() + FLASH_MS });
+  }, [changed?.n]);
 
   // "Ir até": a cada pedido, leva a minha tela até a pessoa (abrindo a página e o aparelho dela, se preciso).
   useEffect(() => {
@@ -574,6 +754,56 @@ export function LiveCursors({
         box.style.width = `${r.width}px`;
         box.style.height = `${r.height}px`;
       }
+      // O que cada um está fazendo agora: moldura no item e o balão com o nome, o que faz e o texto até aqui.
+      for (const live of peers.current.values()) {
+        const box = live.actEl;
+        if (!box) continue;
+        const v = live.view;
+        const a = v?.a && v.c.p === p && v.c.d === d ? v.a : null;
+        const item = a ? itemIn(frame, a.b, a.e) : null;
+        const r = item?.getBoundingClientRect();
+        if (!(a && r && r.width > 0 && r.height > 0)) {
+          box.style.display = "none";
+          continue;
+        }
+        const label = activityLabel(a);
+        const key = `${label.state}|${label.text}`;
+        if (key !== live.actKey) {
+          live.actKey = key;
+          const tag = box.firstElementChild;
+          const who = tag?.children[0];
+          const txt = tag?.children[1];
+          if (who) who.textContent = `${live.name} ${label.state}`;
+          if (txt instanceof HTMLElement) {
+            txt.textContent = label.text;
+            txt.style.display = label.text ? "" : "none";
+          }
+        }
+        box.style.display = "block";
+        box.dataset.below = r.top - cr.top < 60 ? "1" : "";
+        box.style.transform = `translate(${r.left - cr.left}px,${r.top - cr.top}px)`;
+        box.style.width = `${r.width}px`;
+        box.style.height = `${r.height}px`;
+      }
+      // Blocos que outra pessoa acabou de mudar (somem sozinhos).
+      flashes.current = flashes.current.filter(f => {
+        if (now > f.until) {
+          for (const { box } of f.boxes) box.remove();
+          return false;
+        }
+        for (const { box, el } of f.boxes) {
+          const r = el.isConnected ? el.getBoundingClientRect() : null;
+          if (!(r && r.width > 0)) {
+            box.style.display = "none";
+            continue;
+          }
+          box.style.display = "block";
+          box.style.transform = `translate(${r.left - cr.left}px,${r.top - cr.top}px)`;
+          box.style.width = `${r.width}px`;
+          box.style.height = `${r.height}px`;
+        }
+        return true;
+      });
       const points: { id: string; x: number; y: number }[] = [];
       for (const [id, live] of peers.current) {
         const el = live.el;
@@ -629,6 +859,7 @@ export function LiveCursors({
     <>
       {on && list.length ? (
         <div aria-hidden="true" className="sbe-peer-sels" ref={selsRef}>
+          <div className="sbe-peer-flashes" ref={flashRef} />
           {list.map(p => (
             <div
               className="sbe-peer-sel"
@@ -639,6 +870,25 @@ export function LiveCursors({
               }}
               style={{ "--c": p.color } as CSSProperties}
             />
+          ))}
+          {list.map(p => (
+            <div
+              className="sbe-peer-act"
+              key={`act-${p.id}`}
+              ref={el => {
+                const live = peers.current.get(p.id);
+                if (live) {
+                  live.actEl = el;
+                  live.actKey = "";
+                }
+              }}
+              style={{ "--c": p.color } as CSSProperties}
+            >
+              <div className="sbe-peer-act-tag">
+                <b />
+                <span />
+              </div>
+            </div>
           ))}
         </div>
       ) : null}

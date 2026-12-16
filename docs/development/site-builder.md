@@ -758,6 +758,19 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    da tela dela (`view`). No meio de um zoom meu (`.sbe-zooming`) não mexe. Seguir para com a roda sem Ctrl
    (`wheel`), `pointerdown`, um dedo (`touchstart`) no canvas, Esc, o X da faixa (`FollowBadge`, sticky no topo do
    canvas) ou a pessoa saindo — o zoom (Ctrl + roda, pinça) não para; enquanto segue, a borda do canvas fica na cor dela.
+   **O que a outra pessoa está fazendo, ao vivo** (16/12/2026): a `PresenceView` leva também `a` (`PresenceActivity`:
+   `{ k: "typing", b, e, t, del? }` enquanto ela escreve num texto do canvas — o `LiveCursors` percebe sozinho pelo
+   `focusin`/`input`/`focusout` do texto editável e manda o fim do texto, até 400 caracteres; `del` quando o texto
+   encolheu — ou `{ k: "image", b, e }` com o enquadramento aberto ou uma imagem subindo, que o `SiteEditor` passa em
+   `activity`) e `r` (a última versão que ela salvou, `savedRev`). Quem vê desenha `.sbe-peer-act`: moldura tracejada no
+   item e o balão "Ana está escrevendo… / está apagando… / está trocando a imagem", com o texto aparecendo letra por letra
+   (`activityLabel`, fim do texto com cursor piscando), só na mesma página e aparelho. O hub confere tudo em `sanitizeView`
+   e deixa passar sem o intervalo mínimo quando `a` ou `r` mudam (a última letra e o "parou de escrever" nunca se
+   perdem). **Templates:** `r` novo → `onPeerSaved` → `pullNow` na hora (a mudança chega ~2 s depois de a pessoa sair do
+   texto: 1,5 s do salvamento automático + a busca), e a junção (`rebase`) passa os caminhos que mudaram
+   (`changed`) para piscar o bloco de cada um (`.sbe-peer-flash`, "Ana alterou", na cor de quem salvou aquela versão;
+   2,6 s). **Sites de clientes** não têm a busca (`onPull`): lá aparece o balão do que a pessoa está fazendo, mas o
+   conteúdo novo só chega ao reabrir o editor.
 
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,

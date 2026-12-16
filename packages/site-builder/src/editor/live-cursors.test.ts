@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { beyond, FOLLOW_ZONE } from "./LiveCursors.js";
+import { activityLabel, beyond, FOLLOW_ZONE } from "./LiveCursors.js";
 
 describe("Seguir: folga em volta do centro", () => {
   test("dentro da folga a tela não anda", () => {
@@ -21,5 +21,31 @@ describe("Seguir: folga em volta do centro", () => {
   test("a folga deixa o cursor andar no miolo da tela", () => {
     expect(FOLLOW_ZONE).toBeGreaterThan(0);
     expect(FOLLOW_ZONE).toBeLessThan(0.5);
+  });
+});
+
+describe("balão do que a outra pessoa está fazendo", () => {
+  test("escrevendo, apagando e trocando a imagem", () => {
+    expect(
+      activityLabel({ b: "x", e: "1", k: "typing", t: " Olá mun" })
+    ).toEqual({
+      state: "está escrevendo…",
+      text: "Olá mun",
+    });
+    expect(
+      activityLabel({ b: "x", del: true, e: "1", k: "typing", t: "Olá" })
+    ).toEqual({ state: "está apagando…", text: "Olá" });
+    expect(activityLabel({ b: "x", e: "", k: "image" })).toEqual({
+      state: "está trocando a imagem",
+      text: "",
+    });
+  });
+
+  test("texto longo mostra o fim, onde está o cursor", () => {
+    const t = `${"a".repeat(300)}FIM`;
+    const { text } = activityLabel({ b: "x", e: "1", k: "typing", t });
+    expect(text.startsWith("…")).toBe(true);
+    expect(text.endsWith("FIM")).toBe(true);
+    expect(text.length).toBe(141);
   });
 });

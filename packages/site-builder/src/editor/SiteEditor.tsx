@@ -294,6 +294,7 @@ import type {
   MaintenanceConfig,
   MediaItem,
   MediaLibrary,
+  PresenceActivity,
   PresenceConfig,
   SavedElement,
   SaveResult,
@@ -1419,13 +1420,17 @@ export function SiteEditor({
   siteRef.current = site;
   /** Imagens subindo agora (de qualquer painel): publicar espera elas entrarem no site, senão o site iria sem elas. */
   const uploadsRef = useRef(0);
+  // Também para quem edita junto: enquanto a imagem sobe, os outros veem "está trocando a imagem".
+  const [uploading, setUploading] = useState(0);
   const onUploadImage = uploadImageProp
     ? async (file: File) => {
         uploadsRef.current++;
+        setUploading(n => n + 1);
         try {
           return await uploadImageProp(file);
         } finally {
           uploadsRef.current--;
+          setUploading(n => Math.max(0, n - 1));
         }
       }
     : undefined;
@@ -1439,6 +1444,8 @@ export function SiteEditor({
   onSaveRef.current = onSave;
   // Versão do servidor de `savedRef` (com `initialRev`): os dois mudam sempre juntos.
   const revRef = useRef(initialRev);
+  /** A mesma versão, para os cursores ao vivo avisarem quem edita junto (que busca na hora). */
+  const [savedRev, setSavedRev] = useState(initialRev);
   /**
    * Junções com o que outras pessoas salvaram (`rebase`), da mais antiga para a mais nova. `start` = número da
    * primeira guardada. Servem ao desfazer/refazer (estado do histórico de antes de uma junção a recebe ao voltar,
@@ -2037,7 +2044,11 @@ export function SiteEditor({
             flash("Juntamos com o que outra pessoa salvou.");
           continue;
         }
-        if (result.ok && result.rev !== undefined) revRef.current = result.rev;
+        if (result.ok && result.rev !== undefined) {
+          revRef.current = result.rev;
+          // Quem edita junto fica sabendo pela presença e busca na hora.
+          setSavedRev(result.rev);
+        }
         if (result.ok)
           for (const id of sync.excluidos ?? []) deletedRef.current.delete(id);
         if (result.ok) {
@@ -2430,6 +2441,12 @@ export function SiteEditor({
   // cursor. A próxima busca traz.
   const onPullRef = useRef(onPull);
   onPullRef.current = onPull;
+  /** Última busca que trouxe algo de outra pessoa: os cursores ao vivo destacam os blocos que mudaram. */
+  const [remoteChange, setRemoteChange] = useState<{
+    n: number;
+    paths: string[][];
+    rev: string;
+  } | null>(null);
   const pulls = Boolean(onPull);
   const pullNow = useRef<() => Promise<"fail" | "ok" | "skip">>(
     async () => "skip"
@@ -2482,9 +2499,19 @@ export function SiteEditor({
         )
           return "skip";
         if (r.rev === asked) return "ok";
-        if (r.site && rebase(r.site, r.rev) && Date.now() - warnedAt > 60_000) {
-          warnedAt = Date.now();
-          flash("Chegaram alterações de outra pessoa.");
+        if (r.site && rebase(r.site, r.rev)) {
+          // Os blocos que a outra pessoa mudou piscam na cor dela (cursores ao vivo).
+          const last = rebaseLog.current.list.at(-1);
+          if (last) {
+            const paths = last.paths.map(p =>
+              p.flatMap(x => (typeof x === "object" ? [x.id] : []))
+            );
+            setRemoteChange(c => ({ n: (c?.n ?? 0) + 1, paths, rev: r.rev }));
+          }
+          if (Date.now() - warnedAt > 60_000) {
+            warnedAt = Date.now();
+            flash("Chegaram alterações de outra pessoa.");
+          }
         }
         return "ok";
       } catch {
@@ -4045,6 +4072,16 @@ export function SiteEditor({
     null
   );
   const leader = following ? people.find(p => p.id === following) : undefined;
+  // Trocando uma imagem (enquadrando ou enviando uma nova): quem edita junto vê a moldura com "está trocando a imagem".
+  const presenceAct = useMemo<PresenceActivity | null>(
+    () =>
+      framing
+        ? { b: framing.blockId, e: framing.path, k: "image" }
+        : uploading > 0 && selected
+          ? { b: selected.id, e: elPath, k: "image" }
+          : null,
+    [framing, uploading > 0, selected?.id, elPath]
+  );
   const presenceSel = useMemo(
     () =>
       selected
@@ -11178,15 +11215,21 @@ export function SiteEditor({
           </div>
           {presence ? (
             <LiveCursors
+              activity={presenceAct}
               canvasRef={canvasRef}
+              changed={remoteChange}
               device={device}
               focus={focusPeer}
               follow={following}
               onFollowEnd={() => setFollowing(null)}
               onGo={goWhere}
+              onPeerSaved={rev => {
+                if (rev !== revRef.current) void pullNow.current();
+              }}
               onPeers={setPeople}
               path={path}
               presence={presence}
+              savedRev={savedRev}
               selection={presenceSel}
               zoom={zoom}
             />
