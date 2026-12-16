@@ -12,7 +12,7 @@ import { categories, posts } from "./posts.js";
 
 /**
  * Template "Marketing Raiz": migração do marketingraiz.com (WordPress + Elementor + The Post Grid) com a variante
- * `raiz`. Textos, posts, categorias e links são do original; imagens apontam para o WordPress original (`images.ts`);
+ * `raiz`. Textos, posts, categorias e links são do original; imagens são cópias das originais servidas pela Atlas (`images.ts`);
  * marca e contatos ficam em `brand.ts`; o funil usa só as mecânicas do original, com textos neutros (`funnel.ts`).
  * Inventário: `plans/marketingraiz-inventario.md`.
  */
@@ -48,10 +48,14 @@ const fade: Fx = { enter: "fadeIn" };
 
 /* ───────────────────────── blocos repetidos ───────────────────────── */
 
-const banner = (title: string, image: string = IMG.bannerCategories) =>
+const banner = (
+  title: string,
+  image: string = IMG.bannerCategories,
+  position = "0 -220px"
+) =>
   block("sgTitleBanner", {
     image,
-    position: "0 -120px",
+    position,
     title,
     veil: "#000000",
   });
@@ -75,6 +79,7 @@ const archive = (emptyText: string) =>
     limit: 0,
     loadMore: 9,
     loadMoreLabel: "Carregar mais",
+    moreLabel: "Leia mais »",
     source: "page",
   });
 
@@ -129,6 +134,7 @@ const home = page("", "Página principal", [
     slugs:
       "gatilhos-mentais-dicas-para-o-seu-negocio\nmarketing-digital-pode-transformar-seu-negocio",
     subtitle: BRAND.tagline,
+    summaryChars: 100,
     summaryWords: 17,
     title: "ESQUEÇA O MARKETING NUTELLA!",
   }),
@@ -142,14 +148,14 @@ const home = page("", "Página principal", [
     latestCount: 2,
     latestTitle: "Últimas Novidades",
     socials:
-      "Youtube | https://www.youtube.com/@marketingraiz | #ff0000\nInstagram | https://www.instagram.com/mktraiz.br | #c13584",
+      "Youtube | https://www.youtube.com/@marketingraiz | #cd201f\nInstagram | https://www.instagram.com/mktraiz.br | #262626",
   }),
   block("mrShowcase", {
     reviewSeconds: 5,
     seconds: 5,
-    slides: IMG.slides.map((image, i) => ({
+    slides: IMG.slides.map((images, i) => ({
+      ...images,
       alt: SLIDE_ALTS[i],
-      image,
       url: SLIDE_LINKS[i],
     })),
     speed: 500,
@@ -166,9 +172,10 @@ const home = page("", "Página principal", [
     imageHeight: 200,
     layout: "card",
     limit: 0,
-    perPage: 10,
+    perPage: 9,
     showSummary: "yes",
     source: "latest",
+    summaryChars: 200,
     summaryWords: 30,
   }),
 ]);
@@ -181,6 +188,8 @@ const categoriasPage = page("categorias", "Categorias", [
   block(
     "mrCategories",
     {
+      backLabel: "Voltar",
+      backUrl: "/",
       items: [
         {
           image: IMG.categories.vendas,
@@ -199,13 +208,14 @@ const categoriasPage = page("categorias", "Categorias", [
           slug: "funil-de-vendas",
         },
       ],
+      stripImage: IMG.categoryStrip,
     },
     { fx: { "": fade } }
   ),
 ]);
 
 const blogsPage = page("blogs", "Blogs", [
-  banner("Blogs", IMG.bannerBlogs),
+  banner("Blogs", IMG.bannerBlogs, "0 -364px"),
   search(""),
   block("sgBlogCards", {
     items: [
@@ -237,6 +247,11 @@ const blogsPage = page("blogs", "Blogs", [
     ],
     title: "",
   }),
+  block("button", {
+    buttonLabel: "Voltar",
+    buttonUrl: "/",
+    variant: "primary",
+  }),
 ]);
 
 const pesquisa = page("pesquisa", "Resultado da pesquisa", [
@@ -263,9 +278,8 @@ const links = page(
   "links",
   "Links",
   [
-    block("sgLinkBio", {
+    block("mrLinkBio", {
       avatar: IMG.bio,
-      background: "",
       bio: "A verdade sobre como vender na internet.",
       items: [
         { label: "Conteúdo Gratuito", url: "/" },
@@ -276,8 +290,9 @@ const links = page(
         },
       ],
       name: "Marketing Raiz",
+      socials:
+        "Facebook | https://www.facebook.com/mktraizbr/\nTikTok | https://www.tiktok.com/@mktraiz\nYouTube | https://www.youtube.com/@marketingraiz",
     }),
-    floatBlock(),
   ],
   { bare: true }
 );
@@ -289,8 +304,27 @@ const legalBlocks = (items: LegalItem[]): Block[] =>
       : block("text", { text: kind === "li" ? `• ${text}` : text })
   );
 
-const legalPage = (slug: string, title: string, items: LegalItem[]) =>
-  page(slug, title, [banner(title), ...legalBlocks(items)], { prose: true });
+/** Página legal como no original: título centralizado e o texto corrido logo abaixo, sem banner. */
+const legalPage = (
+  slug: string,
+  title: string,
+  items: LegalItem[],
+  heading = title
+) =>
+  page(
+    slug,
+    title,
+    [
+      block("heading", {
+        align: "center",
+        level: "h1",
+        subtitle: "",
+        text: heading,
+      }),
+      ...legalBlocks(items),
+    ],
+    { prose: true }
+  );
 
 const funnelPages = FUNNEL_PAGES.map(f =>
   page(f.slug, f.title, f.blocks, { bare: true })
@@ -301,7 +335,7 @@ const funnelPages = FUNNEL_PAGES.map(f =>
 const site: Site = {
   categories,
   categoryLayout: [
-    search(),
+    search(""),
     block("sgCategoryBar", {
       backLabel: "Voltar",
       backUrl: "/categorias/",
@@ -348,14 +382,15 @@ const site: Site = {
     legalPage(
       "politica-de-privacidade",
       "Política de Privacidade",
-      privacidade(LEGAL_BRAND)
+      privacidade(LEGAL_BRAND),
+      "Política de Privacidade da Marketing Raiz"
     ),
     ...funnelPages,
   ],
   postLayout: [
     block("sgPost", {
-      bannerImage: IMG.sideBanner,
-      bannerUrl: "/plano/",
+      bannerImage: IMG.notFound,
+      bannerUrl: "https://lp.centraldomarketing.com/instafanfortune/",
       buttonLabel: "Pesquisar",
       categoriesLabel: "Categorias:",
       placeholder: "Digite aqui...",
