@@ -77,7 +77,12 @@ import { isRaiz, raizCss, raizVars } from "./raiz.js";
 import { isResolvit, resolvitCss, resolvitVars } from "./resolvit.js";
 import { type Route, resolveRoute } from "./routes.js";
 import { isSaut, sautCss, sautVars } from "./saut.js";
-import { isSeguidores, seguidoresCss, seguidoresVars } from "./seguidores.js";
+import {
+  isSeguidores,
+  seguidoresCss,
+  seguidoresOwnCss,
+  seguidoresVars,
+} from "./seguidores.js";
 import { isSeopack, seopackCss, seopackVars } from "./seopack.js";
 import { isSim, simCss, simVars } from "./sim.js";
 import { isSorveteria, sorveteriaCss, sorveteriaVars } from "./sorveteria.js";
@@ -281,7 +286,7 @@ export function lookOf(theme: Record<string, string>): {
     [central, centralCss],
     [market, marketplaceCss],
     [margem, margemCss],
-    [seguidores, seguidoresCss],
+    [seguidores, seguidoresCss + seguidoresOwnCss],
     [areaflix, areaflixCss],
     [patrimonial, patrimonialCss],
     [motorista, motoristaCss],

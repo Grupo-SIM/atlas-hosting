@@ -26,6 +26,12 @@ const nextConfig = {
         ],
         source: "/template-thumbs/:path*",
       },
+      // Template Seguidores em Alta: as animações Lottie do hero são baixadas por XHR pelo site publicado (outro
+      // domínio), então os arquivos da pasta precisam de CORS.
+      {
+        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+        source: "/seguidores-em-alta/:path*",
+      },
     ];
   },
   images: {
