@@ -86,6 +86,10 @@ export async function saveTemplateDraft(
           draftUpdatedBy: user.id,
         })
         .where(eq(pgBuilderTemplateOverride.templateId, templateId));
+      // Rastro de cada salvamento nos logs do servidor: quem, quando e o tamanho — para conferir que o trabalho chegou.
+      console.info(
+        `[templates] rascunho salvo: ${templateId} por ${user.email} (${JSON.stringify(parsed.site).length} bytes, rev ${at.getTime()})`
+      );
       return { aviso: parsed.aviso, ok: true, rev: String(at.getTime()) };
     });
   } catch (error) {

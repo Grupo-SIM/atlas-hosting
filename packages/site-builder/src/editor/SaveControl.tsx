@@ -30,6 +30,7 @@ export function writeAutoSave(store: Store, on: boolean): void {
  */
 export function SaveControl({
   autoSave,
+  autoSaveLocked = false,
   cls,
   compact,
   error,
@@ -40,6 +41,8 @@ export function SaveControl({
   unsaved,
 }: {
   autoSave: boolean;
+  /** Modo Dev: o automático fica sempre ligado (o switch some e o selo diz por quê). */
+  autoSaveLocked?: boolean;
   /** Cor do ponto do selo (`saving`, `unsaved`, `error` ou vazio). */
   cls: string;
   /** Tela estreita: o selo fica só com o ponto, e o Salvar só com o ícone. */
@@ -100,25 +103,37 @@ export function SaveControl({
         <div className="sbe-savepop">
           <div className="sbe-line">
             <span>Salvar automaticamente</span>
-            <button
-              aria-checked={autoSave}
-              aria-label="Salvar automaticamente"
-              className={autoSave ? "sbe-toggle on" : "sbe-toggle"}
-              onClick={() => onAutoSave(!autoSave)}
-              role="switch"
-              type="button"
-            >
-              <span />
-            </button>
+            {autoSaveLocked ? (
+              <span className="sbe-savelock">Sempre ligado</span>
+            ) : (
+              <button
+                aria-checked={autoSave}
+                aria-label="Salvar automaticamente"
+                className={autoSave ? "sbe-toggle on" : "sbe-toggle"}
+                onClick={() => onAutoSave(!autoSave)}
+                role="switch"
+                type="button"
+              >
+                <span />
+              </button>
+            )}
           </div>
           <Tip
-            items={[
-              "Ligado (padrão): cada alteração é salva sozinha, um instante depois.",
-              "Desligado: nada vai para o servidor até você clicar em Salvar (ou Ctrl+S). Publicar salva antes.",
-              "Desligado, quem edita junto só vê as suas alterações depois que você salvar.",
-              "Sair com alterações não salvas pede confirmação, e uma cópia fica neste navegador para recuperar.",
-              "A escolha vale para este navegador.",
-            ]}
+            items={
+              autoSaveLocked
+                ? [
+                    "No modo Dev cada alteração vai sozinha para o rascunho do template, um instante depois.",
+                    "Trocar de aba ou sair pelo X salva antes o que faltava.",
+                    "Se o salvamento falhar, aparece um aviso vermelho e ele tenta de novo sozinho.",
+                  ]
+                : [
+                    "Ligado (padrão): cada alteração é salva sozinha, um instante depois.",
+                    "Desligado: nada vai para o servidor até você clicar em Salvar (ou Ctrl+S). Publicar salva antes.",
+                    "Desligado, quem edita junto só vê as suas alterações depois que você salvar.",
+                    "Sair com alterações não salvas pede confirmação, e uma cópia fica neste navegador para recuperar.",
+                    "A escolha vale para este navegador.",
+                  ]
+            }
           />
         </div>
       ) : null}

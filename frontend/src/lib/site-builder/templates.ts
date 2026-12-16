@@ -119,13 +119,25 @@ export function latestTemplateSite(
   return getTemplate(templateId)?.site ?? null;
 }
 
-/** O site do editor do template e a versão dele, lidos juntos (uma leitura só: nunca um site de uma versão e a `rev` de outra). */
-export async function readTemplateDraftState(
-  templateId: string
-): Promise<{ rev: string; site: Site | null }> {
+/**
+ * O site do editor do template e a versão dele, lidos juntos (uma leitura só: nunca um site de uma versão e a `rev` de
+ * outra). `draft`/`published`: há rascunho / versão publicada guardados. Erro na leitura sobe: quem abre o editor
+ * nunca deve cair no template do código achando que é o rascunho (o próximo salvamento gravaria por cima dele).
+ */
+export async function readTemplateDraftState(templateId: string): Promise<{
+  draft: boolean;
+  published: boolean;
+  rev: string;
+  site: Site | null;
+}> {
   const [row] = await db
     .select(DRAFT_COLUMNS)
     .from(pgBuilderTemplateOverride)
     .where(eq(pgBuilderTemplateOverride.templateId, templateId));
-  return { rev: draftRev(row), site: latestTemplateSite(templateId, row) };
+  return {
+    draft: row?.draft != null,
+    published: row?.content != null,
+    rev: draftRev(row),
+    site: latestTemplateSite(templateId, row),
+  };
 }

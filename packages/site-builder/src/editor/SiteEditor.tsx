@@ -331,8 +331,18 @@ export interface SiteEditorProps {
   maintenance?: MaintenanceConfig;
   /** Prefixo das URLs do canvas (o editor intercepta os cliques, mas os hrefs precisam ser coerentes). */
   basePath?: string;
-  /** Para onde o X do topo leva. */
+  /** Para onde o X do topo leva. Com o salvamento automático ligado, o X salva o que falta antes de sair. */
   exitHref?: string;
+  /**
+   * Sair pelo X depois de salvar tudo (o modo Dev pergunta se publica o rascunho). Sem isso, vai direto para
+   * `exitHref`.
+   */
+  onExit?: (href: string) => void;
+  /**
+   * Salvamento automático sempre ligado, sem o switch para desligar (modo Dev: trabalho nos templates nunca fica só no
+   * navegador). Vale mesmo com "Salvar automaticamente" desligado neste navegador para os sites.
+   */
+  forceAutoSave?: boolean;
   initialSite: Site;
   /** Ranking dos posts (mais lidos…) do site no ar: as listas automáticas do canvas mostram a ordem real. */
   metrics?: SiteMetrics;
@@ -393,7 +403,7 @@ export interface SiteEditorProps {
   banner?: ReactNode;
   /** Recebe os comandos do editor (salvar agora, esquecer o não salvo) para quem o embrulha. */
   controlRef?: { current: EditorControl | null };
-  /** Avisa quando passa a ter (ou deixa de ter) alteração esperando o botão Salvar (salvamento automático desligado). */
+  /** Avisa quando passa a ter (ou deixa de ter) alteração esperando o botão Salvar (automático desligado) ou, com `forceAutoSave`, esperando o salvamento. */
   onUnsavedChange?: (unsaved: boolean) => void;
   /** Cursores ao vivo de quem edita junto (o admin master liga). Sem isso, nada de cursores. */
   presence?: PresenceConfig;
@@ -1363,6 +1373,8 @@ export function SiteEditor({
   ai,
   basePath = "/site",
   exitHref,
+  forceAutoSave = false,
+  onExit,
   initialRev,
   initialSite,
   library,
@@ -2354,10 +2366,11 @@ export function SiteEditor({
 
   // "Salvar automaticamente" (padrão ligado; a escolha fica neste navegador). Lida depois de abrir: o servidor não
   // tem o `localStorage`.
-  const [autoSave, setAutoSave] = useState(true);
+  const [autoSavePref, setAutoSave] = useState(true);
   useEffect(() => {
     setAutoSave(readAutoSave(browserStore()));
   }, []);
+  const autoSave = forceAutoSave || autoSavePref;
   const changeAutoSave = (on: boolean) => {
     setAutoSave(on);
     writeAutoSave(browserStore(), on);
@@ -2389,7 +2402,8 @@ export function SiteEditor({
   // Quem embrulha o editor (faixa do modo Dev) fica sabendo do não salvo e pode salvar antes de publicar.
   const onUnsavedRef = useRef(onUnsavedChange);
   onUnsavedRef.current = onUnsavedChange;
-  const waiting = dirty && !autoSave;
+  // Com o automático sempre ligado (modo Dev), avisa também o que ainda vai ser salvo: a faixa mostra "Salvando…".
+  const waiting = dirty && (!autoSave || forceAutoSave);
   useEffect(() => {
     onUnsavedRef.current?.(waiting);
   }, [waiting]);
@@ -2573,6 +2587,50 @@ export function SiteEditor({
   // o que outras pessoas salvaram nesse tempo.
   const autoSaveRef = useRef(autoSave);
   autoSaveRef.current = autoSave;
+  // Trocou de aba, minimizou ou vai fechar: salva já o que falta (sem esperar o instante do automático).
+  useEffect(() => {
+    const flush = () => {
+      if (
+        document.hidden &&
+        autoSaveRef.current &&
+        siteRef.current !== savedRef.current
+      )
+        void save();
+    };
+    document.addEventListener("visibilitychange", flush);
+    return () => document.removeEventListener("visibilitychange", flush);
+  }, [save]);
+  // X do topo: com o automático ligado, espera o salvamento terminar (o que estava na fila e o que falta) antes de
+  // sair. Se não salvar, pergunta; a cópia deste navegador fica para recuperar.
+  const [exiting, setExiting] = useState(false);
+  const exitTo = async (href: string) => {
+    if (autoSaveRef.current) {
+      setExiting(true);
+      const ok = await (siteRef.current !== savedRef.current || saveRun.current
+        ? save()
+        : Promise.resolve(true));
+      setExiting(false);
+      if (
+        !(
+          ok ||
+          window.confirm(
+            "As últimas alterações NÃO foram salvas. Sair mesmo assim? (Fica uma cópia neste navegador para recuperar.)"
+          )
+        )
+      )
+        return;
+      if (ok && onExit) {
+        onExit(href);
+        return;
+      }
+      // Salvo (ou a pessoa confirmou sair sem salvar): o aviso de sair do navegador não aparece de novo.
+      leaving.current = true;
+    } else if (onExit && siteRef.current === savedRef.current) {
+      onExit(href);
+      return;
+    }
+    window.location.assign(href);
+  };
   useEffect(() => {
     if (!idle) return;
     let off = false;
@@ -10842,6 +10900,7 @@ export function SiteEditor({
           ) : null}
           <SaveControl
             autoSave={autoSave}
+            autoSaveLocked={forceAutoSave}
             cls={pill.cls}
             compact={!topRoomy}
             error={saveState === "error" ? saveError : undefined}
@@ -10885,12 +10944,19 @@ export function SiteEditor({
           ) : null}
           {exitHref ? (
             <a
+              aria-busy={exiting}
               className="sbe-ibtn"
               href={exitHref}
+              onClick={e => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0)
+                  return;
+                e.preventDefault();
+                if (!exiting) void exitTo(exitHref);
+              }}
               style={{ marginLeft: 2 }}
-              title="Sair do editor"
+              title={exiting ? "Salvando antes de sair…" : "Sair do editor"}
             >
-              <Icon name="x" size={16} />
+              <Icon name={exiting ? "save" : "x"} size={16} />
             </a>
           ) : null}
         </div>

@@ -648,6 +648,14 @@ export const editorCss = `
 .sbe-devname{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .sbe-devname::before,.sbe-devstatus::before{content:"·";margin-right:6px;font-weight:400}
 .sbe-devstatus{flex-shrink:0;font-weight:600}
+.sbe-devstatus[data-state=saving]{color:#92400e}
+.sbe-devstatus[data-state=error]{color:#fff;background:#dc2626;border-radius:4px;padding:1px 6px}
+.sbe-devstatus[data-state=error]::before{content:none}
+.sbe-devstatus[data-state=draft]{color:#92400e}
+.sbe-devstatus[data-state=clean]{color:#166534}
+.sbe-devside{flex-shrink:0;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;background:#1d1c1a;color:#d6f34a}
+.sbe-devside[data-side=wp]{background:#2563eb;color:#fff}
+.sbe-savelock{font-size:12px;font-weight:600;color:#166534}
 .sbe-devactions{display:flex;align-items:center;gap:6px;flex-shrink:0;max-width:100%;overflow-x:auto}
 .sbe-devactions .sbe-btn,.sbe-devactions .sbe-lime{padding:3px 10px;font-size:12px;line-height:1.4}
 .sbe-banner:has(.sbe-devbar){padding:5px 14px}

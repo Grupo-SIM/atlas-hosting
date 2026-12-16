@@ -7,7 +7,7 @@ import {
   SiteEditor,
 } from "@repo/site-builder/editor";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -37,11 +37,19 @@ import {
   uploadSiteFontFile,
   uploadSiteMedia,
 } from "../../../components/upload-media";
-import {
-  discardTemplateDraft,
-  publishTemplateDraft,
-  type TemplateDraftSave,
-} from "../../../template-actions";
+import type { TemplateDraftSave } from "../../../template-actions";
+
+/** Hora (e o dia, se não for hoje) de um salvamento, para a faixa do modo Dev. */
+function savedLabel(at: number): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return d.toDateString() === new Date().toDateString()
+    ? time
+    : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${time}`;
+}
 
 /**
  * Editor do template (modo Dev). Tudo o que se edita vai para um **rascunho** (salvo sozinho, ou pelo botão Salvar com o
@@ -82,38 +90,74 @@ export default function TemplateEditorClient({
   // O aviso volta toda vez que a página abre: o estado não é guardado em lugar nenhum.
   const [entered, setEntered] = useState(false);
   const [hasDraft, setHasDraft] = useState(initialDraft);
+  // Lido na hora de sair (depois de esperar o salvamento): o estado do render em que o X foi clicado já está velho.
+  const hasDraftRef = useRef(initialDraft);
+  useEffect(() => {
+    hasDraftRef.current = hasDraft;
+  }, [hasDraft]);
+  // Situação do último salvamento no rascunho, sempre à vista na faixa: quando foi, se está indo, se falhou.
+  const [savedAt, setSavedAt] = useState<number | null>(() =>
+    initialDraft && Number(initialRev) > 0 ? Number(initialRev) : null
+  );
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const [exitHref, setExitHref] = useState<string | null>(null);
   // Alteração ainda não salva no rascunho (salvamento automático desligado, ou no instante antes de salvar).
   const [unsaved, setUnsaved] = useState(false);
   const editor = useRef<EditorControl | null>(null);
   /** Publicar e a prévia leem o rascunho do servidor: o que ainda não foi salvo vai antes. */
   const saveFirst = async () => (editor.current ? editor.current.save() : true);
   const [hasPublished, setHasPublished] = useState(initialPublished);
-  const [confirm, setConfirm] = useState<"discard" | "publish" | null>(null);
+  const [confirm, setConfirm] = useState<"discard" | "exit" | "publish" | null>(
+    null
+  );
   const [pending, startTransition] = useTransition();
 
-  const publish = () =>
+  // Publicar e descartar por rotas de endereço fixo: funcionam com o editor aberto desde antes de um deploy.
+  const publish = (then?: string) =>
     startTransition(async () => {
       if (!(await saveFirst())) {
         setConfirm(null);
         toast.error("Não foi possível salvar antes de publicar.");
         return;
       }
-      const result = await publishTemplateDraft(templateId);
+      const result = await postEditorJson<{ ok: true }>(
+        `/api/site-builder/templates/${templateId}/publish`,
+        {}
+      );
       setConfirm(null);
       if (result.ok) {
         setHasDraft(false);
+        hasDraftRef.current = false;
         setHasPublished(true);
         toast.success(
           "Template publicado: quem usar este template agora recebe esta versão."
         );
+        if (then) {
+          editor.current?.forget();
+          window.location.assign(then);
+        }
       } else {
         toast.error(result.error);
       }
     });
 
+  // Sair pelo X (o editor já salvou tudo): com rascunho não publicado, lembra que os clientes ainda não o recebem.
+  const onExit = (href: string) => {
+    if (!hasDraftRef.current) {
+      window.location.assign(href);
+      return;
+    }
+    setExitHref(href);
+    setConfirm("exit");
+  };
+
   const discard = () =>
     startTransition(async () => {
-      const result = await discardTemplateDraft(templateId);
+      const result = await postEditorJson<{ ok: true }>(
+        `/api/site-builder/templates/${templateId}/discard`,
+        {}
+      );
       setConfirm(null);
       if (result.ok) {
         toast.success("Rascunho descartado.");
@@ -127,22 +171,37 @@ export default function TemplateEditorClient({
     });
 
   // Curto na faixa; a frase inteira aparece ao passar o mouse.
-  const [status, statusFull] = unsaved
+  const [status, statusFull, statusState] = saveErr
     ? [
-        "Alterações não salvas",
-        "Há alterações que ainda não foram para o rascunho: clique em Salvar (ou Ctrl+S) na barra de cima",
+        "NÃO SALVO",
+        `${saveErr} — o editor tenta de novo sozinho; não feche a aba até aparecer "Rascunho salvo"`,
+        "error",
       ]
-    : hasDraft
+    : saving || unsaved
       ? [
-          "Rascunho não publicado",
-          "Rascunho salvo, mas NÃO publicado: os clientes ainda veem a versão anterior",
+          "Salvando no rascunho…",
+          "Enviando as alterações para o rascunho do template",
+          "saving",
         ]
-      : hasPublished
+      : hasDraft
         ? [
-            "Sem alterações novas",
-            "Sem alterações novas — a versão publicada é a que os clientes recebem",
+            savedAt
+              ? `Rascunho salvo às ${savedLabel(savedAt)} · não publicado`
+              : "Rascunho salvo · não publicado",
+            "Tudo está salvo no rascunho, mas NÃO publicado: os clientes ainda recebem a versão anterior. Clique em Publicar no template para valer para eles",
+            "draft",
           ]
-        : ["Sem alterações", "Sem alterações — vale o template original"];
+        : hasPublished
+          ? [
+              "Publicado · sem alterações novas",
+              "Sem alterações novas — a versão publicada é a que os clientes recebem",
+              "clean",
+            ]
+          : [
+              "Sem alterações",
+              "Sem alterações — vale o template original",
+              "clean",
+            ];
   const about =
     "As alterações ficam em rascunho (só quem edita vê). Publicar no template as torna fixas: quem usar o template recebe esta versão. Sites já criados não mudam.";
 
@@ -156,7 +215,12 @@ export default function TemplateEditorClient({
               <code>{"</>"}</code>
               <b>MODO DEV</b>
               <span className="sbe-devname">“{templateName}”</span>
-              <span className="sbe-devstatus" title={statusFull}>
+              <span
+                aria-live="polite"
+                className="sbe-devstatus"
+                data-state={statusState}
+                title={statusFull}
+              >
                 {status}
               </span>
             </div>
@@ -191,6 +255,7 @@ export default function TemplateEditorClient({
                 className="sbe-lime"
                 disabled={!(hasDraft || unsaved) || pending}
                 onClick={() => setConfirm("publish")}
+                title="O rascunho passa a ser a versão que os clientes recebem"
                 type="button"
               >
                 Publicar no template
@@ -210,9 +275,11 @@ export default function TemplateEditorClient({
         controlRef={editor}
         elementLibrary={elements}
         exitHref="/criador-de-sites/novo"
+        forceAutoSave
         initialRev={initialRev}
         initialSite={initialSite}
         library={library}
+        onExit={onExit}
         onLoadShorts={loadShorts}
         onLoadVideos={loadChannelVideos}
         onLoadWidgets={loadWidgetsData}
@@ -225,7 +292,10 @@ export default function TemplateEditorClient({
           }>(`/api/site-builder/templates/${templateId}/latest`, { rev });
           if (!result.ok) return null;
           // Outra pessoa salvou (rascunho novo) ou publicou/descartou (sem rascunho).
-          if (result.site) setHasDraft(result.rev !== "");
+          if (result.site) {
+            setHasDraft(result.rev !== "");
+            if (Number(result.rev) > 0) setSavedAt(Number(result.rev));
+          }
           return result;
         }}
         onResolveChannel={async input => {
@@ -239,12 +309,26 @@ export default function TemplateEditorClient({
         }}
         onSave={async (site, _sync, rev) => {
           // Rota de endereço fixo: continua salvando mesmo com o editor aberto desde antes de um deploy.
-          const result = await postEditorJson<TemplateDraftSave>(
-            `/api/site-builder/templates/${templateId}/draft`,
-            { content: site, rev }
-          );
-          if (result.ok) setHasDraft(true);
-          return result;
+          setSaving(true);
+          try {
+            const result = await postEditorJson<TemplateDraftSave>(
+              `/api/site-builder/templates/${templateId}/draft`,
+              { content: site, rev }
+            );
+            if (result.ok) {
+              setHasDraft(true);
+              hasDraftRef.current = true;
+              setSavedAt(
+                Number(result.rev) > 0 ? Number(result.rev) : Date.now()
+              );
+              setSaveErr(null);
+            } else if (!("conflito" in result && result.conflito)) {
+              setSaveErr(result.error);
+            }
+            return result;
+          } finally {
+            setSaving(false);
+          }
         }}
         onSyncMedia={async urls => {
           const result = await postEditorJson<{
@@ -278,8 +362,9 @@ export default function TemplateEditorClient({
                 </p>
                 <ul className="list-disc space-y-1 pl-5">
                   <li>
-                    O que você mexer fica em <b>rascunho</b>: só quem edita
-                    templates vê.
+                    Tudo o que você mexer é <b>salvo sozinho no rascunho</b> (a
+                    faixa de cima mostra a hora do último salvamento): só quem
+                    edita templates vê.
                   </li>
                   <li>
                     Para valer para os clientes, clique em{" "}
@@ -314,21 +399,48 @@ export default function TemplateEditorClient({
             <AlertDialogTitle>
               {confirm === "publish"
                 ? "Publicar no template?"
-                : "Descartar o rascunho?"}
+                : confirm === "exit"
+                  ? "Rascunho salvo, mas não publicado"
+                  : "Descartar o rascunho?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm === "publish"
                 ? "A versão que você está editando passa a ser a do template: todo cliente que clicar em Usar este template recebe esta versão para customizar. Sites já criados não mudam."
-                : "As alterações do rascunho serão perdidas e o editor volta à versão publicada (ou ao template original, se nunca foi publicado)."}
+                : confirm === "exit"
+                  ? `Suas alterações em “${templateName}” estão guardadas no rascunho${savedAt ? ` (salvo às ${savedLabel(savedAt)})` : ""} e continuam aqui quando você voltar. Os clientes só recebem esta versão depois de Publicar no template.`
+                  : "As alterações do rascunho serão perdidas e o editor volta à versão publicada (ou ao template original, se nunca foi publicado)."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel disabled={pending}>
+              {confirm === "exit" ? "Continuar editando" : "Cancelar"}
+            </AlertDialogCancel>
+            {confirm === "exit" ? (
+              <AlertDialogAction
+                disabled={pending}
+                onClick={() => {
+                  if (exitHref) window.location.assign(exitHref);
+                }}
+              >
+                Sair sem publicar
+              </AlertDialogAction>
+            ) : null}
             <AlertDialogAction
               disabled={pending}
-              onClick={confirm === "publish" ? publish : discard}
+              onClick={e => {
+                if (confirm === "discard") return discard();
+                // Publicar fica aberto até terminar (o diálogo mostra "pending"); sair só depois de publicar.
+                e.preventDefault();
+                publish(
+                  confirm === "exit" ? (exitHref ?? undefined) : undefined
+                );
+              }}
             >
-              {confirm === "publish" ? "Publicar" : "Descartar"}
+              {confirm === "discard"
+                ? "Descartar"
+                : confirm === "exit"
+                  ? "Publicar e sair"
+                  : "Publicar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

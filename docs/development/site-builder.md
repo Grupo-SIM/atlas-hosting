@@ -683,6 +683,16 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    juntada de novo; a cópia do navegador guarda a base (`readDraftBase`) e "Recuperar" junta em vez de sobrescrever. Editor
    aberto antes desta regra (sem `rev`) grava como antes. Sites de clientes não passam `initialRev` (salvam como sempre).
 
+   **Nunca perder o trabalho no modo Dev** (16/12/2026, depois de uma tarde de edições "não salvas"): a página do editor lê o
+   rascunho só por `readTemplateDraftState` e **não engole erro** — antes, se a leitura falhasse, o editor abria no template do
+   código sem `rev` e o primeiro salvamento automático gravava o original por cima do rascunho; agora cai na página de erro.
+   `TemplateEditorClient` passa `forceAutoSave` (automático sempre ligado, sem a chave; o `localStorage` dos sites não vale
+   aqui) e `onExit`. A faixa mostra a situação real do último salvamento (hora vinda da `rev`, "Salvando no rascunho…" enquanto
+   há pendência — `onUnsavedChange` avisa o pendente com `forceAutoSave` — e **NÃO SALVO** em vermelho com o erro). Publicar e
+   descartar vão por rotas de endereço fixo (`POST /api/site-builder/templates/[id]/publish` e `/discard`), como o salvar.
+   Sair pelo X com rascunho não publicado abre "Publicar e sair / Sair sem publicar / Continuar editando". Cada salvamento
+   deixa no log do servidor `[templates] rascunho salvo: <id> por <e-mail> (<bytes>, rev <ms>)`.
+
    **Posts de várias pessoas no mesmo site** (`model/posts-merge.ts`, sites de clientes com subcontas): o salvamento manda
    `PostsSync` (`conhecidos` = posts de `savedRef`, `alterados`); o servidor só apaga post que estava em `conhecidos` e não veio,
    e devolve em `mesclar` os posts dos outros. Ao receber `mesclar`, o editor troca `savedRef` **e `siteRef`** na hora (como
@@ -710,7 +720,9 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    do modo Dev salva antes de "Publicar no template" e de "Pré-visualizar rascunho" (a aba da prévia abre no clique e recebe o
    endereço depois de salvar, senão vira pop-up bloqueado), e "Descartar rascunho" chama `forget()` antes de recarregar (sem o
    aviso de sair nem a cópia). Salvamento que falhou com o automático ligado tenta de novo no evento `online`, ao voltar para
-   a aba e a cada 20 s. A sessão é `strategy: "database"` do Auth.js (30 dias, renovada a cada dia de uso): horas com a aba
+   a aba e a cada 20 s. Com o automático ligado, esconder a aba (`visibilitychange`) salva na hora e o **X** do topo
+   (`exitTo`) espera a fila de salvamentos (`save()`) antes de sair; se falhar, um `confirm` pergunta (a cópia do navegador
+   fica). Com o automático desligado o X navega como antes e o `beforeunload` avisa. A sessão é `strategy: "database"` do Auth.js (30 dias, renovada a cada dia de uso): horas com a aba
    aberta não derrubam o login; se cair, a rota responde 401 e a cópia do navegador guarda tudo.
    **Inatividade** (`editor/IdleDialog.tsx`, `IDLE_MS` = 15 min): mouse, teclado, toque e rolagem marcam `lastActive`; o relógio
    confere a cada 30 s, ao voltar para a aba e no primeiro movimento (o computador que dormiu não roda o relógio). Ao abrir, o
