@@ -16,7 +16,7 @@ import { FR_STATUS_JS } from "./sorveteria.js";
  * editor, e guarda o slide em `data-sb-at`: o editor desliga e liga de novo a cada mudança no site, e ele volta onde estava.
  * Desligar no editor não desfaz o que está na tela (a próxima ligação redesenha igual, sem piscar).
  */
-export const FX_VERSION = 34;
+export const FX_VERSION = 35;
 
 /**
  * Formatação do contador (`data-sb-count`): `dec` casas decimais (o valor do HTML é "4.9" → 1 casa, ou `data-decimals`),
@@ -515,8 +515,18 @@ document.addEventListener("scroll",on,{capture:true,passive:true});
 off.push(function(){document.removeEventListener("scroll",on,{capture:true});h.classList.remove("is-scrolled","is-hidden")});
 });
 }
-/* Seguidores em Alta: "carregar mais" nas listas (sem JS aparece tudo) */
-D.querySelectorAll(".sg-grid-wrap[data-step]").forEach(function(w){
+/* Seguidores em Alta: páginas numeradas ou "carregar mais" nas listas (sem JS aparece tudo) */
+D.querySelectorAll(".sg-grid-wrap[data-pager=pages]").forEach(function(w){
+var step=Number(w.getAttribute("data-step"))||6,cards=w.querySelectorAll(".sb-post-card"),bs=w.querySelectorAll(".sg-pages [data-page]");
+function go(n){
+Array.prototype.forEach.call(cards,function(c,i){if(i>=n*step&&i<(n+1)*step)c.removeAttribute("data-sg-hide");else c.setAttribute("data-sg-hide","")});
+Array.prototype.forEach.call(bs,function(b){if(Number(b.getAttribute("data-page"))===n)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+}
+function click(e){var b=e.target.closest(".sg-pages [data-page]");if(!b)return;go(Number(b.getAttribute("data-page")));var r=w.getBoundingClientRect();if(r.top<0)scrollBy(0,r.top-120)}
+w.addEventListener("click",click);
+off.push(function(){w.removeEventListener("click",click);go(0)});
+});
+D.querySelectorAll(".sg-grid-wrap[data-step]:not([data-pager])").forEach(function(w){
 var step=Number(w.getAttribute("data-step"))||6,btn=w.querySelector(".sg-more");
 function hid(){return Array.prototype.filter.call(w.querySelectorAll("[data-sg-hide]"),function(c){return c.style.display!=="none"})}
 function shown(){return Array.prototype.filter.call(w.querySelectorAll(".sb-post-card:not([data-sg-hide])"),function(c){return c.style.display!=="none"}).length}

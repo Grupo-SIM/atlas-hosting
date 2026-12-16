@@ -1,9 +1,13 @@
-# Seguidores em Alta: imagens a copiar para o storage
+# Seguidores em Alta: imagens (copiadas)
 
-Hoje todas apontam para o WordPress original (`https://seguidoresemalta.com/wp-content/uploads/…`), centralizadas em
-`packages/site-builder/src/templates/seguidores-em-alta/images.ts`. Depois de aprovadas e copiadas, é trocar as URLs lá.
-Os posts (capas e imagens do corpo) vêm da API do WordPress e ficam em `posts-data.ts` / `post-bodies.ts`
-(10 capas + ~60 imagens nos corpos).
+**Feito:** todas as imagens (WebP) e os 2 JSON Lottie estão em `frontend/public/seguidores-em-alta/` e o template usa
+`MEDIA_BASE = "https://atlashosting.com.br/seguidores-em-alta/"` (`images.ts`, `posts-data.ts`, `post-bodies.ts`).
+Nada aponta mais para `seguidoresemalta.com/wp-content` nem para o LottieFiles (o teste do template confere, e confere
+que cada arquivo usado existe). O `frontend/next.config.js` manda `Access-Control-Allow-Origin` em
+`/seguidores-em-alta/:path*` para o Lottie e o editor. As imagens só aparecem nos sites depois do deploy do frontend.
+Nome do arquivo = `AAAA-MM-nome.webp` (pasta de upload do WordPress + nome original).
+
+Origem de cada uso (para referência):
 
 | Uso | Arquivo original |
 | --- | --- |
@@ -22,3 +26,4 @@ Os posts (capas e imagens do corpo) vêm da API do WordPress e ficam em `posts-d
 | Blogs recomendados | `2025/11/marketingraizblog-1.webp`, `centraldomarketingblog-1.webp`, `renovadablog-1.png`, `May-15-2025-11_46_37-AM-e1764108647131.png`, `Zyrion-Logo.jpg` |
 | Banners de título | `2025/11/centraldomarketingblog-1.webp` (Conteúdo), `2025/11/categoria.jpeg` (Categorias), `2025/11/cropped-view-of-businesswoman-typing-on-laptop-at-workplace-with-multimedia-icons.jpg` (Blogs, categoria, pesquisa, 404, legais) |
 | Cartões de categoria | `2025/11/image_fx-1.webp`, `image_fx-3.webp`, `Gemini_Generated_Image_fx5176fx5176fx51.png`, `…jjqe3vjjqe3vjjqe-1.png`, `…ctaid9ctaid9ctai.png`, `…q8y1ihq8y1ihq8y1.png`, `…8vdg8o8vdg8o8vdg.png`, `…p54afxp54afxp54a.png` |
+| Banner da lateral do post | `2025/11/lucre-todo-dia-com-o-insta-fun-fortune-sem-expor-seu-rosto-ganhe-hoje-muita-grana.webp` (link: Insta Fun Fortune no marketplace) |

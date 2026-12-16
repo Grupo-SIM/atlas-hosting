@@ -39,7 +39,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma imagem de uma mulher segurando um smartphone com o aplicativo do Instagram aberto. A tela exibe a página inicial do aplicativo e uma seta vermelha curvada aponta para a barra de navegação inferior. O ícone de pesquisa (uma lupa) está destacado no centro da barra, indicando o local onde o usuário pode encontrar e apagar sugestões de contas, reels e outros conteúdos.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-12.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-12-2.webp",
         url: "",
       },
       type: "image",
@@ -62,7 +62,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Uma imagem de uma mulher segurando um smartphone com o aplicativo do Instagram aberto. A tela exibe a página "Explorar" do aplicativo e uma seta vermelha curvada aponta para a barra de pesquisa na parte superior. Isso destaca a área onde o usuário pode interagir e apagar sugestões de busca recentes para maior privacidade e organização.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-14.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-14-2.webp",
         url: "",
       },
       type: "image",
@@ -85,7 +85,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Uma imagem de uma mulher segurando um smartphone com o aplicativo do Instagram aberto. A tela exibe a página de pesquisa, que mostra a opção "Recentes" para o histórico de pesquisa. Uma seta vermelha curva aponta para a opção "Ver tudo" no canto superior direito. Isso orienta o usuário sobre como acessar e apagar sugestões e o histórico de pesquisa completo no Instagram.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-11.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-11-2.webp",
         url: "",
       },
       type: "image",
@@ -108,7 +108,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Uma imagem de uma mulher segurando um smartphone com o aplicativo do Instagram aberto na tela de "Pesquisas recentes". Uma seta vermelha curva aponta para a opção "Limpar tudo" no canto superior direito. Esta opção permite ao usuário apagar sugestões e todo o histórico de pesquisa recente do aplicativo, ajudando a manter a privacidade e a organização.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-13.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-13-2.webp",
         url: "",
       },
       type: "image",
@@ -131,7 +131,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Uma imagem de uma mulher segurando um smartphone com o aplicativo do Instagram aberto. A tela exibe um pop-up de confirmação com a mensagem "Limpar histórico de pesquisa?", explicando que a ação não pode ser desfeita. A seta vermelha curva aponta para a opção "Limpar tudo" no pop-up, indicando o último passo para o usuário confirmar e apagar sugestões e o histórico de pesquisa.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-16-1024x858.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-16-1024x858.webp",
         url: "",
       },
       type: "image",
@@ -169,7 +169,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma imagem em close-up do ícone do Instagram, com seu design característico em tons de roxo, rosa e laranja, e a câmera branca no centro. O ícone está sobreposto a um smartphone desfocado que exibe o aplicativo do Instagram em segundo plano. A imagem destaca a importância do aplicativo ao discutir como apagar sugestões ou gerenciar configurações de privacidade.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-29.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-29.webp",
         url: "",
       },
       type: "image",
@@ -204,7 +204,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Imagem de uma pessoa segurando um celular à mesa, complementa o contexto de uso do dispositivo.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-30.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-30.webp",
         url: "",
       },
       type: "image",
@@ -239,7 +239,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma imagem de uma pessoa com as mãos segurando um smartphone, com o aplicativo do Instagram aberto e exibindo uma página de perfil, enquanto está sentada em frente a um notebook. O foco está no celular, que mostra a página de perfil oficial do Instagram, com a contagem de seguidores e a biografia. O usuário está tocando na tela para navegar, possivelmente procurando a opção de apagar sugestões ou limpar o histórico de pesquisa.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-31.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-31.webp",
         url: "",
       },
       type: "image",
@@ -322,7 +322,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Uma imagem em close-up de uma pessoa segurando um smartphone com o aplicativo do Instagram aberto na tela de "Insights", que exibe gráficos de interações, visitas ao perfil, cliques em websites e outras métricas. O foco está nos dados de desempenho de uma conta, enquanto uma planta desfocada está em primeiro plano. A imagem sugere uma análise detalhada da atividade do perfil, que pode influenciar ou ser influenciada pelas sugestões que o Instagram oferece.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-32.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-32.webp",
         url: "",
       },
       type: "image",
@@ -345,7 +345,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Uma montagem de três telas de celular lado a lado, mostrando o passo a passo para apagar sugestões de pesquisa do Instagram. A primeira tela exibe a página "Explorar". A segunda mostra o teclado do celular sobre a lista de pesquisas recentes e sugestões. A terceira e última tela mostra a lista completa de "Pesquisas recentes" com a opção "Limpar tudo" destacada no canto superior direito.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-15.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-15.webp",
         url: "",
       },
       type: "image",
@@ -403,7 +403,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma ilustração de um smartphone exibindo uma conversa de chat (DM) no Instagram. Uma janela pop-up central confirma que o 'Quiet mode is on' (Modo silencioso está ativo), indicando que ele será ativado automaticamente das 22h às 7h. Abaixo, uma notificação para o contato informa que a pessoa não foi notificada sobre a mensagem, pois está em modo silencioso. A imagem representa o aviso automático de inatividade do modo silencioso.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-3.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-3.webp",
         url: "",
       },
       type: "image",
@@ -432,7 +432,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Captura de tela de um smartphone exibindo um post (meme) no feed do Instagram. A publicação tem 297.052 curtidas. Um contorno vermelho com um dedo indicativo aponta para o ícone do perfil do usuário, localizado no canto inferior direito da tela. Tocar neste ícone leva o usuário ao seu perfil, onde poderá acessar o menu para ativar o modo silencioso.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-9.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-9-2.webp",
         url: "",
       },
       type: "image",
@@ -446,7 +446,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Captura de tela de um perfil do Instagram em um smartphone. A imagem mostra o perfil de um usuário (com a foto e as informações desfocadas), com 21 publicações, 221 seguidores e 243 seguindo. Um contorno vermelho com um dedo indicativo aponta para o ícone do menu de três barras horizontais (o "menu hambúrguer") no canto superior direito da tela, que é o ponto de acesso para as configurações, incluindo a opção do modo silencioso.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-8.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-8-2.webp",
         url: "",
       },
       type: "image",
@@ -460,7 +460,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Captura de tela de um smartphone mostrando o menu lateral do perfil do Instagram. O menu foi aberto a partir do ícone de três barras e exibe várias opções. Um contorno vermelho destaca o item do menu 'Configurações e privacidade', que deve ser selecionado para acessar as configurações de notificação e ativar o modo silencioso.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-7.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-7-2.webp",
         url: "",
       },
       type: "image",
@@ -474,7 +474,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Captura de tela de um smartphone na tela 'Configurações e privacidade' do Instagram. A tela exibe opções de conta e uso. Um contorno vermelho destaca a opção 'Notificações', que deve ser selecionada para encontrar e ativar o recurso modo silencioso.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-5.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-5-2.webp",
         url: "",
       },
       type: "image",
@@ -488,7 +488,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Captura de tela de um smartphone na tela de 'Notificações' do Instagram. A tela mostra diversas opções para gerenciar alertas, incluindo 'Pausar tudo'. Um contorno vermelho destaca a opção 'Modo silencioso', que permite silenciar automaticamente as notificações à noite, sendo o principal foco desta configuração.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-6.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-6-2.webp",
         url: "",
       },
       type: "image",
@@ -511,7 +511,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma mão segura um smartphone que exibe a tela de abertura do aplicativo Instagram, com o logotipo da câmera centralizado em um fundo de gradiente roxo, rosa, laranja e amarelo. A imagem simboliza o início ou o fim do uso do aplicativo e a decisão de gerenciar o tempo de tela com recursos como o modo silencioso.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Smartphone_displaying_Instagram_…_202605131909.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-smartphone-displaying-instagram-202605131909.webp",
         url: "",
       },
       type: "image",
@@ -546,7 +546,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Mãos segurando um smartphone que exibe o perfil do Instagram, com a interface do aplicativo visível e postagens na grade. A imagem sugere a necessidade de evitar distrações de mídias sociais, como ao usar o modo silencioso, para se concentrar no ambiente ao redor ou em uma tarefa, como o lanche desfocado em primeiro plano.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Maos_segurando_smartphone_Instagram_202605131913.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-maos-segurando-smartphone-instagram-202605131913.webp",
         url: "",
       },
       type: "image",
@@ -727,7 +727,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Close-up de uma mão segurando um smartphone com a tela exibindo a área de estatísticas de um Story (provavelmente Instagram), mostrando o número de visualizações (435) e a lista de espectadores ('Viewers'), que inclui nomes de usuários. A imagem é um foco direto na análise das métricas de desempenho e do alcance dos stories em uma plataforma social.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-2.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-2.webp",
         url: "",
       },
       type: "image",
@@ -750,7 +750,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Vista superior de uma mesa branca minimalista com um despertador analógico preto, uma xícara de café com leite em pires branco e dois cadernos (um preto e um kraft). O cenário sugere rotina e produtividade, elementos importantes para planejar e otimizar o alcance dos stories.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-5.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-5.webp",
         url: "",
       },
       type: "image",
@@ -785,7 +785,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Mulher com suéter de gola alta tirando uma foto com o celular de um buquê de flores e folhas, que está sobre uma embalagem de papel pardo em uma mesa de centro. Um cachorro Corgi dorme no sofá ao lado. A imagem foca na criação de conteúdo visual de qualidade para melhorar o alcance dos stories.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-8.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-8.webp",
         url: "",
       },
       type: "image",
@@ -820,7 +820,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Mão segurando um celular exibindo o perfil de uma rede social (provavelmente Instagram) com as métricas de seguidores e uma fileira de stories, em primeiro plano contra um fundo desfocado de arranha-céus e outdoors iluminados de uma grande cidade como Nova York. Palavra-chave: alcance dos stories.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-4.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-4.webp",
         url: "",
       },
       type: "image",
@@ -855,7 +855,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Jovem sorridente usando fones de ouvido no pescoço e segurando um smartphone, olhando para a tela enquanto ícones de redes sociais 3D (como corações de curtidas, balões de comentário e o símbolo de "adicionar" em caixas de diálogo) flutuam ao redor dela em uma paisagem urbana. A imagem representa o engajamento e o sucesso do alcance dos stories nas mídias sociais.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-7.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-7.webp",
         url: "",
       },
       type: "image",
@@ -976,7 +976,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Close-up de um smartphone mostrando a tela de um perfil do Instagram com o número de seguidores em destaque, a descrição da conta (Bio no Instagram) e os círculos de Destaques (Highlights). Uma mão toca o ecrã.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-9.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-9.webp",
         url: "",
       },
       type: "image",
@@ -1005,7 +1005,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Captura de tela de um perfil do Instagram no modo escuro, mostrando o nome de usuário, a descrição (Bio no Instagram) com emojis e informações de contato. Um botão 'Editar' está em destaque com um retângulo vermelho, ilustrando o processo de alteração da Bio no Instagram.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-11.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-11.webp",
         url: "",
       },
       type: "image",
@@ -1019,7 +1019,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Captura de tela da página "Editar perfil" no Instagram, mostrando o campo da Bio no Instagram com texto formatado usando emojis e quebras de linha para listar serviços. Uma seta laranja aponta para o conteúdo da Bio no Instagram, destacando a área de descrição.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-12.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-12.webp",
         url: "",
       },
       type: "image",
@@ -1042,7 +1042,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Close-up de uma mão segurando um smartphone que exibe a tela de perfil do Instagram, mostrando a foto, número de seguidores e a descrição da conta (a Bio). A imagem é ideal para discutir dicas de otimização para a Bio no Instagram.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-14.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-14.webp",
         url: "",
       },
       type: "image",
@@ -1077,7 +1077,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Mão segurando um smartphone que exibe a grade de fotos de um perfil do Instagram, com um notebook desfocado ao fundo. A imagem ilustra o uso da plataforma para gerenciamento de perfil e otimização da Bio no Instagram.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-13.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-13.webp",
         url: "",
       },
       type: "image",
@@ -1312,7 +1312,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma imagem que ilustra a facilidade de vender no Instagram. Uma mulher sorridente, vestindo um vestido azul vibrante, emerge de dentro de um notebook, segurando sacolas de compras brancas. Ao lado dela, um carrinho de compras de supermercado transborda com caixas de papelão. A cena é cercada por ícones flutuantes de curtidas em forma de corações, simbolizando o engajamento e a popularidade nas redes sociais. A imagem evoca a ideia de que o Instagram é um portal para o comércio digital.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Woman_selling_on_Instagram_202605131850.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-woman-selling-on-instagram-202605131850.webp",
         url: "",
       },
       type: "image",
@@ -1335,7 +1335,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma mulher jovem e de cabelo escuro, vestindo uma camisa social azul clara, segura um smartphone com as duas mãos e sorri. Ela olha para a tela com uma expressão de surpresa e alegria, com uma das mãos fechada em punho, em um gesto de comemoração. Ícones 3D de corações, representando curtidas e engajamento, flutuam ao lado do smartphone, em diversas formas e tamanhos. A imagem sugere a sensação de sucesso e satisfação que se tem ao vender no Instagram e ver o engajamento crescer.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-24.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-24.webp",
         url: "",
       },
       type: "image",
@@ -1358,7 +1358,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma imagem com foco em smartphones. As mãos de várias pessoas seguram os dispositivos, e sobre as telas flutuam ícones de redes sociais, como balões de fala, curtidas e emojis. A cena sugere a intensa interação social e o engajamento digital, com a mensagem principal de vender no Instagram sendo comunicada através dos elementos visuais que representam a comunicação e o alcance nas mídias sociais.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Maos_segurando_smartphones_com_i…_202605131856.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-maos-segurando-smartphones-com-i-202605131856.webp",
         url: "",
       },
       type: "image",
@@ -1393,7 +1393,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma imagem que ilustra o engajamento em redes sociais para vender no Instagram. Um homem está sentado em uma mesa, usando um notebook e um smartphone ao mesmo tempo. A tela do smartphone e o espaço acima dele estão cheios de ícones flutuantes que representam as interações das mídias sociais: corações de curtidas, balões de fala de comentários, emojis sorrindo, emojis surpresos e ícones de mensagem. A imagem mostra como as interações digitais são cruciais para o marketing e as vendas online.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-27.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-27.webp",
         url: "",
       },
       type: "image",
@@ -1428,7 +1428,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma imagem vibrante que representa a ação de vender no Instagram. Uma mulher animada, vestindo um suéter de lã vermelho, emerge de um notebook, segurando um megafone roxo e branco na mão esquerda, como se estivesse gritando uma promoção. Na mão direita, ela ergue uma sacola de compras branca. Ao redor da mulher e do notebook, vários elementos flutuam, incluindo carrinhos de compras em miniatura e caixas de papelão. Na base da imagem, uma fila de sacolas de compras coloridas (verde, vermelho, amarelo, marrom) se estende horizontalmente, reforçando o tema do comércio e da divulgação de produtos.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-26.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-26.webp",
         url: "",
       },
       type: "image",
@@ -1615,7 +1615,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma mulher segurando um smartphone em um gramado, exibindo um ícone flutuante de notificação do Instagram indicando a chegada de novos seguidores após comprar seguidores.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2026/01/Woman_holding_smartphone_showing…_202605131817.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2026-01-woman-holding-smartphone-showing-202605131817.webp",
         url: "",
       },
       type: "image",
@@ -1638,7 +1638,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma pessoa de costas segurando um celular em uma rua movimentada com ícones de corações flutuantes, representando a popularidade ao comprar seguidores.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2026/01/Person_holding_smartphone_social…_202605131824.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2026-01-person-holding-smartphone-social-202605131824.webp",
         url: "",
       },
       type: "image",
@@ -1673,7 +1673,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Um letreiro neon vermelho com o ícone de coração e contador de curtidas do Instagram em um ambiente escuro, sugerindo o sucesso de comprar seguidores.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-40.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-40.webp",
         url: "",
       },
       type: "image",
@@ -1708,7 +1708,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma lupa focando no logotipo do Instagram em uma tela de celular, representando a busca estratégica de como comprar seguidores reais.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-17.png",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-17-2.webp",
         url: "",
       },
       type: "image",
@@ -1743,7 +1743,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Visão de cima de uma pessoa sentada interagindo com um feed do Instagram no celular, ideal para quem quer comprar seguidores e melhorar o engajamento.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-42.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-42.webp",
         url: "",
       },
       type: "image",
@@ -1778,7 +1778,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Mulher olhando para o celular com expressão de surpresa e satisfação, simulando a reação ao comprar seguidores e ver o perfil crescer rapidamente.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2026/01/Woman_surprised_by_smartphone_co…_202605131827.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2026-01-woman-surprised-by-smartphone-co-202605131827.webp",
         url: "",
       },
       type: "image",
@@ -1824,7 +1824,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Mão segurando um smartphone com a tela inicial de carregamento do Instagram, mostrando o logotipo colorido e a assinatura "from Meta". O fundo é desfocado com vegetação verde e flores vermelhas. A imagem simboliza o ponto de partida para Ganhar Dinheiro no Instagram através da plataforma de conteúdo.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Mao_segurando_smartphone_Instagram_202605131739.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-mao-segurando-smartphone-instagram-202605131739.webp",
         url: "",
       },
       type: "image",
@@ -1859,7 +1859,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Mulher sorrindo e fazendo um sinal de "OK" com a mão, enquanto olha para o celular. Ícones de notificação (curtidas e comentários em 3D) flutuam ao redor, simbolizando alto engajamento. A imagem representa o sucesso e as estratégias para Ganhar Dinheiro no Instagram através da viralização de conteúdo.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Mulher_sorrindo_com_celular_OK_202605131721.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-mulher-sorrindo-com-celular-ok-202605131721.webp",
         url: "",
       },
       type: "image",
@@ -1894,7 +1894,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Close-up de uma pessoa segurando um smartphone com a tela inicial do Instagram. O logotipo e o nome da rede social estão em destaque. Um notebook com uma tela web de fundo desfocada completa a cena. A imagem representa o foco na plataforma para Ganhar Dinheiro no Instagram através de estratégias digitais.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Person_holding_smartphone_Instagram_202605131723.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-person-holding-smartphone-instagram-202605131723.webp",
         url: "",
       },
       type: "image",
@@ -1929,7 +1929,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Close-up de um smartphone com o aplicativo do Instagram aberto (exibindo o logotipo e o nome), posicionado em cima de uma pilha de notas de 100 dólares. A imagem simboliza a monetização da plataforma e o potencial para Ganhar Dinheiro no Instagram.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Smartphone_Instagram_app_money_202605131725.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-smartphone-instagram-app-money-202605131725.webp",
         url: "",
       },
       type: "image",
@@ -2027,7 +2027,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Mesa de trabalho com smartphone, cadernos, canetas e uma caneca. A tela do celular exibe o aplicativo do Instagram com a mensagem "Dicas para ganhar dinheiro no Instagram". Documentos e gráficos de análise de dados estão projetados ao lado. A imagem representa o estudo e a estratégia para Ganhar Dinheiro no Instagram em um ambiente corporativo.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Dicas-para-ganhar-dinheiro-no-Instagram.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-dicas-para-ganhar-dinheiro-no-instagram.webp",
         url: "",
       },
       type: "image",
@@ -2229,7 +2229,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Dois jovens, com cabelos escuros e cacheados, estão em pé em uma rua urbana à noite. Um deles, usando uma camisa verde-oliva e uma pochete, está segurando um smartphone e o mostra para o outro, que veste um moletom preto com capuz. Acima do telefone, ícones de redes sociais brancos e brilhantes, como corações, balões de fala, câmeras e notas musicais, flutuam no ar, simbolizando a ação de ganhar seguidores e interagir online. O fundo está desfocado, com luzes brilhantes de postes e cordões de luzes, criando um ambiente noturno e animado.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-17.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-17.webp",
         url: "",
       },
       type: "image",
@@ -2264,7 +2264,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Duas jovens, sorrindo e acenando, estão sendo filmadas por um amigo que segura um smartphone. Ícones de redes sociais 3D, como os do Instagram Reels, corações e polegares para cima, flutuam ao redor delas. A imagem mostra como a criação de conteúdo e a gravação de vídeos curtos pode ajudar a ganhar seguidores e engajar o público. Elas estão vestindo roupas casuais, em um ambiente externo com um prédio ao fundo.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-19.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-19.webp",
         url: "",
       },
       type: "image",
@@ -2299,7 +2299,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma mulher está sentada em uma mesa de café, com as mãos segurando um smartphone. Na tela do telefone, ícones de hashtags (#) brancos e brilhantes flutuam, simbolizando o uso estratégico de hashtags para ganhar seguidores. Ao lado, um notebook está aberto, exibindo uma página de mídia social embaçada, e uma xícara de café está ao lado do teclado. A imagem sugere a conexão entre o uso de hashtags e o crescimento online.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Mulher_usando_smartphone_com_has…_202605131901.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-mulher-usando-smartphone-com-has-202605131901.webp",
         url: "",
       },
       type: "image",
@@ -2334,7 +2334,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma imagem de close-up mostra várias pessoas sentadas lado a lado, cada uma segurando um smartphone. Elas estão olhando para seus telefones, e ícones de curtidas, corações e emojis flutuam acima de suas mãos. A cena ilustra o engajamento e a interação online. O foco está na mão de um homem em primeiro plano, que segura o telefone. Os emojis e curtidas representam as reações e o feedback que ajudam a ganhar seguidores e aumentar o engajamento nas plataformas sociais.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Man_holding_smartphone_with_emojis_202605131902.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-man-holding-smartphone-with-emojis-202605131902.webp",
         url: "",
       },
       type: "image",
@@ -2369,7 +2369,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Uma pessoa segura um smartphone na frente de um notebook, ambos exibindo a tela do Instagram. No smartphone, o perfil do Instagram com o nome de usuário "instagram" e um número de seguidores de "224M followers" está visível, e uma grade de fotos é exibida logo abaixo. A imagem demonstra como as pessoas gerenciam seus perfis e conteúdo para ganhar seguidores e engajar seu público. O foco na tela do celular e a presença do notebook sugerem um trabalho de gerenciamento de mídias sociais para alcançar o objetivo.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-21.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-21.webp",
         url: "",
       },
       type: "image",
@@ -2550,7 +2550,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'O ícone do Reels para empresas, em um formato 3D branco e com um botão de "play", está no centro de um fundo com um gradiente de cores que variam de laranja para roxo.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Icone_Reels_empresas_3D_play_202605131836.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-icone-reels-empresas-3d-play-202605131836.webp",
         url: "",
       },
       type: "image",
@@ -2573,7 +2573,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "O logo do Instagram em primeiro plano, com um efeito 3D e cores ciano e magenta, está sobre uma imagem com filtro amarelo. Ao fundo, uma galeria de arte borrada com pessoas observando quadros. O conjunto da imagem representa o alcance de Reels para empresas no universo digital.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/Instagram_logo_3D_ciano_magenta_202605131838.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-instagram-logo-3d-ciano-magenta-202605131838.webp",
         url: "",
       },
       type: "image",
@@ -2596,7 +2596,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Um smartphone está posicionado sobre uma superfície escura e texturizada. Na tela, um fundo com gradiente de vermelho e roxo exibe um ícone de nuvem com o logo do Reels no centro. Partes de um laptop e um mouse aparecem nas laterais, representando o processo de criação de Reels para empresas.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-38.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-38.webp",
         url: "",
       },
       type: "image",
@@ -2631,7 +2631,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma mulher em um ambiente interno moderno e iluminado está tirando fotos de um buquê de flores usando o celular. Há um cachorro dormindo no sofá ao lado. A cena ilustra a criação de conteúdo orgânico e autêntico para Reels para empresas.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-36.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-36.webp",
         url: "",
       },
       type: "image",
@@ -2666,7 +2666,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Um homem, aparentemente estressado ou sobrecarregado, está sentado em uma mesa com as mãos na cabeça, em frente a um laptop e um monitor. A iluminação é baixa e uma luminária de mesa acesa adiciona foco à cena, representando os desafios na criação de Reels para empresas.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-37.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-37.webp",
         url: "",
       },
       type: "image",
@@ -2701,7 +2701,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: 'Um smartphone está em um suporte, com a tela exibindo uma galeria de vídeos do Instagram Reels, com diversas miniaturas e contagem de visualizações. Ao fundo, uma máquina de escrever vintage e uma caixa com o logo "swello" simbolizam a gestão e estratégia de Reels para empresas.',
-        src: "https://seguidoresemalta.com/wp-content/uploads/2025/11/image-39.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2025-11-image-39.webp",
         url: "",
       },
       type: "image",
@@ -2759,7 +2759,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Mulher em uma academia segurando um smartphone que exibe um vídeo de treino, demonstrando o engajamento com conteúdo fitness mobile.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2026/01/image-2.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2026-01-image-2.webp",
         url: "",
       },
       type: "image",
@@ -2782,7 +2782,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Vista aérea de seis pessoas sentadas ao redor de uma mesa cinza, todas utilizando smartphones simultaneamente, ilustrando a conexão e o engajamento digital.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2026/01/Seis_pessoas_usando_smartphones_202605131831.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2026-01-seis-pessoas-usando-smartphones-202605131831.webp",
         url: "",
       },
       type: "image",
@@ -2805,7 +2805,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Close de mãos manuseando um maço de notas de cem dólares, simbolizando o resultado financeiro do alto engajamento de público.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2026/01/image-1.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2026-01-image-1.webp",
         url: "",
       },
       type: "image",
@@ -2828,7 +2828,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Equipe de negócios reunida em torno de uma mesa repleta de documentos e gráficos impressos, apontando para dados para melhorar o engajamento do cliente.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2026/01/image-3.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2026-01-image-3.webp",
         url: "",
       },
       type: "image",
@@ -2977,7 +2977,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Close de uma mão interagindo com hologramas de gráficos e métricas digitais sobre um tablet, representando a análise de engajamento em tempo real.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2026/01/image-4.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2026-01-image-4.webp",
         url: "",
       },
       type: "image",
@@ -3000,7 +3000,7 @@ export const BODIES: Record<string, BodyBlock[]> = {
     {
       props: {
         alt: "Uma pessoa utiliza um tablet e uma calculadora para analisar gráficos de pizza e barras coloridos sobre uma mesa, focando no engajamento de uma campanha.",
-        src: "https://seguidoresemalta.com/wp-content/uploads/2026/01/image-6.jpeg",
+        src: "https://atlashosting.com.br/seguidores-em-alta/2026-01-image-6.webp",
         url: "",
       },
       type: "image",

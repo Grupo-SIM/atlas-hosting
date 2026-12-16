@@ -46,6 +46,7 @@ export const BRAND = {
     areaflix:
       "https://marketplace.centraldomarketing.com/areaflix-area-de-membros/",
     dark: "https://marketplace.centraldomarketing.com/o-outro-lado-da-internet/",
+    fortune: "https://marketplace.centraldomarketing.com/insta-fan-fortune/",
     gatilhos:
       "https://marketplace.centraldomarketing.com/ebook-gatilhos-mentais/",
     habilidades:
