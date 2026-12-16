@@ -181,15 +181,28 @@ test("o que o navegador diz que vê é conferido", () => {
 
 test("o que a pessoa está fazendo (escrevendo, trocando imagem) e a versão salva são conferidos", () => {
   const c = { d: "desktop" as const, p: "/", x: 1, y: 2 };
-  const a = { b: "tpl-1", e: "1.2", k: "typing" as const, t: "Olá mun" };
+  const a = { b: "tpl-1", e: "1.2", k: "typing" as const, o: 3, t: "Olá mun" };
   expect(sanitizeView({ a, c, r: "1765900000000" })).toEqual({
     a,
     c,
     r: "1765900000000",
   });
   expect(
-    sanitizeView({ a: { ...a, del: true, t: "x".repeat(900) }, c })?.a
-  ).toEqual({ ...a, del: true, t: "x".repeat(400) });
+    sanitizeView({ a: { ...a, del: true, o: 2, t: "x".repeat(4000) }, c })?.a
+  ).toEqual({ ...a, del: true, o: 2, t: "x".repeat(4000) });
+  // Texto grande demais não vai (cortado ficaria errado na tela dos outros); cursor fora do texto também não.
+  expect(sanitizeView({ a: { ...a, t: "x".repeat(4001) }, c })?.a).toEqual({
+    b: "tpl-1",
+    e: "1.2",
+    k: "typing",
+  });
+  expect(sanitizeView({ a: { ...a, o: 99 }, c })?.a).toEqual({
+    b: "tpl-1",
+    e: "1.2",
+    k: "typing",
+    t: "Olá mun",
+  });
+  expect(sanitizeView({ a: { ...a, o: 1.5 }, c })?.a?.o).toBeUndefined();
   expect(
     sanitizeView({ a: { b: "tpl-1", e: "", k: "image", t: "ignorado" }, c })?.a
   ).toEqual({ b: "tpl-1", e: "", k: "image" });

@@ -760,7 +760,7 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    canvas) ou a pessoa saindo — o zoom (Ctrl + roda, pinça) não para; enquanto segue, a borda do canvas fica na cor dela.
    **O que a outra pessoa está fazendo, ao vivo** (16/12/2026): a `PresenceView` leva também `a` (`PresenceActivity`:
    `{ k: "typing", b, e, t, del? }` enquanto ela escreve num texto do canvas — o `LiveCursors` percebe sozinho pelo
-   `focusin`/`input`/`focusout` do texto editável e manda o fim do texto, até 400 caracteres; `del` quando o texto
+   `focusin`/`input`/`focusout` do texto editável e manda o texto do campo e o cursor, ver abaixo; `del` quando o texto
    encolheu — ou `{ k: "image", b, e }` com o enquadramento aberto ou uma imagem subindo, que o `SiteEditor` passa em
    `activity`) e `r` (a última versão que ela salvou, `savedRev`). Quem vê desenha `.sbe-peer-act`: moldura tracejada no
    item e o balão "Ana está escrevendo… / está apagando… / está trocando a imagem", com o texto aparecendo letra por letra
@@ -771,6 +771,21 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    (`changed`) para piscar o bloco de cada um (`.sbe-peer-flash`, "Ana alterou", na cor de quem salvou aquela versão;
    2,6 s). **Sites de clientes** não têm a busca (`onPull`): lá aparece o balão do que a pessoa está fazendo, mas o
    conteúdo novo só chega ao reabrir o editor.
+
+   **O texto dela aparece no lugar, com o cursor dela** (como no Google Docs; 16/12/2026): enquanto ela escreve, `a.t`
+   leva o texto **inteiro** do campo (`textContent`, até `TYPING_TEXT_MAX`/`ACTIVITY_TEXT_MAX` = 4000; maior não vai, e
+   os outros veem só o balão "está escrevendo…") e `a.o` a posição do cursor de texto (também quando ele anda sem digitar,
+   pelo `selectionchange`). Quem vê troca, no próprio canvas, o valor dos **nós de texto que já estão lá** (`LiveText`,
+   `writeLiveText`): o texto dela no primeiro nó, os outros vazios — **não insere nenhum elemento** na página (os caminhos
+   `nth-child` de `elStyles`, da árvore de camadas e da edição não mudam). O cursor é desenhado por cima, na camada das
+   molduras (`.sbe-peer-caret`, barra piscando na cor dela com o nome), em `caretRect` (o ponto `o` do texto). Um
+   `MutationObserver` no campo percebe quando o React mexe nele (chegou a versão salva, bloco redesenhado): aí sai na
+   hora, e na limpeza (`clearLiveText`) só volta ao valor original o nó que o React não atualizou. Parou de escrever: o
+   texto dela fica até a versão salva chegar, no máximo 15 s (`LIVE_TEXT_HOLD_MS`; nos sites de clientes, que não buscam,
+   volta ao salvo depois disso). Nunca no campo que eu estou editando: clicar nele (`pointerdown`) tira o texto dela antes
+   (o editor procura o campo pelo texto da tela, e o que eu salvo não pode levar o texto não salvo dela), e ele não volta
+   por 1,5 s. Um campo, uma pessoa: se duas escrevem no mesmo, o segundo fica só com a moldura. Validado no harness com
+   três pessoas (duas escrevendo ao mesmo tempo em blocos diferentes; apagar, andar com as setas e escrever no meio).
 
    **Cópias para sites importados do WordPress:** cada template da lista tem uma cópia com id `wp-<original>` e nome "… (WordPress)"
    (`wordpressTemplates` em `packages/site-builder/src/templates/index.ts`; `listWordpressTemplates`, `isWordpressTemplate`,

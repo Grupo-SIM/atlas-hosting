@@ -34,8 +34,11 @@ export const PRESENCE_COLORS = [
 
 /** Menor intervalo entre duas posições aceitas de uma conexão (o editor manda no máximo ~14 por segundo). */
 const MOVE_MIN_MS = 40;
-/** Quanto do texto sendo escrito vai para os outros (o fim, onde está o cursor). */
-export const ACTIVITY_TEXT_MAX = 400;
+/**
+ * Maior texto que vai para os outros enquanto a pessoa escreve (o campo inteiro, que eles desenham no lugar). Maior
+ * que isso não vai: os outros veem só "está escrevendo…". O mesmo limite de `TYPING_TEXT_MAX` no editor.
+ */
+export const ACTIVITY_TEXT_MAX = 4000;
 /** O mesmo para o que a pessoa está vendo (rolar a tela manda no máximo ~8 por segundo). */
 const VIEW_MIN_MS = 80;
 
@@ -123,8 +126,22 @@ export function sanitizeView(input: unknown): PresenceView | null {
     /^(\d{1,4}(\.\d{1,4}){0,40})?$/.test(a.e)
   ) {
     out.a = { b: a.b, e: a.e, k: a.k };
-    if (a.k === "typing" && typeof a.t === "string")
-      out.a.t = a.t.slice(-ACTIVITY_TEXT_MAX);
+    // Texto cortado ficaria errado na tela dos outros: grande demais, não vai.
+    if (
+      a.k === "typing" &&
+      typeof a.t === "string" &&
+      a.t.length <= ACTIVITY_TEXT_MAX
+    ) {
+      out.a.t = a.t;
+      // Onde está o cursor de texto dela, dentro do texto.
+      if (
+        typeof a.o === "number" &&
+        Number.isInteger(a.o) &&
+        a.o >= 0 &&
+        a.o <= a.t.length
+      )
+        out.a.o = a.o;
+    }
     if (a.del === true) out.a.del = true;
   }
   if (typeof v.r === "string" && /^\d{1,16}$/.test(v.r)) out.r = v.r;

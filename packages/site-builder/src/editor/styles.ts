@@ -833,6 +833,12 @@ export const editorCss = `
 .sbe-peer-act-tag b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sbe-peer-act-tag span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px;font-style:italic;opacity:.95;word-break:break-word}
 .sbe-peer-act-tag span::after{content:"|";margin-left:1px;font-style:normal;animation:sbe-caret 1s steps(1) infinite}
+.sbe-peer-act[data-live="1"]{border-style:solid;border-width:1px;background:none}
+.sbe-peer-act[data-live="1"] .sbe-peer-act-tag{display:none}
+.sbe-peer-caret{position:absolute;left:0;top:0;display:none;width:2px;background:var(--c);will-change:transform;animation:sbe-peer-caret 1.1s steps(1) infinite}
+.sbe-peer-caret span{position:absolute;left:0;bottom:100%;margin-bottom:1px;padding:1px 6px;border-radius:3px 3px 3px 0;background:var(--c);color:#fff;font:600 11px/15px system-ui,-apple-system,sans-serif;white-space:nowrap}
+.sbe-peer-caret[data-below="1"] span{bottom:auto;top:100%;margin:1px 0 0;border-radius:0 3px 3px 3px}
+@keyframes sbe-peer-caret{0%,100%{opacity:1}50%{opacity:.25}}
 @keyframes sbe-caret{50%{opacity:0}}
 .sbe-people{position:relative;flex-shrink:0}
 .sbe-people-btn{display:flex;align-items:center;gap:4px;height:32px;padding:0 2px 0 6px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--c,var(--ink))}

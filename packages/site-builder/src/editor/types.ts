@@ -70,6 +70,9 @@ export interface PresenceActivity {
   del?: boolean;
   e: string;
   k: "image" | "typing";
+  /** Onde está o cursor de texto dela dentro de `t` (os outros desenham o cursor ali). */
+  o?: number;
+  /** O texto inteiro do campo, como está agora (ausente se for grande demais). */
   t?: string;
 }
 

@@ -19,8 +19,10 @@ import type {
 const SEND_MS = 70;
 /** O mesmo para o que estou vendo (rolar a tela, trocar de item). */
 const VIEW_MS = 150;
-/** Quanto do texto sendo escrito vai para os outros (o fim, onde está o cursor). */
-const TYPING_TEXT_MAX = 400;
+/** Texto maior que isto não vai inteiro (os outros veem só "está escrevendo…", sem o texto ao vivo). */
+export const TYPING_TEXT_MAX = 4000;
+/** A pessoa parou de escrever: o texto dela fica na minha tela até a versão salva chegar, no máximo isto. */
+const LIVE_TEXT_HOLD_MS = 15_000;
 /** Quanto tempo o bloco que outra pessoa acabou de mudar fica destacado na minha tela. */
 const FLASH_MS = 2600;
 /** "Ir até" espera a página e o aparelho da pessoa abrirem no máximo isto. */
@@ -40,14 +42,151 @@ export const FOLLOW_ZONE = 0.15;
 export const beyond = (d: number, zone: number) =>
   d > zone ? d - zone : d < -zone ? d + zone : 0;
 
+/**
+ * Texto que outra pessoa está escrevendo, no lugar, no meu canvas (como no Google Docs). Não passa pelo React e não
+ * põe nada na página: só troca o valor dos nós de texto que já estão lá (o React continua dono deles, e os caminhos
+ * `nth-child` do editor não mudam). O cursor dela é desenhado por cima, na camada das molduras. Na limpeza, cada nó
+ * que o React não atualizou volta ao valor original.
+ */
+interface LiveText {
+  /** O React mexeu no elemento (chegou a versão salva, ou foi redesenhado): sai na hora. */
+  dirty: boolean;
+  el: Element;
+  /** Nó de texto criado aqui (campo vazio): sai na limpeza. */
+  extra: Text | null;
+  /** Onde fica o texto dela (o primeiro nó de texto do campo). */
+  head: Text;
+  key: string;
+  /** Vê o que o React muda no elemento (o que eu mesmo escrevo é descartado com `takeRecords`). */
+  mo: MutationObserver;
+  nodes: { n: Text; orig: string; set: string }[];
+  /** Posição do cursor dela dentro de `head`. */
+  o: number;
+  /** Nós de texto que o React atualizou: ficam como ele deixou. */
+  react: Set<Node>;
+  /** Parou de escrever: espera a versão salva chegar até este instante. */
+  until: number | null;
+}
+
+function textNodesOf(el: Element): Text[] {
+  const out: Text[] = [];
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) out.push(n as Text);
+  return out;
+}
+
+/** O React mexeu no texto depois que escrevi nele (chegou a versão salva, ou o bloco foi redesenhado). */
+const touched = (lt: LiveText) => lt.dirty || !lt.el.isConnected;
+
+function clearLiveText(lt: LiveText) {
+  for (const r of lt.mo.takeRecords()) lt.react.add(r.target);
+  lt.mo.disconnect();
+  // Só volta ao original o que o React não atualizou (o que ele atualizou já está certo).
+  for (const x of lt.nodes)
+    if (!lt.react.has(x.n) && x.n.isConnected && x.n.nodeValue === x.set)
+      x.n.nodeValue = x.orig;
+  lt.extra?.remove();
+}
+
+/** Escreve no elemento `el` o texto da outra pessoa; o cursor dela fica na posição `at`. */
+function writeLiveText(
+  prev: LiveText | null,
+  el: Element,
+  text: string,
+  at: number
+): LiveText | null {
+  const key = `${at}|${text}`;
+  let lt = prev && prev.el === el && !touched(prev) ? prev : null;
+  if (prev && !lt) clearLiveText(prev);
+  if (!lt) {
+    const nodes = textNodesOf(el).map(n => {
+      const v = n.nodeValue ?? "";
+      return { n, orig: v, set: v };
+    });
+    let extra: Text | null = null;
+    // Campo vazio: um nó de texto solto no fim (texto não entra em `children`, os caminhos não mudam).
+    if (!nodes.length) {
+      extra = document.createTextNode("");
+      el.append(extra);
+    }
+    const head = nodes[0]?.n ?? extra;
+    if (!head) return null;
+    const made: LiveText = {
+      dirty: false,
+      el,
+      extra,
+      head,
+      key: "",
+      mo: new MutationObserver(records => {
+        made.dirty = true;
+        for (const r of records) made.react.add(r.target);
+      }),
+      nodes,
+      o: 0,
+      react: new Set(),
+      until: null,
+    };
+    made.mo.observe(el, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    lt = made;
+  }
+  lt.until = null;
+  if (lt.key === key) return lt;
+  lt.head.nodeValue = text;
+  for (const x of lt.nodes) {
+    if (x.n !== lt.head) x.n.nodeValue = "";
+    x.set = x.n.nodeValue ?? "";
+  }
+  lt.o = Math.max(0, Math.min(at, text.length));
+  lt.key = key;
+  // O que acabei de escrever não conta como mudança do React.
+  lt.mo.takeRecords();
+  return lt;
+}
+
+/** Onde desenhar o cursor dela: o ponto `o` do texto (ou o começo do campo, se não tiver tamanho). */
+function caretRect(lt: LiveText): DOMRect | null {
+  const range = document.createRange();
+  try {
+    range.setStart(lt.head, Math.min(lt.o, lt.head.length));
+  } catch {
+    return null;
+  }
+  range.collapse(true);
+  const r = range.getClientRects()[0] ?? range.getBoundingClientRect();
+  if (r && r.height > 0) return r;
+  // Bem no começo de uma linha o retângulo vazio pode vir zerado: usa a letra seguinte (ou a anterior).
+  const len = lt.head.length;
+  if (len) {
+    const i = Math.min(lt.o, len - 1);
+    range.setStart(lt.head, i);
+    range.setEnd(lt.head, i + 1);
+    const g = range.getClientRects()[0];
+    if (g) return new DOMRect(lt.o > i ? g.right : g.left, g.top, 0, g.height);
+  }
+  const b = lt.el.getBoundingClientRect();
+  return b.height > 0
+    ? new DOMRect(b.left, b.top, 0, Math.min(b.height, 24))
+    : null;
+}
+
 interface Live {
   /** Moldura e balão do que a pessoa está fazendo agora (escrevendo, trocando imagem). */
   actEl: HTMLDivElement | null;
+  /** O cursor de texto dela, desenhado por cima do texto que ela está escrevendo. */
+  caretEl: HTMLDivElement | null;
   /** O que o balão mostra agora (para não redesenhar o texto a cada quadro). */
   actKey: string;
   /** Bloco do último ponto (para não procurar no DOM a cada quadro). */
   anchor: { el: Element; id: string } | null;
   color: string;
+  /** O texto que ela está escrevendo, no lugar (ver `LiveText`). */
+  liveText: LiveText | null;
+  /** Cliquei no texto que ela está escrevendo: não escrevo nele por um instante (o meu clique pode virar edição). */
+  holdEl: { el: Element; until: number } | null;
   cursor: PresenceCursor | null;
   el: HTMLDivElement | null;
   name: string;
@@ -197,7 +336,7 @@ export function activityLabel(a: PresenceActivity): {
   text: string;
 } {
   if (a.k === "image") return { state: "está trocando a imagem", text: "" };
-  const t = (a.t ?? "").trim();
+  const t = (a.t ?? "").replace(/\s+/g, " ").trim();
   return {
     state: a.del ? "está apagando…" : "está escrevendo…",
     text: t.length > 140 ? `…${t.slice(-140)}` : t,
@@ -319,9 +458,12 @@ export function LiveCursors({
       actEl: null,
       actKey: "",
       anchor: null,
+      caretEl: null,
       color: p.color,
       cursor: p.cursor ?? null,
       el: null,
+      holdEl: null,
+      liveText: null,
       name: p.name,
       selEl: null,
       shown: null,
@@ -330,12 +472,16 @@ export function LiveCursors({
     });
     const connection = presence.connect(event => {
       if (event.t === "on") {
+        for (const p of peers.current.values())
+          if (p.liveText) clearLiveText(p.liveText);
         peers.current = new Map(event.peers.map(p => [p.id, live(p)]));
         setOn(true);
         sync();
         resend.current();
         resendView.current();
       } else if (event.t === "off") {
+        for (const p of peers.current.values())
+          if (p.liveText) clearLiveText(p.liveText);
         peers.current = new Map();
         setOn(false);
         sync();
@@ -345,6 +491,8 @@ export function LiveCursors({
         resend.current();
         resendView.current();
       } else if (event.t === "leave") {
+        const gone = peers.current.get(event.id);
+        if (gone?.liveText) clearLiveText(gone.liveText);
         peers.current.delete(event.id);
         sync();
       } else if (event.t === "view") {
@@ -365,6 +513,11 @@ export function LiveCursors({
     return () => {
       connection.close();
       link.current = null;
+      for (const p of peers.current.values())
+        if (p.liveText) {
+          clearLiveText(p.liveText);
+          p.liveText = null;
+        }
     };
   }, [presence]);
 
@@ -485,6 +638,8 @@ export function LiveCursors({
     const canvas = canvasRef.current;
     if (!canvas) return;
     let lastLen = 0;
+    /** O texto editável em que estou escrevendo (para acompanhar o cursor quando ele anda sem digitar). */
+    let current: HTMLElement | null = null;
     const read = (el: HTMLElement): PresenceActivity | null => {
       const frame = frameOf(canvas);
       const block = el.closest<HTMLElement>("[data-block-id]");
@@ -492,14 +647,23 @@ export function LiveCursors({
         return null;
       const e = pathOf(block, el);
       if (e === null) return null;
-      const t = el.innerText.replace(/\s+/g, " ");
+      // O texto cru (o mesmo que os outros têm nos nós de texto) e onde está o meu cursor nele.
+      const t = el.textContent ?? "";
       const del = t.length < lastLen;
       lastLen = t.length;
+      let o = t.length;
+      const sel = getSelection();
+      if (sel?.focusNode && el.contains(sel.focusNode)) {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        r.setEnd(sel.focusNode, sel.focusOffset);
+        o = r.toString().length;
+      }
       return {
         b: block.dataset.blockId,
         e,
         k: "typing",
-        t: t.length > TYPING_TEXT_MAX ? t.slice(-TYPING_TEXT_MAX) : t,
+        ...(t.length <= TYPING_TEXT_MAX ? { o, t } : {}),
         ...(del ? { del: true } : {}),
       };
     };
@@ -510,14 +674,24 @@ export function LiveCursors({
     const onFocus = (e: FocusEvent) => {
       const el = host(e.target);
       if (!el) return;
-      lastLen = el.innerText.length;
+      lastLen = (el.textContent ?? "").length;
+      current = el;
       typing.current = read(el);
       resendView.current();
     };
     const onInput = (e: Event) => {
       const el = host(e.target);
       if (!el) return;
+      current = el;
       typing.current = read(el);
+      resendView.current();
+    };
+    // O cursor andou (setas, clique no meio do texto) sem digitar: os outros veem o cursor no lugar novo.
+    const onSelection = () => {
+      if (!(current && typing.current && current.isConnected)) return;
+      const next = read(current);
+      if (next?.o === typing.current.o) return;
+      typing.current = next;
       resendView.current();
     };
     // O editor desliga o texto editável no próprio blur (antes de este evento chegar aqui): confere logo depois se o
@@ -535,16 +709,33 @@ export function LiveCursors({
         )
           return;
         typing.current = null;
+        current = null;
         resendView.current();
       }, 0);
+    };
+    // Clicar no texto que outra pessoa está escrevendo: tira o texto dela dali antes (o meu clique pode começar uma
+    // edição, e o texto não salvo dela e o cursor não podem entrar no que eu salvo).
+    const onPress = (e: PointerEvent) => {
+      const target = e.target as Node;
+      for (const p of peers.current.values()) {
+        const lt = p.liveText;
+        if (!lt?.el.contains(target)) continue;
+        clearLiveText(lt);
+        p.liveText = null;
+        p.holdEl = { el: lt.el, until: performance.now() + 1500 };
+      }
     };
     canvas.addEventListener("focusin", onFocus);
     canvas.addEventListener("input", onInput, true);
     canvas.addEventListener("focusout", onBlur);
+    canvas.addEventListener("pointerdown", onPress, true);
+    document.addEventListener("selectionchange", onSelection);
     return () => {
       canvas.removeEventListener("focusin", onFocus);
       canvas.removeEventListener("input", onInput, true);
       canvas.removeEventListener("focusout", onBlur);
+      canvas.removeEventListener("pointerdown", onPress, true);
+      document.removeEventListener("selectionchange", onSelection);
       clearTimeout(check);
       typing.current = null;
     };
@@ -756,16 +947,72 @@ export function LiveCursors({
       }
       // O que cada um está fazendo agora: moldura no item e o balão com o nome, o que faz e o texto até aqui.
       for (const live of peers.current.values()) {
-        const box = live.actEl;
-        if (!box) continue;
         const v = live.view;
         const a = v?.a && v.c.p === p && v.c.d === d ? v.a : null;
         const item = a ? itemIn(frame, a.b, a.e) : null;
+        // O texto dela, no lugar, com o cursor dela — menos onde eu estou escrevendo ou acabei de clicar.
+        const mineNow =
+          item &&
+          ((item instanceof HTMLElement && item.isContentEditable) ||
+            item.contains(document.activeElement) ||
+            (live.holdEl?.el === item && now < live.holdEl.until));
+        // Um campo, uma pessoa: se outra já está escrevendo ali, fica só a moldura.
+        const taken =
+          item &&
+          [...peers.current.values()].some(
+            o => o !== live && o.liveText?.el === item
+          );
+        if (
+          a?.k === "typing" &&
+          typeof a.t === "string" &&
+          item &&
+          !mineNow &&
+          !taken
+        )
+          live.liveText = writeLiveText(
+            live.liveText,
+            item,
+            a.t,
+            a.o ?? a.t.length
+          );
+        else if (live.liveText) {
+          const lt = live.liveText;
+          // Parou: o texto dela fica até a versão salva chegar (o React mexe no texto) ou o tempo acabar.
+          if (lt.until === null) lt.until = now + LIVE_TEXT_HOLD_MS;
+          const elsewhere = !!a && item !== lt.el;
+          const mine =
+            (lt.el instanceof HTMLElement && lt.el.isContentEditable) ||
+            lt.el.contains(document.activeElement);
+          if (elsewhere || mine || now > lt.until) {
+            clearLiveText(lt);
+            live.liveText = null;
+          }
+        }
+        if (live.liveText && touched(live.liveText)) {
+          clearLiveText(live.liveText);
+          live.liveText = null;
+        }
+        // O cursor dela, só enquanto está escrevendo (parou, o texto fica e o cursor some).
+        const caret = live.caretEl;
+        if (caret) {
+          const lt = live.liveText;
+          const cr2 = lt && lt.until === null ? caretRect(lt) : null;
+          if (cr2) {
+            caret.style.display = "block";
+            caret.style.transform = `translate(${cr2.left - cr.left - 1}px,${cr2.top - cr.top}px)`;
+            caret.style.height = `${cr2.height}px`;
+            caret.dataset.below = cr2.top - cr.top < 24 ? "1" : "";
+          } else caret.style.display = "none";
+        }
+        const box = live.actEl;
+        if (!box) continue;
         const r = item?.getBoundingClientRect();
         if (!(a && r && r.width > 0 && r.height > 0)) {
           box.style.display = "none";
           continue;
         }
+        // Escrevendo com o texto no lugar: só a moldura fina (o cursor com o nome já diz quem é).
+        box.dataset.live = live.liveText ? "1" : "";
         const label = activityLabel(a);
         const key = `${label.state}|${label.text}`;
         if (key !== live.actKey) {
@@ -888,6 +1135,19 @@ export function LiveCursors({
                 <b />
                 <span />
               </div>
+            </div>
+          ))}
+          {list.map(p => (
+            <div
+              className="sbe-peer-caret"
+              key={`caret-${p.id}`}
+              ref={el => {
+                const live = peers.current.get(p.id);
+                if (live) live.caretEl = el;
+              }}
+              style={{ "--c": p.color } as CSSProperties}
+            >
+              <span>{p.name}</span>
             </div>
           ))}
         </div>
