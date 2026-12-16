@@ -663,29 +663,38 @@ w.querySelectorAll("[data-mr-hide]").forEach(function(c){c.removeAttribute("data
 Array.prototype.forEach.call(pager.children,function(b,k){b.hidden=false;b.classList.toggle("on",k===0)});
 });
 });
-/* Marketing Raiz: carrossel de mídia com miniaturas (efeito slide, autoplay, laço, pausa no hover, setas) */
+/* Marketing Raiz: carrossel de mídia com miniaturas (efeito slide, autoplay, laço, pausa no hover, setas). Slides
+escondidos na tela atual (ex.: sem arte de computador) ficam fora da conta; a faixa de miniaturas (repetida para fechar
+o laço) anda junto, com a miniatura do slide atual na ponta esquerda, como o swiper do original. */
 D.querySelectorAll("[data-mr-media]").forEach(function(box){
 if(box.getAttribute("data-mr-ready"))return;
 box.setAttribute("data-mr-ready","1");
-var track=box.querySelector(".mr-media-track"),th=Array.prototype.slice.call(box.querySelectorAll(".mr-thumb-btn")),n=track?track.children.length:0;
+var track=box.querySelector(".mr-media-track"),kids=track?Array.prototype.slice.call(track.children):[],strip=box.querySelector(".mr-thumbs-track"),th=Array.prototype.slice.call(box.querySelectorAll(".mr-thumb-btn"));
 off.push(function(){box.removeAttribute("data-mr-ready")});
-if(n<2)return;
+if(kids.length<2)return;
 var sec=(Number(box.getAttribute("data-mr-media"))||5)*1000,speed=Number(box.getAttribute("data-speed"))||500;
-var cur=0,t=null,hov=false,ac=new AbortController(),o={signal:ac.signal};
+var cur=0,n=kids.length,t=null,hov=false,ac=new AbortController(),o={signal:ac.signal};
+function shown(el){return window.getComputedStyle(el).display!=="none"}
 /* editor: volta ao slide onde estava sem a animação; a transição liga depois */
-track.style.transition=edit?"none":"transform "+speed+"ms ease";
-function go(i){cur=(i+n)%n;track.style.transform="translate3d("+(-cur*100)+"%,0,0)";th.forEach(function(b,k){b.classList.toggle("on",k===cur)});edKeep(box,cur)}
+function ease(on){var v=on?"transform "+speed+"ms ease":"none";track.style.transition=v;if(strip)strip.style.transition=v}
+ease(!edit);
+function go(i){var vis=kids.filter(shown),tv=th.filter(shown);n=vis.length||1;cur=(i+n)%n;
+track.style.transform="translate3d("+(-cur*100)+"%,0,0)";
+tv.forEach(function(b,k){b.classList.toggle("on",k===cur)});th.forEach(function(b){if(!shown(b))b.classList.remove("on")});
+if(strip&&tv[1])strip.style.transform="translate3d("+(-cur*(tv[1].offsetLeft-tv[0].offsetLeft))+"px,0,0)";
+edKeep(box,cur)}
 function stop(){clearTimeout(t);t=null}
 function play(){stop();if(reduce||hov)return;t=setTimeout(function(){go(cur+1);play()},sec)}
-th.forEach(function(b,k){b.addEventListener("click",function(){go(k);play()},o)});
+th.forEach(function(b){b.addEventListener("click",function(){var k=th.filter(shown).indexOf(b);if(k<0)return;go(k%Math.max(1,kids.filter(shown).length));play()},o)});
 box.querySelectorAll(".mr-arrows button").forEach(function(b,k){b.addEventListener("click",function(){go(cur+(k===0?-1:1));play()},o)});
 box.addEventListener("mouseenter",function(){hov=true;stop()},o);
 box.addEventListener("mouseleave",function(){hov=false;play()},o);
+window.addEventListener("resize",function(){ease(false);go(cur);void track.offsetHeight;ease(true)},o);
 go(edAt(box,n));
-if(edit){void track.offsetHeight;track.style.transition="transform "+speed+"ms ease"}
+if(edit){void track.offsetHeight;ease(true)}
 edNav(box,function(d){go(cur+d)},function(){return [cur,n]});
 play();
-off.push(function(){stop();ac.abort();if(edit)return;track.style.transition="";track.style.transform="";th.forEach(function(b,k){b.classList.toggle("on",k===0)})});
+off.push(function(){stop();ac.abort();if(edit)return;track.style.transition="";track.style.transform="";if(strip){strip.style.transition="";strip.style.transform=""}th.forEach(function(b,k){b.classList.toggle("on",k===0)})});
 });
 /* editor: botão atrasado, telas do funil (no editor ficam todas à mostra), voltar ao topo, antes/depois, contagem
 regressiva, palavra girando e gavetas ficam de fora */

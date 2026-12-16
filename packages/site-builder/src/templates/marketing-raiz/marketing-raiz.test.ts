@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { prerender } from "react-dom/static";
 import { getBlockDefinition } from "../../blocks/registry.js";
@@ -9,7 +11,8 @@ import { exportSiteToStatic } from "../../static/exportStatic.js";
 import { getTemplate, listTemplates } from "../index.js";
 import { DEAD_PHOTO_SWAPS, swapDeadPhotos } from "../photo-swaps.js";
 import { BRAND } from "./brand.js";
-import { MARKETING_RAIZ_SWAPS } from "./images.js";
+import { MARKETING_RAIZ_SWAPS, MEDIA_BASE, media } from "./images.js";
+import { POST_PHOTO_PATHS } from "./post-photos.js";
 
 const template = getTemplate("marketing-raiz");
 if (!template) throw new Error("template marketing-raiz não registrado");
@@ -179,16 +182,22 @@ describe("template marketing-raiz", () => {
       expect(home).toContain("sb-float-pill");
       expect(home).toContain(BRAND.float.url);
       expect((home.match(/class="mr-hc"/g) ?? []).length).toBe(2);
-      expect((home.match(/class="(on )?mr-thumb-btn"/g) ?? []).length).toBe(5);
+      // 5 miniaturas (as cópias para a faixa girar sem fim saem com aria-hidden)
+      expect(
+        (
+          home.match(/<button aria-label="Slide \d+" class="mr-thumb-btn/g) ??
+          []
+        ).length
+      ).toBe(5);
+      expect(home).toContain('aria-hidden="true" aria-label="Slide 1"');
       // a primeira miniatura começa acesa (antes saía "mr-thumb-btnon", sem estilo)
-      expect(home).toContain('class="on mr-thumb-btn"');
+      expect(home).toContain('class="mr-thumb-btn on"');
       expect(home).toContain(
         "https://lp.centraldomarketing.com/gatilhos-mentais/"
       );
       expect(home).toContain("https://757presets.centraldomarketing.com/");
       expect((home.match(/class="sg-t"/g) ?? []).length).toBe(4);
-      expect(home).toContain('data-mr-pages="10"');
-      // 42 posts em 5 páginas
+      // 9 por página, como no original: 42 posts em 5 páginas
       expect((home.match(/data-mr-go=/g) ?? []).length).toBe(5);
       expect(
         (home.match(/data-mr-page=/g) ?? []).length
@@ -228,38 +237,96 @@ describe("template marketing-raiz", () => {
     expect(page).not.toMatch(/class="sb [^"]*sb-js/);
   });
 
+  test("404, links, post e páginas legais como no original", async () => {
+    const nf = await html(site, "/404/");
+    expect((nf.match(/class="mr-nf-post"/g) ?? []).length).toBe(5);
+    expect(nf).toContain("mr-nf-btns");
+    const links = await html(site, "/links/");
+    expect(links).toContain("mr-bio-icons");
+    expect(links).toContain("https://www.tiktok.com/@mktraiz");
+    expect(links).not.toMatch(/class="[^"]*sb-float-pill/);
+    const post = await html(site, `/${site.posts[0]?.slug}/`);
+    expect(post).toContain(
+      "https://lp.centraldomarketing.com/instafanfortune/"
+    );
+    const legal = await html(site, "/politica-de-privacidade/");
+    expect(legal).toContain("Política de Privacidade da Marketing Raiz");
+    expect(legal).not.toContain('class="sg-banner"');
+  });
+
   test("menu marca a página atual", async () => {
     const page = await html(site, "/categorias/");
     expect(page).toMatch(/aria-current="page" href="\/categorias\/"/);
   });
 });
 
-describe("fotos fora do marketingraiz.com (certificado vencido: quebravam nos navegadores)", () => {
+describe("fotos: cópias das originais servidas pela Atlas (marketingraiz.com tem certificado vencido)", () => {
   const OLD = "https://marketingraiz.com/wp-content/uploads";
+  const PUBLIC = fileURLToPath(
+    new URL("../../../../../frontend/public/marketing-raiz/", import.meta.url)
+  );
+  const everything = JSON.stringify(site);
+  const atlasUrls = (text: string) =>
+    [
+      ...text.matchAll(
+        /https:\/\/atlashosting\.com\.br\/marketing-raiz\/[^"'\s)\\]+/g
+      ),
+    ].map(m => m[0]);
 
-  test("nenhuma imagem do template sai do WordPress original", () => {
-    expect(JSON.stringify(site)).not.toContain(OLD);
+  test("nenhuma imagem sai do WordPress original nem do Unsplash", () => {
+    expect(everything).not.toContain(OLD);
+    expect(everything).not.toContain("marketingraiz.com/wp-content");
+    expect(everything).not.toContain("images.unsplash.com");
   });
 
-  test("toda foto que o template usava tem a que fica no lugar", () => {
-    const keys = Object.keys(MARKETING_RAIZ_SWAPS);
-    expect(keys.length).toBeGreaterThan(300);
-    for (const k of keys) expect(k.startsWith(`${OLD}/`)).toBe(true);
-    for (const v of Object.values(MARKETING_RAIZ_SWAPS))
+  test("toda imagem do MEDIA_BASE existe em frontend/public/marketing-raiz", () => {
+    const urls = new Set([
+      ...atlasUrls(everything),
+      ...Object.values(MARKETING_RAIZ_SWAPS),
+    ]);
+    expect(urls.size).toBeGreaterThan(300);
+    for (const u of urls) {
+      expect(u.startsWith(MEDIA_BASE)).toBe(true);
       expect(
-        v.startsWith("https://images.unsplash.com/") ||
-          v.startsWith("data:image/svg+xml,")
+        existsSync(
+          `${PUBLIC}${decodeURIComponent(u.slice(MEDIA_BASE.length))}`
+        ),
+        u
       ).toBe(true);
+    }
     // Capas: uma foto diferente em cada post.
     const covers = site.posts.map(p => p.coverImage).filter(Boolean);
     expect(new Set(covers).size).toBe(covers.length);
   });
 
-  test("rascunho ou site salvo com os links antigos: troca pelas novas", () => {
+  test("cada link antigo do WordPress aponta para a cópia da Atlas", () => {
+    const keys = Object.keys(MARKETING_RAIZ_SWAPS);
+    expect(keys.length).toBeGreaterThan(300);
+    for (const [k, v] of Object.entries(MARKETING_RAIZ_SWAPS)) {
+      expect(k.startsWith(`${OLD}/`)).toBe(true);
+      expect(v).toBe(media(k.slice(OLD.length + 1)));
+    }
+    // Todas as fotos dentro do texto dos posts têm troca (é o que corrige rascunhos antigos).
+    const postsData = readFileSync(
+      fileURLToPath(new URL("./posts-data.ts", import.meta.url)),
+      "utf8"
+    );
+    const inPosts = [
+      ...postsData.matchAll(
+        /https:\/\/marketingraiz\.com\/wp-content\/uploads\/[^"'\s)\\]+/g
+      ),
+    ].map(m => m[0]);
+    expect(inPosts.length).toBeGreaterThan(200);
+    for (const u of inPosts) expect(MARKETING_RAIZ_SWAPS[u], u).toBeDefined();
+    expect(new Set(POST_PHOTO_PATHS).size).toBe(POST_PHOTO_PATHS.length);
+  });
+
+  test("rascunho ou site salvo com os links antigos: troca pelas cópias da Atlas", () => {
     const [oldUrl, newUrl] = Object.entries(MARKETING_RAIZ_SWAPS)[0] as [
       string,
       string,
     ];
+    expect(newUrl.startsWith(MEDIA_BASE)).toBe(true);
     const saved = {
       ...site,
       posts: [{ ...site.posts[0], coverImage: oldUrl }],
@@ -271,5 +338,11 @@ describe("fotos fora do marketingraiz.com (certificado vencido: quebravam nos na
     // Outro template, ou nada para trocar: o mesmo objeto.
     expect(swapDeadPhotos(saved, "margem")).toBe(saved);
     expect(swapDeadPhotos(site, "marketing-raiz")).toBe(site);
+  });
+
+  test("Unsplash não volta para o WordPress: nenhuma troca parte de images.unsplash.com", () => {
+    for (const k of Object.keys(DEAD_PHOTO_SWAPS))
+      if (DEAD_PHOTO_SWAPS[k]?.startsWith(MEDIA_BASE))
+        expect(k.startsWith(`${OLD}/`)).toBe(true);
   });
 });
