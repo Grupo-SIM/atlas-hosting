@@ -8,9 +8,12 @@ import {
   isPresetCategory,
   MINE_LABEL,
   resolveCategory,
+  STANDARD_LABEL,
 } from "./element-groups.js";
 import { Tip } from "./fields.js";
+import { Icon } from "./icons.js";
 import { Modal } from "./Modal.js";
+import type { ElementScope } from "./types.js";
 
 /** Valor do select que abre o campo "Nova categoria". */
 const NEW = "\u0000nova";
@@ -18,16 +21,18 @@ const NEW = "\u0000nova";
 /**
  * "Salvar em Meus elementos": pede o nome e a categoria do painel Elementos onde ele vai aparecer (uma pronta, uma
  * criada pela pessoa, uma nova, ou "Meus elementos", o padrão). O elemento fica na conta, para usar em qualquer site.
+ * O admin master escolhe ainda para quem: só para ele ou para todos (vira elemento padrão no painel de todo mundo).
  */
 export function SaveElementModal({
   category: initialCategory,
   categoryChoice = false,
   defaultName,
-  loadCategories,
+  loadOptions,
   onClose,
   onSave,
   partial,
   rename,
+  scope: fixedScope,
 }: {
   /** Categoria atual (ao editar um elemento salvo); sem ela, "Meus elementos". */
   category?: string;
@@ -37,45 +42,56 @@ export function SaveElementModal({
    */
   categoryChoice?: boolean;
   defaultName: string;
-  /** Categorias que a pessoa já criou (as prontas o modal já conhece). */
-  loadCategories?: () => Promise<string[]>;
+  /**
+   * Categorias que já foram criadas (as prontas o modal já conhece) e se quem salva pode salvar para todos
+   * (`canShare`, só o admin master).
+   */
+  loadOptions?: () => Promise<{ canShare?: boolean; categories: string[] }>;
   /** Renomeando um elemento já salvo (título, botão e dicas próprios). */
   rename?: boolean;
   onClose: () => void;
   /**
    * Grava; lança `Error` com a mensagem para a pessoa. `followCategory` só vale com `categoryChoice`; `category` é a
-   * do painel Elementos (`undefined` = "Meus elementos").
+   * do painel Elementos (`undefined` = "Meus elementos", ou "Elementos padrão" se for para todos).
    */
   onSave: (
     name: string,
     followCategory: boolean,
-    category: string | undefined
+    category: string | undefined,
+    scope: ElementScope
   ) => Promise<void>;
   /** Salvando só alguns itens de um bloco (recorte). */
   partial: boolean;
+  /** Ao editar: de quem o elemento já é (não muda aqui). */
+  scope?: ElementScope;
 }) {
   const [name, setName] = useState(defaultName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [follow, setFollow] = useState(true);
   const [custom, setCustom] = useState<string[]>([]);
+  const [canShare, setCanShare] = useState(false);
+  const [scope, setScope] = useState<ElementScope>(fixedScope ?? "mine");
+  const global = scope === "global";
   const [pick, setPick] = useState(initialCategory ?? "");
   const [newName, setNewName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const newRef = useRef<HTMLInputElement>(null);
   useEffect(() => inputRef.current?.select(), []);
   useEffect(() => {
-    if (!loadCategories) return;
+    if (!loadOptions) return;
     let alive = true;
-    loadCategories()
-      .then(list => {
-        if (alive) setCustom(list);
+    loadOptions()
+      .then(o => {
+        if (!alive) return;
+        setCustom(o.categories);
+        setCanShare(o.canShare === true);
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [loadCategories]);
+  }, [loadOptions]);
   useEffect(() => {
     if (pick === NEW) newRef.current?.focus();
   }, [pick]);
@@ -86,7 +102,17 @@ export function SaveElementModal({
     !custom.includes(initialCategory)
       ? [initialCategory, ...custom]
       : custom;
-  const title = rename ? "Editar elemento" : "Salvar em Meus elementos";
+  const title = rename
+    ? global
+      ? "Editar elemento padrão"
+      : "Editar elemento"
+    : canShare
+      ? "Salvar elemento"
+      : "Salvar em Meus elementos";
+  const pickLabel =
+    pick === NEW
+      ? newName.trim() || "a nova categoria"
+      : categoryLabel(pick || undefined, global);
   return (
     <Modal className="sbe-confirm" label={title} onClose={onClose}>
       {({ leave }) => {
@@ -106,7 +132,7 @@ export function SaveElementModal({
           setBusy(true);
           setError("");
           try {
-            await onSave(clean.slice(0, 80), follow, category);
+            await onSave(clean.slice(0, 80), follow, category, scope);
             leave(() => undefined);
           } catch (e) {
             setError(
@@ -123,11 +149,36 @@ export function SaveElementModal({
                 <p>
                   {rename
                     ? "O elemento continua igual; muda só o nome e a categoria."
-                    : "Fica só na sua conta, pronto para usar em qualquer site seu."}
+                    : global
+                      ? "Todos os usuários veem este elemento no painel Elementos, como padrão."
+                      : "Fica só na sua conta, pronto para usar em qualquer site seu."}
                 </p>
               </div>
             </header>
             <div className="body">
+              {canShare && !rename ? (
+                <div className="sbe-field">
+                  <span>Para quem</span>
+                  <div className="sbe-seg">
+                    <button
+                      aria-pressed={!global}
+                      className={global ? "" : "on"}
+                      onClick={() => setScope("mine")}
+                      type="button"
+                    >
+                      <Icon name="eye" size={13} /> Só para mim
+                    </button>
+                    <button
+                      aria-pressed={global}
+                      className={global ? "on" : ""}
+                      onClick={() => setScope("global")}
+                      type="button"
+                    >
+                      <Icon name="globe" size={13} /> Para todos
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               <label className="sbe-field">
                 <span>Nome do elemento</span>
                 <input
@@ -144,7 +195,9 @@ export function SaveElementModal({
               <label className="sbe-field">
                 <span>Categoria</span>
                 <select onChange={e => setPick(e.target.value)} value={pick}>
-                  <option value="">{MINE_LABEL} (padrão)</option>
+                  <option value="">
+                    {global ? STANDARD_LABEL : `${MINE_LABEL} (padrão)`}
+                  </option>
                   <optgroup label="Categorias do painel">
                     {ELEMENT_GROUPS.map(g => (
                       <option key={g.id} value={g.id}>
@@ -153,7 +206,11 @@ export function SaveElementModal({
                     ))}
                   </optgroup>
                   {mine.length ? (
-                    <optgroup label="Suas categorias">
+                    <optgroup
+                      label={
+                        canShare ? "Categorias criadas" : "Suas categorias"
+                      }
+                    >
                       {mine.map(c => (
                         <option key={c} value={c}>
                           {c}
@@ -213,8 +270,16 @@ export function SaveElementModal({
                           "Só os itens selecionados aparecem; o resto do bloco fica oculto (dá para mostrar de novo nas Camadas).",
                         ]
                       : []),
-                    `Para usar: aba Elementos → ${pick === NEW ? newName.trim() || "a nova categoria" : categoryLabel(pick || undefined)} → clique no elemento. Vale em todos os seus sites e templates.`,
-                    "A categoria é só sua: as que você cria aparecem como abas novas no painel Elementos.",
+                    ...(global
+                      ? [
+                          `Todos os usuários acham em: aba Elementos → ${pickLabel}, em todos os sites e templates.`,
+                          "Só você edita ou exclui. Excluído, ele vai para Excluídos (aba Elementos) até você restaurar ou excluir de vez.",
+                          "Uma categoria nova vira aba no painel de todo mundo.",
+                        ]
+                      : [
+                          `Para usar: aba Elementos → ${pickLabel} → clique no elemento. Vale em todos os seus sites e templates.`,
+                          "A categoria é só sua: as que você cria aparecem como abas novas no painel Elementos.",
+                        ]),
                   ]}
                 />
               )}

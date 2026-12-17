@@ -14,6 +14,11 @@ export interface RelinkRequest {
 }
 
 export interface ConfirmRequest {
+  /**
+   * Dupla confirmação: o primeiro "confirmar" troca o modal por esta segunda pergunta, e só o botão dela executa
+   * `onConfirm` (exclusões que não dá para desfazer pelo Ctrl+Z).
+   */
+  again?: { confirmLabel?: string; message: string; title: string };
   confirmLabel?: string;
   message: string;
   onConfirm: () => void;
@@ -36,19 +41,27 @@ export function ConfirmDialog({
   const confirmRef = useRef<HTMLButtonElement>(null);
   const [choice, setChoice] = useState(NONE);
   const [custom, setCustom] = useState("");
+  /** Na segunda pergunta da dupla confirmação (`request.again`). */
+  const [second, setSecond] = useState(false);
+  const step = second && request.again ? request.again : request;
   const relink = request.relink;
   const customOk = /^(\/|https?:\/\/)\S+$/.test(custom.trim());
   const blocked = relink && choice === CUSTOM && !customOk;
   useEffect(() => confirmRef.current?.focus(), []);
+  // Na segunda pergunta o foco fica no Cancelar: um Enter a mais não confirma sem querer.
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (second) cancelRef.current?.focus();
+  }, [second]);
 
   return (
-    <Modal className="sbe-confirm" label={request.title} onClose={onClose}>
+    <Modal className="sbe-confirm" label={step.title} onClose={onClose}>
       {({ close, leave }) => (
         <>
           <header>
             <div>
-              <h3>{request.title}</h3>
-              <p>{request.message}</p>
+              <h3>{step.title}</h3>
+              <p>{step.message}</p>
             </div>
           </header>
           {relink ? (
@@ -97,27 +110,34 @@ export function ConfirmDialog({
             </div>
           ) : null}
           <footer>
-            <button className="sbe-btn" onClick={close} type="button">
+            <button
+              className="sbe-btn"
+              onClick={close}
+              ref={cancelRef}
+              type="button"
+            >
               Cancelar
             </button>
             <button
               className="sbe-btn danger"
               disabled={Boolean(blocked)}
               onClick={() =>
-                leave(() => {
-                  if (relink) {
-                    relink.onConfirm(
-                      choice === CUSTOM ? custom.trim() : choice
-                    );
-                  } else {
-                    request.onConfirm();
-                  }
-                })
+                request.again && !second
+                  ? setSecond(true)
+                  : leave(() => {
+                      if (relink) {
+                        relink.onConfirm(
+                          choice === CUSTOM ? custom.trim() : choice
+                        );
+                      } else {
+                        request.onConfirm();
+                      }
+                    })
               }
               ref={confirmRef}
               type="button"
             >
-              {request.confirmLabel ?? "Confirmar"}
+              {step.confirmLabel ?? "Confirmar"}
             </button>
           </footer>
         </>

@@ -11462,11 +11462,19 @@ export function SiteEditor({
           <SaveElementModal
             categoryChoice={saving.fromCategory}
             defaultName={saving.name}
-            loadCategories={async () =>
-              customCategories(await elementLibrary.list())
-            }
+            loadOptions={async () => {
+              if (!elementLibrary.overview)
+                return {
+                  categories: customCategories(await elementLibrary.list()),
+                };
+              const o = await elementLibrary.overview();
+              return {
+                canShare: o.canShare,
+                categories: customCategories(o.items),
+              };
+            }}
             onClose={() => setSaving(null)}
-            onSave={async (name, followCategory, category) => {
+            onSave={async (name, followCategory, category, scope) => {
               // Do Layout das categorias: grava se o elemento segue a categoria da página (ou age como comum), a não
               // ser que ele já tenha uma origem de posts escolhida.
               const block =
@@ -11479,10 +11487,12 @@ export function SiteEditor({
                       },
                     }
                   : saving.block;
-              await elementLibrary.save(name, block, category);
+              await elementLibrary.save(name, block, category, scope);
               setElementsVersion(v => v + 1);
               flash(
-                `“${name}” salvo em ${categoryLabel(category)} (aba Elementos).`
+                scope === "global"
+                  ? `“${name}” salvo para todos em ${categoryLabel(category, true)} (aba Elementos).`
+                  : `“${name}” salvo em ${categoryLabel(category)} (aba Elementos).`
               );
             }}
             partial={saving.partial}

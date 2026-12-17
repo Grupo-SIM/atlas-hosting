@@ -4,6 +4,8 @@ import {
   cleanElementName,
   elementKey,
   elementsPrefix,
+  globalElementKey,
+  isGlobalElementKey,
   ownsElementKey,
 } from "./element-library";
 
@@ -28,6 +30,21 @@ describe("Meus elementos (armazenamento)", () => {
     );
     expect(
       ownsElementKey(A, `site-builder/library/${A}/1764000000000-ab-x.json`)
+    ).toBe(false);
+  });
+
+  test("elementos padrão: pasta de todos, fora das contas", () => {
+    const key = globalElementKey("Hero padrão", 1764000000000, "ab-cd");
+    expect(key).toBe(
+      "site-builder/elements-global/1764000000000-abcd-hero-padrao.json"
+    );
+    expect(isGlobalElementKey(key)).toBe(true);
+    expect(ownsElementKey(A, key)).toBe(false);
+    expect(isGlobalElementKey(elementKey(A, "x", 1764000000000, "ab"))).toBe(
+      false
+    );
+    expect(
+      isGlobalElementKey("site-builder/elements-global/../elements/x.json")
     ).toBe(false);
   });
 

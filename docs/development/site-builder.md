@@ -345,6 +345,18 @@ elementos". O `SaveElementModal` escolhe (ou cria) a categoria ao salvar e ao ed
 `customCategories` as tira dos elementos salvos, então são da conta e somem quando ficam vazias. No `ElementsPanel`, os
 elementos aparecem na categoria escolhida (nas prontas, junto dos blocos do catálogo) e as criadas viram abas.
 
+**Elementos padrão e Excluídos**: o admin master (`isMasterAdmin` no usuário real, `getRealUser`) salva com `scope:
+"global"` em `site-builder/elements-global/…` (`globalElementKey`/`isGlobalElementKey` em
+`lib/site-builder/element-library.ts`). O `GET` devolve, para todos, os da conta mais os padrão (`scope: "global"`); só ao
+master manda `master: true` e `trash`. Só ele faz `POST`/`PATCH`/`DELETE` nos padrão (os demais recebem 403). `DELETE`
+do master não apaga: grava `deletedAt` no JSON (vale também para os elementos da conta dele) e o item sai de `items`
+para `trash`; `PATCH` com `restore: true` tira o `deletedAt`; `DELETE` com `permanent: true` num que já tem `deletedAt`
+chama `removeFile` (sem `deletedAt` é recusado). Os demais usuários seguem excluindo na hora. Os padrão ficam em cache
+na rota pelo tamanho e data do arquivo (`globalCache`), para o painel de todo mundo não baixar tudo a cada abertura. No
+editor: `ElementLibrary.overview()` (`canShare`, `items`, `trash`), `restore`, `removeForever` e `save(…, scope)`; o
+`SaveElementModal` recebe `loadOptions` (categorias + `canShare`) e mostra **Para quem**; a dupla confirmação é o
+`again` do `ConfirmRequest` (`ConfirmDialog` troca a pergunta sem fechar e deixa o foco no Cancelar).
+
 **Copiar e colar (Ctrl+C / Ctrl+V)**: `selectionBlock` (`SiteEditor`) transforma a seleção em bloco: o inteiro ou, com
 itens, o recorte do `cropBlock` (o mesmo de "Salvar em Meus elementos"). `editor/clipboard.ts` guarda em `localStorage`
 (`sbe:clipboard`), sem tocar na área de transferência do sistema, então cola em qualquer página, em outro site e depois de

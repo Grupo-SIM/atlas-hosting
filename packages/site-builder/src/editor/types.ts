@@ -236,26 +236,51 @@ export interface SavedElement {
    * pessoa, ou nada para "Meus elementos" (ver `element-groups.ts`).
    */
   category?: string;
+  /** Em "Excluídos" desde quando (ISO): só na lixeira do admin master. */
+  deletedAt?: string;
   /** Identificador no armazenamento (para excluir). */
   key: string;
   name: string;
+  /** `global`: elemento padrão, salvo pelo admin master para todos (os demais não editam nem excluem). */
+  scope?: ElementScope;
 }
 
-/** Elementos salvos da conta (cada conta vê só os dela). Os métodos lançam `Error` com mensagem para a pessoa. */
+/** Para quem o elemento é salvo: só a conta (`mine`) ou todos, como elemento padrão (`global`, só o admin master). */
+export type ElementScope = "global" | "mine";
+
+/** O painel Elementos inteiro de uma vez: os elementos, se pode salvar para todos e a lixeira (só do master). */
+export interface ElementOverview {
+  canShare: boolean;
+  items: SavedElement[];
+  trash: SavedElement[];
+}
+
+/**
+ * Elementos salvos da conta (cada conta vê os dela) e os elementos padrão (de todos). Os métodos lançam `Error` com
+ * mensagem para a pessoa.
+ */
 export interface ElementLibrary {
   list: () => Promise<SavedElement[]>;
+  /** Como `list`, com `canShare` e a lixeira; sem isso o painel usa `list` (sem salvar para todos nem Excluídos). */
+  overview?: () => Promise<ElementOverview>;
+  /** Exclui. Do admin master, o elemento vai para "Excluídos" (`restore`/`removeForever`). */
   remove: (key: string) => Promise<void>;
+  /** Apaga de vez um elemento que está em "Excluídos". */
+  removeForever?: (key: string) => Promise<void>;
+  /** Tira de "Excluídos": volta para a categoria onde estava. */
+  restore?: (key: string) => Promise<SavedElement>;
   /** Troca o nome e, com `category` (`""` = "Meus elementos"), a categoria. O bloco fica igual. */
   rename?: (
     key: string,
     name: string,
     category?: string
   ) => Promise<SavedElement>;
-  /** Grava na categoria escolhida (sem ela, em "Meus elementos"). */
+  /** Grava na categoria escolhida (sem ela, em "Meus elementos"); `global` salva para todos (só o master). */
   save: (
     name: string,
     block: Block,
-    category?: string
+    category?: string,
+    scope?: ElementScope
   ) => Promise<SavedElement>;
 }
 
