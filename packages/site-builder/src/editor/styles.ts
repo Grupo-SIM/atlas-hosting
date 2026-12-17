@@ -378,6 +378,17 @@ export const editorCss = `
 .sbe-subitems{display:flex;flex-direction:column;gap:8px;margin-left:6px;padding-left:12px;border-left:2px solid var(--line)}
 .sbe-subitems-h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.6}
 .sbe-subbox{padding:8px;background:#fafafa}
+.sbe-menu-box{position:relative}
+.sbe-menu-grip{position:absolute;top:6px;right:6px;z-index:2;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:var(--soft);cursor:grab;touch-action:none;user-select:none}
+.sbe-menu-grip:hover{background:var(--chip);color:var(--ink)}
+.sbe-menu-box[data-drag-self]{opacity:.45}
+.sbe-menu-box[data-drop=before]::before,.sbe-menu-box[data-drop=after]::after{content:"";position:absolute;left:-2px;right:-2px;z-index:3;height:3px;border-radius:2px;background:var(--violet);pointer-events:none}
+.sbe-menu-box[data-drop=before]::before{top:-6px}
+.sbe-menu-box[data-drop=after]::after{bottom:-6px}
+.sbe-menu-box[data-drop=inside]{outline:2px dashed var(--violet);outline-offset:2px;background:var(--violet-bg)}
+.sbe-menu-ghost{position:fixed;z-index:100;display:flex;flex-direction:column;gap:2px;max-width:240px;padding:6px 10px;border-radius:8px;background:var(--ink);color:#fff;font:500 12px/16px system-ui,-apple-system,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none}
+.sbe-menu-ghost b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sbe-menu-ghost span{opacity:.8}
 .sbe-subitems .sbe-list-row{flex-wrap:wrap}
 .sbe-menu-place+.sbe-menu-place{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
 .sbe-h{font-size:11px;font-weight:500;color:var(--mute);letter-spacing:.06em;text-transform:uppercase;margin:0}

@@ -504,6 +504,18 @@ subitens por `menuSubs`); o CSS base é `DD_CSS` (`renderer/dropdown.ts`, dentro
 e cada variante chama `ddStacked(escopo)` na regra do menu do celular/gaveta (lista aberta, sem caixa). Sem subitens o HTML do
 menu é o de antes. O genérico (`.sb-nav-sub`) e o Diário (`.dd-sub`) já tinham os seus. Teste: `blocks/submenu.test.ts`.
 
+**Arrastar no editor do menu** (17/12/2026, como no menu do WordPress): cada caixa de item e de subitem tem o puxador
+`.sbe-menu-grip` (canto de cima, à direita; no toque também, `touch-action: none`). `useMenuDrag` (`ContentPanel.tsx`) acha a
+caixa sob o ponteiro (`data-menu-list`/`data-menu-i`/`data-menu-k`) e a faixa com `dropZone` (`editor/menu-drag.ts`): em
+cima de um item, antes; embaixo, depois; no meio de um item que aceita subitens (`data-menu-nest`), **dentro** — vira o
+último subitem dele. Num subitem, metade de cima/de baixo. Ao soltar, `applyMenuDrop` monta o menu novo: subitem solto entre
+os itens principais volta a ser item principal (`subs.from`), de um submenu para outro também; um nível só (item com
+subitens não entra num submenu) e o automático "Categorias" não entra nem recebe — nesses casos não muda nada. Mostra:
+caixa arrastada apagada, linha roxa antes/depois ou contorno tracejado "vira subitem", e a etiqueta que segue o ponteiro
+("Economia → subitem de “Política”"). Perto da borda do painel ele rola sozinho; Esc cancela; vira uma edição só no
+histórico (Ctrl+Z desfaz). Listas de links sem submenu (as próprias dos blocos) usam o mesmo puxador só para a ordem. Os
+botões ↑ ↓, "→ Subitem de…" e "← Item principal" continuam (teclado). Teste: `editor/menu-drag.test.ts`.
+
 **Botão "Link" da barra em qualquer item**: o `SiteEditor` procura, nesta ordem, (1) o campo de link que o `matchItem`
 acha; (2) pela posição, um `<a>` no meio de outros `<a>` (ícones sociais) ↔ a única lista do bloco com campo `url` e o mesmo
 número de itens; (3) o link próprio do item, `Block.links` (caminho `nth-child` → endereço, `setElementLink`). O renderer põe
