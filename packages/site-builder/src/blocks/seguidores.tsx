@@ -224,7 +224,10 @@ const sgHeading = defineBlock(
 
 const LOTTIE_URL = /^(https?:\/\/|\/)[^\s"'<>]+$/;
 
-/** O player só é baixado pelo `fx-runtime` quando a página tem `[data-sb-lottie]`; no editor e sem JS é um quadro. */
+/**
+ * O player só é baixado pelo `fx-runtime` quando a página tem `[data-sb-lottie]`. No editor a animação aparece parada
+ * num quadro (`editor/lottie-still.ts`), no lugar exato do site; sem endereço válido, um quadro tracejado.
+ */
 const lottie = defineBlock(
   z.object({
     autoplay: yesNo("yes"),
@@ -275,12 +278,15 @@ function LottieBox({
 }) {
   const ok = LOTTIE_URL.test(p.url);
   const style = { aspectRatio: String(p.ratio), width: `${p.width}%` };
-  if (!ok || ctx.mode === "edit")
+  if (!ok)
     return (
       <div className="sb-lottie" style={style}>
         <div className="sb-lottie-ph">Animação Lottie</div>
       </div>
     );
+  // No editor: o mesmo HTML do site (o SVG entra como 1º filho nos dois, então os caminhos dos estilos batem), sem tocar.
+  if (ctx.mode === "edit")
+    return <div className="sb-lottie" data-sb-lottie={p.url} style={style} />;
   return (
     <div
       className="sb-lottie"

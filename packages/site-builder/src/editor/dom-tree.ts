@@ -83,7 +83,11 @@ export function wrappedVideo(el: Element): HTMLElement | null {
 }
 
 export const elementName = (el: Element) =>
-  NAMES[el.tagName.toUpperCase()] ?? (wrappedVideo(el) ? "vídeo" : "área");
+  // Animação Lottie (no editor, parada num quadro): um item só, com o SVG do player dentro.
+  el.hasAttribute("data-sb-lottie")
+    ? "animação"
+    : (NAMES[el.tagName.toUpperCase()] ??
+      (wrappedVideo(el) ? "vídeo" : "área"));
 
 export function elementLabel(el: Element): string {
   const text = (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
@@ -106,6 +110,7 @@ export function elementTree(block: HTMLElement): ElementNode[] {
       const path = at.join(".");
       const atomic =
         ATOMIC.has(tag) ||
+        el.hasAttribute("data-sb-lottie") ||
         (el.children.length === 0 && (el.textContent ?? "").trim() !== "");
       if (atomic) {
         out.push({ children: [], label: elementLabel(el), path });

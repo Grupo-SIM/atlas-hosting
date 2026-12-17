@@ -1428,6 +1428,14 @@ Notas de segurança:
 ## Pendências conhecidas
 
 - As imagens do `controle-motorista` (logo, fundos, carrossel, pilares, depoimentos…) ainda apontam para o WordPress original (`motorista.simintermediacoes.com/wp-content/uploads`): copiar para o storage. O hero usa a imagem 1920×1080 no tamanho natural, no canto superior esquerdo (como o original, que não define `background-size`).
+- **Lottie no editor, parada** (17/12/2026): no editor o bloco Lottie (e o mapa do Atlas) sai com o mesmo HTML do site
+  (`data-sb-lottie`, sem filho; antes era um quadro tracejado "Animação Lottie"), e `useLottieStill` (`editor/lottie-still.ts`,
+  chamado no `SiteEditor`) baixa o mesmo player do site (`lottie_light` 5.12.2 do cdnjs, só se o canvas tiver alguma) e
+  desenha cada uma parada no quadro do meio (`stillFrame`; no começo muitas ainda estão entrando), acompanhando o canvas por
+  `MutationObserver` (bloco novo, endereço trocado, bloco removido). O SVG entra como 1º filho, como no site: os caminhos
+  `nth-child` dos estilos batem. No editor o SVG não recebe clique (`pointer-events:none`): o clique pega a área da animação,
+  que na árvore de camadas e no painel se chama "animação" (`dom-tree.ts`, `itemName`). Sem rede ou JSON inválido, fica o
+  tracejado (`::before` do editor até `data-lot-still`).
 - As imagens e os 2 JSON Lottie do `seguidores-em-alta` são servidos de `frontend/public/seguidores-em-alta/` em `atlashosting.com.br`: só aparecem nos sites depois do deploy do frontend.
 - As imagens do `marketing-raiz` ficam em `frontend/public/marketing-raiz/` (321 WebP): o deploy precisa servir essa pasta em `https://atlashosting.com.br/marketing-raiz/`. A captura de e-mail do funil não tem backend: informe a URL do formulário da ferramenta de e-mail marketing. O editor ainda não tem opção de página sem cabeçalho/rodapé (`bare`): só os templates a definem.
 - As imagens do `pagatg` (logo, ícones, fotos, fundos, `.avif` das taxas) ainda apontam para `pagatg.com/wp-content/uploads/2025/04`; copiar para o storage.

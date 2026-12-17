@@ -181,6 +181,7 @@ import { LinkTargetsContext } from "./LinkInput.js";
 import { LiveCursors, type PeerInfo } from "./LiveCursors.js";
 import type { LayerCheck, LayerOp } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
+import { useLottieStill } from "./lottie-still.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
 import { PHONE_MAX_W } from "./Modal.js";
@@ -517,8 +518,10 @@ const ITEM_NAMES: Record<string, string> = {
 const itemName = (el: HTMLElement) =>
   el.classList.contains("sb-post-media")
     ? "mídia"
-    : (ITEM_NAMES[el.tagName.toUpperCase()] ??
-      (wrappedVideo(el) ? "vídeo" : "área"));
+    : el.hasAttribute("data-sb-lottie")
+      ? "animação"
+      : (ITEM_NAMES[el.tagName.toUpperCase()] ??
+        (wrappedVideo(el) ? "vídeo" : "área"));
 
 /** Imagem, vídeo ou player dentro da moldura da mídia de um post. */
 const MEDIA_IN_FRAME = "img,video,iframe";
@@ -1561,6 +1564,8 @@ export function SiteEditor({
   logRef.current = log;
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  // Animações Lottie paradas num quadro, no lugar exato em que ficam no site.
+  useLottieStill(canvasRef);
   /** Largura do computador no canvas: a da janela do navegador (ver `devW`). */
   const [screenW, setScreenW] = useState(1280);
   useEffect(() => {

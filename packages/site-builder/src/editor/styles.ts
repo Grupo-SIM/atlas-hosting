@@ -378,6 +378,9 @@ export const editorCss = `
 .sbe-subitems{display:flex;flex-direction:column;gap:8px;margin-left:6px;padding-left:12px;border-left:2px solid var(--line)}
 .sbe-subitems-h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.6}
 .sbe-subbox{padding:8px;background:#fafafa}
+.sbe-frame [data-sb-lottie]{position:relative}
+.sbe-frame [data-sb-lottie]>svg{pointer-events:none}
+.sbe-frame .sb-lottie[data-sb-lottie]:not([data-lot-still])::before{content:"Animação Lottie";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;min-height:80px;border:2px dashed currentColor;border-radius:12px;opacity:.45;font:600 13px/1.2 system-ui,-apple-system,sans-serif}
 .sbe-menu-box{position:relative}
 .sbe-menu-grip{position:absolute;top:6px;right:6px;z-index:2;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:var(--soft);cursor:grab;touch-action:none;user-select:none}
 .sbe-menu-grip:hover{background:var(--chip);color:var(--ink)}
