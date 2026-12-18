@@ -17,6 +17,8 @@ describe("posição do balão do chat", () => {
   test("padrão: canto de baixo à direita; no celular, acima das barras de baixo", () => {
     expect(defaultChatDock(desk, S)).toEqual({ edge: null, x: 1356, y: 816 });
     expect(defaultChatDock(phone, S)).toEqual({ edge: null, x: 306, y: 670 });
+    // A página pode pedir outra distância do fundo (a landing não tem barra inferior).
+    expect(defaultChatDock(phone, S, 18).y).toBe(phone.height - S - 18);
   });
 
   test("soltar no meio da tela: fica onde soltou", () => {

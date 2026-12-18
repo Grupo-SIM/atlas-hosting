@@ -13,6 +13,9 @@ export interface ChatDock {
   y: number;
 }
 
+/** Evento que a página dispara quando muda o canto padrão do balão (ex.: a landing, que pede `--atlas-chat-bottom`). */
+export const CHAT_PLACE_EVENT = "atlas:chat-place";
+
 /** Quanto do botão continua visível quando está escondido numa borda. */
 export const CHAT_PEEK = 22;
 /** Margem mínima das bordas quando está solto. */
@@ -29,8 +32,13 @@ const clamp = (v: number, lo: number, hi: number) =>
   Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 /** Posição inicial: canto de baixo à direita; no celular/tablet mais para cima (barras de baixo das telas). */
-export function defaultChatDock(view: View, size: number): ChatDock {
-  const bottomGap = view.width <= 1024 ? 110 : 20;
+export function defaultChatDock(
+  view: View,
+  size: number,
+  /** Distância do fundo pedida pela página (ex.: a landing, sem barra inferior); sem ela, o padrão do painel. */
+  bottom?: number
+): ChatDock {
+  const bottomGap = bottom ?? (view.width <= 1024 ? 110 : 20);
   return {
     edge: null,
     x: view.width - size - 20,

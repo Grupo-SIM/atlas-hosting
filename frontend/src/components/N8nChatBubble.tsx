@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import "@n8n/chat/style.css";
 import { createChat } from "@n8n/chat";
 import {
+  CHAT_PLACE_EVENT,
   type ChatDock,
   defaultChatDock,
   fitChatDock,
@@ -53,6 +54,14 @@ function makeChatDraggable(container: HTMLElement): () => void {
   const view = () => ({ height: window.innerHeight, width: window.innerWidth });
   const toggle = () =>
     wrapper?.querySelector<HTMLElement>(".chat-window-toggle") ?? null;
+  const pageBottom = () => {
+    const v = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue(
+        "--atlas-chat-bottom"
+      )
+    );
+    return Number.isFinite(v) ? v : undefined;
+  };
   const size = () => toggle()?.offsetWidth || 64;
   const isOpen = () => {
     const win = wrapper?.querySelector<HTMLElement>(".chat-window");
@@ -75,10 +84,14 @@ function makeChatDraggable(container: HTMLElement): () => void {
       return;
     }
     const s = size();
-    dock = fitChatDock(dock ?? defaultChatDock(view(), s), view(), s);
-    place(dock.x, dock.y);
-    wrapper.classList.toggle("atlas-chat-docked", Boolean(dock.edge));
-    wrapper.dataset.edge = dock.edge ?? "";
+    // Sem posição escolhida pelo usuário, o canto padrão é recalculado a cada vez (a página pode pedir outro: a
+    // landing usa `--atlas-chat-bottom`) e não é guardado.
+    if (dock) dock = fitChatDock(dock, view(), s);
+    const cur =
+      dock ?? fitChatDock(defaultChatDock(view(), s, pageBottom()), view(), s);
+    place(cur.x, cur.y);
+    wrapper.classList.toggle("atlas-chat-docked", Boolean(cur.edge));
+    wrapper.dataset.edge = cur.edge ?? "";
   };
   const swallowNextClick = () => {
     suppressClick = true;
@@ -189,10 +202,13 @@ function makeChatDraggable(container: HTMLElement): () => void {
   const existing = container.querySelector<HTMLElement>(".chat-window-wrapper");
   if (existing) attach(existing);
   window.addEventListener("resize", apply);
+  // A página avisa quando muda o canto padrão (a landing ao montar e ao sair).
+  window.addEventListener(CHAT_PLACE_EVENT, apply);
 
   return () => {
     observer.disconnect();
     window.removeEventListener("resize", apply);
+    window.removeEventListener(CHAT_PLACE_EVENT, apply);
     clearTimeout(suppressTimer);
     if (!wrapper) return;
     wrapper.removeEventListener("pointerdown", onPointerDown);

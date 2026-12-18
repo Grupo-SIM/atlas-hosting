@@ -89,16 +89,11 @@ function anchor(el: Element | null, scroll: number): Rect | null {
 }
 
 /**
- * No celular o globo tem a largura da âncora, com o topo no topo dela, e é recortado pela caixa (no hero ele é
- * mais largo que a tela e o pé fica cortado, como no modelo).
+ * No celular o globo tem a largura da âncora, com o topo no topo dela (no hero ele é mais largo que a tela e a
+ * caixa é mais baixa que ele: o pé fica cortado, como no modelo). Coordenadas da página, como `anchor`.
  */
-function boxed(a: Rect, scroll: number) {
-  return {
-    clip: { bottom: a.bottom - scroll, top: a.top - scroll },
-    cx: a.cx,
-    cy: a.top + a.w / 2 - scroll,
-    d: a.w,
-  };
+function topAligned(a: Rect): Rect {
+  return { ...a, cy: a.top + a.w / 2, d: a.w };
 }
 
 export interface SceneOptions {
@@ -150,31 +145,14 @@ export function startScene({ globe, root, reduced }: SceneOptions) {
   /** Os globos deste quadro (posição na tela). */
   function views(dt: number, scroll: number): GlobeView[] {
     const vh = window.innerHeight;
-    const A = anchor(heroAnchor, scroll);
-    const B = anchor(perfAnchor, scroll);
+    const small = mobile();
+    const a0 = anchor(heroAnchor, scroll);
+    const b0 = anchor(perfAnchor, scroll);
+    // Um globo só, que desce do hero até a Performance (também no celular).
+    const A = a0 && small ? topAligned(a0) : a0;
+    const B = b0 && small ? topAligned(b0) : b0;
     const out: GlobeView[] = [];
     const spinAfter = (s0: number) => ((scroll - s0) / vh) * 24;
-
-    if (mobile()) {
-      if (A)
-        out.push({
-          ...boxed(A, scroll),
-          lat: VIEW.hero.lat + drag.lat,
-          lon: VIEW.hero.lon + drag.lon + clamp(scroll / vh) * -10,
-        });
-      if (B) {
-        const enter = B.cy - vh; // a âncora chega pelo pé da tela
-        const t = clamp((scroll - enter) / vh);
-        out.push({
-          ...boxed(B, scroll),
-          lat: lerp(VIEW.hero.lat, VIEW.perf.lat, smooth(t)),
-          lon:
-            lerp(VIEW.hero.lon - 30, VIEW.perf.lon, smooth(t)) +
-            Math.max(0, spinAfter(B.cy - vh / 2)),
-        });
-      }
-      return out;
-    }
 
     if (!A) return out;
     const end = B ? Math.max(1, B.cy - vh / 2) : vh;
@@ -207,7 +185,12 @@ export function startScene({ globe, root, reduced }: SceneOptions) {
       cur.lat = damp(cur.lat, lat, dt, 0.12);
       cur.lon = damp(cur.lon, lon, dt, 0.12);
     }
-    out.push({ ...cur });
+    // No celular, parado no hero, o pé do globo é cortado pela borda do hero; ao descer o corte se solta.
+    const clip =
+      small && a0
+        ? { bottom: a0.bottom - scroll + e * vh * 3, top: -1e5 }
+        : undefined;
+    out.push({ ...cur, clip });
     return out;
   }
 
@@ -290,7 +273,6 @@ export function startScene({ globe, root, reduced }: SceneOptions) {
     const vh = window.innerHeight;
     const A = anchor(heroAnchor, window.scrollY);
     if (!A || window.scrollY > vh * 0.6) return null;
-    if (mobile()) return boxed(A, window.scrollY);
     return { cx: cur.cx, cy: cur.cy, d: cur.d };
   };
   const onGlobe = (x: number, y: number) => {

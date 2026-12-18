@@ -5,6 +5,16 @@ import { Inter } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  FaFacebookF,
+  FaInstagram,
+  FaThreads,
+  FaTiktok,
+  FaVideo,
+  FaXTwitter,
+  FaYoutube,
+} from "react-icons/fa6";
+import { CHAT_PLACE_EVENT } from "@/components/chat-dock";
 import { getOptionalUser } from "@/lib/auth";
 import { useCartItems } from "@/lib/cart/store";
 import { OfferModal } from "../components/OfferModal";
@@ -37,25 +47,29 @@ const MENU = [
 const SOCIAIS = [
   {
     href: "https://www.instagram.com/hostingatlas/",
-    label: "IG",
+    icon: FaInstagram,
     name: "Instagram",
   },
   {
     href: "https://www.youtube.com/@hostingatlas",
-    label: "YT",
+    icon: FaYoutube,
     name: "YouTube",
   },
-  { href: "https://x.com/hostingatlasbr", label: "X", name: "X" },
+  { href: "https://x.com/hostingatlasbr", icon: FaXTwitter, name: "X" },
   {
     href: "https://www.threads.com/@hostingatlas",
-    label: "@",
+    icon: FaThreads,
     name: "Threads",
   },
-  { href: "https://www.tiktok.com/@hostingatlas", label: "TT", name: "TikTok" },
-  { href: "https://kwai.com/@atlashosting", label: "▶", name: "Kwai" },
+  {
+    href: "https://www.tiktok.com/@hostingatlas",
+    icon: FaTiktok,
+    name: "TikTok",
+  },
+  { href: "https://kwai.com/@atlashosting", icon: FaVideo, name: "Kwai" },
   {
     href: "https://www.facebook.com/hostingatlasbr/",
-    label: "f",
+    icon: FaFacebookF,
     name: "Facebook",
   },
 ];
@@ -536,7 +550,7 @@ function Rodape() {
                   rel="noreferrer"
                   target="_blank"
                 >
-                  {s.label}
+                  <s.icon aria-hidden />
                 </a>
               </li>
             ))}
@@ -606,6 +620,14 @@ export function AtlasLanding() {
   const from = cheapest?.price.full ?? "R$ 54,14";
   const clean = cleanName(name);
   const domain = `${clean || PLACEHOLDER}${tld}`;
+
+  // O balão do chat (do layout) tem outro canto padrão aqui (`--atlas-chat-bottom` no CSS): avisa ao entrar e ao sair.
+  useEffect(() => {
+    window.dispatchEvent(new Event(CHAT_PLACE_EVENT));
+    return () => {
+      setTimeout(() => window.dispatchEvent(new Event(CHAT_PLACE_EVENT)), 0);
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;

@@ -1399,8 +1399,7 @@ html.al-js .al .al-num__valor:not([data-in]) {
   place-items: center;
   width: 30px;
   height: 30px;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 13px;
   color: var(--al-azul-texto);
   border: 1px solid var(--al-fio-forte);
   border-radius: 50%;
@@ -1458,9 +1457,24 @@ html.al-js .al .al-num__valor:not([data-in]) {
 /* ---------- Celular (abaixo de 760 px) ---------- */
 
 @media (max-width: 759px) {
+  /* Balão do chat (montado no layout): menor e no canto de baixo, como no modelo — aqui não há barra inferior. */
+  html:has(.al) {
+    --atlas-chat-bottom: 18px;
+  }
+  html:has(.al) #n8n-chat-bubble {
+    --chat--toggle--size: 48px;
+  }
+  html:has(.al) #n8n-chat-bubble .chat-window-toggle {
+    width: 48px !important;
+    height: 48px !important;
+  }
+  html:has(.al) #n8n-chat-bubble .chat-window-toggle svg {
+    width: 22px;
+    height: 22px;
+  }
   .al-nav__barra {
     grid-template-columns: 1fr auto;
-    height: 64px;
+    height: 88px;
   }
   .al-nav__links,
   .al-nav__conta {
@@ -1505,7 +1519,7 @@ html.al-js .al .al-num__valor:not([data-in]) {
   }
   .al-menu {
     position: fixed;
-    inset: 64px 0 0;
+    inset: 88px 0 0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -1545,7 +1559,7 @@ html.al-js .al .al-num__valor:not([data-in]) {
   .al-hero {
     height: auto;
     min-height: 100svh;
-    padding: 104px var(--al-margem) 0;
+    padding: 108px var(--al-margem) 0;
   }
   .al-hero__busca {
     position: relative !important;
@@ -1558,7 +1572,7 @@ html.al-js .al .al-num__valor:not([data-in]) {
     position: relative !important;
     inset: auto;
     justify-content: flex-start;
-    margin-top: 9svh;
+    margin-top: 5svh;
   }
   .al-hero__texto {
     position: relative !important;
@@ -1595,7 +1609,7 @@ html.al-js .al .al-num__valor:not([data-in]) {
     top: auto;
     left: 50%;
     height: calc(var(--al-globo-d) * 0.62);
-    margin-top: 28px;
+    margin-top: 34px;
   }
   .al-hero__acoes {
     top: 48%;
