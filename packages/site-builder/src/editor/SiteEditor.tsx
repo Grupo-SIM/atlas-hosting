@@ -130,6 +130,7 @@ import {
   ELEMENT_DRAG_TYPE,
   ElementsPanel,
 } from "./ElementsPanel.js";
+import { type EdgeScroll, edgeScroll, scrolledGuides } from "./edge-scroll.js";
 import { categoryLabel, customCategories } from "./element-groups.js";
 import { isEmptyClick } from "./empty-click.js";
 import type { ResolveChannel } from "./fields.js";
@@ -4952,12 +4953,17 @@ export function SiteEditor({
     let rect: DOMRect | null = null;
     let lines: SnapLines | null = null;
     let next: Place = place;
-    const move = (ev: globalThis.PointerEvent) => {
+    let scroll: EdgeScroll | null = null;
+    let lastEv: globalThis.PointerEvent | null = null;
+    const apply = (ev: globalThis.PointerEvent) => {
       let dx = ev.clientX - startX;
       let dy = ev.clientY - startY;
       if (!started) {
         if (Math.hypot(dx, dy) < 4) return;
         started = true;
+        scroll = edgeScroll(canvasRef.current, () => {
+          if (lastEv) apply(lastEv);
+        });
         rect = wrap.getBoundingClientRect();
         lines = frame ? snapLinesFor(frame, host, wrap) : { xs: [], ys: [] };
         // As bordas e o centro do próprio bloco também valem (para centralizar nele).
@@ -4976,6 +4982,10 @@ export function SiteEditor({
       const over = ev.altKey ? null : slotAt(ev.clientX, ev.clientY);
       const ready = trackSlot(over, src, () => wrap.classList.add("sbe-ghost"));
       if (!ready) wrap.classList.remove("sbe-ghost");
+      scroll?.at(ev.clientX, ev.clientY);
+      const sc = scroll?.scrolled() ?? { x: 0, y: 0 };
+      dx += sc.x;
+      dy += sc.y;
       if (ev.shiftKey) {
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
         else dx = 0;
@@ -4992,13 +5002,18 @@ export function SiteEditor({
       next = movePlace(place, dx, dy, host.getBoundingClientRect());
       wrap.style.setProperty("--sb-fx", `${next.x}%`);
       wrap.style.setProperty("--sb-fy", `${next.y}%`);
-      showGuides(gx, gy);
+      showGuides(...scrolledGuides(gx, gy, sc));
       paintSelection();
+    };
+    const move = (ev: globalThis.PointerEvent) => {
+      lastEv = ev;
+      apply(ev);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      scroll?.stop();
       if (!started) return;
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
@@ -6446,6 +6461,9 @@ export function SiteEditor({
     >();
     let last = { dx: 0, dy: 0 };
     let frameId = 0;
+    // Perto da borda de cima/baixo do canvas a página rola sozinha; o item segue o ponteiro (soma o que rolou).
+    let scroll: EdgeScroll | null = null;
+    let lastEv: globalThis.PointerEvent | null = null;
     const slotBoxes = (): SlotBox[] =>
       sections.flatMap(id => {
         const r = blockEl(id)?.getBoundingClientRect();
@@ -6595,12 +6613,15 @@ export function SiteEditor({
       if (slotRef.current) slotRef.current.style.display = "none";
     };
 
-    const move = (ev: globalThis.PointerEvent) => {
+    const apply = (ev: globalThis.PointerEvent) => {
       let dx = ev.clientX - startX;
       let dy = ev.clientY - startY;
       if (!started) {
         if (Math.hypot(dx, dy) < 4) return;
         started = true;
+        scroll = edgeScroll(canvasRef.current, () => {
+          if (lastEv) apply(lastEv);
+        });
         if (whole) frameId = requestAnimationFrame(tick);
         rect = el.getBoundingClientRect();
         lines = frame ? snapLinesFor(frame, node, el) : null;
@@ -6617,6 +6638,10 @@ export function SiteEditor({
         const text = (el.textContent ?? "").trim().slice(0, 24);
         setElName(elP ? `${itemName(el)}${text ? ` · ${text}` : ""}` : "");
       }
+      scroll?.at(ev.clientX, ev.clientY);
+      const sc = scroll?.scrolled() ?? { x: 0, y: 0 };
+      dx += sc.x;
+      dy += sc.y;
       if (ev.shiftKey) {
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
         else dx = 0;
@@ -6636,8 +6661,12 @@ export function SiteEditor({
       holdKids(kids, dx, dy);
       // Com o espaço aberto, as guias de encaixe livre não valem (o item vai entrar na divisa).
       if (open) showGuides();
-      else showGuides(gx, gy);
+      else showGuides(...scrolledGuides(gx, gy, sc));
       paintSelection();
+    };
+    const move = (ev: globalThis.PointerEvent) => {
+      lastEv = ev;
+      apply(ev);
     };
 
     const up = () => {
@@ -6645,6 +6674,7 @@ export function SiteEditor({
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       cancelAnimationFrame(frameId);
+      scroll?.stop();
       clearWait();
       const slot = open?.slot;
       if (!started) return;
@@ -6725,13 +6755,18 @@ export function SiteEditor({
     let delta = { x: 0, y: 0 };
     let toTranslate = (x: number, y: number) => ({ x: x / zoom, y: y / zoom });
     let kids: StayingKid[] = [];
+    let scroll: EdgeScroll | null = null;
+    let lastEv: globalThis.PointerEvent | null = null;
 
-    const move = (ev: globalThis.PointerEvent) => {
+    const apply = (ev: globalThis.PointerEvent) => {
       let dx = ev.clientX - startX;
       let dy = ev.clientY - startY;
       if (!started) {
         if (Math.hypot(dx, dy) < 4) return;
         started = true;
+        scroll = edgeScroll(canvasRef.current, () => {
+          if (lastEv) apply(lastEv);
+        });
         rect = memberRect(node, paths);
         lines = frame
           ? snapLinesFor(
@@ -6755,6 +6790,10 @@ export function SiteEditor({
         document.body.style.userSelect = "none";
         selectMany(node, paths, primary);
       }
+      scroll?.at(ev.clientX, ev.clientY);
+      const sc = scroll?.scrolled() ?? { x: 0, y: 0 };
+      dx += sc.x;
+      dy += sc.y;
       if (ev.shiftKey) {
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
         else dx = 0;
@@ -6776,14 +6815,19 @@ export function SiteEditor({
           "important"
         );
       holdKids(kids, dx, dy);
-      showGuides(gx, gy);
+      showGuides(...scrolledGuides(gx, gy, sc));
       paintSelection();
+    };
+    const move = (ev: globalThis.PointerEvent) => {
+      lastEv = ev;
+      apply(ev);
     };
 
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      scroll?.stop();
       if (!started) return;
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
