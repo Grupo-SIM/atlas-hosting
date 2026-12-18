@@ -2,7 +2,7 @@
 
 import { ExternalLink, MoreHorizontal, Pencil } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useState, useTransition } from "react";
+import { type FormEvent, type ReactNode, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -14,13 +14,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { deleteSite } from "../actions";
+import { Input } from "@/components/ui/input";
+import { deleteSite, renameSite } from "../actions";
 import { useSiteLive } from "./useSiteLive";
 
 export type SiteStatus = "draft" | "failed" | "published" | "suspended";
@@ -104,6 +113,32 @@ export default function SiteCard({
       : STATUS[status];
 
   const [confirming, setConfirming] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(name);
+
+  const openRename = () => {
+    setDraft(name);
+    setRenaming(true);
+  };
+  const rename = (e: FormEvent) => {
+    e.preventDefault();
+    const next = draft.trim();
+    if (!next || next === name) {
+      setRenaming(false);
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const result = await renameSite(id, next);
+        if (result.ok) {
+          toast.success("Site renomeado");
+          setRenaming(false);
+        } else toast.error(result.error);
+      } catch {
+        toast.error("Não foi possível renomear o site.");
+      }
+    });
+  };
 
   const remove = () => {
     startTransition(async () => {
@@ -184,6 +219,9 @@ export default function SiteCard({
               <MoreHorizontal className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={openRename}>
+                Renomear
+              </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link href={`/criador-de-sites/${id}/publicar`}>
                   Configurar publicação
@@ -213,6 +251,34 @@ export default function SiteCard({
           </DropdownMenu>
         </div>
       </div>
+      <Dialog onOpenChange={setRenaming} open={renaming}>
+        <DialogContent className="sm:max-w-[420px]">
+          <form className="flex flex-col gap-4" onSubmit={rename}>
+            <DialogHeader>
+              <DialogTitle>Renomear site</DialogTitle>
+            </DialogHeader>
+            <Input
+              aria-label="Nome do site"
+              autoFocus
+              maxLength={120}
+              onChange={e => setDraft(e.target.value)}
+              value={draft}
+            />
+            <DialogFooter>
+              <Button
+                onClick={() => setRenaming(false)}
+                type="button"
+                variant="outline"
+              >
+                Cancelar
+              </Button>
+              <Button disabled={pending || !draft.trim()} type="submit">
+                Salvar
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <AlertDialog onOpenChange={setConfirming} open={confirming}>
         <AlertDialogContent>
           <AlertDialogHeader>

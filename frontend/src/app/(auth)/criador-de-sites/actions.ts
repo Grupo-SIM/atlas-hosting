@@ -153,6 +153,61 @@ export async function deleteSite(formData: FormData): Promise<ActionResult> {
   return { ok: true };
 }
 
+/**
+ * Renomeia o site (o nome do cartão em "Meus sites", que também é o nome do site no editor e no título das páginas
+ * publicadas). Os dois ficam iguais: o editor grava `content.name` na coluna `name` a cada salvamento.
+ */
+export async function renameSite(
+  siteId: string,
+  rawName: string
+): Promise<ActionResult> {
+  const user = await getBuilderUser();
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
+  const name = String(rawName ?? "").trim();
+  if (name.length === 0 || name.length > 120) {
+    return { error: "Informe um nome de até 120 caracteres.", ok: false };
+  }
+
+  // O dono ou um admin liberado pelo master; quem é da equipe de outra conta não renomeia.
+  const actor = await resolveSiteActor(user, siteId);
+  if (!actor) return { error: "Site não encontrado.", ok: false };
+  if (actor.member) {
+    return { error: "Só o dono do site pode renomeá-lo.", ok: false };
+  }
+  // Admin no modo que pede validação: a mudança iria como proposta, então renomear fica com o dono.
+  if (actor.delegated && (await getAdminMode(user.id)) !== "auto") {
+    return { error: "Só o dono do site pode renomeá-lo.", ok: false };
+  }
+
+  const done = await db.transaction(async tx => {
+    const [row] = await tx
+      .select({ content: pgBuilderSite.content })
+      .from(pgBuilderSite)
+      .where(
+        and(
+          eq(pgBuilderSite.id, siteId),
+          eq(pgBuilderSite.userId, actor.owner.id)
+        )
+      )
+      .for("update");
+    if (!row) return false;
+    await tx
+      .update(pgBuilderSite)
+      .set({
+        content: { ...row.content, name },
+        name,
+        updatedAt: new Date(),
+      })
+      .where(eq(pgBuilderSite.id, siteId));
+    return true;
+  });
+  if (!done) return { error: "Site não encontrado.", ok: false };
+
+  revalidatePath("/criador-de-sites");
+  revalidatePath(`/criador-de-sites/${siteId}`);
+  return { ok: true };
+}
+
 /** Grava o site editado. O editor roda no navegador, então o conteúdo é revalidado aqui. */
 export async function saveSite(
   siteId: string,
