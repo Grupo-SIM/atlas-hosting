@@ -929,6 +929,14 @@ function LinkField({
   );
 }
 
+/** Nova posição do item `i` depois de mover o item `from` para `to` (como `moveItem`). */
+function movedIndex(i: number, from: number, to: number): number {
+  if (i === from) return to;
+  if (from < to && i > from && i <= to) return i - 1;
+  if (to < from && i >= to && i < from) return i + 1;
+  return i;
+}
+
 /** Como ler e gravar os subitens de um item da lista (só o menu do site tem submenu). */
 interface SubLinks<T> {
   /** Subitem que vira item principal. */
@@ -963,104 +971,168 @@ function LinkListEditor<T>({
   /** Com isto cada item ganha a lista de subitens (submenu) e os botões de virar subitem / item principal. */
   subs?: SubLinks<T>;
 }) {
-  const move = (i: number, by: -1 | 1) => {
-    const copy = [...items];
-    const [moved] = copy.splice(i, 1);
-    if (moved !== undefined) copy.splice(i + by, 0, moved);
-    onChange(copy, { label: `${name} · ordem` });
+  // Itens abertos (por posição): começam fechados; reordenar, remover e virar subitem levam o aberto junto.
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const reindex = (map: (i: number) => number | null) =>
+    setOpen(prev => {
+      const next = new Set<number>();
+      for (const i of prev) {
+        const j = map(i);
+        if (j !== null) next.add(j);
+      }
+      return next;
+    });
+  const reorder = (from: number, to: number) => {
+    if (from === to) return;
+    const moved = items[from];
+    onChange(moveItem(items, from, to), {
+      label: `${name} · ordem${moved === undefined ? "" : ` · ${get(moved).label}`}`,
+    });
+    reindex(i => movedIndex(i, from, to));
   };
+  const drag = useDragList(reorder);
+  const toggle = (i: number) =>
+    setOpen(prev => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
   return (
     <>
       {items.map((item, i) => {
         const v = get(item);
         const patch = (value: OwnLink) =>
           items.map((m, j) => (j === i ? set(m, value) : m));
+        const row = drag.rowProps(i);
+        const isOpen = open.has(i);
+        const kids = subs?.get(item);
         return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: itens de menu não têm id
-          <div className="sbe-box" key={i}>
-            <FieldInput
-              field={{ key: "label", kind: "text", label: "Texto" }}
-              onChange={x =>
-                onChange(patch({ ...v, label: String(x) }), {
-                  key: `${name}-l-${i}`,
-                  label: `${name} · ${v.label}`,
-                })
-              }
-              value={v.label}
-            />
-            <LinkField
-              label={v.label}
-              onChange={url =>
-                onChange(patch({ ...v, url }), {
-                  key: `${name}-u-${i}`,
-                  label: `${name} · ${v.label}`,
-                })
-              }
-              onCreateCategory={categoryName => {
-                const withCat = addCategory(site, categoryName);
-                const cat = withCat.categories[withCat.categories.length - 1];
-                if (!cat) return;
-                onChange(
-                  patch({ ...v, url: `/category/${cat.slug}/` }),
-                  { kind: "Novo", label: `Categoria · ${categoryName}` },
-                  withCat
-                );
-              }}
-              site={site}
-              value={v.url}
-            />
-            <div className="sbe-list-row">
-              <button
-                disabled={i === 0}
-                onClick={() => move(i, -1)}
-                type="button"
-              >
-                ↑
-              </button>
-              <button
-                disabled={i === items.length - 1}
-                onClick={() => move(i, 1)}
-                type="button"
-              >
-                ↓
-              </button>
-              <button
-                className="sbe-btn danger"
-                onClick={() =>
-                  onChange(
-                    items.filter((_, j) => j !== i),
-                    { kind: "Removido", label: `${name} · ${v.label}` }
-                  )
-                }
-                type="button"
-              >
-                Remover
-              </button>
-            </div>
-            {subs ? (
-              <SubLinkList
-                index={i}
-                item={item}
-                items={items}
-                name={name}
-                onChange={onChange}
-                site={site}
-                subs={subs}
-                value={v}
-                view={get}
+          <div
+            {...row}
+            className={
+              isOpen ? "sbe-box sbe-menu-item open" : "sbe-box sbe-menu-item"
+            }
+            // biome-ignore lint/suspicious/noArrayIndexKey: itens de menu não têm id
+            key={i}
+            // Arrasta pelo cabeçalho; dentro do item aberto (campos, subitens) não.
+            onPointerDown={e => {
+              if ((e.target as HTMLElement).closest(".sbe-menu-body")) return;
+              row.onPointerDown(e);
+            }}
+          >
+            <DragGrip />
+            <button
+              aria-expanded={isOpen}
+              className="sbe-sec-head sbe-menu-head"
+              onClick={() => toggle(i)}
+              type="button"
+            >
+              <span className="sbe-menu-label">
+                {v.label.trim() || "Sem texto"}
+                {kids?.length ? (
+                  <small>
+                    {kids.length} {kids.length === 1 ? "subitem" : "subitens"}
+                  </small>
+                ) : null}
+              </span>
+              <Icon
+                name={isOpen ? "chevron-down" : "chevron-right"}
+                size={14}
               />
+            </button>
+            {isOpen ? (
+              <div className="sbe-menu-body">
+                <FieldInput
+                  field={{ key: "label", kind: "text", label: "Texto" }}
+                  onChange={x =>
+                    onChange(patch({ ...v, label: String(x) }), {
+                      key: `${name}-l-${i}`,
+                      label: `${name} · ${v.label}`,
+                    })
+                  }
+                  value={v.label}
+                />
+                <LinkField
+                  label={v.label}
+                  onChange={url =>
+                    onChange(patch({ ...v, url }), {
+                      key: `${name}-u-${i}`,
+                      label: `${name} · ${v.label}`,
+                    })
+                  }
+                  onCreateCategory={categoryName => {
+                    const withCat = addCategory(site, categoryName);
+                    const cat =
+                      withCat.categories[withCat.categories.length - 1];
+                    if (!cat) return;
+                    onChange(
+                      patch({ ...v, url: `/category/${cat.slug}/` }),
+                      { kind: "Novo", label: `Categoria · ${categoryName}` },
+                      withCat
+                    );
+                  }}
+                  site={site}
+                  value={v.url}
+                />
+                <div className="sbe-list-row">
+                  <button
+                    disabled={i === 0}
+                    onClick={() => reorder(i, i - 1)}
+                    type="button"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    disabled={i === items.length - 1}
+                    onClick={() => reorder(i, i + 1)}
+                    type="button"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    className="sbe-btn danger"
+                    onClick={() => {
+                      onChange(
+                        items.filter((_, j) => j !== i),
+                        { kind: "Removido", label: `${name} · ${v.label}` }
+                      );
+                      reindex(j => (j === i ? null : j > i ? j - 1 : j));
+                    }}
+                    type="button"
+                  >
+                    Remover
+                  </button>
+                </div>
+                {subs ? (
+                  <SubLinkList
+                    index={i}
+                    item={item}
+                    items={items}
+                    name={name}
+                    onChange={onChange}
+                    onReindex={reindex}
+                    site={site}
+                    subs={subs}
+                    value={v}
+                    view={get}
+                  />
+                ) : null}
+              </div>
             ) : null}
           </div>
         );
       })}
       <button
         className="sbe-btn"
-        onClick={() =>
+        onClick={() => {
           onChange([...items, make()], {
             kind: "Novo",
             label: `${name} · novo item`,
-          })
-        }
+          });
+          // O item novo já vem aberto, para escrever o texto e o link.
+          setOpen(prev => new Set(prev).add(items.length));
+        }}
         type="button"
       >
         {addLabel}
@@ -1080,6 +1152,7 @@ function SubLinkList<T>({
   items,
   name,
   onChange,
+  onReindex,
   site,
   subs,
   value,
@@ -1090,12 +1163,32 @@ function SubLinkList<T>({
   items: T[];
   name: string;
   onChange: (next: T[], meta: EditMeta, base?: Site) => void;
+  /** Itens do menu mudaram de posição (subitem virou item, item virou subitem): leva junto quais estão abertos. */
+  onReindex: (map: (i: number) => number | null) => void;
   site: Site;
   subs: SubLinks<T>;
   value: OwnLink;
   view: (item: T) => OwnLink;
 }) {
   const kids = subs.get(item);
+  // Subitens abertos (por posição): também começam fechados.
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const reindex = (map: (k: number) => number | null) =>
+    setOpen(prev => {
+      const next = new Set<number>();
+      for (const k of prev) {
+        const j = map(k);
+        if (j !== null) next.add(j);
+      }
+      return next;
+    });
+  const toggle = (k: number) =>
+    setOpen(prev => {
+      const next = new Set(prev);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
   if (kids === null)
     return (
       <p className="sbe-hint">
@@ -1111,7 +1204,10 @@ function SubLinkList<T>({
     const [moved] = copy.splice(k, 1);
     if (moved !== undefined) copy.splice(k + by, 0, moved);
     onChange(withKids(copy), { label: `${name} · ${value.label} · ordem` });
+    reindex(j => movedIndex(j, k, k + by));
   };
+  const dropKid = (k: number) =>
+    reindex(j => (j === k ? null : j > k ? j - 1 : j));
   return (
     <div className="sbe-subitems">
       {kids.length ? (
@@ -1120,84 +1216,107 @@ function SubLinkList<T>({
       {kids.map((k, ki) => {
         const patch = (next: OwnLink) =>
           withKids(kids.map((x, j) => (j === ki ? next : x)));
+        const isOpen = open.has(ki);
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: subitens não têm id
           <div className="sbe-box sbe-subbox" key={ki}>
-            <FieldInput
-              field={{ key: "label", kind: "text", label: "Texto" }}
-              onChange={x =>
-                onChange(patch({ ...k, label: String(x) }), {
-                  key: `${name}-sl-${index}-${ki}`,
-                  label: `${name} · ${value.label} › ${k.label}`,
-                })
-              }
-              value={k.label}
-            />
-            <LinkField
-              label={k.label}
-              onChange={url =>
-                onChange(patch({ ...k, url }), {
-                  key: `${name}-su-${index}-${ki}`,
-                  label: `${name} · ${value.label} › ${k.label}`,
-                })
-              }
-              site={site}
-              value={k.url}
-            />
-            <div className="sbe-list-row">
-              <button
-                disabled={ki === 0}
-                onClick={() => moveKid(ki, -1)}
-                type="button"
-              >
-                ↑
-              </button>
-              <button
-                disabled={ki === kids.length - 1}
-                onClick={() => moveKid(ki, 1)}
-                type="button"
-              >
-                ↓
-              </button>
-              <button
-                className="sbe-btn"
-                onClick={() => {
-                  const next = withKids(kids.filter((_, j) => j !== ki));
-                  next.splice(index + 1, 0, subs.from(k));
-                  onChange(next, {
-                    label: `${name} · “${k.label}” virou item principal`,
-                  });
-                }}
-                title="Sai do submenu e vira um item do menu, logo depois deste"
-                type="button"
-              >
-                ← Item principal
-              </button>
-              <button
-                className="sbe-btn danger"
-                onClick={() =>
-                  onChange(withKids(kids.filter((_, j) => j !== ki)), {
-                    kind: "Removido",
-                    label: `${name} · ${value.label} › ${k.label}`,
-                  })
-                }
-                type="button"
-              >
-                Remover
-              </button>
-            </div>
+            <button
+              aria-expanded={isOpen}
+              className="sbe-sec-head sbe-menu-head"
+              onClick={() => toggle(ki)}
+              type="button"
+            >
+              <span className="sbe-menu-label">
+                {k.label.trim() || "Sem texto"}
+              </span>
+              <Icon
+                name={isOpen ? "chevron-down" : "chevron-right"}
+                size={14}
+              />
+            </button>
+            {isOpen ? (
+              <>
+                <FieldInput
+                  field={{ key: "label", kind: "text", label: "Texto" }}
+                  onChange={x =>
+                    onChange(patch({ ...k, label: String(x) }), {
+                      key: `${name}-sl-${index}-${ki}`,
+                      label: `${name} · ${value.label} › ${k.label}`,
+                    })
+                  }
+                  value={k.label}
+                />
+                <LinkField
+                  label={k.label}
+                  onChange={url =>
+                    onChange(patch({ ...k, url }), {
+                      key: `${name}-su-${index}-${ki}`,
+                      label: `${name} · ${value.label} › ${k.label}`,
+                    })
+                  }
+                  site={site}
+                  value={k.url}
+                />
+                <div className="sbe-list-row">
+                  <button
+                    disabled={ki === 0}
+                    onClick={() => moveKid(ki, -1)}
+                    type="button"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    disabled={ki === kids.length - 1}
+                    onClick={() => moveKid(ki, 1)}
+                    type="button"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    className="sbe-btn"
+                    onClick={() => {
+                      const next = withKids(kids.filter((_, j) => j !== ki));
+                      next.splice(index + 1, 0, subs.from(k));
+                      onChange(next, {
+                        label: `${name} · “${k.label}” virou item principal`,
+                      });
+                      dropKid(ki);
+                      onReindex(j => (j > index ? j + 1 : j));
+                    }}
+                    title="Sai do submenu e vira um item do menu, logo depois deste"
+                    type="button"
+                  >
+                    ← Item principal
+                  </button>
+                  <button
+                    className="sbe-btn danger"
+                    onClick={() => {
+                      onChange(withKids(kids.filter((_, j) => j !== ki)), {
+                        kind: "Removido",
+                        label: `${name} · ${value.label} › ${k.label}`,
+                      });
+                      dropKid(ki);
+                    }}
+                    type="button"
+                  >
+                    Remover
+                  </button>
+                </div>
+              </>
+            ) : null}
           </div>
         );
       })}
       <div className="sbe-list-row">
         <button
           className="sbe-btn"
-          onClick={() =>
+          onClick={() => {
             onChange(withKids([...kids, { label: "Novo subitem", url: "/" }]), {
               kind: "Novo",
               label: `${name} · ${value.label} › novo subitem`,
-            })
-          }
+            });
+            setOpen(prev => new Set(prev).add(kids.length));
+          }}
           title={`Abre um submenu em “${value.label}” no cabeçalho`}
           type="button"
         >
@@ -1215,6 +1334,7 @@ function SubLinkList<T>({
               onChange(next, {
                 label: `${name} · “${value.label}” virou subitem de “${view(prev).label}”`,
               });
+              onReindex(j => (j === index ? null : j > index ? j - 1 : j));
             }}
             title={`Vai para dentro do submenu de “${view(prev).label}” (o item de cima)`}
             type="button"

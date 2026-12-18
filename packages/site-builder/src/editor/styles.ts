@@ -379,6 +379,13 @@ export const editorCss = `
 .sbe-subitems-h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.6}
 .sbe-subbox{padding:8px;background:#fafafa}
 .sbe-subitems .sbe-list-row{flex-wrap:wrap}
+.sbe-menu-item{position:relative;padding-left:18px}
+.sbe-menu-item>.sbe-drag-grip{top:12px;left:3px;height:18px;transform:none;opacity:.55}
+.sbe-menu-item:not([data-dragging]){cursor:grab}
+.sbe-menu-item .sbe-menu-body{display:flex;flex-direction:column;gap:8px;cursor:auto}
+.sbe-menu-head{min-height:18px;cursor:pointer}
+.sbe-menu-label{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe-menu-label small{font-size:11px;font-weight:400;color:var(--mute)}
 .sbe-menu-place+.sbe-menu-place{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
 .sbe-h{font-size:11px;font-weight:500;color:var(--mute);letter-spacing:.06em;text-transform:uppercase;margin:0}
 .sbe-hint{color:var(--mute);font-size:12px;margin:0;line-height:1.5}
