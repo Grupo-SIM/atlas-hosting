@@ -3,8 +3,7 @@ import {
   listTemplates,
   listWordpressTemplates,
   peekTemplate,
-  SiteRenderer,
-  thumbnailSite,
+  thumbnailHash,
   wordpressSourceId,
 } from "@repo/site-builder";
 import { LayoutTemplate } from "lucide-react";
@@ -20,13 +19,14 @@ import { canUseAiBuilder } from "@/lib/site-builder/ai/gate";
 import { isSubaccount } from "@/lib/site-builder/members";
 import { templateThumb } from "@/lib/site-builder/template-thumbs";
 import {
+  getHiddenTemplateIds,
   getTemplateDraftInfo,
-  getTemplateDrafts,
   getTemplateOverrides,
 } from "@/lib/site-builder/templates";
+import { getPremiumTemplateIds } from "@/lib/template-exclusivity/categories";
 import { getTemplateExclusivityMap } from "@/lib/template-exclusivity/status";
 import { Frame } from "../components/Frame";
-import { StaticThumb } from "../components/StaticThumb";
+import { LiveThumb } from "./components/LiveThumb";
 import TemplateGallery, {
   type GalleryTemplate,
 } from "./components/TemplateGallery";
@@ -44,15 +44,18 @@ export default async function NewSitePage() {
   const devAvailable =
     isTemplateMaster(user) ||
     (await hasAreaAccess(user, "admin_templates", "edit"));
-  const [exclusivity, overrides, drafts, draftInfo] = await Promise.all([
-    getTemplateExclusivityMap(user.id),
-    getTemplateOverrides(),
-    // Rascunhos do modo Dev só importam para quem edita templates.
-    devAvailable ? getTemplateDrafts() : Promise.resolve({}),
-    devAvailable
-      ? getTemplateDraftInfo()
-      : Promise.resolve<Awaited<ReturnType<typeof getTemplateDraftInfo>>>({}),
-  ]);
+  const [exclusivity, overrides, draftInfo, premium, hidden] =
+    await Promise.all([
+      getTemplateExclusivityMap(user.id),
+      getTemplateOverrides(),
+      // Rascunhos do modo Dev só importam para quem edita templates: quais existem, quando e por quem (sem ler o
+      // conteúdo deles, que tem até alguns MB cada).
+      devAvailable
+        ? getTemplateDraftInfo()
+        : Promise.resolve<Awaited<ReturnType<typeof getTemplateDraftInfo>>>({}),
+      getPremiumTemplateIds(),
+      getHiddenTemplateIds(),
+    ]);
 
   // Templates do WordPress (cópias para sites importados): só o admin master. No modo Dev são o lado "WordPress".
   const wordpress = await canUseWordpressTemplates(user);
@@ -79,16 +82,20 @@ export default async function NewSitePage() {
     return [
       {
         exclusivity: exclusivity[meta.id],
+        // Template do WordPress excluído da lista (só visual): vai para "Excluídos".
+        hidden: (wordpress && hidden.has(meta.id)) || undefined,
         id: meta.id,
         master: devAvailable
           ? {
-              draft: meta.id in drafts,
-              draftAt: draftInfo[meta.id]?.at,
+              draft: meta.id in draftInfo,
+              draftAt: draftInfo[meta.id]?.at ?? undefined,
               draftBy: draftInfo[meta.id]?.by ?? undefined,
               edited: meta.id in overrides,
             }
           : undefined,
         name: meta.name,
+        // Premium vale só para quem não tem exclusividade ligada (Exclusivo tem o selo dele).
+        premium: premium.has(meta.id) || undefined,
         previewBackground: site.theme.bg ?? "#030712",
         tags: wordpress ? meta.tags.filter(t => t !== "WordPress") : meta.tags,
         thumb: image ? (
@@ -97,14 +104,12 @@ export default async function NewSitePage() {
             thumb={image}
           />
         ) : (
-          <StaticThumb>
-            <SiteRenderer
-              path="/"
-              site={thumbnailSite(site)}
-              skipFxRuntime
-              thumbnail
-            />
-          </StaticThumb>
+          // Template editado (ou imagem velha): a miniatura vem à parte, só quando o cartão aparece.
+          <LiveThumb
+            name={meta.name}
+            templateId={meta.id}
+            version={thumbnailHash(site)}
+          />
         ),
         wordpress,
       },

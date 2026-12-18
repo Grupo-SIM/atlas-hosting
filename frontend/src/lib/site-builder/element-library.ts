@@ -15,21 +15,43 @@ export function elementsPrefix(ownerId: string): string {
   return `${ELEMENTS_ROOT}${ownerId.toLowerCase()}/`;
 }
 
+/**
+ * Elementos padrão: os que o admin master salva "Para todos". Ficam numa pasta só (fora das contas) e aparecem no
+ * painel Elementos de todo mundo, na categoria que ele escolheu. Só o master grava, edita e exclui ali.
+ */
+export const GLOBAL_ELEMENTS_ROOT = "site-builder/elements-global/";
+
+const fileName = (name: string, now: number, id: string) => {
+  const tag =
+    id
+      .replace(/[^a-z0-9]/gi, "")
+      .slice(0, 12)
+      .toLowerCase() || "x";
+  return `${now}-${tag}-${slugName(name)}.json`;
+};
+
 export function elementKey(
   ownerId: string,
   name: string,
   now: number,
   id: string
 ): string {
-  const tag =
-    id
-      .replace(/[^a-z0-9]/gi, "")
-      .slice(0, 12)
-      .toLowerCase() || "x";
-  return `${elementsPrefix(ownerId)}${now}-${tag}-${slugName(name)}.json`;
+  return `${elementsPrefix(ownerId)}${fileName(name, now, id)}`;
+}
+
+export function globalElementKey(name: string, now: number, id: string) {
+  return `${GLOBAL_ELEMENTS_ROOT}${fileName(name, now, id)}`;
 }
 
 const KEY = /^(\d{10,16})-([a-z0-9]{1,12})-([a-z0-9-]{1,60})\.json$/;
+
+/** A chave é de um elemento padrão (da pasta de todos)? */
+export function isGlobalElementKey(key: string): boolean {
+  return (
+    key.startsWith(GLOBAL_ELEMENTS_ROOT) &&
+    KEY.test(key.slice(GLOBAL_ELEMENTS_ROOT.length))
+  );
+}
 
 /** A chave é de um elemento da pasta desta conta (e só dela)? */
 export function ownsElementKey(ownerId: string, key: string): boolean {

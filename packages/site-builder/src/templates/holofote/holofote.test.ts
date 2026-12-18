@@ -277,4 +277,66 @@ describe("template holofote", () => {
     },
     EXPORT_TIMEOUT
   );
+
+  test("rodapé: colunas de categoria acompanham as categorias do site, inclusive em rodapés antigos", async () => {
+    const cats = ["Futebol", "Tênis", "Basquete", "Voley", "Hockey"].map(
+      name => ({
+        id: `c-${name}`,
+        name,
+        slug: name.toLowerCase(),
+      })
+    );
+    // Rodapé gravado antes do campo "Conteúdo": links fixos para /category/… viram automáticos.
+    const footer = site.footer.map(b =>
+      b.type === "hfFooter"
+        ? {
+            ...b,
+            props: {
+              ...b.props,
+              columns: (
+                b.props.columns as { links: string; title: string }[]
+              ).map(({ links, title }) => ({ links, title })),
+            },
+          }
+        : b
+    );
+    const out = await html({ ...site, categories: cats, footer }, "/");
+    const foot = out.slice(out.indexOf('class="hf-foot"'));
+    for (const c of cats) expect(foot).toContain(`/category/${c.slug}/`);
+    expect(foot).not.toContain("/category/filmes/");
+    expect(foot).not.toContain("/category/famosos/");
+    expect(foot).toContain("/contato/");
+    // Duas colunas de categoria dividem a lista: 3 + 2.
+    const first = foot.slice(
+      foot.indexOf(">Categorias<"),
+      foot.indexOf(">Outras Categorias<")
+    );
+    expect(first).toContain("/category/basquete/");
+    expect(first).not.toContain("/category/voley/");
+
+    const manual = site.footer.map(b =>
+      b.type === "hfFooter"
+        ? {
+            ...b,
+            props: {
+              ...b.props,
+              columns: [
+                {
+                  links: "Filmes | /category/filmes/",
+                  source: "links",
+                  title: "Fixos",
+                },
+              ],
+            },
+          }
+        : b
+    );
+    const fixed = await html(
+      { ...site, categories: cats, footer: manual },
+      "/"
+    );
+    expect(fixed.slice(fixed.indexOf('class="hf-foot"'))).toContain(
+      "/category/filmes/"
+    );
+  });
 });

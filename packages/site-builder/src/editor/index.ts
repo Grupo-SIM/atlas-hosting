@@ -24,6 +24,8 @@ export type {
   AiStatus,
   EditorControl,
   ElementLibrary,
+  ElementOverview,
+  ElementScope,
   MediaItem,
   MediaLibrary,
   PresenceActivity,

@@ -307,10 +307,11 @@ describe("template seguidores-em-alta", () => {
     expect(page).not.toMatch(/aria-current="page" href="\/blogs\/"/);
   });
 
-  test("no editor a Lottie é um quadro e nada fica escondido", async () => {
+  test("no editor a Lottie vem como no site (o editor a mostra parada num quadro) e nada fica escondido", async () => {
     const page = await html(site, "/", "edit");
-    expect(page).not.toContain("data-sb-lottie");
-    expect(page).toContain("sb-lottie-ph");
+    // Mesmo HTML do site: o SVG da animação entra como 1º filho nos dois, então os caminhos dos estilos batem.
+    expect((page.match(/data-sb-lottie="/g) ?? []).length).toBe(2);
+    expect(page).not.toContain('class="sb-lottie-ph"');
     expect(page).not.toContain('data-sg-hide=""');
   });
 

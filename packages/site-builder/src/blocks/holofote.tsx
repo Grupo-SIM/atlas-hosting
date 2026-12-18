@@ -29,7 +29,7 @@ import {
   styleVars,
   YES_NO,
 } from "./holofote-lib.js";
-import type { BlockDefinition } from "./types.js";
+import type { BlockDefinition, RenderContext } from "./types.js";
 
 /** Blocos do tema Holofote: cabeçalho/menu/menu lateral, destaques, grade de notícias, lista, rodapé e contêineres. */
 
@@ -515,7 +515,38 @@ const hfStack = defineBlock(z.object({ gap: int(0, 80, 0) }), {
 
 /* ───────────────────────── rodapé + modal de compartilhar ───────────────────────── */
 
-const column = z.object({ links: str(), title: str() });
+const column = z.object({
+  links: str(),
+  /** "categories" lista as categorias do site; sem valor, vale se todos os links forem `/category/…` (rodapés antigos). */
+  source: z.enum(["categories", "links"]).optional(),
+  title: str(),
+});
+
+const CATEGORY_LINK = /^\/category\/[^/]+\/?$/;
+
+/** Colunas "Categorias" acompanham `site.categories`; várias delas dividem a lista em ordem. */
+function footColumns(columns: z.infer<typeof column>[], ctx: RenderContext) {
+  const auto = columns.map(c => {
+    if (c.source) return c.source === "categories";
+    const links = parseLinks(c.links);
+    return links.length > 0 && links.every(l => CATEGORY_LINK.test(l.url));
+  });
+  const total = auto.filter(Boolean).length;
+  const cats = ctx.site.categories.map(c => ({
+    label: c.name,
+    url: categoryPath(c),
+  }));
+  const per = Math.ceil(cats.length / Math.max(total, 1));
+  let seen = 0;
+  return columns
+    .map((c, i) => {
+      if (!auto[i]) return { links: parseLinks(c.links), title: c.title };
+      const start = seen * per;
+      seen += 1;
+      return { links: cats.slice(start, start + per), title: c.title };
+    })
+    .filter((c, i) => !auto[i] || c.links.length > 0);
+}
 
 const NET_ICONS = {
   mail: (
@@ -559,6 +590,15 @@ const hfFooter = defineBlock(
       {
         itemFields: [
           { key: "title", kind: "text", label: "Título da coluna" },
+          {
+            key: "source",
+            kind: "select",
+            label: "Conteúdo",
+            options: [
+              { label: "Categorias do site (automático)", value: "categories" },
+              { label: "Links escritos abaixo", value: "links" },
+            ],
+          },
           {
             key: "links",
             kind: "textarea",
@@ -608,11 +648,11 @@ const hfFooter = defineBlock(
       <footer className="hf-foot" data-hf="footer">
         <div className="hf-foot-top">
           <div className="hf-in hf-foot-cols">
-            {p.columns.map(c => (
+            {footColumns(p.columns, ctx).map(c => (
               <div className="hf-foot-col" key={c.title}>
                 <h4>{c.title}</h4>
                 <ul>
-                  {parseLinks(c.links).map(l => (
+                  {c.links.map(l => (
                     <li key={l.label + l.url}>
                       <a href={href(ctx, l.url)}>{l.label}</a>
                     </li>

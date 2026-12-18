@@ -267,8 +267,12 @@ export interface SavedElementItem {
   at: string;
   block: unknown;
   category?: string;
+  /** Em "Excluídos" desde quando (ISO); só o admin master os recebe. */
+  deletedAt?: string;
   key: string;
   name: string;
+  /** `global`: elemento padrão, que o admin master salvou para todos. */
+  scope?: "global" | "mine";
 }
 
 const elementsUrl = (siteId?: string) =>
@@ -301,29 +305,66 @@ async function elementsCall<T extends { ok: boolean }>(
   return out as T;
 }
 
-/** Meus elementos (do dono do site, se `siteId`). Lança `Error` com a mensagem para a pessoa. */
-export const listElements = async (siteId?: string) =>
-  (await elementsCall<{ items: SavedElementItem[]; ok: true }>("GET", siteId))
-    .items;
+/**
+ * Meus elementos (do dono do site, se `siteId`) e os elementos padrão. Para o admin master, `master: true` e os da
+ * lixeira em `trash`. Lança `Error` com a mensagem para a pessoa.
+ */
+export const listElements = async (siteId?: string) => {
+  const out = await elementsCall<{
+    items: SavedElementItem[];
+    master?: boolean;
+    ok: true;
+    trash?: SavedElementItem[];
+  }>("GET", siteId);
+  return {
+    items: out.items,
+    master: out.master === true,
+    trash: out.trash ?? [],
+  };
+};
 
+/** Grava; `scope: "global"` (só o admin master) salva para todos, como elemento padrão. */
 export const saveElement = async (
   name: string,
   block: unknown,
   siteId?: string,
-  category?: string
+  category?: string,
+  scope?: "global" | "mine"
 ) =>
   (
     await elementsCall<{ item: SavedElementItem; ok: true }>("POST", siteId, {
       block,
       category,
       name,
+      scope,
       site: siteId,
     })
   ).item;
 
-export const deleteElement = async (key: string, siteId?: string) => {
-  await elementsCall<{ ok: true }>("DELETE", siteId, { key, site: siteId });
+/**
+ * Exclui. Do admin master vai para "Excluídos"; com `permanent` (um que já está lá), apaga de vez.
+ */
+export const deleteElement = async (
+  key: string,
+  siteId?: string,
+  permanent?: boolean
+) => {
+  await elementsCall<{ ok: true }>("DELETE", siteId, {
+    key,
+    permanent: permanent === true ? true : undefined,
+    site: siteId,
+  });
 };
+
+/** Tira de "Excluídos" (só o admin master). */
+export const restoreElement = async (key: string, siteId?: string) =>
+  (
+    await elementsCall<{ item: SavedElementItem; ok: true }>("PATCH", siteId, {
+      key,
+      restore: true,
+      site: siteId,
+    })
+  ).item;
 
 /** Troca o nome e, com `category` (`""` = "Meus elementos"), a categoria do elemento salvo. */
 export const renameElement = async (

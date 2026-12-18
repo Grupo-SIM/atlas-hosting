@@ -9,6 +9,7 @@ import {
   Lock,
   Search,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
@@ -33,6 +34,8 @@ import UseTemplateButton from "./UseTemplateButton";
 export interface GalleryTemplate {
   /** Estado da exclusividade para quem está vendo (ausente = template livre). */
   exclusivity?: ExclusivityView;
+  /** Template do WordPress excluído da lista (só visual): aparece só em "Excluídos". */
+  hidden?: boolean;
   /**
    * Modo Dev: o template já foi editado à mão (mostra o selo e "Descartar edições") e, com rascunho, quando e por quem
    * ele foi salvo por último (ms e nome); ausente = quem vê não edita templates.
@@ -45,6 +48,8 @@ export interface GalleryTemplate {
   };
   id: string;
   name: string;
+  /** Categoria Premium (selo roxo; grátis por enquanto). Definida pelo admin master em Admin → Exclusividade. */
+  premium?: boolean;
   previewBackground: string;
   tags: string[];
   /** Template do WordPress (cópia para sites importados): só o admin master recebe. */
@@ -53,7 +58,7 @@ export interface GalleryTemplate {
   thumb: ReactNode;
 }
 
-type ExclusivityFilter = "all" | "available" | "mine";
+type ExclusivityFilter = "all" | "available" | "mine" | "premium";
 
 const chip = (active: boolean) =>
   `flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13px] ${
@@ -62,13 +67,20 @@ const chip = (active: boolean) =>
       : "border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] text-[color:var(--sbx-ink)]"
   }`;
 
-/** Contorno do card conforme a exclusividade. */
-function cardFrame(state?: ExclusivityView): string {
+/** Premium só aparece quando o template não está com a exclusividade ligada (Exclusivo tem o selo dele). */
+const isPremium = (t: GalleryTemplate) =>
+  Boolean(t.premium) && (!t.exclusivity || t.exclusivity.kind === "public");
+
+/** Contorno do card conforme a categoria: Exclusivo dourado, Premium roxo. */
+function cardFrame(state?: ExclusivityView, premium?: boolean): string {
   if (state?.kind === "available") {
-    return "border-[color:var(--sbx-ink)] shadow-[0_6px_20px_rgba(30,28,24,0.10)]";
+    return "border-[#d4a017] shadow-[0_6px_20px_rgba(212,160,23,0.18)]";
   }
   if (state?.kind === "owned_by_me") {
-    return "border-[#b9d63a] shadow-[0_0_0_3px_rgba(214,243,74,0.35)]";
+    return "border-[#d4a017] shadow-[0_0_0_3px_rgba(247,215,116,0.45)]";
+  }
+  if (premium) {
+    return "border-[#7c3aed] shadow-[0_6px_20px_rgba(124,58,237,0.16)]";
   }
   return "border-[color:var(--sbx-line-b)] hover:border-[color:var(--sbx-line-x)] hover:shadow-[0_4px_18px_rgba(30,28,24,0.06)]";
 }
@@ -108,6 +120,7 @@ export default function TemplateGallery({
     setTag(null);
     setSub(null);
     setExclusivity("all");
+    setTrash(false);
     try {
       localStorage.setItem(DEV_SIDE_KEY, side);
     } catch {
@@ -132,15 +145,28 @@ export default function TemplateGallery({
   const hasWordpress = allTemplates.some(t => t.wordpress);
   // Modo Dev ligado: a chave de dois lados (Clientes | WordPress) escolhe o grupo; desligado, as abas de sempre.
   const showWp = hasWordpress && (devOn ? devSide === "wp" : wp);
+  // Templates do WordPress excluídos da lista ficam só em "Excluídos" (nada é apagado).
+  const [trash, setTrash] = useState(false);
+  const hiddenCount = allTemplates.filter(t => t.wordpress && t.hidden).length;
+  const showTrash = showWp && trash && hiddenCount > 0;
   const templates = useMemo(
-    () => allTemplates.filter(t => Boolean(t.wordpress) === showWp),
-    [allTemplates, showWp]
+    () =>
+      allTemplates.filter(
+        t =>
+          Boolean(t.wordpress) === showWp &&
+          (!showWp || Boolean(t.hidden) === showTrash)
+      ),
+    [allTemplates, showWp, showTrash]
   );
+  const wordpressCount = allTemplates.filter(
+    t => t.wordpress && !t.hidden
+  ).length;
   const changeGroup = (value: boolean) => {
     setWp(value);
     setTag(null);
     setSub(null);
     setExclusivity("all");
+    setTrash(false);
   };
 
   const availableCount = templates.filter(
@@ -149,13 +175,15 @@ export default function TemplateGallery({
   const mineCount = templates.filter(
     t => t.exclusivity?.kind === "owned_by_me"
   ).length;
+  const premiumCount = templates.filter(isPremium).length;
 
   const q = search.trim().toLowerCase();
   const matches = filterByTags(templates, tag, sub).filter(
     t =>
       (exclusivity === "all" ||
         (exclusivity === "available" && t.exclusivity?.kind === "available") ||
-        (exclusivity === "mine" && t.exclusivity?.kind === "owned_by_me")) &&
+        (exclusivity === "mine" && t.exclusivity?.kind === "owned_by_me") ||
+        (exclusivity === "premium" && isPremium(t))) &&
       (!q || `${t.name} ${t.tags.join(" ")}`.toLowerCase().includes(q))
   );
 
@@ -201,7 +229,7 @@ export default function TemplateGallery({
             <DevSideSwitch
               onChange={changeDevSide}
               side={devSide}
-              wordpressCount={allTemplates.filter(t => t.wordpress).length}
+              wordpressCount={wordpressCount}
             />
           ) : null}
           {devOn ? (
@@ -278,9 +306,7 @@ export default function TemplateGallery({
             type="button"
           >
             Importados do WordPress
-            <span className="text-[11px] opacity-60">
-              {allTemplates.filter(t => t.wordpress).length}
-            </span>
+            <span className="text-[11px] opacity-60">{wordpressCount}</span>
           </button>
           {wp ? (
             <span className="text-[color:var(--sbx-mute)] text-xs">
@@ -311,7 +337,22 @@ export default function TemplateGallery({
             tag={tag}
             templates={templates}
           />
-          {(availableCount > 0 || mineCount > 0) && (
+          {showWp && hiddenCount > 0 ? (
+            <button
+              className={chip(showTrash)}
+              onClick={() => {
+                setTrash(value => !value);
+                setTag(null);
+                setSub(null);
+              }}
+              type="button"
+            >
+              <Trash2 className="size-[13px]" />
+              Excluídos
+              <span className="text-[11px] opacity-60">{hiddenCount}</span>
+            </button>
+          ) : null}
+          {(availableCount > 0 || mineCount > 0 || premiumCount > 0) && (
             <span className="mx-1 my-2 w-px self-stretch bg-[color:var(--sbx-line)]" />
           )}
           {availableCount > 0 && (
@@ -334,6 +375,17 @@ export default function TemplateGallery({
               <Crown className="size-[13px]" />
               Meus exclusivos
               <span className="text-[11px] opacity-60">{mineCount}</span>
+            </button>
+          )}
+          {premiumCount > 0 && (
+            <button
+              className={chip(exclusivity === "premium")}
+              onClick={() => toggleExclusivity("premium")}
+              type="button"
+            >
+              <Sparkles className="size-[13px]" />
+              Premium
+              <span className="text-[11px] opacity-60">{premiumCount}</span>
             </button>
           )}
         </div>
@@ -437,7 +489,7 @@ function TemplateCard({
 
   return (
     <div
-      className={`flex flex-col overflow-hidden rounded-[14px] border bg-[color:var(--sbx-card)] [contain-intrinsic-size:auto_470px] [content-visibility:auto] ${cardFrame(state)}`}
+      className={`flex flex-col overflow-hidden rounded-[14px] border bg-[color:var(--sbx-card)] [contain-intrinsic-size:auto_470px] [content-visibility:auto] ${cardFrame(state, isPremium(t))}`}
     >
       {/* O site da miniatura tem links: o link fica por cima, nunca em volta. */}
       <div
@@ -483,7 +535,7 @@ function TemplateCard({
           </div>
         ) : (
           <>
-            <ExclusivityBadge state={state} />
+            <ExclusivityBadge premium={isPremium(t)} state={state} />
             {editing ? (
               <Link
                 aria-label={`Editar o template ${t.name} (modo Dev)`}
@@ -561,8 +613,10 @@ function TemplateCard({
           {dev && t.master ? (
             <MasterTemplateControls
               edited={t.master.edited}
+              hidden={Boolean(t.hidden)}
               templateId={t.id}
               templateName={t.name}
+              wordpress={Boolean(t.wordpress)}
             />
           ) : null}
         </div>
@@ -590,12 +644,12 @@ function StatusStrip({
       <div
         className={`${row} border-[color:var(--sbx-ink)] bg-[color:var(--sbx-ink)] text-[color:var(--sbx-on-ink)]`}
       >
-        <Crown className="size-[13px] shrink-0" />
+        <Crown className="size-[13px] shrink-0 text-[#f7d774]" />
         <span className="min-w-0 flex-1 leading-[1.35]">
           Exclusividade por {formatBrl(state.annualPriceBrl)}/ano
         </span>
         <BuyExclusivityButton
-          className={`${cta} bg-[#d6f34a] text-[#1d1c1a]`}
+          className={`${cta} bg-[linear-gradient(135deg,#f7d774,#d4a017)] text-[#3a2a00]`}
           templateId={template.id}
         >
           Garantir
@@ -607,9 +661,9 @@ function StatusStrip({
   if (state?.kind === "owned_by_me") {
     return (
       <div
-        className={`${row} border-[color:var(--sbx-lime-line)] bg-[color:var(--sbx-lime-bg)] text-[color:var(--sbx-ink)]`}
+        className={`${row} border-[#d4a017]/40 bg-[#d4a017]/10 text-[color:var(--sbx-ink)]`}
       >
-        <Crown className="size-[13px] shrink-0" />
+        <Crown className="size-[13px] shrink-0 text-[#b8860b]" />
         <span className="min-w-0 flex-1 leading-[1.35]">
           Só você pode usar
           {state.expiresAt

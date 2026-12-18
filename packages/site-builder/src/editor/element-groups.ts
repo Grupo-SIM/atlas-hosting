@@ -22,6 +22,9 @@ export const ELEMENT_GROUPS: { id: BlockGroup; label: string }[] = [
 /** Nome da categoria padrão de um elemento salvo (sem categoria). */
 export const MINE_LABEL = "Meus elementos";
 
+/** Onde ficam os elementos padrão (salvos pelo admin master para todos) que não têm categoria. */
+export const STANDARD_LABEL = "Elementos padrão";
+
 /** Tamanho máximo do nome de uma categoria criada pela pessoa. */
 export const CATEGORY_MAX = 40;
 
@@ -61,8 +64,12 @@ export const isPresetCategory = (category: string | undefined) =>
   Boolean(category && presetById(category));
 
 /** Nome para mostrar (o da pronta, o criado pela pessoa ou "Meus elementos"). */
-export const categoryLabel = (category: string | undefined) =>
-  !category ? MINE_LABEL : (presetById(category)?.label ?? category);
+export const categoryLabel = (category: string | undefined, global = false) =>
+  !category
+    ? global
+      ? STANDARD_LABEL
+      : MINE_LABEL
+    : (presetById(category)?.label ?? category);
 
 /** Categorias criadas pela pessoa (as dos elementos salvos que não são prontas), em ordem alfabética. */
 export function customCategories(elements: SavedElement[]): string[] {

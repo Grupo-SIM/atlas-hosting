@@ -48,6 +48,9 @@ export const editorCss = `
 .sbe .sbl-mine .sbl-del{position:absolute;top:4px;right:4px;display:none;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:#fff;color:var(--ink);box-shadow:0 1px 3px #0003}
 .sbl-mine:hover .sbl-del,.sbe .sbl-mine .sbl-del:focus-visible{display:flex}
 .sbe .sbl-mine .sbl-ren{right:28px}
+.sbe .sbl-mine .sbl-std{position:absolute;top:4px;left:4px;display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#fff;color:#6d28d9;box-shadow:0 1px 3px #0003;pointer-events:none}
+.sbl-trashed>button:first-child{cursor:default;opacity:.6}
+.sbe .sbl-trashed .sbl-del{display:flex}
 .sbl-empty{margin:0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;color:var(--mute);font-size:12px;line-height:1.45}
 .sbl-badge{padding:3px 10px;border-radius:999px;background:#e11d48;color:#fff;font-size:11px;font-weight:700}
 .sbl-polaroid{display:flex;padding:5px 5px 11px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);transform:rotate(-4deg)}
@@ -347,6 +350,9 @@ export const editorCss = `
 .sbe-guide{display:none;position:fixed;z-index:6;pointer-events:none;background:#2f7bff}
 .sbe-guide.v{width:1px}
 .sbe-guide.h{height:1px}
+/* Divisa entre seções ao arrastar a seção: linha enquanto espera; parado, o espaço abre e vira a caixa tracejada. */
+.sbe-slot{display:none;position:fixed;z-index:6;pointer-events:none;border-radius:3px;background:#2f7bff;transition:top .24s cubic-bezier(.2,.8,.2,1),height .24s cubic-bezier(.2,.8,.2,1)}
+.sbe-slot.on{border:2px dashed #2f7bff;border-radius:12px;background:rgba(47,123,255,.08)}
 .sbe-bounds{display:none;pointer-events:none}
 .sbe-bounds i{position:fixed;z-index:6;width:0;border-left:1px dashed #ff3d8b99;pointer-events:none}
 .sbe,.sbe :not(.sbe-frame *){scrollbar-width:thin;scrollbar-color:#1d1c1a26 transparent}
@@ -378,12 +384,24 @@ export const editorCss = `
 .sbe-subitems{display:flex;flex-direction:column;gap:8px;margin-left:6px;padding-left:12px;border-left:2px solid var(--line)}
 .sbe-subitems-h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.6}
 .sbe-subbox{padding:8px;background:#fafafa}
+.sbe-frame [data-sb-lottie]{position:relative}
+.sbe-frame [data-sb-lottie]>svg{pointer-events:none}
+.sbe-frame .sb-lottie[data-sb-lottie]:not([data-lot-still])::before{content:"Animação Lottie";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;min-height:80px;border:2px dashed currentColor;border-radius:12px;opacity:.45;font:600 13px/1.2 system-ui,-apple-system,sans-serif}
+.sbe-menu-box{position:relative}
+.sbe-menu-grip{position:absolute;top:6px;right:6px;z-index:2;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:var(--soft);cursor:grab;touch-action:none;user-select:none}
+.sbe-menu-grip:hover{background:var(--chip);color:var(--ink)}
+.sbe-menu-box[data-drag-self]{opacity:.45}
+.sbe-menu-box[data-drop=before]::before,.sbe-menu-box[data-drop=after]::after{content:"";position:absolute;left:-2px;right:-2px;z-index:3;height:3px;border-radius:2px;background:var(--violet);pointer-events:none}
+.sbe-menu-box[data-drop=before]::before{top:-6px}
+.sbe-menu-box[data-drop=after]::after{bottom:-6px}
+.sbe-menu-box[data-drop=inside]{outline:2px dashed var(--violet);outline-offset:2px;background:var(--violet-bg)}
+.sbe-menu-ghost{position:fixed;z-index:100;display:flex;flex-direction:column;gap:2px;max-width:240px;padding:6px 10px;border-radius:8px;background:var(--ink);color:#fff;font:500 12px/16px system-ui,-apple-system,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none}
+.sbe-menu-ghost b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sbe-menu-ghost span{opacity:.8}
 .sbe-subitems .sbe-list-row{flex-wrap:wrap}
-.sbe-menu-item{position:relative;padding-left:18px}
-.sbe-menu-item>.sbe-drag-grip{top:12px;left:3px;height:18px;transform:none;opacity:.55}
-.sbe-menu-item:not([data-dragging]){cursor:grab}
-.sbe-menu-item .sbe-menu-body{display:flex;flex-direction:column;gap:8px;cursor:auto}
-.sbe-menu-head{min-height:18px;cursor:pointer}
+/* Item do menu recolhido: o cabeçalho (texto e "N subitens") abre e fecha; o puxador fica no canto de cima à direita. */
+.sbe-menu-item .sbe-menu-body{display:flex;flex-direction:column;gap:8px}
+.sbe-menu-head{min-height:18px;padding-right:30px;cursor:pointer}
 .sbe-menu-label{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbe-menu-label small{font-size:11px;font-weight:400;color:var(--mute)}
 .sbe-menu-place+.sbe-menu-place{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}

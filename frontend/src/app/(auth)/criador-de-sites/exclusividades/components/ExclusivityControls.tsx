@@ -1,7 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
-import { Crown, Loader, Lock } from "lucide-react";
+import { Crown, Loader, Lock, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -32,28 +32,42 @@ import { buyExclusivity, sendProposal } from "../actions";
 export type ExclusivityView = TemplateExclusivityState;
 
 /** Selo curto que fica sobre a miniatura do template. */
-export function ExclusivityBadge({ state }: { state?: ExclusivityView }) {
-  if (!state || state.kind === "public") return null;
+/** Selo da categoria no card: Exclusivo em dourado, Premium em roxo (sem exclusividade ligada). */
+export function ExclusivityBadge({
+  premium,
+  state,
+}: {
+  premium?: boolean;
+  state?: ExclusivityView;
+}) {
   const base =
     "absolute top-2.5 left-2.5 z-10 flex items-center gap-[5px] rounded-full py-[5px] pr-2.5 pl-2 font-medium text-[11px] shadow-[0_1px_3px_rgba(0,0,0,0.12)]";
+  if (!state || state.kind === "public") {
+    if (!premium) return null;
+    return (
+      <span className={`${base} bg-[#7c3aed] text-white`}>
+        <Sparkles className="size-3" /> Premium
+      </span>
+    );
+  }
   if (state.kind === "available") {
     return (
-      <span className={`${base} bg-[#1d1c1a] text-[#d6f34a]`}>
+      <span className={`${base} bg-[#1d1c1a] text-[#f7d774]`}>
         <Crown className="size-3" /> Pode ser só seu
       </span>
     );
   }
   if (state.kind === "owned_by_me") {
     return (
-      <span className={`${base} bg-[#d6f34a] text-[#1d1c1a]`}>
+      <span
+        className={`${base} bg-[linear-gradient(135deg,#f7d774,#d4a017)] text-[#3a2a00]`}
+      >
         <Crown className="size-3" /> Seu exclusivo
       </span>
     );
   }
   return (
-    <span
-      className={`${base} bg-[color:var(--sbx-ink)] text-[color:var(--sbx-on-ink)]`}
-    >
+    <span className={`${base} bg-[#1d1c1a] text-[#f7d774]`}>
       <Lock className="size-3" />
       {state.kind === "reserved" ? "Reservado" : "Exclusivo"}
     </span>

@@ -18,14 +18,26 @@ import {
 import { SOCIAL_DEFAULT_ITEMS, SOCIAL_LOOKS } from "../blocks/social-icons.js";
 import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
 import {
+  categoryLabel,
   customCategories,
   ELEMENT_GROUPS,
   elementsIn,
   MINE_LABEL,
+  STANDARD_LABEL,
 } from "./element-groups.js";
 import { Icon } from "./icons.js";
 import { SaveElementModal } from "./SaveElementModal.js";
-import type { ElementLibrary, SavedElement } from "./types.js";
+import type { ElementLibrary, ElementOverview, SavedElement } from "./types.js";
+
+const isGlobal = (el: SavedElement) => el.scope === "global";
+
+/** Data curta de quando foi para "Excluídos". */
+const deletedOn = (iso?: string) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime())
+    ? d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+    : "";
+};
 
 /**
  * Pronto da categoria "Redes sociais": um elemento só, com Instagram, YouTube, Facebook e X no estilo do rodapé
@@ -526,6 +538,7 @@ export function ElementsPanel({
   library?: ElementLibrary;
   onAdd: (type: string) => void;
   onConfirm?: (req: {
+    again?: { confirmLabel?: string; message: string; title: string };
     confirmLabel: string;
     message: string;
     onConfirm: () => void;
@@ -538,7 +551,10 @@ export function ElementsPanel({
   version?: number;
 }) {
   const [query, setQuery] = useState("");
-  /** Aba aberta: "all", "mine", o id de uma categoria pronta ou `c:<nome>` de uma criada pela pessoa. */
+  /**
+   * Aba aberta: "all", "mine", "std" (elementos padrão sem categoria), "trash" (Excluídos, só do master), o id de uma
+   * categoria pronta ou `c:<nome>` de uma criada.
+   */
   const [group, setGroup] = useState("all");
   /** Props de arrasto de um item do painel até a página. */
   const dragProps = (item: DraggedElement) => ({
@@ -556,18 +572,27 @@ export function ElementsPanel({
     []
   );
   const q = plain(query.trim());
+  /** Os elementos salvos que aparecem: os da conta e os padrão (de todos). */
   const [mine, setMine] = useState<SavedElement[] | null>(null);
   const [mineError, setMineError] = useState("");
   const [renaming, setRenaming] = useState<SavedElement | null>(null);
+  /** Admin master: salva para todos, edita os padrão e tem a lixeira. */
+  const [canShare, setCanShare] = useState(false);
+  const [trash, setTrash] = useState<SavedElement[]>([]);
 
   // `version` muda quando um elemento é salvo: recarrega.
   useEffect(() => {
     if (!library) return;
     let alive = true;
-    library
-      .list()
-      .then(list => {
-        if (alive) setMine(list);
+    const load: Promise<ElementOverview> = library.overview
+      ? library.overview()
+      : library.list().then(items => ({ canShare: false, items, trash: [] }));
+    load
+      .then(o => {
+        if (!alive) return;
+        setMine(o.items);
+        setCanShare(o.canShare);
+        setTrash(o.trash);
       })
       .catch(e => {
         if (!alive) return;
@@ -583,39 +608,158 @@ export function ElementsPanel({
     };
   }, [library, version]);
 
-  /** Categorias criadas pela pessoa (aparecem como abas, depois de "Meus elementos"). */
+  /** Categorias criadas (aparecem como abas, depois de "Meus elementos"): as da pessoa e as dos padrão. */
   const customs = useMemo(() => customCategories(mine ?? []), [mine]);
+  const hasStandard = (mine ?? []).some(m => isGlobal(m) && !m.category);
   // A categoria aberta deixou de existir (o último elemento dela saiu ou mudou de categoria): volta para os seus.
   useEffect(() => {
-    if (mine && group.startsWith("c:") && !customs.includes(group.slice(2)))
+    if (!mine) return;
+    if (
+      (group.startsWith("c:") && !customs.includes(group.slice(2))) ||
+      (group === "std" && !hasStandard) ||
+      (group === "trash" && !canShare)
+    )
       setGroup("mine");
-  }, [customs, group, mine]);
+  }, [canShare, customs, group, hasStandard, mine]);
 
+  const fail = (e: unknown, fallback: string) =>
+    setMineError(e instanceof Error ? e.message : fallback);
   const mineShown = (mine ?? []).filter(m => !q || plain(m.name).includes(q));
+  /** Os da própria conta (a aba "Meus elementos" mostra só estes). */
+  const ownShown = mineShown.filter(m => !isGlobal(m));
   const remove = (el: SavedElement) =>
     onConfirm?.({
+      again: {
+        confirmLabel: "Sim, excluir",
+        message: canShare
+          ? "Ele fica em Excluídos (aba Elementos) até você restaurar ou excluir de vez."
+          : "Depois de excluído não dá para recuperar.",
+        title: `Excluir mesmo “${el.name}”?`,
+      },
       confirmLabel: "Excluir",
-      message: `“${el.name}” sai dos seus elementos. Os sites onde ele já foi usado não mudam.`,
+      message: isGlobal(el)
+        ? `“${el.name}” sai do painel Elementos de todos os usuários. Os sites onde ele já foi usado não mudam.`
+        : `“${el.name}” sai dos seus elementos. Os sites onde ele já foi usado não mudam.`,
       onConfirm: async () => {
         try {
           await library?.remove(el.key);
           setMine(list => (list ?? []).filter(m => m.key !== el.key));
+          if (canShare)
+            setTrash(list => [
+              { ...el, deletedAt: new Date().toISOString() },
+              ...list,
+            ]);
         } catch (e) {
-          setMineError(
-            e instanceof Error ? e.message : "Não foi possível excluir."
-          );
+          fail(e, "Não foi possível excluir.");
         }
       },
-      title: "Excluir elemento?",
+      title: isGlobal(el) ? "Excluir elemento padrão?" : "Excluir elemento?",
+    });
+  const restore = async (el: SavedElement) => {
+    if (!library?.restore) return;
+    try {
+      const back = await library.restore(el.key);
+      setTrash(list => list.filter(m => m.key !== el.key));
+      setMine(list =>
+        [back, ...(list ?? [])].sort((a, b) => b.key.localeCompare(a.key))
+      );
+    } catch (e) {
+      fail(e, "Não foi possível restaurar.");
+    }
+  };
+  const removeForever = (el: SavedElement) =>
+    onConfirm?.({
+      again: {
+        confirmLabel: "Excluir para sempre",
+        message: "Não tem como desfazer nem recuperar depois.",
+        title: `Apagar “${el.name}” de vez?`,
+      },
+      confirmLabel: "Excluir para sempre",
+      message: `“${el.name}” será apagado permanentemente. Os sites onde ele já foi usado não mudam.`,
+      onConfirm: async () => {
+        try {
+          await library?.removeForever?.(el.key);
+          setTrash(list => list.filter(m => m.key !== el.key));
+        } catch (e) {
+          fail(e, "Não foi possível excluir.");
+        }
+      },
+      title: "Excluir para sempre?",
     });
 
-  /** Um elemento salvo pela pessoa: clique/arraste para usar, lápis para nome e categoria, × para excluir. */
-  const mineCard = (el: SavedElement, sub?: string) => (
-    <div className="sbl-mine" key={el.key}>
+  /**
+   * Um elemento salvo: clique/arraste para usar, lápis para nome e categoria, × para excluir. Os padrão (de todos)
+   * só o master edita e exclui; os demais só usam.
+   */
+  const mineCard = (el: SavedElement, sub?: string) => {
+    const editable = !isGlobal(el) || canShare;
+    return (
+      <div className="sbl-mine" key={el.key}>
+        <button
+          {...dragProps({ saved: el })}
+          onClick={() => onInsertSaved?.(el)}
+          title={`Adicionar: ${el.name} (clique, ou arraste até a página)`}
+          type="button"
+        >
+          <span className="sbl-thumb">
+            <Thumb type={el.block.type} />
+          </span>
+          <span className="sbl-name">{el.name}</span>
+          <small className="sbl-sub">
+            {isGlobal(el)
+              ? canShare
+                ? "Padrão · todos veem"
+                : "Elemento padrão"
+              : (sub ?? getBlockDefinition(el.block.type)?.label ?? "Bloco")}
+          </small>
+        </button>
+        {isGlobal(el) && canShare ? (
+          <span
+            className="sbl-std"
+            title="Elemento padrão: todos os usuários veem"
+          >
+            <Icon name="globe" size={11} />
+          </span>
+        ) : null}
+        {editable && library?.rename ? (
+          <button
+            aria-label={`Editar ${el.name}`}
+            className="sbl-del sbl-ren"
+            onClick={() => setRenaming(el)}
+            title="Renomear ou mudar de categoria"
+            type="button"
+          >
+            <Icon name="pencil" size={11} />
+          </button>
+        ) : null}
+        {editable ? (
+          <button
+            aria-label={`Excluir ${el.name}`}
+            className="sbl-del"
+            onClick={() => remove(el)}
+            title={
+              isGlobal(el)
+                ? "Excluir dos elementos padrão (vai para Excluídos)"
+                : canShare
+                  ? "Excluir (vai para Excluídos)"
+                  : "Excluir dos meus elementos"
+            }
+            type="button"
+          >
+            <Icon name="x" size={11} />
+          </button>
+        ) : null}
+      </div>
+    );
+  };
+
+  /** Um elemento em "Excluídos": só restaurar ou apagar de vez (não vai para a página). */
+  const trashCard = (el: SavedElement) => (
+    <div className="sbl-mine sbl-trashed" key={el.key}>
       <button
-        {...dragProps({ saved: el })}
-        onClick={() => onInsertSaved?.(el)}
-        title={`Adicionar: ${el.name} (clique, ou arraste até a página)`}
+        aria-disabled="true"
+        tabIndex={-1}
+        title={`${el.name}: restaure para usar de novo`}
         type="button"
       >
         <span className="sbl-thumb">
@@ -623,33 +767,43 @@ export function ElementsPanel({
         </span>
         <span className="sbl-name">{el.name}</span>
         <small className="sbl-sub">
-          {sub ?? getBlockDefinition(el.block.type)?.label ?? "Bloco"}
+          {[
+            isGlobal(el) ? "Padrão" : "Seu",
+            deletedOn(el.deletedAt) && `excluído ${deletedOn(el.deletedAt)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </small>
       </button>
-      {library?.rename ? (
+      {library?.restore ? (
         <button
-          aria-label={`Editar ${el.name}`}
+          aria-label={`Restaurar ${el.name}`}
           className="sbl-del sbl-ren"
-          onClick={() => setRenaming(el)}
-          title="Renomear ou mudar de categoria"
+          onClick={() => void restore(el)}
+          title={`Restaurar (volta para ${categoryLabel(el.category, isGlobal(el))})`}
           type="button"
         >
-          <Icon name="pencil" size={11} />
+          <Icon name="undo-2" size={11} />
         </button>
       ) : null}
-      <button
-        aria-label={`Excluir ${el.name}`}
-        className="sbl-del"
-        onClick={() => remove(el)}
-        title="Excluir dos meus elementos"
-        type="button"
-      >
-        <Icon name="x" size={11} />
-      </button>
+      {library?.removeForever ? (
+        <button
+          aria-label={`Excluir ${el.name} para sempre`}
+          className="sbl-del"
+          onClick={() => removeForever(el)}
+          title="Excluir para sempre"
+          type="button"
+        >
+          <Icon name="trash-2" size={11} />
+        </button>
+      ) : null}
     </div>
   );
 
   const onlyMine = group === "mine";
+  const inTrash = group === "trash";
+  /** Os salvos que entram nas categorias: na aba "Meus elementos", só os da conta. */
+  const pool = onlyMine ? ownShown : mineShown;
   // Redes sociais e botões flutuantes: os prontos no lugar do bloco; a busca acha pelo nome da rede.
   const presetsIn = (id: string) =>
     onInsertSaved && !onlyMine
@@ -668,25 +822,35 @@ export function ElementsPanel({
             (!q || plain(d.label).includes(q))
         ),
     presets: presetsIn(g.id),
-    saved: library ? elementsIn(mineShown, g.id) : [],
+    saved: library ? elementsIn(pool, g.id) : [],
   })).filter(
     s =>
       (s.items.length > 0 || s.saved.length > 0 || s.presets.length > 0) &&
       (group === "all" || onlyMine || group === s.id)
   );
-  const loose = elementsIn(mineShown, undefined);
+  const loose = elementsIn(ownShown, undefined);
   const showLoose =
     library &&
     (group === "all" || onlyMine) &&
     (mine === null ||
       Boolean(mineError) ||
       loose.length > 0 ||
-      mineShown.length === 0);
+      ownShown.length === 0);
+  const standard =
+    library && (group === "all" || group === "std")
+      ? elementsIn(
+          mineShown.filter(m => isGlobal(m)),
+          undefined
+        )
+      : [];
   const customShown = library
     ? customs
         .filter(c => group === "all" || onlyMine || group === `c:${c}`)
-        .map(c => ({ items: elementsIn(mineShown, c), name: c }))
+        .map(c => ({ items: elementsIn(pool, c), name: c }))
         .filter(c => c.items.length > 0)
+    : [];
+  const trashShown = inTrash
+    ? trash.filter(m => !q || plain(m.name).includes(q))
     : [];
 
   return (
@@ -705,7 +869,20 @@ export function ElementsPanel({
           {[
             { id: "all", label: "Tudo" },
             ...(library ? [{ id: "mine", label: MINE_LABEL }] : []),
+            ...(library && hasStandard
+              ? [{ id: "std", label: STANDARD_LABEL }]
+              : []),
             ...(library ? customs.map(c => ({ id: `c:${c}`, label: c })) : []),
+            ...(library && canShare
+              ? [
+                  {
+                    id: "trash",
+                    label: trash.length
+                      ? `Excluídos (${trash.length})`
+                      : "Excluídos",
+                  },
+                ]
+              : []),
             ...ELEMENT_GROUPS,
           ].map(g => (
             <button
@@ -726,13 +903,32 @@ export function ElementsPanel({
               <p className="sbe-hint">Carregando…</p>
             ) : loose.length > 0 ? (
               <div className="sbl-grid">{loose.map(el => mineCard(el))}</div>
-            ) : mineShown.length === 0 ? (
+            ) : ownShown.length === 0 ? (
               <p className="sbl-empty">
                 {q
                   ? "Nenhum elemento seu com esse nome."
                   : "Selecione algo no site (um bloco ou itens) e use o botão “Salvar em Meus elementos” no painel da direita. Ao salvar, escolha a categoria (ou crie uma)."}
               </p>
             ) : null}
+          </section>
+        ) : null}
+        {inTrash ? (
+          <section>
+            <h4 className="sbe-h">Excluídos</h4>
+            {mineError ? <p className="sbe-fielderr">{mineError}</p> : null}
+            {trashShown.length > 0 ? (
+              <div className="sbl-grid">{trashShown.map(trashCard)}</div>
+            ) : (
+              <p className="sbl-empty">
+                {q ? "Nenhum excluído com esse nome." : "Nada em Excluídos."}
+              </p>
+            )}
+          </section>
+        ) : null}
+        {standard.length > 0 ? (
+          <section>
+            <h4 className="sbe-h">{STANDARD_LABEL}</h4>
+            <div className="sbl-grid">{standard.map(el => mineCard(el))}</div>
           </section>
         ) : null}
         {customShown.map(c => (
@@ -745,7 +941,7 @@ export function ElementsPanel({
           <SaveElementModal
             category={renaming.category}
             defaultName={renaming.name}
-            loadCategories={async () => customs}
+            loadOptions={async () => ({ categories: customs })}
             onClose={() => setRenaming(null)}
             onSave={async (name, _follow, category) => {
               const updated = await library.rename?.(
@@ -768,6 +964,7 @@ export function ElementsPanel({
             }}
             partial={false}
             rename
+            scope={renaming.scope}
           />
         ) : null}
         {sections.map(s => (
@@ -806,7 +1003,9 @@ export function ElementsPanel({
         ))}
         {sections.length === 0 &&
         customShown.length === 0 &&
+        standard.length === 0 &&
         !onlyMine &&
+        !inTrash &&
         mineShown.length === 0 ? (
           <p className="sbe-hint">Nenhum elemento com esse nome.</p>
         ) : null}

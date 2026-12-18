@@ -32,6 +32,17 @@ export type TemplateExclusivitySetting =
   typeof pgTemplateExclusivitySetting.$inferSelect;
 
 /**
+ * Categoria dos templates que não vem da exclusividade: hoje só `premium` (selo e filtro na galeria, grátis por
+ * enquanto). Sem linha = Normal; Exclusivo continua sendo `template_exclusivity_settings.enabled`. Quem define é o
+ * admin master, em Admin → Exclusividade.
+ */
+export const pgTemplateCategory = pgTable("template_categories", {
+  category: text("category").notNull(),
+  templateId: text("template_id").primaryKey(),
+  updatedAt: timestamp("updated_at", { mode: "date" }).defaultNow().notNull(),
+});
+
+/**
  * Posse de um template. Só um registro "vivo" por template (`reserved`,
  * `active` ou `past_due`), garantido pelo índice único parcial.
  *

@@ -1,6 +1,12 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Page, Post, Site } from "../model/index.js";
 import type { ConfirmRequest } from "./ConfirmDialog.js";
 import { type DragRowProps, useDragList } from "./drag-list.js";
@@ -8,6 +14,12 @@ import { FieldInput, Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { LinkInput } from "./LinkInput.js";
 import { findLinkRefs, relinkSite } from "./links.js";
+import {
+  applyMenuDrop,
+  dropZone,
+  type MenuDrop,
+  type MenuSpot,
+} from "./menu-drag.js";
 import {
   menuOnlyItems,
   menuPath,
@@ -963,7 +975,172 @@ interface SubLinks<T> {
   set: (item: T, kids: OwnLink[]) => T;
 }
 
-/** Lista de links editável (texto, link, ordem, remover, adicionar), para o menu do site e para as listas próprias. */
+/** Arrasto em andamento no editor do menu: o que, para onde e onde está o ponteiro (para a etiqueta que o segue). */
+interface MenuDragState {
+  drop: MenuDrop | null;
+  from: MenuSpot;
+  label: string;
+  x: number;
+  y: number;
+}
+
+interface MenuDrag {
+  start: (
+    e: ReactPointerEvent<HTMLElement>,
+    from: MenuSpot,
+    label: string,
+    nestable: boolean
+  ) => void;
+  state: MenuDragState | null;
+}
+
+/** O primeiro ancestral que rola (o painel), para rolar sozinho quando o arrasto chega perto da borda. */
+function scrollParent(el: HTMLElement | null): HTMLElement | null {
+  for (let at = el?.parentElement; at; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at);
+    if (/(auto|scroll)/.test(overflowY) && at.scrollHeight > at.clientHeight)
+      return at;
+  }
+  return null;
+}
+
+/**
+ * Arrastar itens e subitens do menu pelo puxador (como no menu do WordPress): solto entre dois itens, muda a ordem; no
+ * meio de um item, vira subitem dele; um subitem solto entre os itens principais volta a ser item principal. A caixa de
+ * destino mostra onde vai cair (linha em cima/embaixo, ou contorno quando vira subitem); Esc cancela.
+ */
+function useMenuDrag(
+  list: string,
+  onDrop: (from: MenuSpot, drop: MenuDrop) => void
+): MenuDrag {
+  const [state, setState] = useState<MenuDragState | null>(null);
+  const start: MenuDrag["start"] = (e, from, label, nestable) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const scroller = scrollParent(e.currentTarget);
+    let x = e.clientX;
+    let y = e.clientY;
+    let cur: MenuDragState = { drop: null, from, label, x, y };
+    setState(cur);
+    document.body.style.userSelect = "none";
+    const locate = () => {
+      const el = document
+        .elementFromPoint(x, y)
+        ?.closest<HTMLElement>(`[data-menu-list="${CSS.escape(list)}"]`);
+      let drop: MenuDrop | null = null;
+      const i = Number(el?.dataset.menuI);
+      const k =
+        el?.dataset.menuK === undefined ? undefined : Number(el.dataset.menuK);
+      // Em cima dele mesmo: sem destino.
+      if (el && Number.isInteger(i) && !(i === from.i && k === from.k)) {
+        const zone = dropZone(
+          el.getBoundingClientRect(),
+          y,
+          k === undefined ? "item" : "sub",
+          k === undefined &&
+            nestable &&
+            el.dataset.menuNest === "1" &&
+            !(from.k === undefined && from.i === i)
+        );
+        drop =
+          zone === "inside"
+            ? { at: "inside", i }
+            : { at: zone, i, ...(k === undefined ? {} : { k }) };
+      }
+      cur = { ...cur, drop, x, y };
+      setState(cur);
+    };
+    // Perto da borda do painel, rola sozinho (e recalcula o destino, que andou junto).
+    let raf = 0;
+    const tick = () => {
+      if (scroller) {
+        const r = scroller.getBoundingClientRect();
+        const by =
+          y < r.top + 48
+            ? -(r.top + 48 - y) / 3
+            : y > r.bottom - 48
+              ? (y - (r.bottom - 48)) / 3
+              : 0;
+        if (by) {
+          scroller.scrollTop += by;
+          locate();
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const move = (ev: PointerEvent) => {
+      ev.preventDefault();
+      x = ev.clientX;
+      y = ev.clientY;
+      locate();
+    };
+    const finish = (ok: boolean) => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key, true);
+      document.body.style.userSelect = "";
+      setState(null);
+      if (ok && cur.drop) onDrop(cur.from, cur.drop);
+    };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      finish(false);
+    };
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key, true);
+  };
+  return { start, state };
+}
+
+/** Onde a caixa `spot` aparece no arrasto: é a arrastada, ou o destino (linha antes/depois, ou "vira subitem"). */
+function dropAttrs(drag: MenuDrag, spot: MenuSpot) {
+  const st = drag.state;
+  if (!st) return {};
+  const self = st.from.i === spot.i && st.from.k === spot.k;
+  const d = st.drop;
+  const here =
+    d &&
+    d.i === spot.i &&
+    (d.at === "inside" ? spot.k === undefined : d.k === spot.k);
+  return {
+    "data-drag-self": self ? "" : undefined,
+    "data-drop": here ? d.at : undefined,
+  };
+}
+
+/** Puxador de uma caixa do menu (no toque também: não rola a tela). */
+function MenuGrip({
+  onPointerDown,
+}: {
+  onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className="sbe-menu-grip"
+      onPointerDown={onPointerDown}
+      title="Arraste: entre dois itens muda a ordem; no meio de um item vira subitem dele"
+    >
+      <Icon name="grip-vertical" size={14} />
+    </span>
+  );
+}
+
+/**
+ * Lista de links editável (texto, link, ordem, remover, adicionar), para o menu do site e para as listas próprias.
+ * Cada item começa fechado, só com o texto (e "N subitens"): clicar abre os campos; item novo já abre. A ordem muda
+ * pelo puxador (arrastar entre dois itens; no meio de um item vira subitem dele) ou com ↑ ↓ no item aberto.
+ */
 function LinkListEditor<T>({
   addLabel,
   get,
@@ -999,15 +1176,6 @@ function LinkListEditor<T>({
       }
       return next;
     });
-  const reorder = (from: number, to: number) => {
-    if (from === to) return;
-    const moved = items[from];
-    onChange(moveItem(items, from, to), {
-      label: `${name} · ordem${moved === undefined ? "" : ` · ${get(moved).label}`}`,
-    });
-    reindex(i => movedIndex(i, from, to));
-  };
-  const drag = useDragList(reorder);
   const toggle = (i: number) =>
     setOpen(prev => {
       const next = new Set(prev);
@@ -1015,30 +1183,65 @@ function LinkListEditor<T>({
       else next.add(i);
       return next;
     });
+  const move = (i: number, by: -1 | 1) => {
+    onChange(moveItem(items, i, i + by), { label: `${name} · ordem` });
+    reindex(j => movedIndex(j, i, i + by));
+  };
+  const labelAt = (spot: MenuSpot) => {
+    const it = items[spot.i];
+    if (it === undefined) return "";
+    return spot.k === undefined
+      ? get(it).label
+      : (subs?.get(it)?.[spot.k]?.label ?? "");
+  };
+  const drag = useMenuDrag(name, (from, drop) => {
+    const next = applyMenuDrop(items, get, subs, from, drop);
+    if (!next) return;
+    const what = labelAt(from);
+    const into = items[drop.i];
+    onChange(next, {
+      label:
+        drop.at === "inside" && into !== undefined
+          ? `${name} · “${what}” virou subitem de “${get(into).label}”`
+          : `${name} · “${what}” mudou de lugar`,
+    });
+    // Arrastar pode mudar as posições de vários itens (e subitens): fecha todos, para nenhum abrir no lugar errado.
+    setOpen(new Set());
+  });
+  const st = drag.state;
+  const into = st?.drop?.at === "inside" ? items[st.drop.i] : undefined;
   return (
     <>
       {items.map((item, i) => {
         const v = get(item);
         const patch = (value: OwnLink) =>
           items.map((m, j) => (j === i ? set(m, value) : m));
-        const row = drag.rowProps(i);
+        const kids = subs ? subs.get(item) : null;
         const isOpen = open.has(i);
-        const kids = subs?.get(item);
         return (
           <div
-            {...row}
             className={
-              isOpen ? "sbe-box sbe-menu-item open" : "sbe-box sbe-menu-item"
+              isOpen
+                ? "sbe-box sbe-menu-box sbe-menu-item open"
+                : "sbe-box sbe-menu-box sbe-menu-item"
             }
+            data-menu-i={i}
+            data-menu-list={name}
+            data-menu-nest={kids !== null ? "1" : undefined}
             // biome-ignore lint/suspicious/noArrayIndexKey: itens de menu não têm id
             key={i}
-            // Arrasta pelo cabeçalho; dentro do item aberto (campos, subitens) não.
-            onPointerDown={e => {
-              if ((e.target as HTMLElement).closest(".sbe-menu-body")) return;
-              row.onPointerDown(e);
-            }}
+            {...dropAttrs(drag, { i })}
           >
-            <DragGrip />
+            <MenuGrip
+              onPointerDown={e =>
+                drag.start(
+                  e,
+                  { i },
+                  v.label,
+                  Boolean(subs) && kids !== null && kids.length === 0
+                )
+              }
+            />
             <button
               aria-expanded={isOpen}
               className="sbe-sec-head sbe-menu-head"
@@ -1095,14 +1298,14 @@ function LinkListEditor<T>({
                 <div className="sbe-list-row">
                   <button
                     disabled={i === 0}
-                    onClick={() => reorder(i, i - 1)}
+                    onClick={() => move(i, -1)}
                     type="button"
                   >
                     ↑
                   </button>
                   <button
                     disabled={i === items.length - 1}
-                    onClick={() => reorder(i, i + 1)}
+                    onClick={() => move(i, 1)}
                     type="button"
                   >
                     ↓
@@ -1123,6 +1326,7 @@ function LinkListEditor<T>({
                 </div>
                 {subs ? (
                   <SubLinkList
+                    drag={drag}
                     index={i}
                     item={item}
                     items={items}
@@ -1154,6 +1358,18 @@ function LinkListEditor<T>({
       >
         {addLabel}
       </button>
+      {st ? (
+        <div
+          aria-hidden="true"
+          className="sbe-menu-ghost"
+          style={{ left: st.x + 14, top: st.y + 10 }}
+        >
+          <b>{labelAt(st.from) || "Item"}</b>
+          {into !== undefined ? (
+            <span>→ subitem de “{get(into).label}”</span>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 }
@@ -1161,9 +1377,11 @@ function LinkListEditor<T>({
 /**
  * Subitens de um item do menu (o submenu que abre no cabeçalho): texto, link, ordem, remover, "+ Subitem" e
  * "← Virar item principal". Num item sem subitens que não é o primeiro, "→ Virar subitem de “anterior”" o põe
- * dentro do item de cima (como arrastar para a direita no menu do WordPress). Um nível só.
+ * dentro do item de cima (como arrastar para a direita no menu do WordPress). Um nível só. Cada subitem também
+ * começa fechado e arrasta pelo puxador.
  */
 function SubLinkList<T>({
+  drag,
   index,
   item,
   items,
@@ -1175,6 +1393,7 @@ function SubLinkList<T>({
   value,
   view,
 }: {
+  drag: MenuDrag;
   index: number;
   item: T;
   items: T[];
@@ -1217,10 +1436,9 @@ function SubLinkList<T>({
   const withKids = (next: OwnLink[]) =>
     items.map((m, j) => (j === index ? subs.set(m, next) : m));
   const moveKid = (k: number, by: -1 | 1) => {
-    const copy = [...kids];
-    const [moved] = copy.splice(k, 1);
-    if (moved !== undefined) copy.splice(k + by, 0, moved);
-    onChange(withKids(copy), { label: `${name} · ${value.label} · ordem` });
+    onChange(withKids(moveItem(kids, k, k + by)), {
+      label: `${name} · ${value.label} · ordem`,
+    });
     reindex(j => movedIndex(j, k, k + by));
   };
   const dropKid = (k: number) =>
@@ -1235,8 +1453,20 @@ function SubLinkList<T>({
           withKids(kids.map((x, j) => (j === ki ? next : x)));
         const isOpen = open.has(ki);
         return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: subitens não têm id
-          <div className="sbe-box sbe-subbox" key={ki}>
+          <div
+            className="sbe-box sbe-subbox sbe-menu-box sbe-menu-item"
+            data-menu-i={index}
+            data-menu-k={ki}
+            data-menu-list={name}
+            // biome-ignore lint/suspicious/noArrayIndexKey: subitens não têm id
+            key={ki}
+            {...dropAttrs(drag, { i: index, k: ki })}
+          >
+            <MenuGrip
+              onPointerDown={e =>
+                drag.start(e, { i: index, k: ki }, k.label, true)
+              }
+            />
             <button
               aria-expanded={isOpen}
               className="sbe-sec-head sbe-menu-head"
@@ -1252,7 +1482,7 @@ function SubLinkList<T>({
               />
             </button>
             {isOpen ? (
-              <>
+              <div className="sbe-menu-body">
                 <FieldInput
                   field={{ key: "label", kind: "text", label: "Texto" }}
                   onChange={x =>
@@ -1319,7 +1549,7 @@ function SubLinkList<T>({
                     Remover
                   </button>
                 </div>
-              </>
+              </div>
             ) : null}
           </div>
         );

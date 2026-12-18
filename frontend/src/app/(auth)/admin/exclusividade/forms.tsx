@@ -19,7 +19,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   atlasFee,
   formatBrl,
@@ -166,6 +165,8 @@ export interface AdminTemplateRow {
   id: string;
   name: string;
   negotiations: { awaitingPayment: boolean; open: number };
+  /** Categoria Premium (selo roxo na galeria, grátis por enquanto). */
+  premium: boolean;
   owner: {
     email: string;
     name: string;
@@ -178,17 +179,34 @@ export interface AdminTemplateRow {
   thumb: { h: number; src: string; w: number } | null;
 }
 
-type Filter = "all" | "enabled" | "owned" | "free";
+type Filter = "all" | "enabled" | "premium" | "owned" | "free";
 
 const FILTERS: { label: string; value: Filter }[] = [
   { label: "Todos", value: "all" },
-  { label: "Aceitam", value: "enabled" },
+  { label: "Exclusivos", value: "enabled" },
+  { label: "Premium", value: "premium" },
   { label: "Com dono", value: "owned" },
-  { label: "Livres", value: "free" },
+  { label: "Normais", value: "free" },
+];
+
+type Category = "normal" | "premium" | "exclusive";
+
+const CATEGORIES: { label: string; on: string; value: Category }[] = [
+  { label: "Normal", on: "bg-muted text-foreground", value: "normal" },
+  {
+    label: "Premium",
+    on: "bg-violet-600 text-white",
+    value: "premium",
+  },
+  {
+    label: "Exclusivo",
+    on: "bg-[linear-gradient(135deg,#f7d774,#d4a017)] text-[#3a2a00]",
+    value: "exclusive",
+  },
 ];
 
 const PILL: Record<
-  AdminOwnerStatus | "available" | "off",
+  AdminOwnerStatus | "available" | "off" | "premium",
   { className: string; label: string }
 > = {
   active: {
@@ -196,7 +214,7 @@ const PILL: Record<
     label: "Ativa",
   },
   available: {
-    className: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+    className: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
     label: "À venda",
   },
   off: {
@@ -207,18 +225,37 @@ const PILL: Record<
     className: "bg-red-500/15 text-red-700 dark:text-red-300",
     label: "Em atraso",
   },
+  premium: {
+    className: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+    label: "Premium, livre",
+  },
   reserved: {
-    className: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+    className: "bg-orange-500/15 text-orange-700 dark:text-orange-300",
     label: "Checkout em andamento",
   },
 };
 
 const GRID =
-  "grid grid-cols-[minmax(0,1.3fr)_150px_250px_minmax(0,1.3fr)_minmax(0,0.9fr)] gap-4";
+  "grid grid-cols-[minmax(0,1.3fr)_238px_150px_200px_minmax(0,1.2fr)_minmax(0,0.9fr)] gap-4";
 
-type Draft = Record<string, { annualPriceBrl: number; enabled: boolean }>;
+interface Value {
+  annualPriceBrl: number;
+  enabled: boolean;
+  premium: boolean;
+}
+type Draft = Record<string, Value>;
 
-export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
+const categoryOf = (value: Value): Category =>
+  value.enabled ? "exclusive" : value.premium ? "premium" : "normal";
+
+export function TemplatesTable({
+  canPremium,
+  rows,
+}: {
+  /** Admin master: o único que muda a categoria Premium. */
+  canPremium: boolean;
+  rows: AdminTemplateRow[];
+}) {
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -229,10 +266,11 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reage só aos dados novos
   useEffect(() => setDraft({}), [rows]);
 
-  const current = (row: AdminTemplateRow) =>
+  const current = (row: AdminTemplateRow): Value =>
     draft[row.id] ?? {
       annualPriceBrl: row.annualPriceBrl,
       enabled: row.enabled,
+      premium: row.premium,
     };
 
   const isDirty = (row: AdminTemplateRow) => {
@@ -240,14 +278,12 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
     return Boolean(
       value &&
         (value.enabled !== row.enabled ||
+          value.premium !== row.premium ||
           value.annualPriceBrl !== row.annualPriceBrl)
     );
   };
 
-  const patch = (
-    row: AdminTemplateRow,
-    change: Partial<{ annualPriceBrl: number; enabled: boolean }>
-  ) =>
+  const patch = (row: AdminTemplateRow, change: Partial<Value>) =>
     setDraft(prev => ({ ...prev, [row.id]: { ...current(row), ...change } }));
 
   const counts: Record<Filter, number> = {
@@ -255,6 +291,7 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
     enabled: rows.filter(row => row.enabled).length,
     free: rows.filter(row => !row.enabled).length,
     owned: rows.filter(row => row.owner).length,
+    premium: rows.filter(row => row.premium && !row.enabled).length,
   };
 
   const q = query.trim().toLowerCase();
@@ -262,8 +299,9 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
     row =>
       (filter === "all" ||
         (filter === "enabled" && row.enabled) ||
+        (filter === "premium" && row.premium && !row.enabled) ||
         (filter === "owned" && row.owner) ||
-        (filter === "free" && !row.enabled)) &&
+        (filter === "free" && !row.enabled && !row.premium)) &&
       (!q ||
         `${row.name} ${row.id} ${row.owner ? `${row.owner.name} ${row.owner.email}` : ""}`
           .toLowerCase()
@@ -286,7 +324,16 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
     }
     setBusy(true);
     const result = await saveTemplateExclusivities(
-      dirtyRows.map(row => ({ ...current(row), templateId: row.id }))
+      dirtyRows.map(row => {
+        const value = current(row);
+        return {
+          annualPriceBrl: value.annualPriceBrl,
+          enabled: value.enabled,
+          // Quem não é master não mexe em Premium: o servidor mantém o que está gravado.
+          premium: canPremium ? value.premium : undefined,
+          templateId: row.id,
+        };
+      })
     );
     setBusy(false);
     if (!result.ok) {
@@ -336,11 +383,12 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
         </div>
 
         <div className="overflow-x-auto">
-          <div className="min-w-[960px]">
+          <div className="min-w-[1100px]">
             <div
               className={`${GRID} border-b px-5 py-2.5 text-muted-foreground text-xs`}
             >
               <span>Template</span>
+              <span>Categoria</span>
               <span>Status</span>
               <span>Preço anual</span>
               <span>Dono atual</span>
@@ -358,7 +406,9 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
                     ? row.owner.status
                     : value.enabled
                       ? "available"
-                      : "off"
+                      : value.premium
+                        ? "premium"
+                        : "off"
                 ];
               const initials = row.owner
                 ? row.owner.name
@@ -407,6 +457,57 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
                     </div>
                   </div>
 
+                  <fieldset
+                    aria-label={`Categoria de ${row.name}`}
+                    className="m-0 flex w-fit min-w-0 gap-0.5 rounded-lg border bg-background p-[3px]"
+                  >
+                    {CATEGORIES.map(option => {
+                      const active = categoryOf(value) === option.value;
+                      // Com dono (ou reserva), fica Exclusivo. Premium (entrar ou sair) só o master muda.
+                      const blocked =
+                        (locked && option.value !== "exclusive") ||
+                        (!canPremium &&
+                          (option.value === "premium" || value.premium) &&
+                          !active);
+                      return (
+                        <button
+                          aria-pressed={active}
+                          className={`h-7 rounded-[5px] px-2.5 text-[12.5px] ${
+                            active
+                              ? option.on
+                              : "text-muted-foreground hover:text-foreground"
+                          } ${blocked ? "cursor-not-allowed opacity-40" : ""}`}
+                          key={option.value}
+                          onClick={() => {
+                            if (active) return;
+                            if (blocked) {
+                              toast.error(
+                                locked
+                                  ? "Este template tem dono: continua Exclusivo."
+                                  : "Só o admin master define quais templates são Premium."
+                              );
+                              return;
+                            }
+                            patch(row, {
+                              enabled: option.value === "exclusive",
+                              premium: option.value === "premium",
+                            });
+                          }}
+                          title={
+                            blocked
+                              ? locked
+                                ? "Tem dono: continua Exclusivo"
+                                : "Só o admin master define Premium"
+                              : undefined
+                          }
+                          type="button"
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </fieldset>
+
                   <div>
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-[3px] text-xs ${pill.className}`}
@@ -417,28 +518,8 @@ export function TemplatesTable({ rows }: { rows: AdminTemplateRow[] }) {
                   </div>
 
                   <div className="flex items-center gap-2.5">
-                    <Switch
-                      checked={value.enabled}
-                      className={locked ? "cursor-not-allowed opacity-45" : ""}
-                      onCheckedChange={checked => {
-                        if (locked) {
-                          toast.error(
-                            "Este template tem dono: a exclusividade não pode ser desligada."
-                          );
-                          return;
-                        }
-                        patch(row, { enabled: checked });
-                      }}
-                      title={
-                        locked
-                          ? "Tem dono: não dá para desligar"
-                          : value.enabled
-                            ? "Desligar exclusividade"
-                            : "Ligar exclusividade"
-                      }
-                    />
                     <div
-                      className={`w-[150px] ${value.enabled ? "" : "opacity-40"}`}
+                      className={`w-[130px] ${value.enabled ? "" : "opacity-40"}`}
                     >
                       <MoneyInput
                         className="h-[34px] text-[13px]"

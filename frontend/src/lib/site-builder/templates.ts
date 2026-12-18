@@ -5,9 +5,39 @@ import {
   siteSchema,
   swapDeadPhotos,
 } from "@repo/site-builder";
-import { eq, isNotNull } from "drizzle-orm";
+import { eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { pgBuilderTemplateOverride, pgUser } from "@/lib/db/schema";
+import {
+  pgBuilderHiddenTemplate,
+  pgBuilderTemplateOverride,
+  pgUser,
+} from "@/lib/db/schema";
+
+/** Conteúdo publicado guardado → site (inválido: `null`, vale o template do código). */
+function parseOverride(templateId: string, content: unknown): Site | null {
+  const parsed = siteSchema.safeParse(content);
+  // Fotos de um site de origem que saiu do ar (`swapDeadPhotos`) já vêm trocadas pelas novas, sem regravar o banco.
+  if (parsed.success) return swapDeadPhotos(parsed.data, templateId);
+  console.error(`[templates] versão editada inválida: ${templateId}`);
+  return null;
+}
+
+/**
+ * Versões publicadas já lidas, por template, com a data e o tamanho de quando foram lidas. A galeria abre a toda hora
+ * e cada versão tem até alguns MB: ler e validar todas a cada abertura deixava a tela lenta (pior a cada template
+ * publicado). Cada abertura só confere data e tamanho (consulta leve, sem abrir o conteúdo) e relê só o que mudou.
+ * "Publicar no template" grava `updated_at` (`template-actions.ts`), então a versão nova aparece na abertura seguinte.
+ * Os sites daqui são compartilhados entre requisições: só leitura.
+ */
+const overrideCache = new Map<string, { key: string; site: Site | null }>();
+/** Data e tamanho guardado do conteúdo (lido sem abrir o conteúdo): muda se alguém regravar a versão, mesmo à mão. */
+const HEAD_COLUMNS = {
+  at: pgBuilderTemplateOverride.updatedAt,
+  size: sql<number>`pg_column_size(${pgBuilderTemplateOverride.content})`,
+  templateId: pgBuilderTemplateOverride.templateId,
+};
+const headKey = (h: { at: Date; size: number | string | null }) =>
+  `${h.at.getTime()}:${h.size ?? 0}`;
 
 /**
  * Versões dos templates editadas à mão pelo admin master (`builder_template_overrides`), por id.
@@ -15,14 +45,44 @@ import { pgBuilderTemplateOverride, pgUser } from "@/lib/db/schema";
  * é inválido, o template do código vale — a galeria e a criação de sites continuam funcionando.
  */
 export async function getTemplateOverrides(): Promise<Record<string, Site>> {
-  let rows: { content: unknown; templateId: string }[];
   try {
-    rows = await db
-      .select({
-        content: pgBuilderTemplateOverride.content,
-        templateId: pgBuilderTemplateOverride.templateId,
-      })
-      .from(pgBuilderTemplateOverride);
+    const heads = await db
+      .select(HEAD_COLUMNS)
+      .from(pgBuilderTemplateOverride)
+      .where(isNotNull(pgBuilderTemplateOverride.content));
+    const stale = heads.filter(
+      h => overrideCache.get(h.templateId)?.key !== headKey(h)
+    );
+    if (stale.length) {
+      const rows = await db
+        .select({ ...HEAD_COLUMNS, content: pgBuilderTemplateOverride.content })
+        .from(pgBuilderTemplateOverride)
+        .where(
+          inArray(
+            pgBuilderTemplateOverride.templateId,
+            stale.map(h => h.templateId)
+          )
+        );
+      for (const row of rows)
+        overrideCache.set(row.templateId, {
+          key: headKey(row),
+          // Linha só com rascunho (nunca publicada): vale o template do código.
+          site:
+            row.content == null
+              ? null
+              : parseOverride(row.templateId, row.content),
+        });
+    }
+    // Publicação desfeita (linha apagada ou sem conteúdo): sai do cache.
+    const live = new Set(heads.map(h => h.templateId));
+    for (const id of overrideCache.keys())
+      if (!live.has(id)) overrideCache.delete(id);
+    const out: Record<string, Site> = {};
+    for (const h of heads) {
+      const site = overrideCache.get(h.templateId)?.site;
+      if (site) out[h.templateId] = site;
+    }
+    return out;
   } catch (error) {
     console.error(
       "[templates] não foi possível ler as versões editadas:",
@@ -30,18 +90,40 @@ export async function getTemplateOverrides(): Promise<Record<string, Site>> {
     );
     return {};
   }
-  const out: Record<string, Site> = {};
-  for (const row of rows) {
-    // Linha só com rascunho (nunca publicada): vale o template do código.
-    if (row.content == null) continue;
-    const parsed = siteSchema.safeParse(row.content);
-    // Fotos de um site de origem que saiu do ar (`swapDeadPhotos`) já vêm trocadas pelas novas, sem regravar o banco.
-    if (parsed.success)
-      out[row.templateId] = swapDeadPhotos(parsed.data, row.templateId);
-    else
-      console.error(`[templates] versão editada inválida: ${row.templateId}`);
+}
+
+/** A versão publicada de um template só (uma linha, sem ler as dos outros). Mesmas regras de `getTemplateOverrides`. */
+export async function getTemplateOverride(
+  templateId: string
+): Promise<Site | null> {
+  try {
+    const [row] = await db
+      .select({ content: pgBuilderTemplateOverride.content })
+      .from(pgBuilderTemplateOverride)
+      .where(eq(pgBuilderTemplateOverride.templateId, templateId));
+    return row?.content == null ? null : parseOverride(templateId, row.content);
+  } catch (error) {
+    console.error("[templates] não foi possível ler a versão editada:", error);
+    return null;
   }
-  return out;
+}
+
+/** O rascunho do modo Dev de um template só (a prévia do rascunho). Falhou a leitura ou não há: `null`. */
+export async function getTemplateDraft(
+  templateId: string
+): Promise<Site | null> {
+  try {
+    const [row] = await db
+      .select({ draft: pgBuilderTemplateOverride.draftContent })
+      .from(pgBuilderTemplateOverride)
+      .where(eq(pgBuilderTemplateOverride.templateId, templateId));
+    if (row?.draft == null) return null;
+    const parsed = siteSchema.safeParse(row.draft);
+    return parsed.success ? swapDeadPhotos(parsed.data, templateId) : null;
+  } catch (error) {
+    console.error("[templates] não foi possível ler o rascunho:", error);
+    return null;
+  }
 }
 
 /**
@@ -77,7 +159,7 @@ export async function getTemplateDrafts(): Promise<Record<string, Site>> {
  * só falta publicar). Falhou a leitura: vazio, a galeria segue sem a linha.
  */
 export async function getTemplateDraftInfo(): Promise<
-  Record<string, { at: number; by: string | null }>
+  Record<string, { at: number | null; by: string | null }>
 > {
   try {
     const rows = await db
@@ -89,10 +171,12 @@ export async function getTemplateDraftInfo(): Promise<
       .from(pgBuilderTemplateOverride)
       .leftJoin(pgUser, eq(pgUser.id, pgBuilderTemplateOverride.draftUpdatedBy))
       .where(isNotNull(pgBuilderTemplateOverride.draftContent));
+    // Todo rascunho entra (é por aqui que a galeria sabe quais existem), mesmo sem a data (rascunho antigo).
     return Object.fromEntries(
-      rows.flatMap(r =>
-        r.at ? [[r.templateId, { at: r.at.getTime(), by: r.name ?? null }]] : []
-      )
+      rows.map(r => [
+        r.templateId,
+        { at: r.at ? r.at.getTime() : null, by: r.name ?? null },
+      ])
     );
   } catch (error) {
     console.error(
@@ -109,7 +193,8 @@ export async function getEffectiveTemplate(
 ): Promise<SiteTemplate | undefined> {
   const base = getTemplate(id);
   if (!base) return undefined;
-  const override = (await getTemplateOverrides())[id];
+  // Só a linha deste template (abrir um site ou a prévia não lê as versões de todos).
+  const override = await getTemplateOverride(id);
   return override ? { ...base, site: override } : base;
 }
 
@@ -161,14 +246,51 @@ export async function readTemplateDraftState(templateId: string): Promise<{
   rev: string;
   site: Site | null;
 }> {
-  const [row] = await db
-    .select(DRAFT_COLUMNS)
+  // A versão publicada (até alguns MB) só vem se o rascunho não servir: na maioria das vezes ele existe e basta.
+  const [head] = await db
+    .select({
+      at: DRAFT_COLUMNS.at,
+      draft: DRAFT_COLUMNS.draft,
+      published: sql<boolean>`${pgBuilderTemplateOverride.content} is not null`,
+    })
     .from(pgBuilderTemplateOverride)
     .where(eq(pgBuilderTemplateOverride.templateId, templateId));
+  const parsedDraft =
+    head?.draft == null ? null : siteSchema.safeParse(head.draft);
+  let site = parsedDraft?.success
+    ? swapDeadPhotos(parsedDraft.data, templateId)
+    : null;
+  if (!site && head?.published) {
+    const [row] = await db
+      .select({ content: DRAFT_COLUMNS.content })
+      .from(pgBuilderTemplateOverride)
+      .where(eq(pgBuilderTemplateOverride.templateId, templateId));
+    const parsed = siteSchema.safeParse(row?.content);
+    if (parsed.success) site = swapDeadPhotos(parsed.data, templateId);
+  }
+  // Sem rascunho nem versão publicada válidos: o template do código (como `latestTemplateSite`).
   return {
-    draft: row?.draft != null,
-    published: row?.content != null,
-    rev: draftRev(row),
-    site: latestTemplateSite(templateId, row),
+    draft: head?.draft != null,
+    published: Boolean(head?.published),
+    rev: draftRev(
+      head ? { at: head.at, content: null, draft: head.draft } : undefined
+    ),
+    site: site ?? getTemplate(templateId)?.site ?? null,
   };
+}
+
+/**
+ * Templates tirados da lista da galeria (só visual, ver `pgBuilderHiddenTemplate`). Sem a tabela (migration
+ * `0026_builder_hidden_templates.sql` ainda não aplicada) nenhum fica escondido.
+ */
+export async function getHiddenTemplateIds(): Promise<Set<string>> {
+  try {
+    const rows = await db
+      .select({ id: pgBuilderHiddenTemplate.templateId })
+      .from(pgBuilderHiddenTemplate);
+    return new Set(rows.map(row => row.id));
+  } catch (error) {
+    console.warn("[templates] sem builder_hidden_templates:", error);
+    return new Set();
+  }
 }

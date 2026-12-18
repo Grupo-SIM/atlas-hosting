@@ -185,6 +185,7 @@ import { LinkTargetsContext } from "./LinkInput.js";
 import { LiveCursors, type PeerInfo } from "./LiveCursors.js";
 import type { LayerCheck, LayerOp } from "./layer-order.js";
 import { type LiveColors, readLiveColors } from "./live-colors.js";
+import { useLottieStill } from "./lottie-still.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
 import { PHONE_MAX_W } from "./Modal.js";
@@ -236,6 +237,14 @@ import {
 import { readAutoSave, SaveControl, writeAutoSave } from "./SaveControl.js";
 import { SaveElementModal } from "./SaveElementModal.js";
 import { cropBlock, cropPaths, suggestName } from "./save-element.js";
+import {
+  fillsSection,
+  type OpenSlot,
+  type SectionSlot,
+  type SlotBox,
+  sectionSlots,
+  slotNear,
+} from "./section-slot.js";
 import { MORE_BUTTON, showMore } from "./show-more.js";
 import {
   addBlockPage,
@@ -522,8 +531,10 @@ const ITEM_NAMES: Record<string, string> = {
 const itemName = (el: HTMLElement) =>
   el.classList.contains("sb-post-media")
     ? "mídia"
-    : (ITEM_NAMES[el.tagName.toUpperCase()] ??
-      (wrappedVideo(el) ? "vídeo" : "área"));
+    : el.hasAttribute("data-sb-lottie")
+      ? "animação"
+      : (ITEM_NAMES[el.tagName.toUpperCase()] ??
+        (wrappedVideo(el) ? "vídeo" : "área"));
 
 /** Imagem, vídeo ou player dentro da moldura da mídia de um post. */
 const MEDIA_IN_FRAME = "img,video,iframe";
@@ -1566,6 +1577,8 @@ export function SiteEditor({
   logRef.current = log;
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  // Animações Lottie paradas num quadro, no lugar exato em que ficam no site.
+  useLottieStill(canvasRef);
   /** Largura do computador no canvas: a da janela do navegador (ver `devW`). */
   const [screenW, setScreenW] = useState(1280);
   useEffect(() => {
@@ -1688,6 +1701,8 @@ export function SiteEditor({
   const guideHRef = useRef<HTMLDivElement | null>(null);
   /** Linhas tracejadas da borda de conteúdo do template, enquanto algo é movido ou redimensionado. */
   const boundsRef = useRef<HTMLDivElement | null>(null);
+  /** Espaço que abre entre duas seções quando o item é segurado parado na divisa (`section-slot.ts`). */
+  const slotRef = useRef<HTMLDivElement | null>(null);
   const justDragged = useRef(false);
   /** O último aperto do mouse começou dentro do texto que está sendo editado (marcar texto arrastando). */
   const pressInEdit = useRef(false);
@@ -6447,12 +6462,178 @@ export function SiteEditor({
     let toTranslate = (x: number, y: number) => ({ x: x / zoom, y: y / zoom });
     let kids: StayingKid[] = [];
 
+    // Encaixe entre seções: arrastando a seção inteira (ou o único conteúdo dela), segurar parado na divisa entre duas
+    // abre o espaço ali e soltar leva a seção para lá, como as setas. Longe da divisa, o arrasto livre de sempre.
+    const sections = (rootBlocks(siteRef.current, mainRoot) ?? []).map(
+      b => b.id
+    );
+    const whole = sections.includes(blockId) && fillsSection(node, el);
+    const ownAt = sections.indexOf(blockId);
+    let open: (OpenSlot & { slot: SectionSlot }) | null = null;
+    let waiting: { index: number; timer: number } | null = null;
+    // Seções que ganharam margem para abrir o espaço: o estilo inline de antes, para devolver ao soltar.
+    const opened = new Map<
+      HTMLElement,
+      { above: boolean; orig: number; prev: string; prio: string; prop: string }
+    >();
+    let last = { dx: 0, dy: 0 };
+    let frameId = 0;
+    const slotBoxes = (): SlotBox[] =>
+      sections.flatMap(id => {
+        const r = blockEl(id)?.getBoundingClientRect();
+        return r ? [{ bottom: r.bottom, id, top: r.top }] : [];
+      });
+    /** Quanto a seção arrastada desceu (px de tela) porque um espaço abriu acima dela. */
+    const lift = () => {
+      let px = 0;
+      for (const [host, o] of opened) {
+        if (!o.above) continue;
+        px +=
+          (Number.parseFloat(getComputedStyle(host)[o.prop as "marginTop"]) -
+            o.orig) *
+          zoom;
+      }
+      return px;
+    };
+    const setGap = (
+      host: HTMLElement,
+      prop: string,
+      above: boolean,
+      px: number
+    ) => {
+      if (!opened.has(host)) {
+        const cs = getComputedStyle(host);
+        opened.set(host, {
+          above,
+          orig:
+            Number.parseFloat(
+              cs[prop === "margin-top" ? "marginTop" : "marginBottom"]
+            ) || 0,
+          prev: host.style.getPropertyValue(prop),
+          prio: host.style.getPropertyPriority(prop),
+          prop: prop === "margin-top" ? "marginTop" : "marginBottom",
+        });
+      }
+      const o = opened.get(host);
+      if (!o) return;
+      host.style.transition = "margin .24s cubic-bezier(.2,.8,.2,1)";
+      host.style.setProperty(prop, `${o.orig + px}px`, "important");
+    };
+    const slotHost = (slot: SectionSlot) => {
+      const host = blockEl(slot.target.id);
+      return host
+        ? {
+            host,
+            prop:
+              slot.target.place === "before" ? "margin-top" : "margin-bottom",
+          }
+        : null;
+    };
+    const closeSlot = () => {
+      if (!open) return;
+      const h = slotHost(open.slot);
+      if (h) setGap(h.host, h.prop, false, 0);
+      open = null;
+    };
+    const openSlot = (slot: SectionSlot) => {
+      closeSlot();
+      const h = slotHost(slot);
+      if (!(h && rect)) return;
+      // O espaço tem a altura do item (com limites), para ele caber ali.
+      const gapCss = Math.min(Math.max(rect.height / zoom, 72), 360);
+      const sectionAt = sections.indexOf(slot.target.id);
+      const above =
+        slot.target.place === "before" ? sectionAt <= ownAt : sectionAt < ownAt;
+      setGap(h.host, h.prop, above, gapCss);
+      open = { gap: gapCss * zoom, index: slot.index, slot };
+    };
+    const clearWait = () => {
+      if (waiting) window.clearTimeout(waiting.timer);
+      waiting = null;
+    };
+    const trackSlot = (y: number) => {
+      const near = slotNear(
+        sectionSlots(slotBoxes(), blockId, open),
+        y,
+        36,
+        open
+      );
+      if (open && near?.index === open.index) return;
+      if (open) closeSlot();
+      if (!near) {
+        clearWait();
+        return;
+      }
+      if (waiting?.index === near.index) return;
+      clearWait();
+      // Só abre se o item ficar parado ali um instante (passar por cima não mexe na página).
+      waiting = {
+        index: near.index,
+        timer: window.setTimeout(() => {
+          if (waiting?.index === near.index) {
+            waiting = null;
+            const fresh = sectionSlots(slotBoxes(), blockId).find(
+              s => s.index === near.index
+            );
+            if (fresh) openSlot(fresh);
+          }
+        }, 380),
+      };
+    };
+    /** Caixa tracejada no espaço aberto (ou a linha da divisa enquanto espera). */
+    const paintSlot = () => {
+      const box = slotRef.current;
+      if (!box) return;
+      const ref = open ?? (waiting ? { index: waiting.index } : null);
+      const slot = ref
+        ? sectionSlots(slotBoxes(), blockId, open).find(
+            s => s.index === ref.index
+          )
+        : undefined;
+      const host = slot ? blockEl(slot.target.id) : null;
+      if (!(slot && host)) {
+        box.style.display = "none";
+        return;
+      }
+      const r = host.getBoundingClientRect();
+      const h = open ? Math.max(0, open.gap - 16) : 3;
+      box.style.display = "block";
+      box.className = open ? "sbe-slot on" : "sbe-slot";
+      box.style.left = `${r.left + 12}px`;
+      box.style.width = `${Math.max(0, r.width - 24)}px`;
+      box.style.top = `${slot.y - h / 2}px`;
+      box.style.height = `${h}px`;
+    };
+    const follow = () => {
+      const t = toTranslate(last.dx, last.dy - lift());
+      off = { x: base.x + t.x, y: base.y + t.y };
+      el.style.setProperty("translate", formatTranslate(off), "important");
+    };
+    const tick = () => {
+      // O espaço abre/fecha com transição: a cada quadro o item continua sob o ponteiro e a caixa acompanha.
+      follow();
+      paintSlot();
+      paintSelection();
+      frameId = requestAnimationFrame(tick);
+    };
+    const restoreGaps = () => {
+      for (const [host, o] of opened) {
+        host.style.transition = "";
+        const prop = o.prop === "marginTop" ? "margin-top" : "margin-bottom";
+        if (o.prev) host.style.setProperty(prop, o.prev, o.prio);
+        else host.style.removeProperty(prop);
+      }
+      opened.clear();
+      if (slotRef.current) slotRef.current.style.display = "none";
+    };
+
     const move = (ev: globalThis.PointerEvent) => {
       let dx = ev.clientX - startX;
       let dy = ev.clientY - startY;
       if (!started) {
         if (Math.hypot(dx, dy) < 4) return;
         started = true;
+        if (whole) frameId = requestAnimationFrame(tick);
         rect = el.getBoundingClientRect();
         lines = frame ? snapLinesFor(frame, node, el) : null;
         inline = getComputedStyle(el).display === "inline";
@@ -6481,11 +6662,13 @@ export function SiteEditor({
         gx = s.gx;
         gy = s.gy;
       }
-      const t = toTranslate(dx, dy);
-      off = { x: base.x + t.x, y: base.y + t.y };
-      el.style.setProperty("translate", formatTranslate(off), "important");
+      last = { dx, dy };
+      if (whole) trackSlot(ev.clientY);
+      follow();
       holdKids(kids, dx, dy);
-      showGuides(gx, gy);
+      // Com o espaço aberto, as guias de encaixe livre não valem (o item vai entrar na divisa).
+      if (open) showGuides();
+      else showGuides(gx, gy);
       paintSelection();
     };
 
@@ -6493,6 +6676,9 @@ export function SiteEditor({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      cancelAnimationFrame(frameId);
+      clearWait();
+      const slot = open?.slot;
       if (!started) return;
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
@@ -6501,12 +6687,24 @@ export function SiteEditor({
       // Onde a imagem pousou (ainda com o deslocamento do arrasto), para prendê-la ao bloco que ficou embaixo.
       const landing = el.getBoundingClientRect();
       el.style.removeProperty("translate");
+      restoreGaps();
       releaseKids(kids);
       if (inline) el.style.removeProperty("display");
       justDragged.current = true;
       setTimeout(() => {
         justDragged.current = false;
       }, 0);
+      if (slot) {
+        // Soltou no espaço aberto: a seção vai para a divisa e o item encaixa (sem o deslocamento livre).
+        let next = moveBlockTo(siteRef.current, blockId, slot.target);
+        if (next !== siteRef.current && (base.x || base.y))
+          next = elP
+            ? updateElementStyle(next, blockId, elP, { translate: undefined })
+            : updateBlockStyle(next, blockId, { translate: undefined });
+        if (next !== siteRef.current)
+          edit(next, { id: blockId, label: `Moveu · ${labelOf(block.type)}` });
+        return;
+      }
       if (pinMediaOnDrop(blockId, landing)) return;
       commitOffset(
         blockId,
@@ -11241,6 +11439,7 @@ export function SiteEditor({
           </div>
           <div className="sbe-guide v" ref={guideVRef} />
           <div className="sbe-guide h" ref={guideHRef} />
+          <div className="sbe-slot" ref={slotRef} />
           <div className="sbe-bounds" ref={boundsRef}>
             <i />
             <i />
@@ -11489,11 +11688,19 @@ export function SiteEditor({
           <SaveElementModal
             categoryChoice={saving.fromCategory}
             defaultName={saving.name}
-            loadCategories={async () =>
-              customCategories(await elementLibrary.list())
-            }
+            loadOptions={async () => {
+              if (!elementLibrary.overview)
+                return {
+                  categories: customCategories(await elementLibrary.list()),
+                };
+              const o = await elementLibrary.overview();
+              return {
+                canShare: o.canShare,
+                categories: customCategories(o.items),
+              };
+            }}
             onClose={() => setSaving(null)}
-            onSave={async (name, followCategory, category) => {
+            onSave={async (name, followCategory, category, scope) => {
               // Do Layout das categorias: grava se o elemento segue a categoria da página (ou age como comum), a não
               // ser que ele já tenha uma origem de posts escolhida.
               const block =
@@ -11506,10 +11713,12 @@ export function SiteEditor({
                       },
                     }
                   : saving.block;
-              await elementLibrary.save(name, block, category);
+              await elementLibrary.save(name, block, category, scope);
               setElementsVersion(v => v + 1);
               flash(
-                `“${name}” salvo em ${categoryLabel(category)} (aba Elementos).`
+                scope === "global"
+                  ? `“${name}” salvo para todos em ${categoryLabel(category, true)} (aba Elementos).`
+                  : `“${name}” salvo em ${categoryLabel(category)} (aba Elementos).`
               );
             }}
             partial={saving.partial}

@@ -4,3 +4,4 @@ export {
   exportSiteToStatic,
   type StaticFile,
 } from "./exportStatic.js";
+export { renderThumbnailDocument } from "./thumbnail.js";

@@ -1,10 +1,18 @@
 "use server";
 
-import { getTemplate, type Site, siteSchema } from "@repo/site-builder";
+import {
+  getTemplate,
+  isWordpressTemplate,
+  type Site,
+  siteSchema,
+} from "@repo/site-builder";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { pgBuilderTemplateOverride } from "@/lib/db/schema";
+import {
+  pgBuilderHiddenTemplate,
+  pgBuilderTemplateOverride,
+} from "@/lib/db/schema";
 import {
   FORBIDDEN_MESSAGE,
   getTemplateEditor,
@@ -219,6 +227,63 @@ export async function resetTemplateOverride(
   } catch (error) {
     console.error("[templates] falha ao descartar a versão editada:", error);
     return { error: "Não foi possível restaurar o template.", ok: false };
+  }
+  refresh(templateId);
+  return { ok: true };
+}
+
+/**
+ * "Excluir" um template do WordPress: só tira da lista (Templates do WordPress e Importados do WordPress). Nada é
+ * apagado: os sites que usam o template continuam abrindo e editando em Meus sites, e as edições dele ficam
+ * guardadas. Volta pela lista "Excluídos".
+ */
+export async function hideWordpressTemplate(
+  templateId: string
+): Promise<ActionResult> {
+  if (!(isWordpressTemplate(templateId) && getTemplate(templateId)))
+    return {
+      error: "Só os templates do WordPress podem sair da lista.",
+      ok: false,
+    };
+  const user = await editorFor(templateId);
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
+  try {
+    await db
+      .insert(pgBuilderHiddenTemplate)
+      .values({ hiddenBy: user.id, templateId })
+      .onConflictDoNothing();
+  } catch (error) {
+    console.error("[templates] falha ao tirar o template da lista:", error);
+    return {
+      error: "Não foi possível excluir o template da lista.",
+      ok: false,
+    };
+  }
+  refresh(templateId);
+  return { ok: true };
+}
+
+/** Traz de volta para a lista um template do WordPress excluído. */
+export async function unhideWordpressTemplate(
+  templateId: string
+): Promise<ActionResult> {
+  if (!isWordpressTemplate(templateId))
+    return { error: "Template não encontrado.", ok: false };
+  const user = await editorFor(templateId);
+  if (!user) return { error: FORBIDDEN_MESSAGE, ok: false };
+  try {
+    await db
+      .delete(pgBuilderHiddenTemplate)
+      .where(eq(pgBuilderHiddenTemplate.templateId, templateId));
+  } catch (error) {
+    console.error(
+      "[templates] falha ao voltar o template para a lista:",
+      error
+    );
+    return {
+      error: "Não foi possível voltar o template para a lista.",
+      ok: false,
+    };
   }
   refresh(templateId);
   return { ok: true };
