@@ -350,6 +350,9 @@ export const editorCss = `
 .sbe-guide{display:none;position:fixed;z-index:6;pointer-events:none;background:#2f7bff}
 .sbe-guide.v{width:1px}
 .sbe-guide.h{height:1px}
+/* Divisa entre seções ao arrastar a seção: linha enquanto espera; parado, o espaço abre e vira a caixa tracejada. */
+.sbe-slot{display:none;position:fixed;z-index:6;pointer-events:none;border-radius:3px;background:#2f7bff;transition:top .24s cubic-bezier(.2,.8,.2,1),height .24s cubic-bezier(.2,.8,.2,1)}
+.sbe-slot.on{border:2px dashed #2f7bff;border-radius:12px;background:rgba(47,123,255,.08)}
 .sbe-bounds{display:none;pointer-events:none}
 .sbe-bounds i{position:fixed;z-index:6;width:0;border-left:1px dashed #ff3d8b99;pointer-events:none}
 .sbe,.sbe :not(.sbe-frame *){scrollbar-width:thin;scrollbar-color:#1d1c1a26 transparent}
