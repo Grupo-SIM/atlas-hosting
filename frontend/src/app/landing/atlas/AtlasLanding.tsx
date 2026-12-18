@@ -370,10 +370,10 @@ function Depoimentos() {
         <img
           alt=""
           decoding="async"
-          height={1690}
+          height={1301}
           loading="lazy"
-          src="/landing/atlas/depoimentos.jpg"
-          width={1440}
+          src="/landing/atlas/depoimentos-2.jpg"
+          width={1209}
         />
       </figure>
       <div className="al-dep__conteudo" data-revela="">
@@ -456,10 +456,10 @@ function Atendimento() {
         <img
           alt=""
           decoding="async"
-          height={1520}
+          height={1374}
           loading="lazy"
-          src="/landing/atlas/atendimento.jpg"
-          width={1500}
+          src="/landing/atlas/atendimento-2.jpg"
+          width={1145}
         />
       </figure>
       <div className="al-ate__conteudo" data-revela="">
