@@ -120,6 +120,8 @@ function valuesFor(field: FieldDef, current: unknown): unknown[] {
       return (field.options ?? []).map(o => o.value);
     case "switch":
       return ["yes", "no"];
+    case "icon":
+      return ["instagram", "agenda", "none", ""];
     case "youtubeChannel":
       return [
         { id: "UC_x5XG1OV2P6uZZ5FSM9Ttw", input: "@teste", name: "Canal" },

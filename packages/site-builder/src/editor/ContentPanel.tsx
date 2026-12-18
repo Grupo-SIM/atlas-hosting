@@ -399,6 +399,23 @@ export function ContentPanel({
                   </Tip>
                 </>
               ) : null}
+              <FieldInput
+                field={{
+                  help: "Página solta, como um link na bio: o menu do topo e o rodapé do site (e o que mora nele, como o WhatsApp flutuante) não aparecem nela.",
+                  key: "bare",
+                  kind: "switch",
+                  label: "Sem cabeçalho e rodapé do site",
+                }}
+                onChange={v =>
+                  edit(
+                    updatePage(site, currentPage.id, {
+                      bare: v === "yes" ? true : undefined,
+                    }),
+                    { label: `Cabeçalho e rodapé · ${currentPage.title}` }
+                  )
+                }
+                value={currentPage.bare ? "yes" : "no"}
+              />
               {currentPage.slug === "" ? (
                 <p className="sbe-hint">
                   Esta é a página inicial do site (endereço /).

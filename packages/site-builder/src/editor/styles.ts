@@ -428,6 +428,19 @@ export const editorCss = `
 .sbe-spec{display:block;margin-top:2px;font-size:11px;line-height:1.45;color:var(--mute)}
 .sbe-spec b{color:var(--ink);font-weight:500}
 .sbe-colorrow{display:flex;align-items:center;gap:8px}
+/* Campo "Ícone" (galeria de ícones da página de links): o escolhido e, aberta, a grade com busca. */
+.sbe-iconpick{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;background:#fff;color:var(--ink);font-size:12.5px;text-align:left;cursor:pointer}
+.sbe-iconpick>i{display:flex;align-items:center;justify-content:center;flex:none;width:26px;height:26px;border-radius:7px;background:var(--chip)}
+.sbe-iconpick>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe-icongal{display:flex;flex-direction:column;gap:8px;margin-top:6px;padding:8px;border:1px solid var(--line2);border-radius:10px;background:#fff}
+.sbe-icongal>div>small{display:block;margin:2px 0 5px;color:var(--mute);font-size:11px}
+.sbe-icongal-opts{display:flex;gap:6px}
+.sbe-icongal-opts button{flex:1;padding:5px 6px;border:1px solid var(--line2);border-radius:7px;background:#fff;color:var(--ink);font-size:11.5px;cursor:pointer}
+.sbe-icongal-opts button.on{border-color:var(--violet);background:rgba(106,90,216,.08)}
+.sbe-icongrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:5px}
+.sbe-icongrid button{display:flex;align-items:center;justify-content:center;height:34px;padding:0;border:1px solid var(--line2);border-radius:8px;background:#fff;cursor:pointer}
+.sbe-icongrid button:hover{border-color:var(--violet);background:var(--chip)}
+.sbe-icongrid button.on{border-color:var(--violet);box-shadow:0 0 0 2px rgba(106,90,216,.25)}
 .sbe-colorrow input[type=color]{flex:none;width:36px;height:30px;padding:0!important;border:1px solid rgba(0,0,0,.18)!important;border-radius:8px;background:none;cursor:pointer}
 .sbe-colorrow .sbe-mono{flex:1;min-width:0}
 .sbe-link{margin-left:8px;padding:0;border:0;background:none;color:#6a5ad8;font-size:12px;cursor:pointer;text-decoration:underline}
@@ -1156,6 +1169,22 @@ export const editorCss = `
 .sbl-wa{display:flex;align-items:center;justify-content:center;gap:5px;height:28px;padding:0 9px 0 7px;border-radius:999px;background:#25d366;color:#fff;box-shadow:0 3px 8px rgba(0,0,0,.18)}
 .sbl-wa i{display:block;width:22px;height:4px;border-radius:2px;background:#fff}
 .sbl-wa-round{width:38px;height:38px;padding:0}
+/* Miniaturas dos modelos da página de links: um celular com o fundo, a foto e três botões do modelo. */
+.sbl-lt{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;width:34px;height:56px;padding:6px 4px 0;overflow:hidden;border:1.5px solid #1d1b2e;border-radius:7px;background:var(--lt-bg)}
+.sbl-lt>b{flex:none;width:11px;height:11px;margin-bottom:2px;border-radius:50%;background:var(--lt-av,#c9bdb2);border:1px solid var(--lt-ring,transparent)}
+.sbl-lt>i{display:block;width:100%;height:6px;border-radius:var(--lt-r,3px);background:var(--lt-btn);border:1px solid var(--lt-bd,transparent);box-shadow:var(--lt-sh,none)}
+.sbl-lt>i.hl{background:var(--lt-hl)}
+.sbl-lt.card{padding:9px 3px 0;background:var(--lt-bg)}
+.sbl-lt.card>span{display:flex;flex-direction:column;align-items:center;gap:3px;width:100%;height:100%;padding:4px 3px;border-radius:5px 5px 0 0;background:var(--lt-card)}
+.sbl-lt.card>span>b{width:9px;height:9px;border-radius:50%;background:var(--lt-av,#c9bdb2)}
+.sbl-lt.card>span>i{display:block;width:100%;height:5px;border-radius:3px;background:var(--lt-btn)}
+.sbl-lt.card>span>i.hl{background:var(--lt-hl)}
+.sbl-lt.banner{gap:3px;padding-top:5px;background:radial-gradient(ellipse 90% 30% at 50% 0%,var(--lt-glow),transparent 80%),var(--lt-bg)}
+.sbl-lt.banner.grid{background:radial-gradient(ellipse 90% 30% at 50% 0%,var(--lt-glow),transparent 80%),linear-gradient(rgba(255,255,255,.08) 1px,transparent 1px) 0 0/6px 6px,linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px) 0 0/6px 6px,var(--lt-bg)}
+.sbl-lt.banner>em{display:block;width:80%;height:7px;margin-bottom:2px;border-radius:1px;background:linear-gradient(90deg,#fff 55%,#ff2d78 55%)}
+.sbl-lt.banner>i{height:11px;border-radius:3px;background:linear-gradient(90deg,#2b1030,#6b1c4c 60%,#24242c);border:1px solid #2a2a35}
+.sbl-lt.banner>i.hl{border-color:#fff}
+.sbl-lt.cover>b{width:100%;height:16px;margin:-6px -4px 2px;border:0;border-radius:0;background:linear-gradient(#b89b84,var(--lt-bg-solid,#f5eee7))}
 .sbe-dialog.sbe-postdone{width:min(460px,100%)}
 .sbe-postdone-body{padding:4px 20px 8px;display:flex;flex-direction:column;gap:10px}
 .sbe .sbe-postdone-body input{width:100%;font-size:13px}

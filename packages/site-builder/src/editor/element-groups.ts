@@ -15,6 +15,7 @@ export const ELEMENT_GROUPS: { id: BlockGroup; label: string }[] = [
   { id: "kitInfo", label: "Informações e fechamento" },
   { id: "kitNews", label: "Notícias" },
   { id: "kitSocialIcons", label: "Redes sociais" },
+  { id: "kitLinktree", label: "Linktree" },
   { id: "kitFloat", label: "Botões flutuantes" },
 ];
 

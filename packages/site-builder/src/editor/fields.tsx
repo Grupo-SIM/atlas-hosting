@@ -2,6 +2,13 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { AdFrame, AdSpec } from "../blocks/ads.js";
+import { NetworkGlyph } from "../blocks/helpers.js";
+import {
+  iconMatches,
+  LINK_ICON_GROUPS,
+  LINK_ICONS,
+  NO_ICON,
+} from "../blocks/link-icons.js";
 import { type FieldDef, fieldVisible } from "../blocks/types.js";
 import {
   isVideoFile,
@@ -258,6 +265,9 @@ export function FieldInput({
     );
   }
 
+  if (field.kind === "icon")
+    return <IconField field={field} onChange={onChange} value={str} />;
+
   if (field.kind === "youtubeChannel") {
     const channel =
       value && typeof value === "object"
@@ -369,6 +379,112 @@ export function FieldInput({
         <Tip items={field.optionHelp[str].split("\n").filter(Boolean)} />
       ) : null}
     </label>
+  );
+}
+
+/**
+ * Campo `icon`: o ícone escolhido e, ao clicar, a galeria (redes e ícones gerais, `blocks/link-icons.ts`) com busca.
+ * Vazio = automático (a rede pelo link do item); `none` = sem ícone. Escolher fecha a galeria.
+ */
+function IconField({
+  field,
+  onChange,
+  value,
+}: {
+  field: FieldDef;
+  onChange: (value: unknown) => void;
+  value: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const current = LINK_ICONS.find(i => i.id === value);
+  const pick = (id: string) => {
+    onChange(id);
+    setOpen(false);
+    setQuery("");
+  };
+  return (
+    <div className="sbe-field sbe-iconfield">
+      <span>{field.label}</span>
+      <button
+        aria-expanded={open}
+        className="sbe-iconpick"
+        onClick={() => setOpen(o => !o)}
+        type="button"
+      >
+        <i>
+          {current ? (
+            <NetworkGlyph net={current} size={16} />
+          ) : value === NO_ICON ? (
+            <Icon name="x" size={14} />
+          ) : (
+            <Icon name="sparkles" size={14} />
+          )}
+        </i>
+        <span>
+          {current?.label ??
+            (value === NO_ICON ? "Sem ícone" : "Automático (pelo link)")}
+        </span>
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={13} />
+      </button>
+      {open ? (
+        <div className="sbe-icongal">
+          <input
+            aria-label="Buscar ícone"
+            onChange={e => setQuery(e.target.value)}
+            placeholder="Buscar (ex.: instagram, agenda, loja)"
+            type="text"
+            value={query}
+          />
+          <div className="sbe-icongal-opts">
+            <button
+              className={!current && value !== NO_ICON ? "on" : ""}
+              onClick={() => pick("")}
+              type="button"
+            >
+              Automático
+            </button>
+            <button
+              className={value === NO_ICON ? "on" : ""}
+              onClick={() => pick(NO_ICON)}
+              type="button"
+            >
+              Sem ícone
+            </button>
+          </div>
+          {LINK_ICON_GROUPS.map(g => {
+            const icons = g.icons.filter(i => iconMatches(i, query));
+            if (!icons.length) return null;
+            return (
+              <div key={g.label}>
+                <small>{g.label}</small>
+                <div className="sbe-icongrid">
+                  {icons.map(i => (
+                    <button
+                      aria-label={i.label}
+                      className={i.id === value ? "on" : ""}
+                      key={i.id}
+                      onClick={() => pick(i.id)}
+                      style={{ color: i.color }}
+                      title={i.label}
+                      type="button"
+                    >
+                      <NetworkGlyph net={i} size={18} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          {LINK_ICON_GROUPS.every(
+            g => !g.icons.some(i => iconMatches(i, query))
+          ) ? (
+            <p className="sbe-hint">Nenhum ícone com esse nome.</p>
+          ) : null}
+        </div>
+      ) : null}
+      {field.help ? <Tip label="Ajuda">{field.help}</Tip> : null}
+    </div>
   );
 }
 
