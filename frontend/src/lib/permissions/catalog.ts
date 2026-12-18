@@ -57,6 +57,14 @@ export const AREA_GROUPS: AreaGroup[] = [
       {
         available: true,
         description:
+          "Custo dos fornecedores × preço do Atlas e a margem (%) que define os preços de VPS, domínios e e-mail: mexe em cobrança.",
+        key: "admin_finance",
+        label: "Financeiro (margens e preços)",
+        sensitive: true,
+      },
+      {
+        available: true,
+        description:
           "Planos VPS, assinaturas e links de pagamento: mexe em cobrança.",
         key: "admin_vps_plans",
         label: "Planos VPS e links de pagamento",
@@ -217,6 +225,7 @@ export const ADMIN_ROUTE_AREAS: { area: string; prefix: string }[] = [
   { area: "admin_vps_plans", prefix: "/admin/vps-plans" },
   { area: "admin_vps", prefix: "/admin/vps" },
   { area: "admin_suppliers", prefix: "/admin/suppliers" },
+  { area: "admin_finance", prefix: "/admin/financeiro" },
   { area: "admin_plans", prefix: "/admin/plans" },
   { area: "admin_vouchers", prefix: "/admin/vouchers" },
   { area: "admin_affiliates", prefix: "/admin/affiliates" },

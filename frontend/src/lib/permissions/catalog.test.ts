@@ -23,6 +23,7 @@ describe("catálogo de áreas", () => {
     );
     expect(areaForAdminPath("/admin/vps")).toBe("admin_vps");
     expect(areaForAdminPath("/admin/users")).toBe("admin_users");
+    expect(areaForAdminPath("/admin/financeiro")).toBe("admin_finance");
     expect(areaForAdminPath("/admin")).toBe("admin_overview");
     expect(areaForAdminPath("/home")).toBeUndefined();
   });

@@ -6,6 +6,7 @@ import {
   Sparkles,
   Ticket,
   Users,
+  Wallet,
 } from "lucide-react";
 import { MotionDiv } from "./MotionDiv";
 import {
@@ -35,6 +36,7 @@ export function AdminQuickActions({
     [
       "admin_vps",
       "admin_suppliers",
+      "admin_finance",
       "admin_vps_plans",
       "admin_exclusivity",
     ].some(show);
@@ -77,6 +79,17 @@ export function AdminQuickActions({
                 pattern="grid"
                 subtitle="Saldo Namecheap para domínios"
                 title="Fornecedores"
+              />
+            )}
+
+            {show("admin_finance") && (
+              <QuickActionCard
+                gradient="from-zinc-500 to-zinc-700"
+                href="/admin/financeiro"
+                Icon={Wallet}
+                pattern="dots"
+                subtitle="Custo dos fornecedores, preços do Atlas e margens"
+                title="Financeiro"
               />
             )}
 
