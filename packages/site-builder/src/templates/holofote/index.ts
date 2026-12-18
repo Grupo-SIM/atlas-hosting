@@ -77,11 +77,13 @@ const footer = () =>
       {
         links:
           "Filmes | /category/filmes/\nBuzz | /category/buzz/\nEntrevistas | /category/entrevistas/",
+        source: "categories",
         title: "Categorias",
       },
       {
         links:
           "Famosos | /category/famosos/\nMúsica | /category/musica/\nPremiações | /category/premiacoes/\nTV | /category/tv/",
+        source: "categories",
         title: "Outras Categorias",
       },
       {
