@@ -294,8 +294,14 @@ export function startScene({ globe, root, reduced }: SceneOptions) {
     drag.lastY = e.clientY;
     drag.lastT = performance.now();
     drag.vLon = drag.vLat = 0;
+    // Girar o globo não seleciona os textos do hero (o mouse arrastando faria a seleção).
+    if (drag.mouse) e.preventDefault();
+    window.getSelection()?.removeAllRanges();
     heroEl?.setPointerCapture?.(e.pointerId);
     if (heroEl) heroEl.dataset.grab = "2";
+  }
+  function onSelectStart(e: Event) {
+    if (drag.active) e.preventDefault();
   }
   function onMove(e: PointerEvent) {
     if (!drag.active) {
@@ -332,6 +338,7 @@ export function startScene({ globe, root, reduced }: SceneOptions) {
   }
 
   heroEl?.addEventListener("pointerdown", onDown);
+  document.addEventListener("selectstart", onSelectStart);
   heroEl?.addEventListener("pointermove", onMove);
   heroEl?.addEventListener("pointerup", onUp);
   heroEl?.addEventListener("pointercancel", onUp);
@@ -349,6 +356,7 @@ export function startScene({ globe, root, reduced }: SceneOptions) {
     cancelAnimationFrame(raf);
     window.removeEventListener("resize", onResize);
     heroEl?.removeEventListener("pointerdown", onDown);
+    document.removeEventListener("selectstart", onSelectStart);
     heroEl?.removeEventListener("pointermove", onMove);
     heroEl?.removeEventListener("pointerup", onUp);
     heroEl?.removeEventListener("pointercancel", onUp);

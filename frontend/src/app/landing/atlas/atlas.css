@@ -84,6 +84,11 @@
   outline-offset: 4px;
   border-radius: 6px;
 }
+/* Campos de texto já mostram o foco na própria caixa (borda da busca, linha do domínio): sem o anel por cima. */
+.al .al-hero__busca input:focus-visible,
+.al .al-dom__linha input:focus-visible {
+  outline: none;
+}
 
 .al-oculto {
   position: absolute !important;
@@ -453,6 +458,12 @@ html.al-js .al [data-revela] li.al-sobe:nth-child(5) {
 }
 .al-hero[data-grab="2"] {
   cursor: grabbing;
+}
+/* Com a mão no globo (ou girando), o hero não seleciona texto. */
+.al-hero[data-grab],
+.al-hero[data-grab] * {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .al-hero__busca {
