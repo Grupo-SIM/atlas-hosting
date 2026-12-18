@@ -96,6 +96,7 @@ export type BlockGroup =
   | "kitNews"
   | "kitSocial"
   | "kitSocialIcons"
+  | "kitVideo"
   | "blog"
   | "charts"
   | "content"

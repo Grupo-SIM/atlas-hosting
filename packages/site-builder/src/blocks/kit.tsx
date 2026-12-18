@@ -1269,7 +1269,7 @@ const kitVideoList = defineBlock(
       },
       { key: "note", kind: "text", label: "Aviso abaixo do botão" },
     ],
-    group: "kitConversion",
+    group: "kitVideo",
     label: "Vídeo vertical + lista + WhatsApp",
     render: (p, ctx) => {
       const media = p.video ? parseMediaSource(p.video) : null;

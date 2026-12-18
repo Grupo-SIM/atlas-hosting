@@ -28,6 +28,7 @@ const GROUP_LABEL: Record<BlockGroup, string> = {
   kitNews: "Notícias",
   kitSocial: "Prova social",
   kitSocialIcons: "Redes sociais",
+  kitVideo: "Vídeo",
   layout: "Estrutura",
   media: "Mídia",
   shapes: "Formas",
