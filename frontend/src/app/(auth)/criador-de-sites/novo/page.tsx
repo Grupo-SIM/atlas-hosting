@@ -19,6 +19,7 @@ import { canUseAiBuilder } from "@/lib/site-builder/ai/gate";
 import { isSubaccount } from "@/lib/site-builder/members";
 import { templateThumb } from "@/lib/site-builder/template-thumbs";
 import {
+  getHiddenTemplateIds,
   getTemplateDraftInfo,
   getTemplateOverrides,
 } from "@/lib/site-builder/templates";
@@ -43,16 +44,18 @@ export default async function NewSitePage() {
   const devAvailable =
     isTemplateMaster(user) ||
     (await hasAreaAccess(user, "admin_templates", "edit"));
-  const [exclusivity, overrides, draftInfo, premium] = await Promise.all([
-    getTemplateExclusivityMap(user.id),
-    getTemplateOverrides(),
-    // Rascunhos do modo Dev só importam para quem edita templates: quais existem, quando e por quem (sem ler o
-    // conteúdo deles, que tem até alguns MB cada).
-    devAvailable
-      ? getTemplateDraftInfo()
-      : Promise.resolve<Awaited<ReturnType<typeof getTemplateDraftInfo>>>({}),
-    getPremiumTemplateIds(),
-  ]);
+  const [exclusivity, overrides, draftInfo, premium, hidden] =
+    await Promise.all([
+      getTemplateExclusivityMap(user.id),
+      getTemplateOverrides(),
+      // Rascunhos do modo Dev só importam para quem edita templates: quais existem, quando e por quem (sem ler o
+      // conteúdo deles, que tem até alguns MB cada).
+      devAvailable
+        ? getTemplateDraftInfo()
+        : Promise.resolve<Awaited<ReturnType<typeof getTemplateDraftInfo>>>({}),
+      getPremiumTemplateIds(),
+      getHiddenTemplateIds(),
+    ]);
 
   // Templates do WordPress (cópias para sites importados): só o admin master. No modo Dev são o lado "WordPress".
   const wordpress = await canUseWordpressTemplates(user);
@@ -79,6 +82,8 @@ export default async function NewSitePage() {
     return [
       {
         exclusivity: exclusivity[meta.id],
+        // Template do WordPress excluído da lista (só visual): vai para "Excluídos".
+        hidden: (wordpress && hidden.has(meta.id)) || undefined,
         id: meta.id,
         master: devAvailable
           ? {

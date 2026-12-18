@@ -9,6 +9,7 @@ import {
   Lock,
   Search,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
@@ -33,6 +34,8 @@ import UseTemplateButton from "./UseTemplateButton";
 export interface GalleryTemplate {
   /** Estado da exclusividade para quem está vendo (ausente = template livre). */
   exclusivity?: ExclusivityView;
+  /** Template do WordPress excluído da lista (só visual): aparece só em "Excluídos". */
+  hidden?: boolean;
   /**
    * Modo Dev: o template já foi editado à mão (mostra o selo e "Descartar edições") e, com rascunho, quando e por quem
    * ele foi salvo por último (ms e nome); ausente = quem vê não edita templates.
@@ -117,6 +120,7 @@ export default function TemplateGallery({
     setTag(null);
     setSub(null);
     setExclusivity("all");
+    setTrash(false);
     try {
       localStorage.setItem(DEV_SIDE_KEY, side);
     } catch {
@@ -141,15 +145,28 @@ export default function TemplateGallery({
   const hasWordpress = allTemplates.some(t => t.wordpress);
   // Modo Dev ligado: a chave de dois lados (Clientes | WordPress) escolhe o grupo; desligado, as abas de sempre.
   const showWp = hasWordpress && (devOn ? devSide === "wp" : wp);
+  // Templates do WordPress excluídos da lista ficam só em "Excluídos" (nada é apagado).
+  const [trash, setTrash] = useState(false);
+  const hiddenCount = allTemplates.filter(t => t.wordpress && t.hidden).length;
+  const showTrash = showWp && trash && hiddenCount > 0;
   const templates = useMemo(
-    () => allTemplates.filter(t => Boolean(t.wordpress) === showWp),
-    [allTemplates, showWp]
+    () =>
+      allTemplates.filter(
+        t =>
+          Boolean(t.wordpress) === showWp &&
+          (!showWp || Boolean(t.hidden) === showTrash)
+      ),
+    [allTemplates, showWp, showTrash]
   );
+  const wordpressCount = allTemplates.filter(
+    t => t.wordpress && !t.hidden
+  ).length;
   const changeGroup = (value: boolean) => {
     setWp(value);
     setTag(null);
     setSub(null);
     setExclusivity("all");
+    setTrash(false);
   };
 
   const availableCount = templates.filter(
@@ -212,7 +229,7 @@ export default function TemplateGallery({
             <DevSideSwitch
               onChange={changeDevSide}
               side={devSide}
-              wordpressCount={allTemplates.filter(t => t.wordpress).length}
+              wordpressCount={wordpressCount}
             />
           ) : null}
           {devOn ? (
@@ -289,9 +306,7 @@ export default function TemplateGallery({
             type="button"
           >
             Importados do WordPress
-            <span className="text-[11px] opacity-60">
-              {allTemplates.filter(t => t.wordpress).length}
-            </span>
+            <span className="text-[11px] opacity-60">{wordpressCount}</span>
           </button>
           {wp ? (
             <span className="text-[color:var(--sbx-mute)] text-xs">
@@ -322,6 +337,21 @@ export default function TemplateGallery({
             tag={tag}
             templates={templates}
           />
+          {showWp && hiddenCount > 0 ? (
+            <button
+              className={chip(showTrash)}
+              onClick={() => {
+                setTrash(value => !value);
+                setTag(null);
+                setSub(null);
+              }}
+              type="button"
+            >
+              <Trash2 className="size-[13px]" />
+              Excluídos
+              <span className="text-[11px] opacity-60">{hiddenCount}</span>
+            </button>
+          ) : null}
           {(availableCount > 0 || mineCount > 0 || premiumCount > 0) && (
             <span className="mx-1 my-2 w-px self-stretch bg-[color:var(--sbx-line)]" />
           )}
@@ -583,8 +613,10 @@ function TemplateCard({
           {dev && t.master ? (
             <MasterTemplateControls
               edited={t.master.edited}
+              hidden={Boolean(t.hidden)}
               templateId={t.id}
               templateName={t.name}
+              wordpress={Boolean(t.wordpress)}
             />
           ) : null}
         </div>

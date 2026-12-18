@@ -29,3 +29,16 @@ export const pgBuilderTemplateOverride = pgTable("builder_template_overrides", {
 
 export type BuilderTemplateOverride =
   typeof pgBuilderTemplateOverride.$inferSelect;
+
+/**
+ * Templates tirados da lista da galeria ("Excluir" no lado Templates do WordPress do modo Dev). É só visual: o
+ * template continua existindo, os sites que já o usam seguem abrindo e editando em Meus sites, e "Voltar para a
+ * lista" (em Excluídos) apaga a linha e ele volta a aparecer.
+ */
+export const pgBuilderHiddenTemplate = pgTable("builder_hidden_templates", {
+  hiddenAt: timestamp("hidden_at", { mode: "date" }).defaultNow().notNull(),
+  hiddenBy: uuid("hidden_by").references(() => pgUser.id, {
+    onDelete: "set null",
+  }),
+  templateId: text("template_id").primaryKey(),
+});

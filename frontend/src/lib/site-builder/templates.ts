@@ -7,7 +7,11 @@ import {
 } from "@repo/site-builder";
 import { eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { pgBuilderTemplateOverride, pgUser } from "@/lib/db/schema";
+import {
+  pgBuilderHiddenTemplate,
+  pgBuilderTemplateOverride,
+  pgUser,
+} from "@/lib/db/schema";
 
 /** Conteúdo publicado guardado → site (inválido: `null`, vale o template do código). */
 function parseOverride(templateId: string, content: unknown): Site | null {
@@ -273,4 +277,20 @@ export async function readTemplateDraftState(templateId: string): Promise<{
     ),
     site: site ?? getTemplate(templateId)?.site ?? null,
   };
+}
+
+/**
+ * Templates tirados da lista da galeria (só visual, ver `pgBuilderHiddenTemplate`). Sem a tabela (migration
+ * `0026_builder_hidden_templates.sql` ainda não aplicada) nenhum fica escondido.
+ */
+export async function getHiddenTemplateIds(): Promise<Set<string>> {
+  try {
+    const rows = await db
+      .select({ id: pgBuilderHiddenTemplate.templateId })
+      .from(pgBuilderHiddenTemplate);
+    return new Set(rows.map(row => row.id));
+  } catch (error) {
+    console.warn("[templates] sem builder_hidden_templates:", error);
+    return new Set();
+  }
 }
