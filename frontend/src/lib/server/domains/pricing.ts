@@ -1,13 +1,18 @@
 import { db } from "@/lib/db";
 import currencyConversion from "@/lib/server/apis/currency";
 import namecheapApi from "@/lib/server/apis/namecheap";
+import { getMarginOverride } from "@/lib/server/pricing/margins";
 
 /**
  * Markup aplicado sobre o custo do registrador. `DOMAIN_PROFIT_FEE` aceita
  * 0.2, 1.2 ou 20 para 20%; sem a variável vale `system_config.domain_fee`
- * (padrão 30%). `DOMAIN_FEE_ENABLED=false` vende a preço de custo.
+ * (padrão 30%). A margem de Administração → Financeiro, se houver, vence tudo isso. `DOMAIN_FEE_ENABLED=false` vende a preço de custo.
  */
 export async function getDomainProfitFee(): Promise<number> {
+  // Margem configurada em Administração → Financeiro vence env e system_config.
+  const marginOverride = await getMarginOverride("domains");
+  if (marginOverride !== null) return 1 + marginOverride / 100;
+
   const feeEnabled = process.env.DOMAIN_FEE_ENABLED !== "false";
   if (!feeEnabled) return 1;
 
@@ -39,7 +44,7 @@ export async function getDomainProfitFee(): Promise<number> {
 }
 
 /** Taxa fixa em BRL somada por ano registrado. */
-function fixedFeePerYear(): number {
+export function fixedFeePerYear(): number {
   const env = process.env.DOMAIN_FIXED_FEE;
   return env !== undefined ? Number(env) : 4;
 }

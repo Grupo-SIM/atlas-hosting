@@ -823,6 +823,7 @@ export default function ConfigureWindowsVps({
 
   const [currentRate, setCurrentRate] = useState(FALLBACK_EUR_RATE);
   const [usdRate, setUsdRate] = useState(1.08);
+  const [eurScale, setEurScale] = useState(1);
   const [displayCurrency, setDisplayCurrency] =
     useState<DisplayCurrency>("BRL");
 
@@ -835,6 +836,7 @@ export default function ConfigureWindowsVps({
 
   const formatBRL = (eur: number) => {
     const amount = convertVpsPriceFromEuro(eur, displayCurrency, {
+      eurScale,
       eurToBrl: currentRate,
       eurToUsd: usdRate,
     });
@@ -916,7 +918,7 @@ export default function ConfigureWindowsVps({
   const [showAdditionalFeatures, setShowAdditionalFeatures] = useState(true);
 
   useEffect(() => {
-    fetch("/api/currency/euro")
+    fetch("/api/currency/euro?category=vps")
       .then(res => res.json())
       .then(data => {
         if (data.rate) {
@@ -924,6 +926,9 @@ export default function ConfigureWindowsVps({
         }
         if (data.usdRate) {
           setUsdRate(data.usdRate);
+        }
+        if (data.scale) {
+          setEurScale(data.scale);
         }
       })
       .catch(err => console.error("Error fetching rate:", err));

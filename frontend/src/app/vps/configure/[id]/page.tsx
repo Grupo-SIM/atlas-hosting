@@ -2003,19 +2003,23 @@ export default function VpsConfigurePage({
 
   const [currentRate, setCurrentRate] = useState(5.86);
   const [usdRate, setUsdRate] = useState(1.08);
+  const [eurScale, setEurScale] = useState(1);
   const [displayCurrency, setDisplayCurrency] =
     useState<DisplayCurrency>("BRL");
 
   useEffect(() => {
     const fetchRate = async () => {
       try {
-        const response = await fetch("/api/currency/euro");
+        const response = await fetch("/api/currency/euro?category=vps");
         const data = await response.json();
         if (data.rate) {
           setCurrentRate(data.rate);
         }
         if (data.usdRate) {
           setUsdRate(data.usdRate);
+        }
+        if (data.scale) {
+          setEurScale(data.scale);
         }
       } catch (error) {
         console.error("Erro ao buscar taxa do euro:", error);
@@ -2050,6 +2054,7 @@ export default function VpsConfigurePage({
 
   const formatBRL = (eur: number) => {
     const amount = convertVpsPriceFromEuro(eur, displayCurrency, {
+      eurScale,
       eurToBrl: currentRate,
       eurToUsd: usdRate,
     });

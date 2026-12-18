@@ -91,6 +91,7 @@ import { renewDomainFromPaidInvoice } from "@/lib/server/domains/renewFromPaidIn
 import { AppLogger } from "@/lib/server/logs";
 import { isFinalCardDecline } from "@/lib/server/payments/card-failure";
 import { checkoutDeadlineCondition } from "@/lib/server/payments/checkout-deadline";
+import { getMarginOverride, getVpsScale } from "@/lib/server/pricing/margins";
 import { getServerPublicBaseUrl } from "@/lib/server/public-base-url";
 import { applyRenewalPayment } from "@/lib/server/subscriptions/lifecycle";
 import { ensureRenewalInvoice } from "@/lib/server/subscriptions/renewal-invoice";
@@ -872,6 +873,9 @@ export async function createDomainBundleInvoice({
         fee = 1.2;
       }
     }
+    // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
+    const marginOverride = await getMarginOverride("domains");
+    if (marginOverride !== null) fee = 1 + marginOverride / 100;
 
     for (const domain of list) {
       const namecheapResult = await namecheapApi
@@ -5031,22 +5035,29 @@ export async function createVpsInvoice(data: {
   const _pbd_managed = config.management === "managed" ? 219.98 : 0;
   const _pbd_monitoring = config.monitoring === "full" ? 22.98 : 0;
 
+  // Margem configurada em Administração → Financeiro (1 = a de antes, custo × 2). Os preços em euro acima já a incluem.
+  const sellRate =
+    RATE *
+    (await getVpsScale(
+      isStorageVps ? "storage-vps" : isVdsPlan ? "vds" : "vps"
+    ));
+
   const priceBreakdown = {
-    additionalIpBrlPerMonth: _pbd_ip * RATE,
-    backupBrlPerMonth: _pbd_backup * RATE,
-    baseBrlPerMonth: monthlyEuro * RATE,
+    additionalIpBrlPerMonth: _pbd_ip * sellRate,
+    backupBrlPerMonth: _pbd_backup * sellRate,
+    baseBrlPerMonth: monthlyEuro * sellRate,
     eurRate: RATE,
-    imageBrlPerMonth: osEur * RATE,
-    locationBrlPerMonth: _pbd_location * RATE,
-    managedBrlPerMonth: _pbd_managed * RATE,
-    monitoringBrlPerMonth: _pbd_monitoring * RATE,
-    objectStorageBrlPerMonth: _pbd_objectStorage * RATE,
-    privateNetworkBrlPerMonth: _pbd_network * RATE,
+    imageBrlPerMonth: osEur * sellRate,
+    locationBrlPerMonth: _pbd_location * sellRate,
+    managedBrlPerMonth: _pbd_managed * sellRate,
+    monitoringBrlPerMonth: _pbd_monitoring * sellRate,
+    objectStorageBrlPerMonth: _pbd_objectStorage * sellRate,
+    privateNetworkBrlPerMonth: _pbd_network * sellRate,
     setupBrl,
-    storageBrlPerMonth: _pbd_storage * RATE,
+    storageBrlPerMonth: _pbd_storage * sellRate,
   };
 
-  const totalMonthlyBrl = (monthlyEuro + additionalMonthlyEuro) * RATE;
+  const totalMonthlyBrl = (monthlyEuro + additionalMonthlyEuro) * sellRate;
   const qty = Number.parseInt(config.qty || "1", 10);
 
   let finalAmountBrl = totalMonthlyBrl * duration * qty + setupBrl * qty;

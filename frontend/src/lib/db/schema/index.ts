@@ -13,6 +13,7 @@ export * from "./tables/next-charge-backup";
 export * from "./tables/notification";
 export * from "./tables/organization";
 export * from "./tables/plan";
+export * from "./tables/pricing-margin";
 export * from "./tables/session";
 export * from "./tables/site-builder";
 export * from "./tables/site-hosting";

@@ -17,7 +17,7 @@ import {
 } from "@/lib/email-pro/rules";
 import {
   EMAIL_PRO_GRACE_DAYS,
-  emailProConfig,
+  emailProConfigNow,
   ownershipCode,
   priceTable,
   refreshDnsStatus,
@@ -52,7 +52,7 @@ function needsAttention(d: EmailProDomain): boolean {
 
 export default async function EmailProPage() {
   const user = await getUser();
-  const config = emailProConfig();
+  const config = await emailProConfigNow();
 
   if (!config.ok) {
     // O motivo (variável faltando) vai só para o log do servidor, nunca para a tela.

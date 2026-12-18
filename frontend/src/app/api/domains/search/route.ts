@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { pgDomainPricingCache } from "@/lib/db/schema";
 import currencyConversion from "@/lib/server/apis/currency";
 import { getDomainPricing, namecheapApi } from "@/lib/server/apis/namecheap";
+import { getMarginOverride } from "@/lib/server/pricing/margins";
 
 // TLDs suportados pela Namecheap (single-level apenas)
 const SUPPORTED_TLDS: `.${string}`[] = [
@@ -217,7 +218,10 @@ export async function GET(request: NextRequest) {
           process.env.PUBLIC_IP ??
           "desconhecido";
         return NextResponse.json(
-          { detectedIP: ip, error: "Serviço de pesquisa de domínios indisponível" },
+          {
+            detectedIP: ip,
+            error: "Serviço de pesquisa de domínios indisponível",
+          },
           { status: 403 }
         );
       }
@@ -252,6 +256,9 @@ export async function GET(request: NextRequest) {
         fixedFee = 0;
       }
     }
+    // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
+    const marginOverride = await getMarginOverride("domains");
+    if (marginOverride !== null) fee = 1 + marginOverride / 100;
 
     // Taxa de câmbio USD→BRL (uma única chamada)
     let usdToBrl = 5.9; // Fallback conservador e seguro (nunca 1.0)

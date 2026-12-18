@@ -23,6 +23,7 @@ import {
   purelymail,
   purelymailToken,
 } from "@/lib/server/apis/purelymail";
+import { getMarginOverride } from "@/lib/server/pricing/margins";
 import {
   EMAIL_PRO_PLANS,
   EMAIL_PRO_TERMS,
@@ -60,12 +61,16 @@ const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /** Pronto para vender: token da API e markup definidos no Komodo. */
-export function emailProConfig():
-  | { multiplier: number; ok: true }
-  | { ok: false; reason: string } {
+export function emailProConfig(
+  marginOverridePercent: number | null = null
+): { multiplier: number; ok: true } | { ok: false; reason: string } {
   if (!purelymailToken())
     return { ok: false, reason: "PURELYMAIL_API_TOKEN não definido." };
-  const multiplier = parseProfitFee(process.env.PURELYMAIL_PROFIT_FEE);
+  // A margem de Administração → Financeiro vence o PURELYMAIL_PROFIT_FEE.
+  const multiplier =
+    marginOverridePercent === null
+      ? parseProfitFee(process.env.PURELYMAIL_PROFIT_FEE)
+      : 1 + marginOverridePercent / 100;
   if (!multiplier)
     return {
       ok: false,
@@ -74,7 +79,12 @@ export function emailProConfig():
   return { multiplier, ok: true };
 }
 
-export const isEmailProEnabled = () => emailProConfig().ok;
+/** Como `emailProConfig`, com a margem de Administração → Financeiro (se houver) no lugar do PURELYMAIL_PROFIT_FEE. */
+export async function emailProConfigNow() {
+  return emailProConfig(await getMarginOverride("email-pro"));
+}
+
+export const isEmailProEnabled = async () => (await emailProConfigNow()).ok;
 
 async function usdToBrl(): Promise<number> {
   return currencyConversion.convert({ amount: 1, from: "usd", to: "brl" });
@@ -85,7 +95,7 @@ export async function quoteNow(
   planId: string,
   months: number
 ): Promise<EmailProQuote | null> {
-  const config = emailProConfig();
+  const config = await emailProConfigNow();
   if (!config.ok) return null;
   return quoteMailbox({
     months,
@@ -97,7 +107,7 @@ export async function quoteNow(
 
 /** Tabela de preços da tela de contratação: cada plano em cada prazo. */
 export async function priceTable(): Promise<EmailProQuote[]> {
-  const config = emailProConfig();
+  const config = await emailProConfigNow();
   if (!config.ok) return [];
   const rate = await usdToBrl();
   return EMAIL_PRO_PLANS.flatMap(plan =>
@@ -145,7 +155,7 @@ export async function orderMailbox(
   user: { id: string; organizationId: string | null },
   input: OrderInput
 ): Promise<Result<{ invoiceId: string }>> {
-  const config = emailProConfig();
+  const config = await emailProConfigNow();
   if (!config.ok)
     return { error: "E-mail profissional indisponível no momento.", ok: false };
   if (!user.organizationId)
@@ -703,7 +713,7 @@ let lastCreditAlertDay = "";
  */
 export async function runEmailProJobs(now = new Date()) {
   const out: { id: string; status: string }[] = [];
-  if (!emailProConfig().ok) return out;
+  if (!(await emailProConfigNow()).ok) return out;
 
   // 1) Entregas pendentes.
   const waiting = await db

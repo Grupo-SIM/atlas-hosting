@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { pgDomainPricingCache } from "@/lib/db/schema";
 import currencyConversion from "@/lib/server/apis/currency";
 import { getDomainPricing, namecheapApi } from "@/lib/server/apis/namecheap";
+import { getMarginOverride } from "@/lib/server/pricing/margins";
 
 const extendedTlds: `.${string}`[] = [
   ".club",
@@ -99,6 +100,9 @@ export async function loadMoreDomainSuggestions(
         fee = 1.2;
       }
     }
+    // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
+    const marginOverride = await getMarginOverride("domains");
+    if (marginOverride !== null) fee = 1 + marginOverride / 100;
 
     return await Promise.all(
       checkResult.Results.map(async domainDetail => {

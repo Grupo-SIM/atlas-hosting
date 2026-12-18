@@ -734,6 +734,7 @@ export default function VdsConfigurePage({
 
   const [currentRate, setCurrentRate] = useState(FALLBACK_EUR_RATE);
   const [usdRate, setUsdRate] = useState(1.08);
+  const [eurScale, setEurScale] = useState(1);
   const [displayCurrency, setDisplayCurrency] =
     useState<DisplayCurrency>("BRL");
   const [dynamicImages, setDynamicImages] = useState(images);
@@ -745,6 +746,7 @@ export default function VdsConfigurePage({
 
   const formatBRL = (eur: number) => {
     const amount = convertVpsPriceFromEuro(eur, displayCurrency, {
+      eurScale,
       eurToBrl: currentRate,
       eurToUsd: usdRate,
     });
@@ -954,7 +956,7 @@ export default function VdsConfigurePage({
   };
 
   useEffect(() => {
-    fetch("/api/currency/euro")
+    fetch("/api/currency/euro?category=vds")
       .then(res => res.json())
       .then(data => {
         if (data.rate) {
@@ -962,6 +964,9 @@ export default function VdsConfigurePage({
         }
         if (data.usdRate) {
           setUsdRate(data.usdRate);
+        }
+        if (data.scale) {
+          setEurScale(data.scale);
         }
       })
       .catch(err => console.error("Error fetching rate:", err));

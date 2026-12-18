@@ -44,7 +44,7 @@ export default async function AuthLayout({
   // Conta com acesso de equipe só vê as áreas do painel do cliente que foram liberadas (`null` = vê tudo).
   const areas = await clientAreasFor(user);
   const clientAreas = areas ? [...areas] : null;
-  const emailPro = isEmailProEnabled();
+  const emailPro = await isEmailProEnabled();
   // "Usuários e acessos" na sidebar: quem gerencia alguma equipe — a conta principal (que não é subconta) ou um
   // usuário da equipe com "Usuários e acessos" (a mesma regra da página).
   const builderUser = showBuilder ? await getBuilderUser() : null;

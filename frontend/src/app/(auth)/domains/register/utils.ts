@@ -8,6 +8,7 @@ import type {
   DomainsCheckCleanedResponse,
   DomainsCheckUserParams,
 } from "@/lib/server/apis/namecheap/types";
+import { getMarginOverride } from "@/lib/server/pricing/margins";
 
 export const getDomainData = cache(async function getDomainData(
   searchQuery: string
@@ -62,6 +63,9 @@ export const getDomainData = cache(async function getDomainData(
       fee = 1.2;
     }
   }
+  // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
+  const marginOverride = await getMarginOverride("domains");
+  if (marginOverride !== null) fee = 1 + marginOverride / 100;
 
   const [usdToBrlRate] = await currencyConversion.convertMultiple({
     amounts: [1],

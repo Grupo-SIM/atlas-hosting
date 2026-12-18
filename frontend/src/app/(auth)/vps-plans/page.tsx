@@ -2,6 +2,7 @@ import { AppWindow, Cpu, Database, Server } from "lucide-react";
 import type { Metadata } from "next";
 import { getUser } from "@/lib/auth";
 import currencyConversion from "@/lib/server/apis/currency";
+import { getVpsScale } from "@/lib/server/pricing/margins";
 import {
   getStorageVpsMonthlyEuro,
   getStorageVpsOldMonthlyEuro,
@@ -56,16 +57,26 @@ export default async function VpsPlansPage() {
     // usa o fallback
   }
 
+  // Margem configurada em Administração → Financeiro (fator 1 = a de antes).
+  const [vpsScale, vdsScale, storageScale] = await Promise.all([
+    getVpsScale("vps"),
+    getVpsScale("vds"),
+    getVpsScale("storage-vps"),
+  ]);
+  const vpsRate = rate * vpsScale;
+  const vdsRate = rate * vdsScale;
+  const storageRate = rate * storageScale;
+
   const cloudPlans: PlanCardData[] = CLOUD_VPS_PLANS.map(p => ({
     cores: p.vcpu,
     href: `/vps-plans/configure/vps/${p.id}?duration=24`,
     id: p.id,
     name: p.name,
-    oldPriceBrl: getCloudVpsOldMonthlyEuro(p.id, false)! * rate,
+    oldPriceBrl: getCloudVpsOldMonthlyEuro(p.id, false)! * vpsRate,
     popular: p.id === "6",
     port: p.port,
-    priceBrl: getCloudVpsMonthlyEuro(p.id, false, 24)! * rate,
-    priceBrlBackup: getCloudVpsMonthlyEuro(p.id, true, 24)! * rate,
+    priceBrl: getCloudVpsMonthlyEuro(p.id, false, 24)! * vpsRate,
+    priceBrlBackup: getCloudVpsMonthlyEuro(p.id, true, 24)! * vpsRate,
     ram: p.ram,
     storage: p.storage,
   }));
@@ -75,10 +86,10 @@ export default async function VpsPlansPage() {
     href: `/vps-plans/configure/vds/${p.id}?duration=24`,
     id: p.id,
     name: p.name,
-    oldPriceBrl: getVdsOldMonthlyEuro(p.id, false)! * rate,
+    oldPriceBrl: getVdsOldMonthlyEuro(p.id, false)! * vdsRate,
     popular: p.id === "m",
     port: p.port,
-    priceBrl: getVdsMonthlyEuro(p.id, false, 24)! * rate,
+    priceBrl: getVdsMonthlyEuro(p.id, false, 24)! * vdsRate,
     ram: p.ram,
     storage: p.storage,
   }));
@@ -88,10 +99,10 @@ export default async function VpsPlansPage() {
     href: `/vps-plans/configure/windows/${p.id}?duration=24`,
     id: p.id,
     name: `${p.name} Windows`,
-    oldPriceBrl: getCloudVpsWindowsOldMonthlyEuro(p.id)! * rate,
+    oldPriceBrl: getCloudVpsWindowsOldMonthlyEuro(p.id)! * vpsRate,
     popular: p.id === "6",
     port: p.port,
-    priceBrl: getCloudVpsWindowsMonthlyEuro(p.id, 24)! * rate,
+    priceBrl: getCloudVpsWindowsMonthlyEuro(p.id, 24)! * vpsRate,
     ram: p.ram,
     storage: p.storage,
   }));
@@ -101,10 +112,10 @@ export default async function VpsPlansPage() {
     href: `/vps-plans/configure/storage/${p.id}?duration=24`,
     id: p.id,
     name: p.name,
-    oldPriceBrl: getStorageVpsOldMonthlyEuro(p.id)! * rate,
+    oldPriceBrl: getStorageVpsOldMonthlyEuro(p.id)! * storageRate,
     popular: p.id === "20",
     port: p.port,
-    priceBrl: getStorageVpsMonthlyEuro(p.id, 24)! * rate,
+    priceBrl: getStorageVpsMonthlyEuro(p.id, 24)! * storageRate,
     ram: p.ram,
     storage: p.storage,
   }));

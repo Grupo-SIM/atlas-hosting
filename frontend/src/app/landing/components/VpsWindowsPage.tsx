@@ -72,16 +72,18 @@ export function VpsWindowsPage() {
   const [displayCurrency, setDisplayCurrency] =
     useState<VpsDisplayCurrency>("BRL");
   const [currencyRates, setCurrencyRates] = useState({
+    eurScale: 1,
     eurToBrl: 5.86,
     eurToUsd: 1.08,
   });
 
   useEffect(() => {
-    fetch("/api/currency/euro")
+    fetch("/api/currency/euro?category=vps")
       .then(res => res.json())
       .then(data => {
         if (data.rate || data.usdRate) {
           setCurrencyRates(rates => ({
+            eurScale: data.scale || 1,
             eurToBrl: data.rate || rates.eurToBrl,
             eurToUsd: data.usdRate || rates.eurToUsd,
           }));
