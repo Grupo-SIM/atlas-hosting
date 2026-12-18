@@ -1,6 +1,7 @@
 import { DD_CSS } from "./dropdown.js";
 import { ebookCss } from "./ebook.js";
 import { KIT_CSS } from "./kit.js";
+import { LINKTREE_CSS } from "./linktree.js";
 
 /** Tokens de tema → variáveis CSS. Valores vêm do usuário, então só passam sem `;{}<`. */
 const safe = (v: string | undefined, fallback: string) =>
@@ -566,4 +567,5 @@ ${mobileRules(".sb-narrow")}
 ${DD_CSS}
 ${ebookCss}
 ${KIT_CSS}
+${LINKTREE_CSS}
 `;

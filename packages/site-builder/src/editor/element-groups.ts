@@ -8,12 +8,14 @@ import type { SavedElement } from "./types.js";
 export const ELEMENT_GROUPS: { id: BlockGroup; label: string }[] = [
   { id: "kitHeader", label: "Cabeçalho" },
   { id: "kitHero", label: "Hero" },
+  { id: "kitVideo", label: "Vídeo" },
   { id: "kitFeatures", label: "Recursos" },
   { id: "kitSocial", label: "Prova social" },
   { id: "kitConversion", label: "Conversão e preços" },
   { id: "kitInfo", label: "Informações e fechamento" },
   { id: "kitNews", label: "Notícias" },
   { id: "kitSocialIcons", label: "Redes sociais" },
+  { id: "kitLinktree", label: "Linktree" },
   { id: "kitFloat", label: "Botões flutuantes" },
 ];
 

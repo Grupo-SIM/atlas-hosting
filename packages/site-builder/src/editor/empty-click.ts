@@ -1,5 +1,5 @@
 /**
- * Clique num lugar vazio fora da página (barras laterais, barra do Atlas) tira a seleção — como no Canva/Figma. Só
+ * Clique num lugar vazio fora da página e do painel da direita (barra lateral esquerda, barra do Atlas) tira a seleção — como no Canva/Figma. Só
  * no vazio de verdade: clicar num controle (campo, botão, lista, switch…) ou num texto mantém a seleção, senão mexer
  * no painel da direita perderia o que está sendo editado.
  */
@@ -8,9 +8,12 @@
 const CONTROLS =
   'a,button,input,textarea,select,option,label,summary,[role="button"],[role="switch"],[role="tab"],[role="menuitem"],[role="option"],[role="slider"],[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
 
-/** Áreas que agem sobre a seleção (barra flutuante, setas, seletor de cor, modais, menus) e alças de arrastar. */
+/**
+ * Áreas que agem sobre a seleção (painel da direita, barra flutuante, setas, seletor de cor, modais, menus) e alças
+ * de arrastar. O painel da direita conta inteiro: clicar no vazio dele não fecha o item aberto — só clicar fora dele.
+ */
 const KEEP =
-  '.sbq-bar,.sbe-movebar,.sbp-pop,.sbe-layer,.sbe-item-menu,.sbe-resizer,.sbe-ai-grip,[role="dialog"],[role="menu"],[role="listbox"]';
+  '.sbe-right,.sbq-bar,.sbe-movebar,.sbp-pop,.sbe-layer,.sbe-item-menu,.sbe-resizer,.sbe-ai-grip,[role="dialog"],[role="menu"],[role="listbox"]';
 
 /** Mídia e desenho: não são "vazio". */
 const MEDIA = "img,svg,video,canvas,iframe,picture,hr";

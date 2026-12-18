@@ -387,13 +387,16 @@ export const AI_TOOLS: AiToolDef[] = [
   },
   {
     description:
-      "Altera título, endereço (slug) ou status de uma página. A home não muda de endereço; para trocar a página inicial, inicial=true na página que deve virar a home.",
+      "Altera título, endereço (slug), status ou cabeçalho/rodapé (sem_cabecalho) de uma página. A home não muda de endereço; para trocar a página inicial, inicial=true na página que deve virar a home.",
     inputSchema: obj(
       "",
       {
         id: str("Id da página."),
         inicial: bool(
           "true faz desta a página inicial (endereço /, publicada); a home de antes ganha endereço próprio e os links para esta passam a apontar para /."
+        ),
+        sem_cabecalho: bool(
+          "true = página solta, sem o cabeçalho e o rodapé do site (ex.: página de links / link na bio); false = volta a ter."
         ),
         slug: str("Novo endereço."),
         status: oneOf("Status.", ["draft", "published"]),
@@ -784,7 +787,15 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
     case "editar_bloco": {
       const id = text(input, "id");
       const block = mustBlock(site, id);
-      const patch = record(input, "props");
+      const given = record(input, "props");
+      // Como no painel: o campo pode gravar outros junto (`derive`, ex.: o "Modelo" da página de links troca o visual);
+      // o que a IA mandou explícito vale por cima.
+      const def = getBlockDefinition(block.type);
+      const merged = { ...def?.defaults, ...block.props, ...given };
+      const derived: Record<string, unknown> = {};
+      for (const key of Object.keys(given))
+        Object.assign(derived, def?.derive?.(key, merged, site));
+      const patch = { ...derived, ...given };
       checkProps(block.type, { ...block.props, ...patch });
       return done(
         updateBlockProps(site, id, patch),
@@ -1121,6 +1132,8 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
       if (input.titulo) patch.title = text(input, "titulo");
       if (input.slug !== undefined) patch.slug = String(input.slug);
       if (input.status) patch.status = text(input, "status");
+      if (typeof input.sem_cabecalho === "boolean")
+        patch.bare = input.sem_cabecalho ? true : undefined;
       const edited = updatePage(site, id, patch);
       if (input.inicial !== true) return done(edited, "Editou a página");
       const page = edited.pages.find(p => p.id === id);

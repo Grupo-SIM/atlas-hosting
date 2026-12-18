@@ -40,6 +40,7 @@ describe("catálogo de elementos prontos", () => {
         "kitSocial",
         "kitConversion",
         "kitInfo",
+        "kitVideo",
       ])
     );
   });

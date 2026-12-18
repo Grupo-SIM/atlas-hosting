@@ -10,6 +10,7 @@ import {
 } from "react";
 import { AI_SECTION } from "../blocks/ai-section.js";
 import { NetworkGlyph } from "../blocks/helpers.js";
+import { LINKTREE_MODELS, linktreeModelProps } from "../blocks/linktree.js";
 import {
   getBlockDefinition,
   listBlockDefinitions,
@@ -131,12 +132,96 @@ const FLOAT_PRESETS: Preset[] = [
   },
 ];
 
+/** Miniatura de um modelo da página de links: um celular com o fundo, a foto e três botões nas cores do modelo. */
+function linktreeThumb(id: string): ReactNode {
+  const m = LINKTREE_MODELS.find(x => x.id === id);
+  const s = { ...LINKTREE_MODELS[0]?.style, ...m?.style };
+  const bg =
+    s.bgType === "gradient"
+      ? `linear-gradient(${s.bgAngle ?? 180}deg, ${s.bg}, ${s.bg2})`
+      : s.bgType === "image"
+        ? "linear-gradient(160deg, #1d2a4a, #6b3a5a 60%, #0b1020)"
+        : s.bg;
+  const outline = s.btnStyle === "outline" || s.btnStyle === "glass";
+  const vars = {
+    "--lt-av": s.avatarRing || "#c9bdb2",
+    "--lt-bd": outline ? s.btnBorder || s.btnText : "transparent",
+    "--lt-bg": bg,
+    "--lt-bg-solid": s.bg,
+    "--lt-btn": outline
+      ? s.btnStyle === "glass"
+        ? "rgba(255,255,255,.22)"
+        : "transparent"
+      : s.btnBg,
+    "--lt-card": s.cardBg,
+    "--lt-hl": s.hlBg,
+    "--lt-r": (s.btnRadius ?? 14) >= 20 ? "4px" : "1.5px",
+    "--lt-sh":
+      s.btnStyle === "shadow" ? `1.5px 1.5px 0 ${s.btnShadow}` : "none",
+  } as CSSProperties;
+  const hasHl = Boolean(m?.content.links?.[0]?.highlight === "yes");
+  const bars = [0, 1, 2].map(i => (
+    <i className={i === 0 && hasHl ? "hl" : undefined} key={i} />
+  ));
+  if (s.linkLayout === "banner")
+    return (
+      <span
+        className={
+          s.bgPattern === "grid" ? "sbl-lt banner grid" : "sbl-lt banner"
+        }
+        style={
+          { ...vars, "--lt-glow": s.glow || "transparent" } as CSSProperties
+        }
+      >
+        <em />
+        {bars}
+      </span>
+    );
+  if (s.frame === "card")
+    return (
+      <span className="sbl-lt card" style={vars}>
+        <span>
+          <b />
+          {bars}
+        </span>
+      </span>
+    );
+  const cover = m ? m.content.cover !== "" : true;
+  return (
+    <span className={cover ? "sbl-lt cover" : "sbl-lt"} style={vars}>
+      <b />
+      {bars}
+    </span>
+  );
+}
+
+/**
+ * Prontos da categoria "Linktree": os modelos da página de links (`LINKTREE_MODELS`). Clicar ou arrastar cria uma
+ * página nova "Links" sem cabeçalho e rodapé, com o modelo; o "Modelo" no painel da direita troca o visual depois.
+ */
+const LINKTREE_PRESETS: Preset[] = LINKTREE_MODELS.map(m => ({
+  name: m.name,
+  saved: {
+    at: "",
+    block: {
+      id: "kit-linktree",
+      props: linktreeModelProps(m.id),
+      type: "kitLinktree",
+    },
+    key: `linktree:${m.id}`,
+    name: `Linktree · ${m.name}`,
+  },
+  search: `linktree link na bio links pagina de links bio instagram ${m.name}`,
+  thumb: linktreeThumb(m.id),
+}));
+
 /** Prontos por categoria do painel; o bloco deles não aparece sozinho na lista (entra pelos prontos). */
 const PRESETS: Partial<Record<string, Preset[]>> = {
   kitFloat: FLOAT_PRESETS,
+  kitLinktree: LINKTREE_PRESETS,
   kitSocialIcons: SOCIAL_PRESETS,
 };
-const PRESET_TYPES = new Set(["kitSocialIcons", "kitWhatsapp"]);
+const PRESET_TYPES = new Set(["kitLinktree", "kitSocialIcons", "kitWhatsapp"]);
 
 function socialSaved(
   name: string,
@@ -241,6 +326,13 @@ const KIT_THUMBS: Record<string, ReactNode> = {
     r(14, 18, 32, 4, "#fff"),
     r(20, 25, 20, 3, "#8f87c9"),
     r(24, 31, 12, 5, C, 2.5),
+  ],
+  // Página de links: celular com a foto redonda e os botões empilhados.
+  kitLinktree: [
+    r(19, 2, 22, 40, G, 4),
+    <circle cx="30" cy="10" fill={C} key="foto" r="4" />,
+    r(23, 17, 14, 2),
+    ...[0, 1, 2].map(i => r(22, 22 + i * 6, 16, 4, i === 0 ? C : "#fff", 2)),
   ],
   kitLogoMarquee: [0, 1, 2, 3].map(i =>
     r(2 + i * 15, 18, 12, 8, i % 2 ? G : C, 2)

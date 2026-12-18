@@ -38,6 +38,29 @@ export function addPage(site: Site, title: string): { page: Page; site: Site } {
   return { page, site: next };
 }
 
+/**
+ * Página nova só com um bloco (o elemento "Página de links"): publicada, sem cabeçalho e rodapé do site (`bare`),
+ * no endereço livre a partir de `spec.slug` (`links`, `links-2`…). O bloco entra como cópia, com ids novos.
+ */
+export function addBlockPage(
+  site: Site,
+  block: Block,
+  spec: { slug: string; title: string }
+): { blockId: string; page: Page; site: Site } {
+  const next = clone(site);
+  const copy = withNewIds(block);
+  const page: Page = {
+    bare: true,
+    blocks: [copy],
+    id: `page-${newBlockId()}`,
+    slug: uniqueSlug(next, spec.slug),
+    status: "published",
+    title: spec.title,
+  };
+  next.pages.push(page);
+  return { blockId: copy.id, page, site: next };
+}
+
 export function updatePage(site: Site, id: string, patch: Partial<Page>): Site {
   const next = clone(site);
   const page = next.pages.find(p => p.id === id);

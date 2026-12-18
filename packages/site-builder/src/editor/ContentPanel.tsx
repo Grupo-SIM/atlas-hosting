@@ -411,6 +411,23 @@ export function ContentPanel({
                   </Tip>
                 </>
               ) : null}
+              <FieldInput
+                field={{
+                  help: "Página solta, como um link na bio: o menu do topo e o rodapé do site (e o que mora nele, como o WhatsApp flutuante) não aparecem nela.",
+                  key: "bare",
+                  kind: "switch",
+                  label: "Sem cabeçalho e rodapé do site",
+                }}
+                onChange={v =>
+                  edit(
+                    updatePage(site, currentPage.id, {
+                      bare: v === "yes" ? true : undefined,
+                    }),
+                    { label: `Cabeçalho e rodapé · ${currentPage.title}` }
+                  )
+                }
+                value={currentPage.bare ? "yes" : "no"}
+              />
               {currentPage.slug === "" ? (
                 <p className="sbe-hint">
                   Esta é a página inicial do site (endereço /).
@@ -941,6 +958,14 @@ function LinkField({
   );
 }
 
+/** Nova posição do item `i` depois de mover o item `from` para `to` (como `moveItem`). */
+function movedIndex(i: number, from: number, to: number): number {
+  if (i === from) return to;
+  if (from < to && i > from && i <= to) return i - 1;
+  if (to < from && i >= to && i < from) return i + 1;
+  return i;
+}
+
 /** Como ler e gravar os subitens de um item da lista (só o menu do site tem submenu). */
 interface SubLinks<T> {
   /** Subitem que vira item principal. */
@@ -1111,7 +1136,11 @@ function MenuGrip({
   );
 }
 
-/** Lista de links editável (texto, link, ordem, remover, adicionar), para o menu do site e para as listas próprias. */
+/**
+ * Lista de links editável (texto, link, ordem, remover, adicionar), para o menu do site e para as listas próprias.
+ * Cada item começa fechado, só com o texto (e "N subitens"): clicar abre os campos; item novo já abre. A ordem muda
+ * pelo puxador (arrastar entre dois itens; no meio de um item vira subitem dele) ou com ↑ ↓ no item aberto.
+ */
 function LinkListEditor<T>({
   addLabel,
   get,
@@ -1136,11 +1165,27 @@ function LinkListEditor<T>({
   /** Com isto cada item ganha a lista de subitens (submenu) e os botões de virar subitem / item principal. */
   subs?: SubLinks<T>;
 }) {
+  // Itens abertos (por posição): começam fechados; reordenar, remover e virar subitem levam o aberto junto.
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const reindex = (map: (i: number) => number | null) =>
+    setOpen(prev => {
+      const next = new Set<number>();
+      for (const i of prev) {
+        const j = map(i);
+        if (j !== null) next.add(j);
+      }
+      return next;
+    });
+  const toggle = (i: number) =>
+    setOpen(prev => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
   const move = (i: number, by: -1 | 1) => {
-    const copy = [...items];
-    const [moved] = copy.splice(i, 1);
-    if (moved !== undefined) copy.splice(i + by, 0, moved);
-    onChange(copy, { label: `${name} · ordem` });
+    onChange(moveItem(items, i, i + by), { label: `${name} · ordem` });
+    reindex(j => movedIndex(j, i, i + by));
   };
   const labelAt = (spot: MenuSpot) => {
     const it = items[spot.i];
@@ -1160,6 +1205,8 @@ function LinkListEditor<T>({
           ? `${name} · “${what}” virou subitem de “${get(into).label}”`
           : `${name} · “${what}” mudou de lugar`,
     });
+    // Arrastar pode mudar as posições de vários itens (e subitens): fecha todos, para nenhum abrir no lugar errado.
+    setOpen(new Set());
   });
   const st = drag.state;
   const into = st?.drop?.at === "inside" ? items[st.drop.i] : undefined;
@@ -1170,9 +1217,14 @@ function LinkListEditor<T>({
         const patch = (value: OwnLink) =>
           items.map((m, j) => (j === i ? set(m, value) : m));
         const kids = subs ? subs.get(item) : null;
+        const isOpen = open.has(i);
         return (
           <div
-            className="sbe-box sbe-menu-box"
+            className={
+              isOpen
+                ? "sbe-box sbe-menu-box sbe-menu-item open"
+                : "sbe-box sbe-menu-box sbe-menu-item"
+            }
             data-menu-i={i}
             data-menu-list={name}
             data-menu-nest={kids !== null ? "1" : undefined}
@@ -1190,90 +1242,118 @@ function LinkListEditor<T>({
                 )
               }
             />
-            <FieldInput
-              field={{ key: "label", kind: "text", label: "Texto" }}
-              onChange={x =>
-                onChange(patch({ ...v, label: String(x) }), {
-                  key: `${name}-l-${i}`,
-                  label: `${name} · ${v.label}`,
-                })
-              }
-              value={v.label}
-            />
-            <LinkField
-              label={v.label}
-              onChange={url =>
-                onChange(patch({ ...v, url }), {
-                  key: `${name}-u-${i}`,
-                  label: `${name} · ${v.label}`,
-                })
-              }
-              onCreateCategory={categoryName => {
-                const withCat = addCategory(site, categoryName);
-                const cat = withCat.categories[withCat.categories.length - 1];
-                if (!cat) return;
-                onChange(
-                  patch({ ...v, url: `/category/${cat.slug}/` }),
-                  { kind: "Novo", label: `Categoria · ${categoryName}` },
-                  withCat
-                );
-              }}
-              site={site}
-              value={v.url}
-            />
-            <div className="sbe-list-row">
-              <button
-                disabled={i === 0}
-                onClick={() => move(i, -1)}
-                type="button"
-              >
-                ↑
-              </button>
-              <button
-                disabled={i === items.length - 1}
-                onClick={() => move(i, 1)}
-                type="button"
-              >
-                ↓
-              </button>
-              <button
-                className="sbe-btn danger"
-                onClick={() =>
-                  onChange(
-                    items.filter((_, j) => j !== i),
-                    { kind: "Removido", label: `${name} · ${v.label}` }
-                  )
-                }
-                type="button"
-              >
-                Remover
-              </button>
-            </div>
-            {subs ? (
-              <SubLinkList
-                drag={drag}
-                index={i}
-                item={item}
-                items={items}
-                name={name}
-                onChange={onChange}
-                site={site}
-                subs={subs}
-                value={v}
-                view={get}
+            <button
+              aria-expanded={isOpen}
+              className="sbe-sec-head sbe-menu-head"
+              onClick={() => toggle(i)}
+              type="button"
+            >
+              <span className="sbe-menu-label">
+                {v.label.trim() || "Sem texto"}
+                {kids?.length ? (
+                  <small>
+                    {kids.length} {kids.length === 1 ? "subitem" : "subitens"}
+                  </small>
+                ) : null}
+              </span>
+              <Icon
+                name={isOpen ? "chevron-down" : "chevron-right"}
+                size={14}
               />
+            </button>
+            {isOpen ? (
+              <div className="sbe-menu-body">
+                <FieldInput
+                  field={{ key: "label", kind: "text", label: "Texto" }}
+                  onChange={x =>
+                    onChange(patch({ ...v, label: String(x) }), {
+                      key: `${name}-l-${i}`,
+                      label: `${name} · ${v.label}`,
+                    })
+                  }
+                  value={v.label}
+                />
+                <LinkField
+                  label={v.label}
+                  onChange={url =>
+                    onChange(patch({ ...v, url }), {
+                      key: `${name}-u-${i}`,
+                      label: `${name} · ${v.label}`,
+                    })
+                  }
+                  onCreateCategory={categoryName => {
+                    const withCat = addCategory(site, categoryName);
+                    const cat =
+                      withCat.categories[withCat.categories.length - 1];
+                    if (!cat) return;
+                    onChange(
+                      patch({ ...v, url: `/category/${cat.slug}/` }),
+                      { kind: "Novo", label: `Categoria · ${categoryName}` },
+                      withCat
+                    );
+                  }}
+                  site={site}
+                  value={v.url}
+                />
+                <div className="sbe-list-row">
+                  <button
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                    type="button"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    disabled={i === items.length - 1}
+                    onClick={() => move(i, 1)}
+                    type="button"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    className="sbe-btn danger"
+                    onClick={() => {
+                      onChange(
+                        items.filter((_, j) => j !== i),
+                        { kind: "Removido", label: `${name} · ${v.label}` }
+                      );
+                      reindex(j => (j === i ? null : j > i ? j - 1 : j));
+                    }}
+                    type="button"
+                  >
+                    Remover
+                  </button>
+                </div>
+                {subs ? (
+                  <SubLinkList
+                    drag={drag}
+                    index={i}
+                    item={item}
+                    items={items}
+                    name={name}
+                    onChange={onChange}
+                    onReindex={reindex}
+                    site={site}
+                    subs={subs}
+                    value={v}
+                    view={get}
+                  />
+                ) : null}
+              </div>
             ) : null}
           </div>
         );
       })}
       <button
         className="sbe-btn"
-        onClick={() =>
+        onClick={() => {
           onChange([...items, make()], {
             kind: "Novo",
             label: `${name} · novo item`,
-          })
-        }
+          });
+          // O item novo já vem aberto, para escrever o texto e o link.
+          setOpen(prev => new Set(prev).add(items.length));
+        }}
         type="button"
       >
         {addLabel}
@@ -1297,7 +1377,8 @@ function LinkListEditor<T>({
 /**
  * Subitens de um item do menu (o submenu que abre no cabeçalho): texto, link, ordem, remover, "+ Subitem" e
  * "← Virar item principal". Num item sem subitens que não é o primeiro, "→ Virar subitem de “anterior”" o põe
- * dentro do item de cima (como arrastar para a direita no menu do WordPress). Um nível só.
+ * dentro do item de cima (como arrastar para a direita no menu do WordPress). Um nível só. Cada subitem também
+ * começa fechado e arrasta pelo puxador.
  */
 function SubLinkList<T>({
   drag,
@@ -1306,6 +1387,7 @@ function SubLinkList<T>({
   items,
   name,
   onChange,
+  onReindex,
   site,
   subs,
   value,
@@ -1317,12 +1399,32 @@ function SubLinkList<T>({
   items: T[];
   name: string;
   onChange: (next: T[], meta: EditMeta, base?: Site) => void;
+  /** Itens do menu mudaram de posição (subitem virou item, item virou subitem): leva junto quais estão abertos. */
+  onReindex: (map: (i: number) => number | null) => void;
   site: Site;
   subs: SubLinks<T>;
   value: OwnLink;
   view: (item: T) => OwnLink;
 }) {
   const kids = subs.get(item);
+  // Subitens abertos (por posição): também começam fechados.
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const reindex = (map: (k: number) => number | null) =>
+    setOpen(prev => {
+      const next = new Set<number>();
+      for (const k of prev) {
+        const j = map(k);
+        if (j !== null) next.add(j);
+      }
+      return next;
+    });
+  const toggle = (k: number) =>
+    setOpen(prev => {
+      const next = new Set(prev);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
   if (kids === null)
     return (
       <p className="sbe-hint">
@@ -1334,11 +1436,13 @@ function SubLinkList<T>({
   const withKids = (next: OwnLink[]) =>
     items.map((m, j) => (j === index ? subs.set(m, next) : m));
   const moveKid = (k: number, by: -1 | 1) => {
-    const copy = [...kids];
-    const [moved] = copy.splice(k, 1);
-    if (moved !== undefined) copy.splice(k + by, 0, moved);
-    onChange(withKids(copy), { label: `${name} · ${value.label} · ordem` });
+    onChange(withKids(moveItem(kids, k, k + by)), {
+      label: `${name} · ${value.label} · ordem`,
+    });
+    reindex(j => movedIndex(j, k, k + by));
   };
+  const dropKid = (k: number) =>
+    reindex(j => (j === k ? null : j > k ? j - 1 : j));
   return (
     <div className="sbe-subitems">
       {kids.length ? (
@@ -1347,9 +1451,10 @@ function SubLinkList<T>({
       {kids.map((k, ki) => {
         const patch = (next: OwnLink) =>
           withKids(kids.map((x, j) => (j === ki ? next : x)));
+        const isOpen = open.has(ki);
         return (
           <div
-            className="sbe-box sbe-subbox sbe-menu-box"
+            className="sbe-box sbe-subbox sbe-menu-box sbe-menu-item"
             data-menu-i={index}
             data-menu-k={ki}
             data-menu-list={name}
@@ -1362,81 +1467,103 @@ function SubLinkList<T>({
                 drag.start(e, { i: index, k: ki }, k.label, true)
               }
             />
-            <FieldInput
-              field={{ key: "label", kind: "text", label: "Texto" }}
-              onChange={x =>
-                onChange(patch({ ...k, label: String(x) }), {
-                  key: `${name}-sl-${index}-${ki}`,
-                  label: `${name} · ${value.label} › ${k.label}`,
-                })
-              }
-              value={k.label}
-            />
-            <LinkField
-              label={k.label}
-              onChange={url =>
-                onChange(patch({ ...k, url }), {
-                  key: `${name}-su-${index}-${ki}`,
-                  label: `${name} · ${value.label} › ${k.label}`,
-                })
-              }
-              site={site}
-              value={k.url}
-            />
-            <div className="sbe-list-row">
-              <button
-                disabled={ki === 0}
-                onClick={() => moveKid(ki, -1)}
-                type="button"
-              >
-                ↑
-              </button>
-              <button
-                disabled={ki === kids.length - 1}
-                onClick={() => moveKid(ki, 1)}
-                type="button"
-              >
-                ↓
-              </button>
-              <button
-                className="sbe-btn"
-                onClick={() => {
-                  const next = withKids(kids.filter((_, j) => j !== ki));
-                  next.splice(index + 1, 0, subs.from(k));
-                  onChange(next, {
-                    label: `${name} · “${k.label}” virou item principal`,
-                  });
-                }}
-                title="Sai do submenu e vira um item do menu, logo depois deste"
-                type="button"
-              >
-                ← Item principal
-              </button>
-              <button
-                className="sbe-btn danger"
-                onClick={() =>
-                  onChange(withKids(kids.filter((_, j) => j !== ki)), {
-                    kind: "Removido",
-                    label: `${name} · ${value.label} › ${k.label}`,
-                  })
-                }
-                type="button"
-              >
-                Remover
-              </button>
-            </div>
+            <button
+              aria-expanded={isOpen}
+              className="sbe-sec-head sbe-menu-head"
+              onClick={() => toggle(ki)}
+              type="button"
+            >
+              <span className="sbe-menu-label">
+                {k.label.trim() || "Sem texto"}
+              </span>
+              <Icon
+                name={isOpen ? "chevron-down" : "chevron-right"}
+                size={14}
+              />
+            </button>
+            {isOpen ? (
+              <div className="sbe-menu-body">
+                <FieldInput
+                  field={{ key: "label", kind: "text", label: "Texto" }}
+                  onChange={x =>
+                    onChange(patch({ ...k, label: String(x) }), {
+                      key: `${name}-sl-${index}-${ki}`,
+                      label: `${name} · ${value.label} › ${k.label}`,
+                    })
+                  }
+                  value={k.label}
+                />
+                <LinkField
+                  label={k.label}
+                  onChange={url =>
+                    onChange(patch({ ...k, url }), {
+                      key: `${name}-su-${index}-${ki}`,
+                      label: `${name} · ${value.label} › ${k.label}`,
+                    })
+                  }
+                  site={site}
+                  value={k.url}
+                />
+                <div className="sbe-list-row">
+                  <button
+                    disabled={ki === 0}
+                    onClick={() => moveKid(ki, -1)}
+                    type="button"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    disabled={ki === kids.length - 1}
+                    onClick={() => moveKid(ki, 1)}
+                    type="button"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    className="sbe-btn"
+                    onClick={() => {
+                      const next = withKids(kids.filter((_, j) => j !== ki));
+                      next.splice(index + 1, 0, subs.from(k));
+                      onChange(next, {
+                        label: `${name} · “${k.label}” virou item principal`,
+                      });
+                      dropKid(ki);
+                      onReindex(j => (j > index ? j + 1 : j));
+                    }}
+                    title="Sai do submenu e vira um item do menu, logo depois deste"
+                    type="button"
+                  >
+                    ← Item principal
+                  </button>
+                  <button
+                    className="sbe-btn danger"
+                    onClick={() => {
+                      onChange(withKids(kids.filter((_, j) => j !== ki)), {
+                        kind: "Removido",
+                        label: `${name} · ${value.label} › ${k.label}`,
+                      });
+                      dropKid(ki);
+                    }}
+                    type="button"
+                  >
+                    Remover
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         );
       })}
       <div className="sbe-list-row">
         <button
           className="sbe-btn"
-          onClick={() =>
+          onClick={() => {
             onChange(withKids([...kids, { label: "Novo subitem", url: "/" }]), {
               kind: "Novo",
               label: `${name} · ${value.label} › novo subitem`,
-            })
-          }
+            });
+            setOpen(prev => new Set(prev).add(kids.length));
+          }}
           title={`Abre um submenu em “${value.label}” no cabeçalho`}
           type="button"
         >
@@ -1454,6 +1581,7 @@ function SubLinkList<T>({
               onChange(next, {
                 label: `${name} · “${value.label}” virou subitem de “${view(prev).label}”`,
               });
+              onReindex(j => (j === index ? null : j > index ? j - 1 : j));
             }}
             title={`Vai para dentro do submenu de “${view(prev).label}” (o item de cima)`}
             type="button"

@@ -39,6 +39,8 @@ export type FieldKind =
   | "modal"
   | "number"
   | "select"
+  /** Galeria de ícones (redes e ícones gerais, `blocks/link-icons.ts`): guarda o id; vazio = automático pelo link. */
+  | "icon"
   /** Liga/desliga: guarda "yes" ou "no". */
   | "switch"
   | "text"
@@ -93,9 +95,11 @@ export type BlockGroup =
   | "kitHeader"
   | "kitHero"
   | "kitInfo"
+  | "kitLinktree"
   | "kitNews"
   | "kitSocial"
   | "kitSocialIcons"
+  | "kitVideo"
   | "blog"
   | "charts"
   | "content"
@@ -146,6 +150,11 @@ export interface BlockDefinition {
    */
   itemPosts?: ItemPosts;
   label: string;
+  /**
+   * Elemento que é uma página inteira (a página de links): clicado ou arrastado do painel, o editor cria uma página
+   * nova, sem cabeçalho e rodapé do site (`bare`), com o bloco, e abre ela. Colar (Ctrl+V) põe no lugar, como os outros.
+   */
+  page?: { slug: string; title: string };
   render: RenderFn<unknown>;
   type: string;
 }
@@ -177,6 +186,8 @@ export interface BlockSpec<S extends z.ZodTypeAny> {
   /** Ver `BlockDefinition.itemPosts`. */
   itemPosts?: ItemPosts;
   label: string;
+  /** Ver `BlockDefinition.page`. */
+  page?: BlockDefinition["page"];
   render: RenderFn<z.infer<S>>;
   type: string;
 }

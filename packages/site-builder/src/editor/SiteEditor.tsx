@@ -28,7 +28,11 @@ import {
   widgetsKey,
   widgetsStale,
 } from "../blocks/hub-widgets.js";
-import { getBlockDefinition, hasAutoVideos } from "../blocks/registry.js";
+import {
+  createBlock,
+  getBlockDefinition,
+  hasAutoVideos,
+} from "../blocks/registry.js";
 import {
   SHORT_FEED_TTL_MS,
   type ShortFeedItem,
@@ -244,6 +248,7 @@ import {
 } from "./section-slot.js";
 import { MORE_BUTTON, showMore } from "./show-more.js";
 import {
+  addBlockPage,
   duplicatePost,
   renameCategory,
   setMenu,
@@ -4262,7 +4267,33 @@ export function SiteEditor({
     setTimeout(() => revealInCanvas(id), 200);
   };
 
+  /**
+   * Elemento que é uma página inteira (`page` na definição: a página de links): em vez de entrar na página aberta, cria
+   * uma página nova sem cabeçalho e rodapé, com o bloco, e abre ela já com o bloco selecionado. `false` = não é.
+   */
+  const addAsPage = (block: Block, name: string): boolean => {
+    const spec = getBlockDefinition(block.type)?.page;
+    if (!spec) return false;
+    const res = addBlockPage(site, block, spec);
+    edit(res.site, {
+      id: res.blockId,
+      kind: "Novo",
+      label: `Adicionou · ${name} (página /${res.page.slug}/)`,
+    });
+    goTo(`/${res.page.slug}/`);
+    showNew(res.blockId);
+    flash(
+      `Página “${res.page.title}” criada em /${res.page.slug}/, sem cabeçalho e rodapé. Clique num botão para editar.`
+    );
+    return true;
+  };
+
   const addBlock = (type: string, target = insertTarget()) => {
+    if (
+      getBlockDefinition(type)?.page &&
+      addAsPage(createBlock(type), labelOf(type))
+    )
+      return;
     let res = insertBlockAt(site, type, floatingTarget(type, target));
     // O lugar sumiu (bloco excluído depois do clique): vai para o fim da página.
     if (res.site === site)
@@ -5382,6 +5413,7 @@ export function SiteEditor({
       placeLoose(el);
       return;
     }
+    if (addAsPage(el.block, el.name)) return;
     addCopy(el.block, `Adicionou · ${el.name}`, target);
   };
 
@@ -5689,7 +5721,7 @@ export function SiteEditor({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Clique num lugar vazio fora da página (barras laterais, barra do Atlas): tira a seleção. Controles e textos não
+  // Clique num lugar vazio fora da página e do painel da direita (barra esquerda, barra do Atlas): tira a seleção. Controles e textos não
   // contam (ver `isEmptyClick`), para editar no painel sem perder o item selecionado.
   useEffect(() => {
     const down = (e: globalThis.PointerEvent) => {

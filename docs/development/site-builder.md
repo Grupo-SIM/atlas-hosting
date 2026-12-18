@@ -215,6 +215,30 @@ da IA porem o bloco no fim de `site.footer`, seja onde for solto: aparece em tod
 `.sb-block` dele fica `position:sticky;bottom:0;height:0` (como o `whatsappFloat`), com o botão `absolute`, preso
 embaixo do canvas. No celular (≤ 600px) o tamanho cai para no máximo 54px.
 
+**Página de links (Linktree)** (`kitLinktree`, `blocks/linktree.tsx`, CSS `.lt` em `renderer/linktree.ts`): foto ou capa,
+logo, nome, bio, redes (`socials`, em cima/embaixo/os dois) e a coluna de botões (`links`: `label`, `sub`, `url`,
+`icon`, `image`, `highlight`, `bg`/`color` só do botão). Todo o visual são props que viram variáveis `--lt-*`; cor que
+não for hex/rgb/hsl vira vazio (não entra no `style`). Hover (`hoverFx` + `hoverBg`/`hoverText`/`hoverBorder` +
+`hoverMs`) e a entrada animada (`animate`, só com `mode: "view"`) são CSS puro. `linkLayout: "banner"` desenha cada
+link com `image` como banner (`aspect-ratio` por `bannerRatio`, texto por cima com `bannerText`); sem imagem, botão.
+`font`/`nameFont` guardam a pilha CSS de uma das `LINKTREE_FONTS` (`'Anton', Impact, sans-serif`…): o nome entre aspas
+nas props faz o `fontStylesheet` baixar a fonte; fora da lista vira vazio. No `name`, `**palavra**` sai em
+`markColor`. `bgPattern` (grade/pontinhos) e `glow` (brilho no topo) são pseudo-elementos do `.lt`. `LINKTREE_MODELS`
+são os sete modelos
+(`style` = visual, `content` = exemplo); o campo `look` fica fixo no topo e o `derive` dele grava o visual do 1º
+modelo com o `style` do escolhido por cima (o que só um modelo tinha, como os banners, volta ao padrão)
+(a ferramenta `editar_bloco` da IA também aplica o `derive` dos campos que recebe, com o que ela mandou por cima). No
+painel Elementos, a categoria "Linktree" (`kitLinktree`) mostra os modelos (`LINKTREE_PRESETS`, miniatura
+`linktreeThumb`). `BlockDefinition.page` (`{ slug, title }`) faz o editor (`addAsPage` no `addBlock`/`insertSaved`)
+criar uma página nova `bare` com o bloco (`addBlockPage` em `site-ops.ts`, endereço livre a partir de `links`) e abrir
+ela; colar continua pondo no lugar. Cada botão e ícone de rede tem `data-sb-field="links.N"`/`"socials.N"`: o clique
+abre aquele item no painel, e Delete tira ele da lista.
+
+**Galeria de ícones** (`blocks/link-icons.ts`, campo `kind: "icon"` do `FieldInput`, `IconField` em `fields.tsx`):
+as redes de `SOCIAL_NETWORKS` mais ícones gerais de traço do Lucide (`GENERAL_ICONS`: agenda, documento, fotos, loja…),
+numa grade com busca por nome e apelidos. Guarda o `id`; vazio = automático (`linkIconFor` acha a rede pelo link);
+`none` = sem ícone. Ícone novo: acrescente em `GENERAL_ICONS` (o teste confere que os ids não repetem).
+
 **Ícones de redes do template** (rodapés, barras do topo): o clique num deles mostra na `QuickBar` o mesmo menu "Rede"
 do `kitSocialIcons` (sem as cores só dele), mais Duplicar e Excluir. `socialItemAt` (`editor/template-social.ts`) acha a
 rede pelo link clicado: a posição dele entre os irmãos numa lista `{ label, url }` do bloco do mesmo tamanho, ou num texto
@@ -1449,7 +1473,7 @@ Notas de segurança:
   que na árvore de camadas e no painel se chama "animação" (`dom-tree.ts`, `itemName`). Sem rede ou JSON inválido, fica o
   tracejado (`::before` do editor até `data-lot-still`).
 - As imagens e os 2 JSON Lottie do `seguidores-em-alta` são servidos de `frontend/public/seguidores-em-alta/` em `atlashosting.com.br`: só aparecem nos sites depois do deploy do frontend.
-- As imagens do `marketing-raiz` ficam em `frontend/public/marketing-raiz/` (321 WebP): o deploy precisa servir essa pasta em `https://atlashosting.com.br/marketing-raiz/`. A captura de e-mail do funil não tem backend: informe a URL do formulário da ferramenta de e-mail marketing. O editor ainda não tem opção de página sem cabeçalho/rodapé (`bare`): só os templates a definem.
+- As imagens do `marketing-raiz` ficam em `frontend/public/marketing-raiz/` (321 WebP): o deploy precisa servir essa pasta em `https://atlashosting.com.br/marketing-raiz/`. A captura de e-mail do funil não tem backend: informe a URL do formulário da ferramenta de e-mail marketing. Página sem cabeçalho/rodapé (`bare`): aba Páginas → Configurações da página → "Sem cabeçalho e rodapé do site" (a IA: `editar_pagina` com `sem_cabecalho`).
 - As imagens do `pagatg` (logo, ícones, fotos, fundos, `.avif` das taxas) ainda apontam para `pagatg.com/wp-content/uploads/2025/04`; copiar para o storage.
 - Despublicar (remover pasta em /srv/www e o bloco do atlas.conf).
 - `fundacao-semente-viva`: fotos do Unsplash (placeholders), PIX e QR de exemplo (o editor avisa), CNPJ `00.000.000/0001-00` e contatos fictícios; formulário de contato sem backend (informe a URL no bloco); o mapa é um iframe do Google Maps pelo endereço.
