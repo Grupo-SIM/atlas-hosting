@@ -185,7 +185,7 @@ export default async function ExclusivitiesPage({
                       className="aspect-[16/9] md:aspect-auto md:min-h-[196px]"
                       templateId={item.templateId}
                     >
-                      <span className="absolute top-2.5 left-2.5 flex items-center gap-[5px] rounded-full bg-[#d6f34a] py-[5px] pr-2.5 pl-2 font-medium text-[#1d1c1a] text-[11px] shadow-[0_1px_3px_rgba(0,0,0,0.12)]">
+                      <span className="absolute top-2.5 left-2.5 flex items-center gap-[5px] rounded-full bg-[linear-gradient(135deg,#f7d774,#d4a017)] py-[5px] pr-2.5 pl-2 font-medium text-[#3a2a00] text-[11px] shadow-[0_1px_3px_rgba(0,0,0,0.12)]">
                         <Crown className="size-3" /> Seu exclusivo
                       </span>
                     </TemplateCover>

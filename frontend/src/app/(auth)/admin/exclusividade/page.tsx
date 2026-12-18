@@ -13,7 +13,9 @@ import {
   pgUser,
 } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
+import { isMasterAdmin } from "@/lib/permissions/master";
 import { templateThumb } from "@/lib/site-builder/template-thumbs";
+import { getPremiumTemplateIds } from "@/lib/template-exclusivity/categories";
 import { formatBrl } from "@/lib/template-exclusivity/rules";
 import {
   getStoredResaleConfig,
@@ -27,7 +29,7 @@ import {
 } from "./forms";
 
 export const metadata: Metadata = {
-  title: "Exclusividade de templates - Admin",
+  title: "Categorias e exclusividade de templates - Admin",
 };
 
 /** Texto de apoio do dono: vencimento e valor pago, ou o fim da reserva. */
@@ -59,7 +61,7 @@ export default async function AdminExclusivityPage() {
   if (!(await hasAreaAccess(admin, "admin_exclusivity", "view")))
     redirect("/home");
 
-  const [settings, live, openProposals, resale] = await Promise.all([
+  const [settings, live, openProposals, resale, premium] = await Promise.all([
     db.select().from(pgTemplateExclusivitySetting),
     db
       .select()
@@ -75,6 +77,7 @@ export default async function AdminExclusivityPage() {
       .from(pgTemplateProposal)
       .where(inArray(pgTemplateProposal.status, ["open", "awaiting_payment"])),
     getStoredResaleConfig(),
+    getPremiumTemplateIds(),
   ]);
 
   const ownerIds = [...new Set(live.map(row => row.ownerUserId))];
@@ -115,6 +118,7 @@ export default async function AdminExclusivityPage() {
             sub: ownerSub(owner, now),
           }
         : null,
+      premium: premium.has(template.id),
       swatch: getTemplate(template.id)?.site.theme.bg ?? "#27272a",
       thumb: templateThumb(template.id),
     };
@@ -168,12 +172,12 @@ export default async function AdminExclusivityPage() {
     <div className="flex flex-col gap-5 p-6 pb-24">
       <div className="flex flex-col gap-1">
         <h1 className="font-bold text-3xl tracking-tight">
-          Exclusividade de templates
+          Categorias e exclusividade de templates
         </h1>
         <p className="max-w-[720px] text-pretty text-muted-foreground">
-          Escolha quais templates podem ser comprados com exclusividade e o
-          preço anual de cada um. Templates sem exclusividade continuam livres
-          para todos.
+          Defina a categoria de cada template: Normal, Premium ou Exclusivo.
+          Premium ganha o selo roxo na galeria e continua livre para todos;
+          Exclusivo pode ser comprado por uma pessoa, pelo preço anual.
         </p>
       </div>
 
@@ -205,7 +209,10 @@ export default async function AdminExclusivityPage() {
         minPriceBrl={resale.minPriceBrl}
       />
 
-      <TemplatesTable rows={rows} />
+      <TemplatesTable
+        canPremium={Boolean(admin && isMasterAdmin(admin))}
+        rows={rows}
+      />
     </div>
   );
 }

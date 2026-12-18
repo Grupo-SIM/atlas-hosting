@@ -1,17 +1,20 @@
 "use server";
 
 import { getTemplate, isWordpressTemplate } from "@repo/site-builder";
-import { and, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getRealUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
   OWNED_EXCLUSIVITY_STATUSES,
+  pgTemplateCategory,
   pgTemplateExclusivity,
   pgTemplateExclusivitySetting,
 } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
+import { isMasterAdmin } from "@/lib/permissions/master";
 import { savePaymentSettings } from "@/lib/server/payment-settings";
+import { getPremiumTemplateIds } from "@/lib/template-exclusivity/categories";
 import { revokeExclusivity } from "@/lib/template-exclusivity/renewal";
 import { round2 } from "@/lib/template-exclusivity/rules";
 
@@ -27,25 +30,32 @@ async function assertAdmin(): Promise<boolean> {
 export interface TemplateExclusivityInput {
   annualPriceBrl: number;
   enabled: boolean;
+  /** Categoria Premium (só o admin master muda). Ausente = mantém como está. */
+  premium?: boolean;
   templateId: string;
 }
 
 /**
- * Salva de uma vez as alterações da tabela de templates: liga/desliga a
- * exclusividade e define o preço anual. Tudo ou nada: se um template não
- * passar na validação, nenhum é gravado.
+ * Salva de uma vez as alterações da tabela de templates: a categoria (Normal, Premium ou Exclusivo) e o preço anual da
+ * exclusividade. Tudo ou nada: se um template não passar na validação, nenhum é gravado.
  */
 export async function saveTemplateExclusivities(
   input: TemplateExclusivityInput[]
 ): Promise<Result> {
-  if (!(await assertAdmin())) {
+  const user = await getRealUser();
+  if (!(await hasAreaAccess(user, "admin_exclusivity", "edit"))) {
     return { error: "Acesso restrito a administradores.", ok: false };
   }
   if (!Array.isArray(input) || input.length === 0) {
     return { error: "Nenhuma alteração para salvar.", ok: false };
   }
+  const master = Boolean(user && isMasterAdmin(user));
+  const premiumNow = await getPremiumTemplateIds();
 
-  const items = new Map<string, { enabled: boolean; price: number }>();
+  const items = new Map<
+    string,
+    { enabled: boolean; premium: boolean; price: number }
+  >();
   for (const raw of input) {
     const templateId = String(raw?.templateId ?? "");
     const template = getTemplate(templateId);
@@ -61,7 +71,23 @@ export async function saveTemplateExclusivities(
         ok: false,
       };
     }
-    items.set(templateId, { enabled, price: valid ? price : 0 });
+    const premium =
+      typeof raw.premium === "boolean"
+        ? raw.premium
+        : premiumNow.has(templateId);
+    if (premium && enabled) {
+      return {
+        error: `${template.name} não pode ser Premium e Exclusivo ao mesmo tempo.`,
+        ok: false,
+      };
+    }
+    if (premium !== premiumNow.has(templateId) && !master) {
+      return {
+        error: "Só o admin master define quais templates são Premium.",
+        ok: false,
+      };
+    }
+    items.set(templateId, { enabled, premium, price: valid ? price : 0 });
   }
 
   const disabling = [...items]
@@ -109,6 +135,21 @@ export async function saveTemplateExclusivities(
           },
           target: pgTemplateExclusivitySetting.templateId,
         });
+      // Premium só é gravado quando muda: assim quem não é master salva preços sem tocar na tabela nova.
+      if (item.premium === premiumNow.has(templateId)) continue;
+      if (item.premium) {
+        await tx
+          .insert(pgTemplateCategory)
+          .values({ category: "premium", templateId })
+          .onConflictDoUpdate({
+            set: { category: "premium", updatedAt: now },
+            target: pgTemplateCategory.templateId,
+          });
+      } else {
+        await tx
+          .delete(pgTemplateCategory)
+          .where(eq(pgTemplateCategory.templateId, templateId));
+      }
     }
   });
 

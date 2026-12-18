@@ -22,6 +22,7 @@ import {
   getTemplateDraftInfo,
   getTemplateOverrides,
 } from "@/lib/site-builder/templates";
+import { getPremiumTemplateIds } from "@/lib/template-exclusivity/categories";
 import { getTemplateExclusivityMap } from "@/lib/template-exclusivity/status";
 import { Frame } from "../components/Frame";
 import { LiveThumb } from "./components/LiveThumb";
@@ -42,7 +43,7 @@ export default async function NewSitePage() {
   const devAvailable =
     isTemplateMaster(user) ||
     (await hasAreaAccess(user, "admin_templates", "edit"));
-  const [exclusivity, overrides, draftInfo] = await Promise.all([
+  const [exclusivity, overrides, draftInfo, premium] = await Promise.all([
     getTemplateExclusivityMap(user.id),
     getTemplateOverrides(),
     // Rascunhos do modo Dev só importam para quem edita templates: quais existem, quando e por quem (sem ler o
@@ -50,6 +51,7 @@ export default async function NewSitePage() {
     devAvailable
       ? getTemplateDraftInfo()
       : Promise.resolve<Awaited<ReturnType<typeof getTemplateDraftInfo>>>({}),
+    getPremiumTemplateIds(),
   ]);
 
   // Templates do WordPress (cópias para sites importados): só o admin master. No modo Dev são o lado "WordPress".
@@ -87,6 +89,8 @@ export default async function NewSitePage() {
             }
           : undefined,
         name: meta.name,
+        // Premium vale só para quem não tem exclusividade ligada (Exclusivo tem o selo dele).
+        premium: premium.has(meta.id) || undefined,
         previewBackground: site.theme.bg ?? "#030712",
         tags: wordpress ? meta.tags.filter(t => t !== "WordPress") : meta.tags,
         thumb: image ? (
