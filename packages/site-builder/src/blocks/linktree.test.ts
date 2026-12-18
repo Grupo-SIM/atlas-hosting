@@ -118,6 +118,38 @@ describe("Página de links (Linktree)", () => {
     expect(def?.derive?.("name", props, {} as never)).toBeUndefined();
   });
 
+  test("Foto de fundo sem foto traz a do modelo; com foto, mantém a sua", () => {
+    const base = { ...def?.defaults, bgImage: "", look: "foto" };
+    const sem = def?.derive?.("look", base, {} as never) ?? {};
+    expect(sem.bgType).toBe("image");
+    expect(String(sem.bgImage)).toContain("unsplash");
+    const minha = "https://exemplo.com/minha.jpg";
+    const com =
+      def?.derive?.("look", { ...base, bgImage: minha }, {} as never) ?? {};
+    expect(com).not.toHaveProperty("bgImage");
+  });
+
+  test("fundo (cor, degradê ou foto) fica fixo no topo do painel em qualquer modelo", () => {
+    const pinned = (def?.fields ?? []).filter(f => f.pin).map(f => f.key);
+    expect(pinned).toEqual([
+      "look",
+      "bgType",
+      "bg",
+      "bg2",
+      "bgAngle",
+      "bgImage",
+      "bgOverlay",
+    ]);
+    const html = draw({
+      bgImage: "https://exemplo.com/fundo.jpg",
+      bgType: "image",
+    });
+    expect(html).toContain("lt-bgmedia");
+    expect(
+      draw({ bg: "#111111", bg2: "#ff0000", bgType: "gradient" })
+    ).toContain("linear-gradient(180deg, #111111, #ff0000)");
+  });
+
   test("botão: ícone da galeria, automático pelo link ou nenhum; destaque, subtítulo e nova aba", () => {
     const html = draw({
       arrow: "chevron",

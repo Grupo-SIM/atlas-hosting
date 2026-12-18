@@ -685,6 +685,53 @@ const fields: FieldDef[] = [
     options: MODEL_OPTIONS,
     pin: true,
   },
+  {
+    help: "Vale para qualquer modelo: cor lisa, degradê de duas cores ou uma foto (ou vídeo) atrás de tudo.",
+    key: "bgType",
+    kind: "select",
+    label: "Fundo da página",
+    options: [
+      { label: "Cor", value: "solid" },
+      { label: "Degradê", value: "gradient" },
+      { label: "Foto ou vídeo", value: "image" },
+    ],
+    pin: true,
+  },
+  {
+    key: "bg",
+    kind: "color",
+    label: "Cor do fundo",
+    pin: true,
+    showWhen: { equals: ["solid", "gradient"], key: "bgType" },
+  },
+  {
+    key: "bg2",
+    kind: "color",
+    label: "Segunda cor do degradê",
+    pin: true,
+    showWhen: { equals: "gradient", key: "bgType" },
+  },
+  {
+    key: "bgAngle",
+    kind: "number",
+    label: "Direção do degradê (graus: 180 = de cima para baixo)",
+    pin: true,
+    showWhen: { equals: "gradient", key: "bgType" },
+  },
+  {
+    key: "bgImage",
+    kind: "media",
+    label: "Foto ou vídeo do fundo",
+    pin: true,
+    showWhen: { equals: "image", key: "bgType" },
+  },
+  {
+    key: "bgOverlay",
+    kind: "number",
+    label: "Escurecer a foto (%, 0 a 90)",
+    pin: true,
+    showWhen: { equals: "image", key: "bgType" },
+  },
   // Conteúdo
   {
     help: "Coloque **entre dois asteriscos** as palavras que devem sair na cor de destaque (ex.: VEIO PELO **NOSSO CONTEÚDO**, NÉ?).",
@@ -826,41 +873,6 @@ const fields: FieldDef[] = [
     kind: "color",
     label: "Cor do cartão",
     showWhen: { equals: "card", key: "frame" },
-  },
-  {
-    key: "bgType",
-    kind: "select",
-    label: "Fundo",
-    options: [
-      { label: "Cor", value: "solid" },
-      { label: "Degradê", value: "gradient" },
-      { label: "Foto ou vídeo", value: "image" },
-    ],
-  },
-  { key: "bg", kind: "color", label: "Cor do fundo" },
-  {
-    key: "bg2",
-    kind: "color",
-    label: "Segunda cor do degradê",
-    showWhen: { equals: "gradient", key: "bgType" },
-  },
-  {
-    key: "bgAngle",
-    kind: "number",
-    label: "Direção do degradê (graus: 180 = de cima para baixo)",
-    showWhen: { equals: "gradient", key: "bgType" },
-  },
-  {
-    key: "bgImage",
-    kind: "media",
-    label: "Foto ou vídeo do fundo",
-    showWhen: { equals: "image", key: "bgType" },
-  },
-  {
-    key: "bgOverlay",
-    kind: "number",
-    label: "Escurecer a foto (%, 0 a 90)",
-    showWhen: { equals: "image", key: "bgType" },
   },
   {
     key: "bgPattern",
@@ -1103,7 +1115,12 @@ export const kitLinktree = defineBlock(
     derive: (key, props) => {
       if (key !== "look") return undefined;
       const model = LINKTREE_MODELS.find(m => m.id === props.look);
-      return model ? { ...BASE_STYLE, ...model.style } : undefined;
+      if (!model) return undefined;
+      const style: Record<string, unknown> = { ...BASE_STYLE, ...model.style };
+      // A foto de fundo é conteúdo (não muda com o modelo), mas um modelo de foto sem foto fica liso: traz a dele.
+      if (style.bgType === "image" && !props.bgImage)
+        style.bgImage = model.content.bgImage ?? "";
+      return style;
     },
     fields,
     group: "kitLinktree",
