@@ -37,13 +37,11 @@ describe("Página de links (Linktree)", () => {
     expect(def?.page).toEqual({ slug: "links", title: "Links" });
   });
 
-  test("sete modelos, cada um desenha os links, as redes e o visual dele", () => {
+  test("cinco modelos, cada um desenha os links, as redes e o visual dele", () => {
     expect(LINKTREE_MODELS.map(m => m.id)).toEqual([
       "elegante",
       "escuro",
-      "vibrante",
       "foto",
-      "cartao",
       "gradiente",
       "banners",
     ]);
@@ -59,7 +57,7 @@ describe("Página de links (Linktree)", () => {
         expect(html).toContain('data-sb-field="socials.0"');
       expect(props.look).toBe(m.id);
     }
-    expect(draw(linktreeModelProps("cartao"))).toContain("lt-card");
+    expect(draw({ frame: "card" })).toContain("lt-card");
     expect(draw(linktreeModelProps("foto"))).toContain("lt-bgmedia");
     expect(draw(linktreeModelProps("elegante"))).toContain("lt-cover");
   });

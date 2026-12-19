@@ -914,6 +914,37 @@ export const editorCss = `
 @keyframes sbe-clap{0%{transform:translate(-50%,-50%) scale(.3) rotate(-20deg);opacity:0}25%{transform:translate(-50%,-70%) scale(1.3) rotate(10deg);opacity:1}55%{transform:translate(-50%,-85%) scale(1) rotate(-6deg);opacity:1}100%{transform:translate(-50%,-140%) scale(.85);opacity:0}}
 .sbe-dialog.sbe-vpop-stage{width:min(900px,100%);max-height:none;border:0;border-radius:0;background:#000;overflow:visible}
 .sbe-dialog.sbe-adprev{width:min(1120px,100%);max-height:calc(100vh - 32px)}
+/* Galeria dos modelos da página de links (LinktreeGallery): o do meio grande, os vizinhos menores e apagados. */
+.sbe-dialog.sbe-ltg{width:min(1180px,100%);height:min(900px,calc(100vh - 32px));max-height:calc(100vh - 32px)}
+.sbe-ltg-wrap{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.sbe .sbe-ltg-x{width:34px;height:34px;flex-shrink:0;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:var(--mute);font:26px/1 Arial,sans-serif;cursor:pointer}
+.sbe .sbe-ltg-x:hover{background:#efede8;color:var(--ink)}
+.sbe-ltg-stage{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 20px 4px}
+.sbe .sbe-ltg-arrow{position:relative;z-index:2;flex-shrink:0;width:48px;height:48px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--ink);box-shadow:0 4px 14px rgba(30,28,24,.1);cursor:pointer;transition:transform .15s,box-shadow .15s}
+.sbe .sbe-ltg-arrow:hover{transform:scale(1.06);box-shadow:0 6px 18px rgba(30,28,24,.16)}
+.sbe-ltg-track{position:relative;flex:1 1 auto;height:100%;min-width:0;display:flex;align-items:center;justify-content:center;gap:28px}
+.sbe-ltg-phone{--ltg-h:min(720px,100%);position:relative;flex-shrink:0;height:var(--ltg-h);min-width:0;aspect-ratio:9/18.5;padding:10px;border-radius:44px;background:#111;box-shadow:0 0 0 1px rgba(0,0,0,.25),0 24px 60px -18px rgba(20,18,14,.45);transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.sbe-ltg-phone::before{content:"";position:absolute;top:18px;left:50%;z-index:3;width:84px;height:22px;transform:translateX(-50%);border-radius:999px;background:#111;pointer-events:none}
+.sbe-ltg-screen{width:100%;min-width:0;height:100%;overflow:auto;border-radius:34px;background:#fff;scrollbar-width:none}
+.sbe-ltg-screen::-webkit-scrollbar{display:none}
+.sbe-ltg-prev,.sbe-ltg-next{transform:scale(.8);opacity:.45;cursor:pointer}
+.sbe-ltg-prev:hover,.sbe-ltg-next:hover{opacity:.7}
+.sbe-ltg-prev .sbe-ltg-screen,.sbe-ltg-next .sbe-ltg-screen{overflow:hidden;pointer-events:none}
+.sbe-ltg-cur{animation:sbe-ltg-in .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes sbe-ltg-in{from{opacity:.4;transform:scale(.94)}}
+.sbe-ltg-site{width:375px;min-height:calc(100% / var(--ltg-zoom,1));zoom:var(--ltg-zoom,1);container:sbf/inline-size;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif}
+.sbe-ltg .sbe-ltg-site .lt{min-height:0;flex:1 0 auto}
+.sbe-ltg .sbe-ltg-site .lt:not(.lt-has-cover){padding-top:56px}
+.sbe-ltg-names{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:10px 20px 0}
+.sbe .sbe-ltg-names button{padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:13px;cursor:pointer}
+.sbe .sbe-ltg-names button:hover{border-color:#cfcbc2}
+.sbe .sbe-ltg-names button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.sbe-ltg footer{align-items:center}
+.sbe-ltg-count{margin-right:auto;font-size:13px;color:var(--mute)}
+.sbe-ltg-count b{color:var(--ink);font-weight:500}
+@media (max-width:980px){.sbe-ltg-prev,.sbe-ltg-next{display:none}}
+@media (max-width:640px){.sbe-ltg-stage{padding:4px 8px;gap:6px}.sbe .sbe-ltg-arrow{width:38px;height:38px}.sbe-ltg-phone{--ltg-h:100%;padding:6px;border-radius:34px}.sbe-ltg-screen{border-radius:28px}}
+@media (prefers-reduced-motion:reduce){.sbe-ltg-phone,.sbe-ltg-cur{transition:none;animation:none}}
 .sbe-adprev-body{flex:1 1 auto;min-height:0;padding:10px 20px 4px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 28px;align-items:start;overflow:auto}
 .sbe-adprev-body.wide .sbe-adprev-site{grid-column:1/-1}
 .sbe-adprev-body.wide .sbe-adprev-side{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px;align-items:start}

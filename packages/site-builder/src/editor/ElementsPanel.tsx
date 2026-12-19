@@ -26,6 +26,7 @@ import {
   STANDARD_LABEL,
 } from "./element-groups.js";
 import { Icon } from "./icons.js";
+import { LinktreeGallery } from "./LinktreeGallery.js";
 import { SaveElementModal } from "./SaveElementModal.js";
 import type { ElementLibrary, ElementOverview, SavedElement } from "./types.js";
 
@@ -196,8 +197,9 @@ function linktreeThumb(id: string): ReactNode {
 }
 
 /**
- * Prontos da categoria "Linktree": os modelos da página de links (`LINKTREE_MODELS`). Clicar ou arrastar cria uma
- * página nova "Links" sem cabeçalho e rodapé, com o modelo; o "Modelo" no painel da direita troca o visual depois.
+ * Prontos da categoria "Linktree": os modelos da página de links (`LINKTREE_MODELS`). Clicar abre a galeria
+ * (`LinktreeGallery`) nesse modelo; "Criar página" lá cria a página nova "Links" sem cabeçalho e rodapé, com o modelo
+ * escolhido. O "Modelo" no painel da direita troca o visual depois.
  */
 const LINKTREE_PRESETS: Preset[] = LINKTREE_MODELS.map(m => ({
   name: m.name,
@@ -222,6 +224,7 @@ const PRESETS: Partial<Record<string, Preset[]>> = {
   kitSocialIcons: SOCIAL_PRESETS,
 };
 const PRESET_TYPES = new Set(["kitLinktree", "kitSocialIcons", "kitWhatsapp"]);
+const LINKTREE_KEY = "linktree:";
 
 function socialSaved(
   name: string,
@@ -375,149 +378,149 @@ const KIT_THUMBS: Record<string, ReactNode> = {
     ...[0, 1, 2].map(i => r(30, 15 + i * 5, 22 - i * 3, 2)),
     r(30, 32, 16, 6, "#25d366", 2),
   ],
+  kitVideoShowcase: [
+    r(2, 2, 56, 40, "#111", 3),
+    r(5, 5, 50, 20, C, 2),
+    r(8, 17, 14, 3, "#fff", 1.5),
+    ...[0, 1, 2].map(i => r(16 + i * 10, 27, 8, 3, "#555", 1.5)),
+    ...[0, 1, 2, 3, 4].map(i => r(5 + i * 10.4, 32, 8.4, 8, G, 1)),
+  ],
 };
 
 /** Miniatura de cada elemento (desenho simples, sem renderizar o bloco de verdade). */
-kitVideoShowcase: [
-  r(2, 2, 56, 40, "#111", 3),
-  r(5, 5, 50, 20, C, 2),
-  r(8, 17, 14, 3, "#fff", 1.5),
-  ...[0, 1, 2].map(i => r(16 + i * 10, 27, 8, 3, "#555", 1.5)),
-  ...[0, 1, 2, 3, 4].map(i => r(5 + i * 10.4, 32, 8.4, 8, G, 1)),
-],
-  function Thumb({ type }: { type: string }) {
-    if (KIT_THUMBS[type]) return svg(KIT_THUMBS[type]);
-    const box = (style: CSSProperties) => (
-      <div style={{ background: C, ...style }} />
-    );
-    if (CLIP[type]) return box({ clipPath: CLIP[type], height: 34, width: 34 });
-    switch (type) {
-      case "shapeLine":
-        return box({ borderRadius: 4, height: 4, width: 48 });
-      case "shapeRect":
-        return box({ borderRadius: 4, height: 26, width: 46 });
-      case "shapeSquare":
-        return box({ borderRadius: 4, height: 32, width: 32 });
-      case "shapeCircle":
-        return box({ borderRadius: "50%", height: 34, width: 34 });
-      case "badge":
-        return <span className="sbl-badge">Novo</span>;
-      case "divider":
-        return svg(
-          <path d="M2 22h56" stroke={C} strokeDasharray="5 4" strokeWidth="3" />
-        );
-      case "progress":
-        return svg(
-          <>
-            <rect fill="#e2e8f0" height="8" rx="4" width="52" x="4" y="18" />
-            <rect fill="#22c55e" height="8" rx="4" width="34" x="4" y="18" />
-          </>
-        );
-      case "iconBlock":
-        return svg(
-          <path
-            d="M30 6l5.4 11 12 1.7-8.7 8.5 2 12-10.7-5.7-10.7 5.7 2-12-8.7-8.5 12-1.7z"
+function Thumb({ type }: { type: string }) {
+  if (KIT_THUMBS[type]) return svg(KIT_THUMBS[type]);
+  const box = (style: CSSProperties) => (
+    <div style={{ background: C, ...style }} />
+  );
+  if (CLIP[type]) return box({ clipPath: CLIP[type], height: 34, width: 34 });
+  switch (type) {
+    case "shapeLine":
+      return box({ borderRadius: 4, height: 4, width: 48 });
+    case "shapeRect":
+      return box({ borderRadius: 4, height: 26, width: 46 });
+    case "shapeSquare":
+      return box({ borderRadius: 4, height: 32, width: 32 });
+    case "shapeCircle":
+      return box({ borderRadius: "50%", height: 34, width: 34 });
+    case "badge":
+      return <span className="sbl-badge">Novo</span>;
+    case "divider":
+      return svg(
+        <path d="M2 22h56" stroke={C} strokeDasharray="5 4" strokeWidth="3" />
+      );
+    case "progress":
+      return svg(
+        <>
+          <rect fill="#e2e8f0" height="8" rx="4" width="52" x="4" y="18" />
+          <rect fill="#22c55e" height="8" rx="4" width="34" x="4" y="18" />
+        </>
+      );
+    case "iconBlock":
+      return svg(
+        <path
+          d="M30 6l5.4 11 12 1.7-8.7 8.5 2 12-10.7-5.7-10.7 5.7 2-12-8.7-8.5 12-1.7z"
+          fill="none"
+          stroke={C}
+          strokeLinejoin="round"
+          strokeWidth="2.5"
+        />
+      );
+    case "marquee":
+      return svg(
+        <>
+          <rect fill="#0f172a" height="18" rx="3" width="56" x="2" y="13" />
+          <text fill="#fff" fontSize="9" fontWeight="700" x="6" y="26">
+            PROMO • FRETE •
+          </text>
+        </>
+      );
+    case "barChart":
+      return svg(
+        <>
+          <rect fill={C} height="14" rx="2" width="9" x="8" y="26" />
+          <rect fill="#22c55e" height="26" rx="2" width="9" x="21" y="14" />
+          <rect fill="#f59e0b" height="19" rx="2" width="9" x="34" y="21" />
+          <rect fill="#ef4444" height="34" rx="2" width="9" x="47" y="6" />
+        </>
+      );
+    case "donutChart":
+      return (
+        <div
+          style={{
+            background: `conic-gradient(${C} 0 45%, #22c55e 45% 75%, #f59e0b 75%)`,
+            borderRadius: "50%",
+            height: 38,
+            mask: "radial-gradient(circle,transparent 9px,#000 10px)",
+            WebkitMask: "radial-gradient(circle,transparent 9px,#000 10px)",
+            width: 38,
+          }}
+        />
+      );
+    case "lineChart":
+      return svg(
+        <>
+          <path d="M4 38V8" stroke="#cbd5e1" />
+          <path d="M4 38h52" stroke="#cbd5e1" />
+          <polyline
             fill="none"
+            points="6,32 20,20 32,26 46,10 56,14"
             stroke={C}
             strokeLinejoin="round"
             strokeWidth="2.5"
           />
-        );
-      case "marquee":
-        return svg(
-          <>
-            <rect fill="#0f172a" height="18" rx="3" width="56" x="2" y="13" />
-            <text fill="#fff" fontSize="9" fontWeight="700" x="6" y="26">
-              PROMO • FRETE •
-            </text>
-          </>
-        );
-      case "barChart":
-        return svg(
-          <>
-            <rect fill={C} height="14" rx="2" width="9" x="8" y="26" />
-            <rect fill="#22c55e" height="26" rx="2" width="9" x="21" y="14" />
-            <rect fill="#f59e0b" height="19" rx="2" width="9" x="34" y="21" />
-            <rect fill="#ef4444" height="34" rx="2" width="9" x="47" y="6" />
-          </>
-        );
-      case "donutChart":
-        return (
-          <div
-            style={{
-              background: `conic-gradient(${C} 0 45%, #22c55e 45% 75%, #f59e0b 75%)`,
-              borderRadius: "50%",
-              height: 38,
-              mask: "radial-gradient(circle,transparent 9px,#000 10px)",
-              WebkitMask: "radial-gradient(circle,transparent 9px,#000 10px)",
-              width: 38,
-            }}
+        </>
+      );
+    case "table":
+      return svg(
+        <>
+          <rect
+            fill="none"
+            height="30"
+            rx="3"
+            stroke="#94a3b8"
+            width="52"
+            x="4"
+            y="7"
           />
-        );
-      case "lineChart":
-        return svg(
-          <>
-            <path d="M4 38V8" stroke="#cbd5e1" />
-            <path d="M4 38h52" stroke="#cbd5e1" />
-            <polyline
-              fill="none"
-              points="6,32 20,20 32,26 46,10 56,14"
-              stroke={C}
-              strokeLinejoin="round"
-              strokeWidth="2.5"
-            />
-          </>
-        );
-      case "table":
-        return svg(
-          <>
-            <rect
-              fill="none"
-              height="30"
-              rx="3"
-              stroke="#94a3b8"
-              width="52"
-              x="4"
-              y="7"
-            />
-            <rect fill="#e2e8f0" height="9" width="52" x="4" y="7" />
-            <path d="M4 26h52M22 7v30M40 7v30" stroke="#94a3b8" />
-          </>
-        );
-      case "mockup":
-        return svg(
-          <>
-            <rect
-              fill="#fff"
-              height="40"
-              rx="6"
-              stroke="#111"
-              strokeWidth="2.5"
-              width="22"
-              x="19"
-              y="2"
-            />
-            <rect
-              fill={C}
-              height="30"
-              opacity=".35"
-              rx="2"
-              width="16"
-              x="22"
-              y="7"
-            />
-          </>
-        );
-      case "mediaFrame":
-        return (
-          <div className="sbl-polaroid">
-            <i />
-          </div>
-        );
-      default:
-        return <Icon name="layout-template" size={22} />;
-    }
-  };
+          <rect fill="#e2e8f0" height="9" width="52" x="4" y="7" />
+          <path d="M4 26h52M22 7v30M40 7v30" stroke="#94a3b8" />
+        </>
+      );
+    case "mockup":
+      return svg(
+        <>
+          <rect
+            fill="#fff"
+            height="40"
+            rx="6"
+            stroke="#111"
+            strokeWidth="2.5"
+            width="22"
+            x="19"
+            y="2"
+          />
+          <rect
+            fill={C}
+            height="30"
+            opacity=".35"
+            rx="2"
+            width="16"
+            x="22"
+            y="7"
+          />
+        </>
+      );
+    case "mediaFrame":
+      return (
+        <div className="sbl-polaroid">
+          <i />
+        </div>
+      );
+    default:
+      return <Icon name="layout-template" size={22} />;
+  }
+}
 
 const plain = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -558,6 +561,8 @@ export function ElementsPanel({
   version?: number;
 }) {
   const [query, setQuery] = useState("");
+  /** Modelo aberto na galeria da página de links (`null` = fechada). */
+  const [linktreePick, setLinktreePick] = useState<string | null>(null);
   /**
    * Aba aberta: "all", "mine", "std" (elementos padrão sem categoria), "trash" (Excluídos, só do master), o id de uma
    * categoria pronta ou `c:<nome>` de uma criada.
@@ -993,21 +998,48 @@ export function ElementsPanel({
                   <span className="sbl-name">{d.label}</span>
                 </button>
               ))}
-              {s.presets.map(p => (
-                <button
-                  {...dragProps({ saved: p.saved })}
-                  key={p.saved.key}
-                  onClick={() => onInsertSaved?.(p.saved)}
-                  title={`Adicionar: ${p.name} (clique, ou arraste até a página)`}
-                  type="button"
-                >
-                  <span className="sbl-thumb">{p.thumb}</span>
-                  <span className="sbl-name">{p.name}</span>
-                </button>
-              ))}
+              {s.presets.map(p => {
+                const linktree = p.saved.key.startsWith(LINKTREE_KEY)
+                  ? p.saved.key.slice(LINKTREE_KEY.length)
+                  : "";
+                return linktree ? (
+                  <button
+                    key={p.saved.key}
+                    onClick={() => setLinktreePick(linktree)}
+                    title={`${p.name}: ver os modelos da página de links`}
+                    type="button"
+                  >
+                    <span className="sbl-thumb">{p.thumb}</span>
+                    <span className="sbl-name">{p.name}</span>
+                  </button>
+                ) : (
+                  <button
+                    {...dragProps({ saved: p.saved })}
+                    key={p.saved.key}
+                    onClick={() => onInsertSaved?.(p.saved)}
+                    title={`Adicionar: ${p.name} (clique, ou arraste até a página)`}
+                    type="button"
+                  >
+                    <span className="sbl-thumb">{p.thumb}</span>
+                    <span className="sbl-name">{p.name}</span>
+                  </button>
+                );
+              })}
             </div>
           </section>
         ))}
+        {linktreePick ? (
+          <LinktreeGallery
+            initial={linktreePick}
+            onClose={() => setLinktreePick(null)}
+            onCreate={id => {
+              const preset = LINKTREE_PRESETS.find(
+                p => p.saved.key === `${LINKTREE_KEY}${id}`
+              );
+              if (preset) onInsertSaved?.(preset.saved);
+            }}
+          />
+        ) : null}
         {sections.length === 0 &&
         customShown.length === 0 &&
         standard.length === 0 &&
