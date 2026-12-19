@@ -4,10 +4,11 @@ import { prerender } from "react-dom/static";
 import { findBlock, insertBlock } from "../editor/tree.js";
 import type { Site } from "../model/index.js";
 import { siteSchema } from "../model/schema.js";
+import { KIT_CSS } from "../renderer/kit.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { exportSiteToStatic } from "../static/exportStatic.js";
 import { getTemplate } from "../templates/index.js";
-import { kitBlocks, whatsappLink } from "./kit.js";
+import { kitBlocks, showcaseCategories, whatsappLink } from "./kit.js";
 import { createBlock, listBlockDefinitions } from "./registry.js";
 
 const KIT_TYPES = kitBlocks.map(b => b.type);
@@ -28,8 +29,8 @@ const html = async (site: Site) => {
 };
 
 describe("catálogo de elementos prontos", () => {
-  test("são 13, com grupos do catálogo e registrados", () => {
-    expect(KIT_TYPES).toHaveLength(13);
+  test("são 14, com grupos do catálogo e registrados", () => {
+    expect(KIT_TYPES).toHaveLength(14);
     const all = new Set(listBlockDefinitions().map(d => d.type));
     for (const t of KIT_TYPES) expect(all.has(t)).toBe(true);
     expect(new Set(kitBlocks.map(b => b.group))).toEqual(
@@ -149,5 +150,99 @@ describe("Vídeo vertical + lista + WhatsApp", () => {
     expect(out).toContain("youtube");
     expect(out).toContain("Resposta no mesmo dia");
     expect(out).toContain("https://wa.me/5511999990000?text=");
+  });
+});
+
+describe("Vitrine de vídeos (estilo streaming)", () => {
+  const render = async (props: Record<string, unknown>) => {
+    const site = base();
+    const home = site.pages.find(p => p.slug === "");
+    const block = createBlock("kitVideoShowcase");
+    block.props = { ...block.props, ...props };
+    if (home) home.blocks = [block];
+    return html(site);
+  };
+
+  test("categorias na ordem, sem repetir nem diferença de maiúscula", () => {
+    expect(
+      showcaseCategories([
+        { category: "Cortes" },
+        { category: "" },
+        { category: " cortes " },
+        { category: "Podcast" },
+      ])
+    ).toEqual(["Cortes", "Podcast"]);
+  });
+
+  test("1º vídeo no destaque, os outros nos cartões com popup e filtro", async () => {
+    const out = await render({
+      items: [
+        {
+          category: "Entrevistas",
+          description: "Texto do destaque",
+          image: "",
+          title: "Destaque",
+          url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        },
+        {
+          category: "Cortes",
+          description: "",
+          image: "",
+          title: "Reel",
+          url: "https://www.instagram.com/reel/ABC123/",
+        },
+        {
+          category: "Podcast",
+          description: "",
+          image: "https://exemplo.com/capa.jpg",
+          title: "Episódio",
+          url: "https://youtu.be/aqz-KE-bpKQ",
+        },
+      ],
+    });
+    expect(out).toContain('class="kit-vs-hero"');
+    expect(out).toContain("Texto do destaque");
+    // Capa vazia de link do YouTube vira a do YouTube, com zoom para tirar as faixas.
+    expect(out).toContain("i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+    expect(out).toContain("kit-vs-hero-img is-yt");
+    // Player do popup: YouTube sem cookies e o embed do Instagram.
+    expect(out).toContain(
+      'data-sb-video="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"'
+    );
+    expect(out).toContain(
+      'data-sb-video="https://www.instagram.com/reel/ABC123/embed/"'
+    );
+    // Chips: todos + as categorias da fileira (a do destaque não entra).
+    expect(out).toContain(">Destaques</label>");
+    expect(out).toContain('data-cat="1"');
+    expect(out).toContain('data-cat="2"');
+    expect(out).not.toContain(">Entrevistas</label>");
+    expect(out).toContain("Instagram: envie a capa");
+    expect(out).toContain('data-kit-scroll="1"');
+  });
+
+  test("sem destaque, todos na grade; site publicado esconde vídeo sem link e sem capa", async () => {
+    const items = [
+      { category: "", description: "", image: "", title: "Vazio", url: "" },
+      {
+        category: "",
+        description: "",
+        image: "",
+        title: "Com link",
+        url: "https://vimeo.com/76979871",
+      },
+    ];
+    const out = await render({ hero: "no", items, layout: "grid" });
+    expect(out).not.toContain('class="kit-vs-hero"');
+    expect(out).not.toContain('class="kit-vs-chips"');
+    expect(out).not.toContain('data-kit-scroll="');
+    expect(out).not.toContain(">Vazio<");
+    expect(out).toContain("player.vimeo.com/video/76979871");
+  });
+
+  test("CSS tem uma regra de filtro por chip", () => {
+    expect(KIT_CSS).toContain(
+      'input[value="12"]:checked) .kit-vs-card:not([data-cat="12"])'
+    );
   });
 });

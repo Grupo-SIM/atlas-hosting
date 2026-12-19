@@ -378,139 +378,146 @@ const KIT_THUMBS: Record<string, ReactNode> = {
 };
 
 /** Miniatura de cada elemento (desenho simples, sem renderizar o bloco de verdade). */
-function Thumb({ type }: { type: string }) {
-  if (KIT_THUMBS[type]) return svg(KIT_THUMBS[type]);
-  const box = (style: CSSProperties) => (
-    <div style={{ background: C, ...style }} />
-  );
-  if (CLIP[type]) return box({ clipPath: CLIP[type], height: 34, width: 34 });
-  switch (type) {
-    case "shapeLine":
-      return box({ borderRadius: 4, height: 4, width: 48 });
-    case "shapeRect":
-      return box({ borderRadius: 4, height: 26, width: 46 });
-    case "shapeSquare":
-      return box({ borderRadius: 4, height: 32, width: 32 });
-    case "shapeCircle":
-      return box({ borderRadius: "50%", height: 34, width: 34 });
-    case "badge":
-      return <span className="sbl-badge">Novo</span>;
-    case "divider":
-      return svg(
-        <path d="M2 22h56" stroke={C} strokeDasharray="5 4" strokeWidth="3" />
-      );
-    case "progress":
-      return svg(
-        <>
-          <rect fill="#e2e8f0" height="8" rx="4" width="52" x="4" y="18" />
-          <rect fill="#22c55e" height="8" rx="4" width="34" x="4" y="18" />
-        </>
-      );
-    case "iconBlock":
-      return svg(
-        <path
-          d="M30 6l5.4 11 12 1.7-8.7 8.5 2 12-10.7-5.7-10.7 5.7 2-12-8.7-8.5 12-1.7z"
-          fill="none"
-          stroke={C}
-          strokeLinejoin="round"
-          strokeWidth="2.5"
-        />
-      );
-    case "marquee":
-      return svg(
-        <>
-          <rect fill="#0f172a" height="18" rx="3" width="56" x="2" y="13" />
-          <text fill="#fff" fontSize="9" fontWeight="700" x="6" y="26">
-            PROMO • FRETE •
-          </text>
-        </>
-      );
-    case "barChart":
-      return svg(
-        <>
-          <rect fill={C} height="14" rx="2" width="9" x="8" y="26" />
-          <rect fill="#22c55e" height="26" rx="2" width="9" x="21" y="14" />
-          <rect fill="#f59e0b" height="19" rx="2" width="9" x="34" y="21" />
-          <rect fill="#ef4444" height="34" rx="2" width="9" x="47" y="6" />
-        </>
-      );
-    case "donutChart":
-      return (
-        <div
-          style={{
-            background: `conic-gradient(${C} 0 45%, #22c55e 45% 75%, #f59e0b 75%)`,
-            borderRadius: "50%",
-            height: 38,
-            mask: "radial-gradient(circle,transparent 9px,#000 10px)",
-            WebkitMask: "radial-gradient(circle,transparent 9px,#000 10px)",
-            width: 38,
-          }}
-        />
-      );
-    case "lineChart":
-      return svg(
-        <>
-          <path d="M4 38V8" stroke="#cbd5e1" />
-          <path d="M4 38h52" stroke="#cbd5e1" />
-          <polyline
+kitVideoShowcase: [
+  r(2, 2, 56, 40, "#111", 3),
+  r(5, 5, 50, 20, C, 2),
+  r(8, 17, 14, 3, "#fff", 1.5),
+  ...[0, 1, 2].map(i => r(16 + i * 10, 27, 8, 3, "#555", 1.5)),
+  ...[0, 1, 2, 3, 4].map(i => r(5 + i * 10.4, 32, 8.4, 8, G, 1)),
+],
+  function Thumb({ type }: { type: string }) {
+    if (KIT_THUMBS[type]) return svg(KIT_THUMBS[type]);
+    const box = (style: CSSProperties) => (
+      <div style={{ background: C, ...style }} />
+    );
+    if (CLIP[type]) return box({ clipPath: CLIP[type], height: 34, width: 34 });
+    switch (type) {
+      case "shapeLine":
+        return box({ borderRadius: 4, height: 4, width: 48 });
+      case "shapeRect":
+        return box({ borderRadius: 4, height: 26, width: 46 });
+      case "shapeSquare":
+        return box({ borderRadius: 4, height: 32, width: 32 });
+      case "shapeCircle":
+        return box({ borderRadius: "50%", height: 34, width: 34 });
+      case "badge":
+        return <span className="sbl-badge">Novo</span>;
+      case "divider":
+        return svg(
+          <path d="M2 22h56" stroke={C} strokeDasharray="5 4" strokeWidth="3" />
+        );
+      case "progress":
+        return svg(
+          <>
+            <rect fill="#e2e8f0" height="8" rx="4" width="52" x="4" y="18" />
+            <rect fill="#22c55e" height="8" rx="4" width="34" x="4" y="18" />
+          </>
+        );
+      case "iconBlock":
+        return svg(
+          <path
+            d="M30 6l5.4 11 12 1.7-8.7 8.5 2 12-10.7-5.7-10.7 5.7 2-12-8.7-8.5 12-1.7z"
             fill="none"
-            points="6,32 20,20 32,26 46,10 56,14"
             stroke={C}
             strokeLinejoin="round"
             strokeWidth="2.5"
           />
-        </>
-      );
-    case "table":
-      return svg(
-        <>
-          <rect
-            fill="none"
-            height="30"
-            rx="3"
-            stroke="#94a3b8"
-            width="52"
-            x="4"
-            y="7"
+        );
+      case "marquee":
+        return svg(
+          <>
+            <rect fill="#0f172a" height="18" rx="3" width="56" x="2" y="13" />
+            <text fill="#fff" fontSize="9" fontWeight="700" x="6" y="26">
+              PROMO • FRETE •
+            </text>
+          </>
+        );
+      case "barChart":
+        return svg(
+          <>
+            <rect fill={C} height="14" rx="2" width="9" x="8" y="26" />
+            <rect fill="#22c55e" height="26" rx="2" width="9" x="21" y="14" />
+            <rect fill="#f59e0b" height="19" rx="2" width="9" x="34" y="21" />
+            <rect fill="#ef4444" height="34" rx="2" width="9" x="47" y="6" />
+          </>
+        );
+      case "donutChart":
+        return (
+          <div
+            style={{
+              background: `conic-gradient(${C} 0 45%, #22c55e 45% 75%, #f59e0b 75%)`,
+              borderRadius: "50%",
+              height: 38,
+              mask: "radial-gradient(circle,transparent 9px,#000 10px)",
+              WebkitMask: "radial-gradient(circle,transparent 9px,#000 10px)",
+              width: 38,
+            }}
           />
-          <rect fill="#e2e8f0" height="9" width="52" x="4" y="7" />
-          <path d="M4 26h52M22 7v30M40 7v30" stroke="#94a3b8" />
-        </>
-      );
-    case "mockup":
-      return svg(
-        <>
-          <rect
-            fill="#fff"
-            height="40"
-            rx="6"
-            stroke="#111"
-            strokeWidth="2.5"
-            width="22"
-            x="19"
-            y="2"
-          />
-          <rect
-            fill={C}
-            height="30"
-            opacity=".35"
-            rx="2"
-            width="16"
-            x="22"
-            y="7"
-          />
-        </>
-      );
-    case "mediaFrame":
-      return (
-        <div className="sbl-polaroid">
-          <i />
-        </div>
-      );
-    default:
-      return <Icon name="layout-template" size={22} />;
-  }
-}
+        );
+      case "lineChart":
+        return svg(
+          <>
+            <path d="M4 38V8" stroke="#cbd5e1" />
+            <path d="M4 38h52" stroke="#cbd5e1" />
+            <polyline
+              fill="none"
+              points="6,32 20,20 32,26 46,10 56,14"
+              stroke={C}
+              strokeLinejoin="round"
+              strokeWidth="2.5"
+            />
+          </>
+        );
+      case "table":
+        return svg(
+          <>
+            <rect
+              fill="none"
+              height="30"
+              rx="3"
+              stroke="#94a3b8"
+              width="52"
+              x="4"
+              y="7"
+            />
+            <rect fill="#e2e8f0" height="9" width="52" x="4" y="7" />
+            <path d="M4 26h52M22 7v30M40 7v30" stroke="#94a3b8" />
+          </>
+        );
+      case "mockup":
+        return svg(
+          <>
+            <rect
+              fill="#fff"
+              height="40"
+              rx="6"
+              stroke="#111"
+              strokeWidth="2.5"
+              width="22"
+              x="19"
+              y="2"
+            />
+            <rect
+              fill={C}
+              height="30"
+              opacity=".35"
+              rx="2"
+              width="16"
+              x="22"
+              y="7"
+            />
+          </>
+        );
+      case "mediaFrame":
+        return (
+          <div className="sbl-polaroid">
+            <i />
+          </div>
+        );
+      default:
+        return <Icon name="layout-template" size={22} />;
+    }
+  };
 
 const plain = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

@@ -2,10 +2,15 @@ import type { CSSProperties } from "react";
 import { z } from "zod";
 import { defineBlock } from "./define.js";
 import { frameProps } from "./frame.js";
-import { href, Img, newTab } from "./helpers.js";
+import { href, Img, newTab, safeUrl } from "./helpers.js";
+import { videoThumb } from "./hub-videos.js";
 import { KIT_ICON_OPTIONS, KitIcon } from "./kit-icons.js";
 import type { RenderContext } from "./types.js";
-import { parseMediaSource } from "./youtube.js";
+import {
+  parseMediaSource,
+  parseYouTubeVideoId,
+  popupVideoEmbed,
+} from "./youtube.js";
 
 /**
  * Elementos prontos do catálogo (painel "Elementos"). Cada um é a versão para o construtor de um componente real,
@@ -1351,6 +1356,413 @@ const kitVideoList = defineBlock(
   }
 );
 
+/** Até quantas categorias viram chip de filtro (o CSS tem uma regra por chip, `renderer/kit.ts`). */
+export const SHOWCASE_MAX_CATS = 12;
+
+const showcaseItem = z.object({
+  category: str(),
+  description: str(),
+  image: str(),
+  title: str(),
+  url: str(),
+});
+type ShowcaseItem = z.infer<typeof showcaseItem>;
+
+/** Categorias da fileira, na ordem em que aparecem (sem repetir, sem diferença de maiúscula). */
+export function showcaseCategories(items: { category: string }[]): string[] {
+  const seen = new Map<string, string>();
+  for (const it of items) {
+    const name = it.category.trim();
+    if (name && !seen.has(name.toLowerCase()))
+      seen.set(name.toLowerCase(), name);
+  }
+  return [...seen.values()].slice(0, SHOWCASE_MAX_CATS);
+}
+
+/** Setas da fileira: rolam quase uma tela de cartões. Script fixo, sem conteúdo do usuário; roda uma vez por fileira. */
+const SHOWCASE_JS = `(function(){document.querySelectorAll('.kit-vs-rail').forEach(function(w){if(w.dataset.ready)return;w.dataset.ready='1';var r=w.querySelector('.kit-vs-row');if(!r)return;w.querySelectorAll('[data-kit-scroll]').forEach(function(b){b.onclick=function(e){e.preventDefault();r.scrollBy({left:(+b.getAttribute('data-kit-scroll')||1)*r.clientWidth*.85,behavior:'smooth'})}})})})();`;
+
+const SHOWCASE_DEMO: ShowcaseItem[] = [
+  {
+    category: "Entrevistas",
+    description:
+      "Os bastidores de quem construiu um negócio do zero, contados sem filtro.",
+    image: IMG("1492691527719-9d1e07e534b4", 1400),
+    title: "Do zero ao primeiro milhão",
+    url: "",
+  },
+  {
+    category: "Entrevistas",
+    description: "",
+    image: IMG("1438761681033-6461ffad8d80", 600),
+    title: "A virada de chave",
+    url: "",
+  },
+  {
+    category: "Cortes",
+    description: "",
+    image: IMG("1460925895917-afdab827c52f", 600),
+    title: "O erro que custou caro",
+    url: "",
+  },
+  {
+    category: "Cortes",
+    description: "",
+    image: IMG("1454165804606-c3d57bc86b40", 600),
+    title: "Rotina de quem fatura alto",
+    url: "",
+  },
+  {
+    category: "Bastidores",
+    description: "",
+    image: IMG("1488590528505-98d2b5aba04b", 600),
+    title: "Um dia no escritório",
+    url: "",
+  },
+  {
+    category: "Cortes",
+    description: "",
+    image: IMG("1451187580459-43490279c0fa", 600),
+    title: "Investir ou guardar?",
+    url: "",
+  },
+  {
+    category: "Bastidores",
+    description: "",
+    image: IMG("1486406146926-c627a92ad1ab", 600),
+    title: "Por trás das câmeras",
+    url: "",
+  },
+];
+
+/** Capa do cartão: a escolhida; sem ela, a do YouTube (que vem com faixas pretas e precisa de zoom em quadro em pé). */
+function showcaseCover(item: ShowcaseItem): { src: string; yt: boolean } {
+  const src = videoThumb(item);
+  return { src, yt: !item.image && Boolean(parseYouTubeVideoId(item.url)) };
+}
+
+/** Link que abre o vídeo: popup do site (`data-sb-video`, `nav-runtime`) quando é de um player conhecido; senão nova aba. */
+function showcaseLink(url: string): {
+  "data-sb-video"?: string;
+  href?: string;
+  rel?: string;
+  target?: string;
+} {
+  const link = url.trim() ? safeUrl(url.trim()) : "";
+  if (!link) return {};
+  return {
+    "data-sb-video": popupVideoEmbed(url) ?? undefined,
+    href: link,
+    rel: "noopener noreferrer",
+    target: "_blank",
+  };
+}
+
+const PlayGlyph = ({ size = 18 }: { size?: number }) => (
+  <svg
+    aria-hidden="true"
+    fill="currentColor"
+    height={size}
+    viewBox="0 0 24 24"
+    width={size}
+  >
+    <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
+  </svg>
+);
+
+const kitVideoShowcase = defineBlock(
+  z.object({
+    allLabel: str("Destaques"),
+    background: str("#000000"),
+    badge: str("Em destaque"),
+    buttonLabel: str("Assistir agora"),
+    cardFormat: z
+      .enum(["poster", "wide", "vertical"])
+      .default("poster")
+      .catch("poster"),
+    hero: z.enum(["yes", "no"]).default("yes").catch("yes"),
+    heroColor: str("#c4b5e6"),
+    items: z.array(showcaseItem).default(SHOWCASE_DEMO),
+    layout: z.enum(["row", "grid"]).default("row").catch("row"),
+    rowTitle: str(),
+    showTitles: z.enum(["yes", "no"]).default("yes").catch("yes"),
+    textColor: str("#ffffff"),
+  }),
+  {
+    autoVideo: {
+      item: v => ({
+        category: "",
+        description: "",
+        image: v.image,
+        title: v.title,
+        url: v.url,
+      }),
+      list: "items",
+      max: 12,
+    },
+    fields: [
+      {
+        help: "O primeiro vídeo vira o destaque grande (com o hero ligado). Cada vídeo abre num player por cima da página.",
+        itemFields: [
+          { key: "title", kind: "text", label: "Título" },
+          {
+            key: "url",
+            kind: "url",
+            label:
+              "Link do vídeo: YouTube, Shorts, Instagram, TikTok, Facebook ou Vimeo",
+          },
+          {
+            help: "Vazio: com link do YouTube, a capa vem sozinha. Instagram e TikTok precisam de capa enviada.",
+            key: "image",
+            kind: "image",
+            label: "Capa",
+          },
+          {
+            help: "Vídeos com a mesma categoria aparecem juntos ao clicar no botão dela.",
+            key: "category",
+            kind: "text",
+            label: "Categoria (botão de filtro)",
+          },
+          {
+            key: "description",
+            kind: "textarea",
+            label: "Texto (aparece no destaque)",
+          },
+        ],
+        key: "items",
+        kind: "list",
+        label: "Vídeos",
+      },
+      {
+        key: "hero",
+        kind: "switch",
+        label: "Destaque grande com o primeiro vídeo",
+      },
+      { key: "badge", kind: "text", label: "Etiqueta do destaque" },
+      { key: "buttonLabel", kind: "text", label: "Botão do destaque" },
+      {
+        key: "heroColor",
+        kind: "color",
+        label: "Cor do degradê do destaque",
+      },
+      {
+        key: "allLabel",
+        kind: "text",
+        label: "Botão que mostra todos (com categorias)",
+      },
+      {
+        key: "rowTitle",
+        kind: "text",
+        label: "Título acima dos vídeos (opcional)",
+      },
+      {
+        key: "cardFormat",
+        kind: "select",
+        label: "Formato dos cartões",
+        options: [
+          { label: "Pôster (em pé, 2:3, estilo streaming)", value: "poster" },
+          { label: "Deitado (16:9, como o YouTube)", value: "wide" },
+          { label: "Vertical (9:16, Reels e Shorts)", value: "vertical" },
+        ],
+      },
+      {
+        key: "layout",
+        kind: "select",
+        label: "Disposição",
+        options: [
+          { label: "Fileira que rola para o lado (com setas)", value: "row" },
+          { label: "Grade (todos à vista)", value: "grid" },
+        ],
+      },
+      {
+        key: "showTitles",
+        kind: "switch",
+        label: "Título por cima de cada cartão",
+      },
+      { key: "background", kind: "color", label: "Cor de fundo" },
+      { key: "textColor", kind: "color", label: "Cor do texto" },
+    ],
+    group: "kitVideo",
+    label: "Vitrine de vídeos (estilo streaming)",
+    render: (p, ctx) => {
+      const edit = ctx.mode === "edit";
+      // No site, vídeo sem link e sem capa não aparece; no editor fica, para mostrar o que falta.
+      const all = p.items.filter(
+        it => edit || it.url.trim() || it.image.trim()
+      );
+      const featured = p.hero === "yes" ? all[0] : undefined;
+      const rest = featured ? all.slice(1) : all;
+      const cats = showcaseCategories(rest);
+      const catIndex = (c: string) =>
+        cats.findIndex(x => x.toLowerCase() === c.trim().toLowerCase()) + 1;
+      const radio = hashName("kit-vs", p.items);
+      const heroCover = featured ? showcaseCover(featured) : null;
+      return (
+        <section
+          className="kit kit-vs"
+          style={
+            {
+              "--vs-bg": p.background || "#000000",
+              "--vs-fg": p.textColor || "#ffffff",
+              "--vs-hero": p.heroColor || "#c4b5e6",
+            } as CSSProperties
+          }
+        >
+          <div className="kit-vs-wrap">
+            {featured ? (
+              <div className="kit-vs-hero">
+                {heroCover?.src ? (
+                  <Img
+                    alt=""
+                    className={["kit-vs-hero-img", heroCover.yt && "is-yt"]
+                      .filter(Boolean)
+                      .join(" ")}
+                    src={heroCover.src}
+                  />
+                ) : null}
+                <div className="kit-vs-hero-top">
+                  <span className="kit-vs-hero-logo">
+                    <PlayGlyph size={22} />
+                  </span>
+                  <div>
+                    {p.badge ? (
+                      <span className="kit-vs-badge">{p.badge}</span>
+                    ) : null}
+                    {featured.category ? (
+                      <strong>{featured.category}</strong>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="kit-vs-hero-text">
+                  {featured.title ? <h2>{featured.title}</h2> : null}
+                  {featured.description ? <p>{featured.description}</p> : null}
+                  {p.buttonLabel ? (
+                    <a className="kit-vs-cta" {...showcaseLink(featured.url)}>
+                      <PlayGlyph />
+                      {p.buttonLabel}
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+            {cats.length ? (
+              <div className="kit-vs-chips">
+                {["", ...cats].map((c, i) => (
+                  <label className="kit-vs-chip" key={c || "*"}>
+                    <input
+                      defaultChecked={i === 0}
+                      name={radio}
+                      type="radio"
+                      value={String(i)}
+                    />
+                    {i === 0 ? p.allLabel || "Todos" : c}
+                  </label>
+                ))}
+              </div>
+            ) : null}
+            {p.rowTitle ? (
+              <h3 className="kit-vs-row-title">{p.rowTitle}</h3>
+            ) : null}
+            {rest.length ? (
+              <div className="kit-vs-rail" data-layout={p.layout}>
+                {p.layout === "row" ? (
+                  <button
+                    aria-label="Voltar"
+                    className="kit-vs-arrow kit-vs-back"
+                    data-kit-scroll="-1"
+                    type="button"
+                  >
+                    <KitIcon name="arrowRight" size={22} />
+                  </button>
+                ) : null}
+                <div className={`kit-vs-row is-${p.cardFormat}`}>
+                  {rest.map((it, i) => {
+                    const cover = showcaseCover(it);
+                    const media = parseMediaSource(it.url);
+                    const link = showcaseLink(it.url);
+                    return (
+                      <a
+                        {...link}
+                        aria-label={it.title || "Assistir ao vídeo"}
+                        className={["kit-vs-card", cover.yt && "is-yt"]
+                          .filter(Boolean)
+                          .join(" ")}
+                        data-cat={catIndex(it.category) || undefined}
+                        href={link.href}
+                        // biome-ignore lint/suspicious/noArrayIndexKey: o mesmo vídeo pode estar duas vezes
+                        key={`${i}-${it.url}`}
+                      >
+                        {cover.src ? (
+                          <Img
+                            alt=""
+                            className="kit-vs-thumb"
+                            src={cover.src}
+                          />
+                        ) : (
+                          <span className="kit-vs-thumb kit-vs-empty">
+                            <PlayGlyph size={28} />
+                            <small>
+                              {it.url.trim()
+                                ? media?.kind === "embed"
+                                  ? `${media.title}: envie a capa`
+                                  : "Envie a capa"
+                                : "Cole o link do vídeo"}
+                            </small>
+                          </span>
+                        )}
+                        <i aria-hidden="true" className="kit-vs-go">
+                          <svg
+                            aria-hidden="true"
+                            fill="none"
+                            height="14"
+                            stroke="currentColor"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="2.4"
+                            viewBox="0 0 24 24"
+                            width="14"
+                          >
+                            <path d="M7 17 17 7M8 7h9v9" />
+                          </svg>
+                        </i>
+                        <span aria-hidden="true" className="kit-vs-play">
+                          <PlayGlyph size={26} />
+                        </span>
+                        {p.showTitles === "yes" && it.title ? (
+                          <span className="kit-vs-title">{it.title}</span>
+                        ) : null}
+                      </a>
+                    );
+                  })}
+                </div>
+                {p.layout === "row" ? (
+                  <button
+                    aria-label="Avançar"
+                    className="kit-vs-arrow kit-vs-fwd"
+                    data-kit-scroll="1"
+                    type="button"
+                  >
+                    <KitIcon name="arrowRight" size={22} />
+                  </button>
+                ) : null}
+              </div>
+            ) : edit && !featured ? (
+              <p className="kit-vs-hint">
+                Adicione vídeos no painel da direita.
+              </p>
+            ) : null}
+          </div>
+          {p.layout === "row" && rest.length ? (
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: script constante
+            <script dangerouslySetInnerHTML={{ __html: SHOWCASE_JS }} />
+          ) : null}
+        </section>
+      );
+    },
+    type: "kitVideoShowcase",
+  }
+);
+
 // ---------------------------------------------------------------- Informações e fechamento
 
 const kitFaq = defineBlock(
@@ -1547,6 +1959,7 @@ export const kitBlocks = [
   kitPricing,
   kitCtaLead,
   kitVideoList,
+  kitVideoShowcase,
   kitFaq,
   kitFooter,
 ];

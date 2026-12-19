@@ -51,6 +51,7 @@ const VIDEO_BLOCKS = [
   "ddSidebar",
   "gmHero",
   "kitVideoList",
+  "kitVideoShowcase",
   "mkVideo",
   "mrVsl",
   "olVideo",
