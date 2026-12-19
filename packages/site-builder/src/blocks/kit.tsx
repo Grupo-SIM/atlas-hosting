@@ -1361,6 +1361,8 @@ export const SHOWCASE_MAX_CATS = 12;
 
 const showcaseItem = z.object({
   category: str(),
+  /** "auto" = a capa do próprio vídeo (YouTube, GIF); "custom" = a imagem escolhida (`image`). */
+  cover: z.enum(["auto", "custom"]).default("auto").catch("auto"),
   description: str(),
   image: str(),
   title: str(),
@@ -1385,6 +1387,7 @@ const SHOWCASE_JS = `(function(){document.querySelectorAll('.kit-vs-rail').forEa
 const SHOWCASE_DEMO: ShowcaseItem[] = [
   {
     category: "Entrevistas",
+    cover: "auto",
     description:
       "Os bastidores de quem construiu um negócio do zero, contados sem filtro.",
     image: IMG("1492691527719-9d1e07e534b4", 1400),
@@ -1393,6 +1396,7 @@ const SHOWCASE_DEMO: ShowcaseItem[] = [
   },
   {
     category: "Entrevistas",
+    cover: "auto",
     description: "",
     image: IMG("1438761681033-6461ffad8d80", 600),
     title: "A virada de chave",
@@ -1400,6 +1404,7 @@ const SHOWCASE_DEMO: ShowcaseItem[] = [
   },
   {
     category: "Cortes",
+    cover: "auto",
     description: "",
     image: IMG("1460925895917-afdab827c52f", 600),
     title: "O erro que custou caro",
@@ -1407,6 +1412,7 @@ const SHOWCASE_DEMO: ShowcaseItem[] = [
   },
   {
     category: "Cortes",
+    cover: "auto",
     description: "",
     image: IMG("1454165804606-c3d57bc86b40", 600),
     title: "Rotina de quem fatura alto",
@@ -1414,6 +1420,7 @@ const SHOWCASE_DEMO: ShowcaseItem[] = [
   },
   {
     category: "Bastidores",
+    cover: "auto",
     description: "",
     image: IMG("1488590528505-98d2b5aba04b", 600),
     title: "Um dia no escritório",
@@ -1421,6 +1428,7 @@ const SHOWCASE_DEMO: ShowcaseItem[] = [
   },
   {
     category: "Cortes",
+    cover: "auto",
     description: "",
     image: IMG("1451187580459-43490279c0fa", 600),
     title: "Investir ou guardar?",
@@ -1428,6 +1436,7 @@ const SHOWCASE_DEMO: ShowcaseItem[] = [
   },
   {
     category: "Bastidores",
+    cover: "auto",
     description: "",
     image: IMG("1486406146926-c627a92ad1ab", 600),
     title: "Por trás das câmeras",
@@ -1435,10 +1444,21 @@ const SHOWCASE_DEMO: ShowcaseItem[] = [
   },
 ];
 
-/** Capa do cartão: a escolhida; sem ela, a do YouTube (que vem com faixas pretas e precisa de zoom em quadro em pé). */
-function showcaseCover(item: ShowcaseItem): { src: string; yt: boolean } {
-  const src = videoThumb(item);
-  return { src, yt: !item.image && Boolean(parseYouTubeVideoId(item.url)) };
+/**
+ * Capa do cartão. "Escolher uma imagem" com imagem: ela. Senão a do próprio vídeo (YouTube, que vem com faixas pretas
+ * e precisa de zoom em quadro em pé, ou o GIF); sem capa no vídeo (Instagram, TikTok…), a imagem guardada, se houver
+ * (as fotos de exemplo do elemento).
+ */
+export function showcaseCover(item: {
+  cover: string;
+  image: string;
+  url: string;
+}): { src: string; yt: boolean } {
+  const image = item.image.trim();
+  if (item.cover === "custom" && image) return { src: image, yt: false };
+  const auto = videoThumb({ url: item.url });
+  if (auto) return { src: auto, yt: Boolean(parseYouTubeVideoId(item.url)) };
+  return { src: image, yt: false };
 }
 
 /** Link que abre o vídeo: popup do site (`data-sb-video`, `nav-runtime`) quando é de um player conhecido; senão nova aba. */
@@ -1492,6 +1512,7 @@ const kitVideoShowcase = defineBlock(
     autoVideo: {
       item: v => ({
         category: "",
+        cover: "auto",
         description: "",
         image: v.image,
         title: v.title,
@@ -1512,10 +1533,21 @@ const kitVideoShowcase = defineBlock(
               "Link do vídeo: YouTube, Shorts, Instagram, TikTok, Facebook ou Vimeo",
           },
           {
-            help: "Vazio: com link do YouTube, a capa vem sozinha. Instagram e TikTok precisam de capa enviada.",
+            help: "Automática: a capa do próprio vídeo do YouTube. Instagram, TikTok, Facebook e Vimeo não mandam capa: escolha uma imagem.",
+            key: "cover",
+            kind: "select",
+            label: "Capa do cartão",
+            options: [
+              { label: "Automática (a do próprio vídeo)", value: "auto" },
+              { label: "Escolher uma imagem", value: "custom" },
+            ],
+          },
+          {
+            help: "No formato pôster, a capa ideal é em pé (2:3), ex.: 800 × 1200.",
             key: "image",
             kind: "image",
-            label: "Capa",
+            label: "Imagem da capa",
+            showWhen: { equals: "custom", key: "cover" },
           },
           {
             help: "Vídeos com a mesma categoria aparecem juntos ao clicar no botão dela.",
@@ -1704,8 +1736,8 @@ const kitVideoShowcase = defineBlock(
                             <small>
                               {it.url.trim()
                                 ? media?.kind === "embed"
-                                  ? `${media.title}: envie a capa`
-                                  : "Envie a capa"
+                                  ? `${media.title} não manda capa: em "Capa do cartão", escolha uma imagem`
+                                  : 'Em "Capa do cartão", escolha uma imagem'
                                 : "Cole o link do vídeo"}
                             </small>
                           </span>

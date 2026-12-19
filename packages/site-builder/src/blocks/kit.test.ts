@@ -8,7 +8,12 @@ import { KIT_CSS } from "../renderer/kit.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { exportSiteToStatic } from "../static/exportStatic.js";
 import { getTemplate } from "../templates/index.js";
-import { kitBlocks, showcaseCategories, whatsappLink } from "./kit.js";
+import {
+  kitBlocks,
+  showcaseCategories,
+  showcaseCover,
+  whatsappLink,
+} from "./kit.js";
 import { createBlock, listBlockDefinitions } from "./registry.js";
 
 const KIT_TYPES = kitBlocks.map(b => b.type);
@@ -217,7 +222,7 @@ describe("Vitrine de vídeos (estilo streaming)", () => {
     expect(out).toContain('data-cat="1"');
     expect(out).toContain('data-cat="2"');
     expect(out).not.toContain(">Entrevistas</label>");
-    expect(out).toContain("Instagram: envie a capa");
+    expect(out).toContain("Instagram não manda capa");
     expect(out).toContain('data-kit-scroll="1"');
   });
 
@@ -238,6 +243,31 @@ describe("Vitrine de vídeos (estilo streaming)", () => {
     expect(out).not.toContain('data-kit-scroll="');
     expect(out).not.toContain(">Vazio<");
     expect(out).toContain("player.vimeo.com/video/76979871");
+  });
+
+  test("capa: automática pega a do vídeo; escolhida usa a imagem", () => {
+    const yt = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const thumb = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg";
+    // A foto de exemplo do item não esconde a capa do vídeo colado.
+    expect(
+      showcaseCover({ cover: "auto", image: "foto.jpg", url: yt })
+    ).toEqual({
+      src: thumb,
+      yt: true,
+    });
+    expect(
+      showcaseCover({ cover: "custom", image: "minha.jpg", url: yt })
+    ).toEqual({ src: "minha.jpg", yt: false });
+    // Escolher sem enviar imagem: continua a do vídeo.
+    expect(showcaseCover({ cover: "custom", image: "", url: yt }).src).toBe(
+      thumb
+    );
+    // Vídeo sem capa automática (Instagram) e sem link: a imagem guardada.
+    const ig = "https://www.instagram.com/reel/ABC123/";
+    expect(
+      showcaseCover({ cover: "auto", image: "capa.jpg", url: ig }).src
+    ).toBe("capa.jpg");
+    expect(showcaseCover({ cover: "auto", image: "", url: ig }).src).toBe("");
   });
 
   test("CSS tem uma regra de filtro por chip", () => {
