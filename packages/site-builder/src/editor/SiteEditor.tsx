@@ -11322,13 +11322,11 @@ export function SiteEditor({
             </button>
           ) : null}
           <span className="sbe-spacer" />
-          {availW >= 1000 ? (
+          {availW >= 1000 && (handActive || postsOnly) ? (
             <span className="sbe-muted">
               {handActive
                 ? "Arraste para mover a tela · V volta para a seta"
-                : postsOnly
-                  ? "Abra um post na lista · Duplo clique no título ou no texto edita · Clique na capa troca a imagem · Ctrl+Z desfaz"
-                  : "Clique seleciona · Duplo clique edita o texto · Ctrl+C / Ctrl+V copia e cola · H mão · Ctrl+Z desfaz · Pinça ou Ctrl + roda = zoom"}
+                : "Abra um post na lista · Duplo clique no título ou no texto edita · Clique na capa troca a imagem · Ctrl+Z desfaz"}
             </span>
           ) : null}
           {originalSite ? (
