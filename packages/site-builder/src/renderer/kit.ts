@@ -243,8 +243,10 @@ export const KIT_CSS = `
 .sb .kit-vs-chip:has(input:checked){background:color-mix(in srgb,var(--vs-fg) 30%,transparent)}
 .sb .kit-vs-chip:has(input:focus-visible){outline:2px solid var(--vs-fg);outline-offset:2px}
 ${Array.from({ length: 12 }, (_, i) => `.sb .kit-vs:has(.kit-vs-chip input[value="${i + 1}"]:checked) .kit-vs-card:not([data-cat="${i + 1}"]){display:none}`).join("\n")}
-.sb .kit-vs-row-title{margin:clamp(20px,2.4vw,32px) 0 14px;font-family:var(--sb-font-heading);font-size:clamp(1.1rem,1.6vw,1.4rem);font-weight:800;color:var(--vs-fg)}
-.sb .kit-vs-hero+.kit-vs-rail{margin-top:clamp(20px,2.4vw,32px)}
+${Array.from({ length: 12 }, (_, i) => `.sb .kit-vs:has(.kit-vs-chip input[value="${i + 1}"]:checked) .kit-vs-rowbox:not(:has(.kit-vs-card[data-cat="${i + 1}"])){display:none}`).join("\n")}
+.sb .kit-vs-rows{display:flex;flex-direction:column;gap:clamp(18px,2.2vw,30px)}
+.sb .kit-vs-row-title{margin:0 0 4px;font-family:var(--sb-font-heading);font-size:clamp(1.1rem,1.6vw,1.4rem);font-weight:800;color:var(--vs-fg)}
+.sb .kit-vs-hero+.kit-vs-rows{margin-top:clamp(20px,2.4vw,32px)}
 .sb .kit-vs-rail{position:relative}
 .sb .kit-vs-row{--vs-card:clamp(150px,17vw,290px);display:grid;grid-auto-flow:column;grid-auto-columns:var(--vs-card);gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:2px;padding:10px 2px;scrollbar-width:none}
 .sb .kit-vs-row::-webkit-scrollbar{display:none}
@@ -268,7 +270,7 @@ ${Array.from({ length: 12 }, (_, i) => `.sb .kit-vs:has(.kit-vs-chip input[value
 .sb .kit-vs-back svg{transform:rotate(180deg)}
 .sb .kit-vs-fwd{right:-2px;background:linear-gradient(270deg,var(--vs-bg),transparent)}
 .sb .kit-vs-rail:hover .kit-vs-arrow,.sb .kit-vs-arrow:focus-visible{opacity:1}
-.sb .kit-vs-hint{margin:24px 0 0;color:color-mix(in srgb,var(--vs-fg) 65%,transparent);text-align:center}
+.sb .kit-vs-hint{margin:12px 0 0;color:color-mix(in srgb,var(--vs-fg) 65%,transparent);text-align:center}
 @media (max-width:760px){.sb .kit-vs-hero{justify-content:flex-end;min-height:min(120vw,520px)}.sb .kit-vs-hero-top{position:absolute;top:18px;left:18px}.sb .kit-vs-hero-img{width:100%;-webkit-mask-image:linear-gradient(0deg,transparent 0,#000 60%);mask-image:linear-gradient(0deg,transparent 0,#000 60%)}.sb .kit-vs-hero{background:linear-gradient(0deg,#1d1c22 30%,var(--vs-hero) 100%)}.sb .kit-vs-chips{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.sb .kit-vs-chip{flex:none}.sb .kit-vs-arrow{display:none}.sb .kit-vs-row{--vs-card:42vw}.sb .kit-vs-row.is-wide{--vs-card:78vw}.sb .kit-vs-row.is-vertical{--vs-card:40vw}}
 @media (prefers-reduced-motion:reduce){.sb .kit-vs-card,.sb .kit-vs-play,.sb .kit-vs-cta{transition:none}}
 .sb .sb-soc{padding-block:16px}

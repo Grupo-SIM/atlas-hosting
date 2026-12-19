@@ -270,6 +270,47 @@ describe("Vitrine de vídeos (estilo streaming)", () => {
     expect(showcaseCover({ cover: "auto", image: "", url: ig }).src).toBe("");
   });
 
+  test("duas vitrines iguais na página têm filtros separados", async () => {
+    const site = base();
+    const home = site.pages.find(p => p.slug === "");
+    const a = createBlock("kitVideoShowcase");
+    const b = { ...createBlock("kitVideoShowcase"), props: a.props };
+    if (home) home.blocks = [a, b];
+    const out = await html(site);
+    expect(out).toContain(`name="kit-vs-${a.id}"`);
+    expect(out).toContain(`name="kit-vs-${b.id}"`);
+    expect(a.id).not.toBe(b.id);
+  });
+
+  test("mais fileiras: cada uma abaixo da outra, com título e vídeos próprios", async () => {
+    const v = (id: string, category = "") => ({
+      category,
+      cover: "auto",
+      description: "",
+      image: "",
+      title: `Vídeo ${id}`,
+      url: `https://www.youtube.com/watch?v=${id}`,
+    });
+    const out = await render({
+      hero: "no",
+      items: [v("aaaaaaaaaaa", "Cortes")],
+      rows: [
+        { items: [v("bbbbbbbbbbb", "Podcast")], title: "Mais assistidos" },
+        { items: [], title: "Vazia" },
+      ],
+      rowTitle: "Novidades",
+    });
+    expect(out.match(/class="kit-vs-rowbox"/g)).toHaveLength(2);
+    expect(out).toContain(">Novidades</h3>");
+    expect(out).toContain(">Mais assistidos</h3>");
+    // No site, fileira sem vídeo não aparece.
+    expect(out).not.toContain(">Vazia</h3>");
+    expect(out).toContain("youtube-nocookie.com/embed/bbbbbbbbbbb");
+    // Os chips juntam as categorias de todas as fileiras.
+    expect(out).toContain(">Cortes</label>");
+    expect(out).toContain(">Podcast</label>");
+  });
+
   test("CSS tem uma regra de filtro por chip", () => {
     expect(KIT_CSS).toContain(
       'input[value="12"]:checked) .kit-vs-card:not([data-cat="12"])'

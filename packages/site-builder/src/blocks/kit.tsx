@@ -5,7 +5,7 @@ import { frameProps } from "./frame.js";
 import { href, Img, newTab, safeUrl } from "./helpers.js";
 import { videoThumb } from "./hub-videos.js";
 import { KIT_ICON_OPTIONS, KitIcon } from "./kit-icons.js";
-import type { RenderContext } from "./types.js";
+import type { FieldDef, RenderContext } from "./types.js";
 import {
   parseMediaSource,
   parseYouTubeVideoId,
@@ -1490,6 +1490,141 @@ const PlayGlyph = ({ size = 18 }: { size?: number }) => (
   </svg>
 );
 
+/** Campos de cada vídeo (da primeira fileira e das fileiras extras). */
+const SHOWCASE_VIDEO_FIELDS: FieldDef[] = [
+  { key: "title", kind: "text", label: "Título" },
+  {
+    key: "url",
+    kind: "url",
+    label:
+      "Link do vídeo: YouTube, Shorts, Instagram, TikTok, Facebook ou Vimeo",
+  },
+  {
+    help: "Automática: a capa do próprio vídeo do YouTube. Instagram, TikTok, Facebook e Vimeo não mandam capa: escolha uma imagem.",
+    key: "cover",
+    kind: "select",
+    label: "Capa do cartão",
+    options: [
+      { label: "Automática (a do próprio vídeo)", value: "auto" },
+      { label: "Escolher uma imagem", value: "custom" },
+    ],
+  },
+  {
+    help: "No formato pôster, a capa ideal é em pé (2:3), ex.: 800 × 1200.",
+    key: "image",
+    kind: "image",
+    label: "Imagem da capa",
+    showWhen: { equals: "custom", key: "cover" },
+  },
+  {
+    help: "Vídeos com a mesma categoria aparecem juntos ao clicar no botão dela.",
+    key: "category",
+    kind: "text",
+    label: "Categoria (botão de filtro)",
+  },
+  {
+    key: "description",
+    kind: "textarea",
+    label: "Texto (aparece no destaque)",
+  },
+];
+
+/** Uma fileira de cartões (com setas, ou em grade). Clique abre o vídeo no popup do site. */
+function ShowcaseRail({
+  cardFormat,
+  catIndex,
+  items,
+  layout,
+  showTitles,
+}: {
+  cardFormat: string;
+  catIndex: (category: string) => number;
+  items: ShowcaseItem[];
+  layout: string;
+  showTitles: string;
+}) {
+  return (
+    <div className="kit-vs-rail" data-layout={layout}>
+      {layout === "row" ? (
+        <button
+          aria-label="Voltar"
+          className="kit-vs-arrow kit-vs-back"
+          data-kit-scroll="-1"
+          type="button"
+        >
+          <KitIcon name="arrowRight" size={22} />
+        </button>
+      ) : null}
+      <div className={`kit-vs-row is-${cardFormat}`}>
+        {items.map((it, i) => {
+          const cover = showcaseCover(it);
+          const media = parseMediaSource(it.url);
+          const link = showcaseLink(it.url);
+          return (
+            <a
+              {...link}
+              aria-label={it.title || "Assistir ao vídeo"}
+              className={["kit-vs-card", cover.yt && "is-yt"]
+                .filter(Boolean)
+                .join(" ")}
+              data-cat={catIndex(it.category) || undefined}
+              href={link.href}
+              // biome-ignore lint/suspicious/noArrayIndexKey: o mesmo vídeo pode estar duas vezes
+              key={`${i}-${it.url}`}
+            >
+              {cover.src ? (
+                <Img alt="" className="kit-vs-thumb" src={cover.src} />
+              ) : (
+                <span className="kit-vs-thumb kit-vs-empty">
+                  <PlayGlyph size={28} />
+                  <small>
+                    {it.url.trim()
+                      ? media?.kind === "embed"
+                        ? `${media.title} não manda capa: em "Capa do cartão", escolha uma imagem`
+                        : 'Em "Capa do cartão", escolha uma imagem'
+                      : "Cole o link do vídeo"}
+                  </small>
+                </span>
+              )}
+              <i aria-hidden="true" className="kit-vs-go">
+                <svg
+                  aria-hidden="true"
+                  fill="none"
+                  height="14"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2.4"
+                  viewBox="0 0 24 24"
+                  width="14"
+                >
+                  <path d="M7 17 17 7M8 7h9v9" />
+                </svg>
+              </i>
+              <span aria-hidden="true" className="kit-vs-play">
+                <PlayGlyph size={26} />
+              </span>
+              {showTitles === "yes" && it.title ? (
+                <span className="kit-vs-title">{it.title}</span>
+              ) : null}
+            </a>
+          );
+        })}
+      </div>
+      {layout === "row" ? (
+        <button
+          aria-label="Avançar"
+          className="kit-vs-arrow kit-vs-fwd"
+          data-kit-scroll="1"
+          type="button"
+        >
+          <KitIcon name="arrowRight" size={22} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 const kitVideoShowcase = defineBlock(
   z.object({
     allLabel: str("Destaques"),
@@ -1504,6 +1639,13 @@ const kitVideoShowcase = defineBlock(
     heroColor: str("#c4b5e6"),
     items: z.array(showcaseItem).default(SHOWCASE_DEMO),
     layout: z.enum(["row", "grid"]).default("row").catch("row"),
+    /** Fileiras abaixo da primeira, cada uma com título e vídeos próprios. */
+    rows: z
+      .array(
+        z.object({ items: z.array(showcaseItem).default([]), title: str() })
+      )
+      .default([])
+      .catch([]),
     rowTitle: str(),
     showTitles: z.enum(["yes", "no"]).default("yes").catch("yes"),
     textColor: str("#ffffff"),
@@ -1524,43 +1666,7 @@ const kitVideoShowcase = defineBlock(
     fields: [
       {
         help: "O primeiro vídeo vira o destaque grande (com o hero ligado). Cada vídeo abre num player por cima da página.",
-        itemFields: [
-          { key: "title", kind: "text", label: "Título" },
-          {
-            key: "url",
-            kind: "url",
-            label:
-              "Link do vídeo: YouTube, Shorts, Instagram, TikTok, Facebook ou Vimeo",
-          },
-          {
-            help: "Automática: a capa do próprio vídeo do YouTube. Instagram, TikTok, Facebook e Vimeo não mandam capa: escolha uma imagem.",
-            key: "cover",
-            kind: "select",
-            label: "Capa do cartão",
-            options: [
-              { label: "Automática (a do próprio vídeo)", value: "auto" },
-              { label: "Escolher uma imagem", value: "custom" },
-            ],
-          },
-          {
-            help: "No formato pôster, a capa ideal é em pé (2:3), ex.: 800 × 1200.",
-            key: "image",
-            kind: "image",
-            label: "Imagem da capa",
-            showWhen: { equals: "custom", key: "cover" },
-          },
-          {
-            help: "Vídeos com a mesma categoria aparecem juntos ao clicar no botão dela.",
-            key: "category",
-            kind: "text",
-            label: "Categoria (botão de filtro)",
-          },
-          {
-            key: "description",
-            kind: "textarea",
-            label: "Texto (aparece no destaque)",
-          },
-        ],
+        itemFields: SHOWCASE_VIDEO_FIELDS,
         key: "items",
         kind: "list",
         label: "Vídeos",
@@ -1586,6 +1692,21 @@ const kitVideoShowcase = defineBlock(
         key: "rowTitle",
         kind: "text",
         label: "Título acima dos vídeos (opcional)",
+      },
+      {
+        help: "Cada fileira entra logo abaixo da anterior, no mesmo espaçamento, com título e vídeos próprios.",
+        itemFields: [
+          { key: "title", kind: "text", label: "Título da fileira" },
+          {
+            itemFields: SHOWCASE_VIDEO_FIELDS,
+            key: "items",
+            kind: "list",
+            label: "Vídeos da fileira",
+          },
+        ],
+        key: "rows",
+        kind: "list",
+        label: "Mais fileiras (abaixo da primeira)",
       },
       {
         key: "cardFormat",
@@ -1624,10 +1745,25 @@ const kitVideoShowcase = defineBlock(
       );
       const featured = p.hero === "yes" ? all[0] : undefined;
       const rest = featured ? all.slice(1) : all;
-      const cats = showcaseCategories(rest);
+      const shown = (items: ShowcaseItem[]) =>
+        items.filter(it => edit || it.url.trim() || it.image.trim());
+      // A 1ª fileira (vídeos depois do destaque) e as de "Mais fileiras". No site, fileira sem vídeo não aparece; no
+      // editor, aparece com o aviso (a 1ª só quando não há destaque nem outra fileira).
+      const rows = [
+        { items: rest, title: p.rowTitle },
+        ...p.rows.map(r => ({ items: shown(r.items), title: r.title })),
+      ].filter(
+        (r, i) =>
+          r.items.length > 0 ||
+          (edit && (i > 0 || (!featured && p.rows.length === 0)))
+      );
+      const cats = showcaseCategories(rows.flatMap(r => r.items));
       const catIndex = (c: string) =>
         cats.findIndex(x => x.toLowerCase() === c.trim().toLowerCase()) + 1;
-      const radio = hashName("kit-vs", p.items);
+      // Um grupo de rádios por bloco: duas vitrines (uma cópia da outra) não trocam o filtro uma da outra.
+      const radio = ctx.blockId
+        ? `kit-vs-${ctx.blockId}`
+        : hashName("kit-vs", p.items);
       const heroCover = featured ? showcaseCover(featured) : null;
       return (
         <section
@@ -1692,99 +1828,33 @@ const kitVideoShowcase = defineBlock(
                 ))}
               </div>
             ) : null}
-            {p.rowTitle ? (
-              <h3 className="kit-vs-row-title">{p.rowTitle}</h3>
-            ) : null}
-            {rest.length ? (
-              <div className="kit-vs-rail" data-layout={p.layout}>
-                {p.layout === "row" ? (
-                  <button
-                    aria-label="Voltar"
-                    className="kit-vs-arrow kit-vs-back"
-                    data-kit-scroll="-1"
-                    type="button"
-                  >
-                    <KitIcon name="arrowRight" size={22} />
-                  </button>
-                ) : null}
-                <div className={`kit-vs-row is-${p.cardFormat}`}>
-                  {rest.map((it, i) => {
-                    const cover = showcaseCover(it);
-                    const media = parseMediaSource(it.url);
-                    const link = showcaseLink(it.url);
-                    return (
-                      <a
-                        {...link}
-                        aria-label={it.title || "Assistir ao vídeo"}
-                        className={["kit-vs-card", cover.yt && "is-yt"]
-                          .filter(Boolean)
-                          .join(" ")}
-                        data-cat={catIndex(it.category) || undefined}
-                        href={link.href}
-                        // biome-ignore lint/suspicious/noArrayIndexKey: o mesmo vídeo pode estar duas vezes
-                        key={`${i}-${it.url}`}
-                      >
-                        {cover.src ? (
-                          <Img
-                            alt=""
-                            className="kit-vs-thumb"
-                            src={cover.src}
-                          />
-                        ) : (
-                          <span className="kit-vs-thumb kit-vs-empty">
-                            <PlayGlyph size={28} />
-                            <small>
-                              {it.url.trim()
-                                ? media?.kind === "embed"
-                                  ? `${media.title} não manda capa: em "Capa do cartão", escolha uma imagem`
-                                  : 'Em "Capa do cartão", escolha uma imagem'
-                                : "Cole o link do vídeo"}
-                            </small>
-                          </span>
-                        )}
-                        <i aria-hidden="true" className="kit-vs-go">
-                          <svg
-                            aria-hidden="true"
-                            fill="none"
-                            height="14"
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2.4"
-                            viewBox="0 0 24 24"
-                            width="14"
-                          >
-                            <path d="M7 17 17 7M8 7h9v9" />
-                          </svg>
-                        </i>
-                        <span aria-hidden="true" className="kit-vs-play">
-                          <PlayGlyph size={26} />
-                        </span>
-                        {p.showTitles === "yes" && it.title ? (
-                          <span className="kit-vs-title">{it.title}</span>
-                        ) : null}
-                      </a>
-                    );
-                  })}
+            <div className="kit-vs-rows">
+              {rows.map((row, r) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: fileiras não têm id estável
+                <div className="kit-vs-rowbox" key={r}>
+                  {row.title ? (
+                    <h3 className="kit-vs-row-title">{row.title}</h3>
+                  ) : null}
+                  {row.items.length ? (
+                    <ShowcaseRail
+                      cardFormat={p.cardFormat}
+                      catIndex={catIndex}
+                      items={row.items}
+                      layout={p.layout}
+                      showTitles={p.showTitles}
+                    />
+                  ) : (
+                    <p className="kit-vs-hint">
+                      {r === 0
+                        ? "Adicione vídeos no painel da direita."
+                        : "Adicione vídeos nesta fileira no painel da direita (Mais fileiras)."}
+                    </p>
+                  )}
                 </div>
-                {p.layout === "row" ? (
-                  <button
-                    aria-label="Avançar"
-                    className="kit-vs-arrow kit-vs-fwd"
-                    data-kit-scroll="1"
-                    type="button"
-                  >
-                    <KitIcon name="arrowRight" size={22} />
-                  </button>
-                ) : null}
-              </div>
-            ) : edit && !featured ? (
-              <p className="kit-vs-hint">
-                Adicione vídeos no painel da direita.
-              </p>
-            ) : null}
+              ))}
+            </div>
           </div>
-          {p.layout === "row" && rest.length ? (
+          {p.layout === "row" && rows.some(r => r.items.length) ? (
             // biome-ignore lint/security/noDangerouslySetInnerHtml: script constante
             <script dangerouslySetInnerHTML={{ __html: SHOWCASE_JS }} />
           ) : null}
