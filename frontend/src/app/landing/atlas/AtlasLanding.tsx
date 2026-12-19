@@ -700,7 +700,12 @@ export function AtlasLanding() {
 
   return (
     <SmoothScroll>
-      <div className={`al ${inter.variable}`} ref={rootRef}>
+      {/* data-local-feedback="off": sem o escurecimento de toque do app (2 s na linha que o dedo tocou ao rolar). */}
+      <div
+        className={`al ${inter.variable}`}
+        data-local-feedback="off"
+        ref={rootRef}
+      >
         {/* Antes da primeira pintura: os textos começam escondidos para subir da máscara. */}
         <script
           // biome-ignore lint/security/noDangerouslySetInnerHtml: uma linha fixa, sem dado de fora

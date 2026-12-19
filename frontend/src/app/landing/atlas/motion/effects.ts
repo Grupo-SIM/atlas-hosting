@@ -158,7 +158,9 @@ export function startNumbers(root: HTMLElement, reduced: boolean) {
 
 /**
  * Nav fixa: some ao descer (12 px na mesma direção), volta ao subir (24 px); depois de 60% da primeira tela, ao
- * voltar, ganha fundo. Também liga `is-rolando` (hover desligado enquanto a página rola).
+ * voltar, ganha fundo. Também liga `al-rolando` (hover desligado enquanto a página rola) e `al-toque` (hover
+ * desligado depois de um toque: o iPhone emula `mousemove` no toque e o hover grudava na linha que o dedo tocou;
+ * só um ponteiro de mouse de verdade religa).
  */
 export function startNav(root: HTMLElement) {
   const nav = root.querySelector<HTMLElement>(".al-nav");
@@ -187,14 +189,22 @@ export function startNav(root: HTMLElement) {
     window.clearTimeout(timer);
     timer = window.setTimeout(() => html.classList.remove("al-rolando"), 160);
   };
-  const onMouse = () => html.classList.remove("al-rolando");
+  const onPointer = (e: PointerEvent) => {
+    if (e.pointerType === "mouse")
+      html.classList.remove("al-rolando", "al-toque");
+    else html.classList.add("al-toque");
+  };
+  if (window.matchMedia("(hover: none)").matches)
+    html.classList.add("al-toque");
   onScroll();
   window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("mousemove", onMouse, { passive: true });
+  window.addEventListener("pointermove", onPointer, { passive: true });
+  window.addEventListener("pointerdown", onPointer, { passive: true });
   return () => {
     window.removeEventListener("scroll", onScroll);
-    window.removeEventListener("mousemove", onMouse);
+    window.removeEventListener("pointermove", onPointer);
+    window.removeEventListener("pointerdown", onPointer);
     window.clearTimeout(timer);
-    html.classList.remove("al-rolando");
+    html.classList.remove("al-rolando", "al-toque");
   };
 }

@@ -246,7 +246,7 @@ html.al-js .al [data-revela] li.al-sobe:nth-child(5) {
     background-size 0.45s var(--al-ease-snap),
     color 0.3s;
 }
-:where(html:not(.al-rolando)) .al-link:hover,
+:where(html:not(.al-rolando, .al-toque)) .al-link:hover,
 .al-link:focus-visible {
   background-position: 0 100%;
   background-size: 100% 1px;
@@ -268,7 +268,7 @@ html.al-js .al [data-revela] li.al-sobe:nth-child(5) {
     border-color 0.3s,
     background-color 0.3s;
 }
-:where(html:not(.al-rolando)) .al-pilula:hover {
+:where(html:not(.al-rolando, .al-toque)) .al-pilula:hover {
   background: color-mix(in srgb, var(--al-luz) 10%, transparent);
   border-color: color-mix(in srgb, var(--al-luz) 70%, transparent);
 }
@@ -329,11 +329,11 @@ html.al-js .al [data-revela] li.al-sobe:nth-child(5) {
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
-:where(html:not(.al-rolando)) .al-botao:hover {
+:where(html:not(.al-rolando, .al-toque)) .al-botao:hover {
   box-shadow: 0 10px 36px -8px
     color-mix(in srgb, var(--al-luz) 70%, transparent);
 }
-:where(html:not(.al-rolando)) .al-botao:hover::before {
+:where(html:not(.al-rolando, .al-toque)) .al-botao:hover::before {
   opacity: 1;
   transform: none;
 }
@@ -359,8 +359,13 @@ html.al-js .al [data-revela] li.al-sobe:nth-child(5) {
   content: attr(data-r);
   transition: transform 0.45s var(--al-ease-snap);
 }
-:where(html:not(.al-rolando)) .al-botao:hover .al-botao__rotulo > span,
-:where(html:not(.al-rolando)) .al-botao:hover .al-botao__rotulo::after {
+:where(html:not(.al-rolando, .al-toque))
+  .al-botao:hover
+  .al-botao__rotulo
+  > span,
+:where(html:not(.al-rolando, .al-toque))
+  .al-botao:hover
+  .al-botao__rotulo::after {
   transform: translateY(-100%);
 }
 
@@ -381,10 +386,17 @@ html.al-js .al [data-revela] li.al-sobe:nth-child(5) {
   left: 0;
   transform: translateX(-120%);
 }
-:where(html:not(.al-rolando)) .al-botao:hover .al-seta > span:first-child {
+:where(html:not(.al-rolando, .al-toque))
+  .al-botao:hover
+  .al-seta
+  > span:first-child {
   transform: translateX(120%);
 }
-:where(html:not(.al-rolando)) .al-botao:hover .al-seta > span + span {
+:where(html:not(.al-rolando, .al-toque))
+  .al-botao:hover
+  .al-seta
+  > span
+  + span {
   transform: none;
 }
 
@@ -844,7 +856,7 @@ html.al-js .al .al-hero [data-revela] .al-linha:nth-child(2) > span {
   min-height: 44px;
   transition: transform 0.45s var(--al-ease-snap);
 }
-:where(html:not(.al-rolando)) .al-tld:hover {
+:where(html:not(.al-rolando, .al-toque)) .al-tld:hover {
   transform: translateX(4px);
 }
 .al-tld__ponto {
@@ -1060,23 +1072,23 @@ html.al-js .al [data-revela][data-in] .al-plano {
 
 /* O escolhido aceso; com o mouse em outra linha, ela que acende. */
 .al-plano[data-pop] .al-plano__link,
-:where(html:not(.al-rolando)) .al-plano__link:hover,
+:where(html:not(.al-rolando, .al-toque)) .al-plano__link:hover,
 .al-plano__link:focus-visible {
   color: var(--al-tinta);
 }
 .al-plano[data-pop] .al-plano__ponto,
-:where(html:not(.al-rolando)) .al-plano__link:hover .al-plano__ponto,
+:where(html:not(.al-rolando, .al-toque)) .al-plano__link:hover .al-plano__ponto,
 .al-plano__link:focus-visible .al-plano__ponto {
   background: var(--al-luz);
   box-shadow: 0 0 10px 2px color-mix(in srgb, var(--al-luz) 70%, transparent);
 }
-:where(html:not(.al-rolando))
+:where(html:not(.al-rolando, .al-toque))
   .al-planos__lista:has(.al-plano__link:hover)
   .al-plano[data-pop]
   .al-plano__link:not(:hover) {
   color: color-mix(in srgb, var(--al-tinta) 62%, var(--al-tinta-2));
 }
-:where(html:not(.al-rolando))
+:where(html:not(.al-rolando, .al-toque))
   .al-planos__lista:has(.al-plano__link:hover)
   .al-plano[data-pop]
   .al-plano__link:not(:hover)
@@ -1085,7 +1097,7 @@ html.al-js .al [data-revela][data-in] .al-plano {
   border-color: var(--al-tinta-3);
   box-shadow: none;
 }
-:where(html:not(.al-rolando)) .al-plano__link:hover .al-plano__nome {
+:where(html:not(.al-rolando, .al-toque)) .al-plano__link:hover .al-plano__nome {
   transform: translateX(14px);
 }
 .al-plano__link:focus-visible {
@@ -1418,7 +1430,7 @@ html.al-js .al .al-num__valor:not([data-in]) {
     border-color 0.3s,
     background-color 0.3s;
 }
-:where(html:not(.al-rolando)) .al-sociais a:hover {
+:where(html:not(.al-rolando, .al-toque)) .al-sociais a:hover {
   background: color-mix(in srgb, var(--al-luz) 12%, transparent);
   border-color: var(--al-luz);
 }
@@ -1767,7 +1779,9 @@ html.al-js .al .al-num__valor:not([data-in]) {
   .al-plano__mes {
     font-size: 10px;
   }
-  :where(html:not(.al-rolando)) .al-plano__link:hover .al-plano__nome {
+  :where(html:not(.al-rolando, .al-toque))
+    .al-plano__link:hover
+    .al-plano__nome {
     transform: none;
   }
 
