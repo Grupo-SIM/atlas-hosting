@@ -343,7 +343,9 @@ export function elementStylesCss(
   blockId: string,
   elStyles: Record<string, Record<string, string | number>> | undefined,
   /** Fundo da página (`theme.bg`): decide preto ou branco em `siblingColorCss`. */
-  pageBg?: string
+  pageBg?: string,
+  /** Ajustes de um aparelho (já dentro da `@media` dele): o deslocamento vale ali (ver `translateCss`). */
+  inDevice = false
 ): string {
   if (!elStyles) return "";
   const id = blockId.replace(/["<>]/g, "");
@@ -378,7 +380,11 @@ export function elementStylesCss(
     if (decls) css += `[data-block-id="${id}"]${selector}{${decls}}`;
     css += gradientPaintCss(`[data-block-id="${id}"]${selector}`, style);
     css += hoverCss(`[data-block-id="${id}"]${selector}`, style, style);
-    css += translateCss(`[data-block-id="${id}"]${selector}`, style.translate);
+    css += translateCss(
+      `[data-block-id="${id}"]${selector}`,
+      style.translate,
+      inDevice
+    );
     css += wideWidthCss(`[data-block-id="${id}"]${selector}`, style.width);
     css += frameCss(
       `[data-block-id="${id}"]${selector}`,
@@ -397,7 +403,9 @@ export function elementStylesCss(
  */
 export function blockStyleCss(
   blockId: string,
-  raw: Record<string, string | number> | undefined
+  raw: Record<string, string | number> | undefined,
+  /** Ajustes de um aparelho (já dentro da `@media` dele): o deslocamento vale ali (ver `translateCss`). */
+  inDevice = false
 ): string {
   const style = cleanStyle(raw);
   if (!style) return "";
@@ -423,7 +431,7 @@ export function blockStyleCss(
     (decls ? `${sel}{${decls}}` : "") +
     gradientPaintCss(sel, style, true) +
     hoverCss(sel, style, style, true) +
-    translateCss(sel, style.translate) +
+    translateCss(sel, style.translate, inDevice) +
     inheritedCss(sel, style, true)
   );
 }
@@ -443,8 +451,8 @@ export function deviceStylesCss(
     const layer = byDevice[d];
     if (!layer) continue;
     const inner =
-      blockStyleCss(blockId, layer.style) +
-      elementStylesCss(blockId, layer.elStyles, pageBg);
+      blockStyleCss(blockId, layer.style, true) +
+      elementStylesCss(blockId, layer.elStyles, pageBg, true);
     if (inner) css += `@media ${DEVICE_MEDIA[d]}{${inner}}`;
   }
   return css;
@@ -601,14 +609,21 @@ export function wideWidthCss(
 }
 
 /**
- * Deslocamento livre (`translate: Xpx Ypx`). Só vale em tela larga: no celular/tablet o item volta
+ * Deslocamento livre (`translate: Xpx Ypx`). O geral só vale em tela larga: no celular/tablet o item volta
  * ao lugar, senão ele sairia da tela. `.sb-narrow` é o preview estreito do editor.
+ *
+ * `inDevice`: o deslocamento gravado nos ajustes de um aparelho (o arrasto no tablet/celular grava ali). A regra já
+ * vai dentro da `@media` do aparelho (`deviceStylesCss`), então vale direto; a cópia sob `.sb-narrow` vence o
+ * `translate:none` do geral no preview estreito (mesmo peso, vem depois).
  */
 export function translateCss(
   selector: string,
-  value: string | number | undefined
+  value: string | number | undefined,
+  inDevice = false
 ): string {
   if (typeof value !== "string" || !TRANSLATE_VALUE.test(value)) return "";
+  if (inDevice)
+    return `${selector},.sb-narrow ${selector}{translate:${value}!important}`;
   return `@media (min-width:861px){${selector}{translate:${value}!important}}.sb-narrow ${selector}{translate:none!important}`;
 }
 

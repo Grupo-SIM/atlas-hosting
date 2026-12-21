@@ -281,6 +281,7 @@ import {
   rootLabel,
   rootOf,
   type SharedPart,
+  savedTranslate,
   scopedStyle,
   setBlockAnchor,
   setBlockByDevice,
@@ -290,6 +291,7 @@ import {
   setBlockPosts,
   setElementLink,
   setElementOrders,
+  setMoveDevice,
   setStyleScope,
   sharedNote,
   sharedParts,
@@ -1553,6 +1555,11 @@ export function SiteEditor({
     setStyleScope(deviceOnly ? device : null);
     return () => setStyleScope(null);
   }, [deviceOnly, device]);
+  // No tablet/celular o arrasto livre grava o deslocamento só daquele aparelho (ver `setMoveDevice`).
+  useEffect(() => {
+    setMoveDevice(device);
+    return () => setMoveDevice("desktop");
+  }, [device]);
   /** Zoom do canvas escolhido pela pessoa (pinça ou Ctrl + roda); `null` = cabe na largura. */
   const [userZoom, setUserZoom] = useState<number | null>(null);
   const zoomRef = useRef(1);
@@ -3374,7 +3381,7 @@ export function SiteEditor({
     const vertical = mode === "height" || mode === "top";
     // Corte só em imagem e vídeo de arquivo; o player de link só escala.
     const crop = !iframe && (mode !== "corner" || hadCrop || reshaped);
-    const base = parseTranslate(saved?.translate);
+    const base = parseTranslate(savedTranslate(block, path));
     const widthOf = (w: number) =>
       pctBase ? `${resizeWidth(w, pctBase)}%` : `${Math.round(w)}px`;
     let w = w0;
@@ -3668,7 +3675,7 @@ export function SiteEditor({
     const vertical = mode === "height" || mode === "top";
     const inline = getComputedStyle(el).display === "inline";
     const saved = block.elStyles?.[path];
-    const base = parseTranslate(saved?.translate);
+    const base = parseTranslate(savedTranslate(block, path));
     // Valores do `style` de antes (alguns itens têm largura escrita pelo próprio bloco): voltam iguais ao soltar.
     const before = [
       "width",
@@ -5197,7 +5204,7 @@ export function SiteEditor({
     const kids = stayingKids(node, els, els);
     const first = els[0];
     if (first && kids.length) {
-      const base = parseTranslate(block.elStyles?.[paths[0] ?? ""]?.translate);
+      const base = parseTranslate(savedTranslate(block, paths[0] ?? ""));
       const d = screenShift(first, base, { x: base.x + dx, y: base.y + dy });
       aimKids(kids, d.x, d.y);
     }
@@ -5713,7 +5720,6 @@ export function SiteEditor({
         moveSelected(k === "arrowup" || k === "arrowleft" ? -1 : 1);
       } else if (
         selectedId &&
-        device === "desktop" &&
         ["arrowleft", "arrowright", "arrowup", "arrowdown"].includes(k)
       ) {
         e.preventDefault();
@@ -6301,9 +6307,7 @@ export function SiteEditor({
         const block = findBlock(siteRef.current, own ?? nodeId);
         if (!block) continue;
         const path = own ? "" : pathWithin(k, node);
-        const base = parseTranslate(
-          path ? block.elStyles?.[path]?.translate : block.style?.translate
-        );
+        const base = parseTranslate(savedTranslate(block, path));
         // O parallax e o "segue o mouse" andam pelo `translate` (o script grava inline); o deslocamento livre o
         // apagaria. O mesmo vale para o que o template ou o efeito de hover fazem com ele: vai junto com a caixa.
         const f = block.fx?.[path];
@@ -6413,11 +6417,13 @@ export function SiteEditor({
    * site quando solta.
    */
   const startFreeMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || device !== "desktop" || e.ctrlKey || e.metaKey)
-      return;
+    if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
     const target = e.target as HTMLElement;
     if (target.closest(".sb-header .sb-logo, .sb-header .sb-logo-img")) return;
-    const freeWrap = target.closest<HTMLElement>(".sb-free");
+    // Item solto: no computador o arrasto muda o lugar dele (`place`); no tablet/celular ele fica no fluxo do bloco
+    // e anda pelo deslocamento daquele aparelho, como qualquer item.
+    const freeWrap =
+      device === "desktop" ? target.closest<HTMLElement>(".sb-free") : null;
     if (freeWrap && canvasRef.current?.contains(freeWrap)) {
       startPlaceMove(e, freeWrap);
       return;
@@ -6473,9 +6479,7 @@ export function SiteEditor({
     const block = findBlock(siteRef.current, blockId);
     if (!block) return;
 
-    const base = parseTranslate(
-      elP ? block.elStyles?.[elP]?.translate : block.style?.translate
-    );
+    const base = parseTranslate(savedTranslate(block, elP));
     const startX = e.clientX;
     const startY = e.clientY;
     const frame = node.closest<HTMLElement>(".sbe-frame");
@@ -6782,7 +6786,7 @@ export function SiteEditor({
       const el = elementAt(node, p);
       if (el)
         items.push({
-          base: parseTranslate(block.elStyles?.[p]?.translate),
+          base: parseTranslate(savedTranslate(block, p)),
           el,
           inline: false,
           path: p,
@@ -6981,9 +6985,7 @@ export function SiteEditor({
     const elP = block ? "" : pathWithin(el, node);
     const model = findBlock(siteRef.current, blockId);
     if (!model) return;
-    const base = parseTranslate(
-      elP ? model.elStyles?.[elP]?.translate : model.style?.translate
-    );
+    const base = parseTranslate(savedTranslate(model, elP));
     const parentPath = block ? "" : pathWithin(parent, node);
 
     startSort({
@@ -7690,8 +7692,8 @@ export function SiteEditor({
       startMarquee(e);
       return;
     }
-    // O movimento livre só existe em tela larga; no tablet e no celular o arrasto reordena (Item), como antes.
-    if (dragMode === "free" && device === "desktop") startFreeMove(e);
+    // Movimento livre em qualquer aparelho: no tablet e no celular ele vale só naquele aparelho (`setMoveDevice`).
+    if (dragMode === "free") startFreeMove(e);
     else startSortMove(e, (dragMode === "block") !== e.shiftKey);
   };
 
@@ -8117,9 +8119,7 @@ export function SiteEditor({
       return;
     }
     const target = elPath ? elementAt(node, elPath) : node;
-    const base = parseTranslate(
-      elPath ? block.elStyles?.[elPath]?.translate : block.style?.translate
-    );
+    const base = parseTranslate(savedTranslate(block, elPath));
     const inline = target
       ? getComputedStyle(target).display === "inline"
       : false;
@@ -9975,7 +9975,7 @@ export function SiteEditor({
   const savedGroup =
     selected && elPath ? groupOfMember(selected.groups, elPath) : undefined;
   const arrange: Arrange = {
-    canMove: device === "desktop",
+    canMove: true,
     count: multiPaths?.length ?? 1,
     // Vários itens: "grupo" só se forem exatamente os do grupo salvo. Um item só: se faz parte de um grupo.
     grouped: multiPaths

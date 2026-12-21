@@ -276,14 +276,73 @@ export const setStyleScope = (device: DeviceId | null) => {
 
 export const getStyleScope = () => styleScope;
 
-/** Roda `fn` gravando no estilo geral (a IA, por exemplo, não segue o modo do editor). */
-export function withGeneralStyle<T>(fn: () => T): T {
+/**
+ * Aparelho do preview do editor. O deslocamento livre (`translate`) geral só vale em tela larga (no celular/tablet
+ * o item volta ao lugar, ver `translateCss`); então, no tablet e no celular, o que o arrasto, as setas e as alças
+ * gravam de `translate` vai sempre para os ajustes daquele aparelho, com ou sem "Só neste aparelho". Antes o arrasto
+ * nem existia ali: o item seguia o ponteiro e voltava sozinho ao soltar.
+ */
+let moveDevice: DeviceId = "desktop";
+
+export const setMoveDevice = (device: DeviceId) => {
+  moveDevice = device;
+};
+
+/** Para onde vai o `translate` agora: o aparelho estreito, o do "Só neste aparelho" ou `null` (o geral). */
+const translateScope = (): DeviceId | null =>
+  moveDevice !== "desktop" ? moveDevice : styleScope;
+
+/** Roda `fn` gravando nos ajustes de `device` (`null` = estilo geral). */
+function withStyleScope<T>(device: DeviceId | null, fn: () => T): T {
   const before = styleScope;
-  styleScope = null;
+  styleScope = device;
   try {
     return fn();
   } finally {
     styleScope = before;
+  }
+}
+
+/**
+ * Deslocamento livre do item (`path`; vazio = o bloco) que vale no preview agora: no tablet/celular, só o do
+ * aparelho (o geral não aparece ali); no computador, o geral com o do "Só neste aparelho" por cima.
+ */
+export function savedTranslate(
+  block: Block | undefined,
+  path = ""
+): string | number | undefined {
+  const scope = translateScope();
+  const layer = scope ? block?.byDevice?.[scope] : undefined;
+  const own = (path ? layer?.elStyles?.[path] : layer?.style)?.translate;
+  if (moveDevice !== "desktop") return own;
+  return own ?? (path ? block?.elStyles?.[path] : block?.style)?.translate;
+}
+
+/**
+ * No tablet/celular, sem "Só neste aparelho": separa do `patch` o `translate` (e o `display` que vai junto dele, para
+ * texto em linha andar), que vai para os ajustes do aparelho; o resto segue para o estilo geral, como sempre.
+ */
+function splitMove(patch: Record<string, string | number | undefined>): {
+  move: Record<string, string | number | undefined>;
+  rest: Record<string, string | number | undefined>;
+} | null {
+  if (styleScope || moveDevice === "desktop" || !("translate" in patch))
+    return null;
+  const { display, translate, ...rest } = patch;
+  return {
+    move: { translate, ...("display" in patch ? { display } : {}) },
+    rest,
+  };
+}
+
+/** Roda `fn` gravando no estilo geral (a IA, por exemplo, não segue o modo do editor). */
+export function withGeneralStyle<T>(fn: () => T): T {
+  const before = moveDevice;
+  moveDevice = "desktop";
+  try {
+    return withStyleScope(null, fn);
+  } finally {
+    moveDevice = before;
   }
 }
 
@@ -307,6 +366,15 @@ export function updateBlockStyle(
   id: string,
   patch: Record<string, string | number | undefined>
 ): Site {
+  const split = splitMove(patch);
+  if (split) {
+    const base = Object.keys(split.rest).length
+      ? updateBlockStyle(site, id, split.rest)
+      : site;
+    return withStyleScope(moveDevice, () =>
+      updateBlockStyle(base, id, split.move)
+    );
+  }
   const next = clone(site);
   const block = findBlock(next, id);
   if (!block) return site;
@@ -338,6 +406,15 @@ export function updateElementStyle(
 ): Site {
   // Caminho que o servidor não aceita (elemento fundo demais): melhor não aplicar do que travar o salvamento.
   if (!STYLE_PATH.test(path)) return site;
+  const split = splitMove(patch);
+  if (split) {
+    const base = Object.keys(split.rest).length
+      ? updateElementStyle(site, id, path, split.rest)
+      : site;
+    return withStyleScope(moveDevice, () =>
+      updateElementStyle(base, id, path, split.move)
+    );
+  }
   const next = clone(site);
   const block = findBlock(next, id);
   if (!block) return site;
@@ -506,7 +583,7 @@ export function shiftElements(
   for (const path of paths) {
     const block = findBlock(next, id);
     if (!block) return site;
-    const base = parseTranslate(scopedStyle(block, path).translate);
+    const base = parseTranslate(savedTranslate(block, path));
     const x = Math.round(base.x + dx);
     const y = Math.round(base.y + dy);
     const zero = x === 0 && y === 0;

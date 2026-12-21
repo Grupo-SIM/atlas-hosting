@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  savedTranslate,
   scopedStyle,
+  setMoveDevice,
   setStyleScope,
   shiftElements,
   updateBlockStyle,
@@ -34,7 +36,10 @@ const firstBlock = (site: Site): Block => {
   return b;
 };
 
-afterEach(() => setStyleScope(null));
+afterEach(() => {
+  setStyleScope(null);
+  setMoveDevice("desktop");
+});
 
 describe("ajustes por aparelho", () => {
   test("o bloco no aparelho é o estilo geral com o ajuste dele por cima", () => {
@@ -156,6 +161,50 @@ describe("ajustes por aparelho", () => {
     expect(firstBlock(plain).elStyles?.["1"]?.fontSize).toBe(30);
     // Cópia do bloco leva os ajustes.
     expect(withNewIds(nb).byDevice).toEqual(nb.byDevice);
+  });
+
+  test("arrastar no tablet/celular: o deslocamento vale só naquele aparelho", () => {
+    const site = base();
+    const b = firstBlock(site);
+    // O computador já tinha o item deslocado: no tablet ele não aparece, então o arrasto parte do lugar do modelo.
+    const desk = updateElementStyle(site, b.id, "1", {
+      translate: "40px 0px",
+    });
+    setMoveDevice("tablet");
+    expect(savedTranslate(firstBlock(desk), "1")).toBeUndefined();
+    const moved = shiftElements(desk, b.id, ["1"], 30, -4, new Set(["1"]));
+    const mb = firstBlock(moved);
+    expect(mb.elStyles?.["1"]?.translate).toBe("40px 0px");
+    expect(mb.byDevice?.tablet?.elStyles?.["1"]).toEqual({
+      display: "inline-block",
+      translate: "30px -4px",
+    });
+    expect(savedTranslate(mb, "1")).toBe("30px -4px");
+    // Junto com outra mudança (a alça muda largura e posição): só o deslocamento vai para o aparelho.
+    const both = updateElementStyle(moved, b.id, "1", {
+      translate: "8px 0px",
+      width: "50%",
+    });
+    expect(firstBlock(both).elStyles?.["1"]?.width).toBe("50%");
+    expect(firstBlock(both).byDevice?.tablet?.elStyles?.["1"]?.translate).toBe(
+      "8px 0px"
+    );
+    // A IA continua gravando no geral.
+    const ai = withGeneralStyle(() =>
+      updateElementStyle(moved, b.id, "1", { translate: "1px 1px" })
+    );
+    expect(firstBlock(ai).elStyles?.["1"]?.translate).toBe("1px 1px");
+    // No celular é outro ajuste; voltando ao computador, vale o geral.
+    setMoveDevice("mobile");
+    expect(savedTranslate(mb, "1")).toBeUndefined();
+    setMoveDevice("desktop");
+    expect(savedTranslate(mb, "1")).toBe("40px 0px");
+    // CSS: dentro da faixa do tablet, e também no preview estreito do editor (vence o `translate:none` do geral).
+    const css = deviceStylesCss(b.id, mb.byDevice);
+    const sel = `[data-block-id="${b.id}"]>:nth-child(1)`;
+    expect(css).toContain(
+      `@media (min-width:768px) and (max-width:1024px){${sel}{display:inline-block!important}${sel},.sb-narrow ${sel}{translate:30px -4px!important}`
+    );
   });
 
   test("validação, reparo e permissões", () => {
