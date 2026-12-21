@@ -178,13 +178,13 @@ function Nav({ authed }: { authed: boolean }) {
           href="/"
         >
           <Image
-            alt="Atlashost"
+            alt="Atlas Hosting"
             className="al-nav__logo"
-            height={45}
+            height={42}
             priority
-            src="/atlas-logo.png"
+            src="/Logo%20Atlas%20Hosting.svg"
             unoptimized
-            width={180}
+            width={224}
           />
         </Link>
         <div className="al-nav__conta">
@@ -532,12 +532,12 @@ function Rodape() {
         <div className="al-rodape__marca">
           <Link aria-label="Atlas Hosting, início" href="/">
             <Image
-              alt="Atlashost"
+              alt="Atlas Hosting"
               className="al-rodape__logo"
-              height={34}
-              src="/atlas-logo.png"
+              height={30}
+              src="/Logo%20Atlas%20Hosting.svg"
               unoptimized
-              width={136}
+              width={160}
             />
           </Link>
           <p>Feito pra quem quer mais do que só “estar no ar”</p>

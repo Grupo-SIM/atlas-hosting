@@ -102,11 +102,11 @@ export function Navbar({ variant = "dark" }: { variant?: "dark" | "light" }) {
               className={`relative h-[33px] w-[130px] transition-all md:h-[37px] md:w-[145px] lg:h-[45px] lg:w-[180px] ${isLight ? "brightness-0 filter" : "brightness-0 invert filter"}`}
             >
               <Image
-                alt="Atlashost Logo"
+                alt="Atlas Hosting"
                 className="object-contain"
                 fill
                 priority
-                src="/atlas-logo.png"
+                src="/Logo%20Atlas%20Hosting.svg"
                 unoptimized
               />
             </div>

@@ -4,7 +4,7 @@ import { Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import AtlasLogo from "@/assets/atlas.svg";
+import AtlasHostingLogo from "@/assets/atlas-hosting.svg";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -65,10 +65,11 @@ export function MobileSidebarSheet({
       <Sheet onOpenChange={setOpen} open={open}>
         <SheetContent className="w-64 p-0" side="left">
           <div className="flex h-16 items-center gap-2 border-border border-b px-4">
-            <AtlasLogo className="h-8 w-8 flex-shrink-0" />
-            <SheetTitle className="font-semibold text-lg">
-              Atlas Hosting
-            </SheetTitle>
+            <AtlasHostingLogo
+              aria-hidden="true"
+              className="h-7 w-[150px] flex-shrink-0 text-foreground"
+            />
+            <SheetTitle className="sr-only">Atlas Hosting</SheetTitle>
           </div>
           <nav className="flex flex-col space-y-1 overflow-y-auto p-3">
             {filteredNavigation.map(item => (

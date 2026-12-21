@@ -21,10 +21,10 @@ export function Footer() {
               <Link className="mb-8 block" href="/">
                 <div className="relative mx-auto h-[45px] w-[180px] brightness-0 invert filter lg:mx-0">
                   <Image
-                    alt="Atlashost Logo"
+                    alt="Atlas Hosting"
                     className="object-contain"
                     fill
-                    src="/atlas-logo.png"
+                    src="/Logo%20Atlas%20Hosting.svg"
                     unoptimized
                   />
                 </div>

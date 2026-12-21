@@ -63,22 +63,19 @@ export default function AuthPage({
           <div className="flex max-w-[571px] flex-col gap-[16px]">
             {/* Branding */}
             <Link
-              className="flex h-[40px] items-center gap-[7.5px] transition-opacity hover:opacity-80"
+              className="flex h-[40px] items-center transition-opacity hover:opacity-80"
               href="/"
             >
-              <div className="relative h-[32px] w-[35.5px]">
-                <Image
-                  alt="Atlas Logo"
-                  className="object-contain"
-                  fill
-                  src="/logo-branca.svg"
-                />
-              </div>
-              <span
-                className={`${roboto.className} font-bold text-[36px] text-white tracking-tight`}
-              >
-                Atlas Hosting
-              </span>
+              {/* A tela de entrar é sempre escura: logo branca. */}
+              <Image
+                alt="Atlas Hosting"
+                className="h-[40px] w-auto"
+                height={40}
+                priority
+                src="/Logo%20Atlas%20Hosting.svg"
+                unoptimized
+                width={214}
+              />
             </Link>
 
             {/* Headline */}

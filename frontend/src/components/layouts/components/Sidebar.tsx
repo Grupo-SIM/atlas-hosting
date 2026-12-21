@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import AtlasLogo from "@/assets/atlas.svg";
+import AtlasHostingLogo from "@/assets/atlas-hosting.svg";
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
@@ -69,45 +69,17 @@ export default function Sidebar({
         ease: "easeInOut",
       }}
     >
-      <motion.div
-        className="flex h-16 max-w-inherit items-center overflow-x-hidden px-3.5"
-        layout
-      >
-        <motion.div
-          animate={{
-            marginRight: isCompact ? "0" : "0.5rem",
-          }}
-          className="h-8 min-h-8 w-8 min-w-8 object-contain"
-          transition={{
-            duration: 0.3,
-            ease: "easeOut",
-          }}
-        >
-          <AtlasLogo className="h-full w-full object-contain" />
-        </motion.div>
-        <AnimatePresence mode="popLayout" propagate>
-          {!isCompact && (
-            <motion.span
-              animate={{
-                opacity: 1,
-                width: "100%",
-              }}
-              className="box-border max-w-full overflow-x-hidden whitespace-nowrap font-semibold text-lg"
-              exit={{ opacity: 0, width: 0 }}
-              initial={{ opacity: 0, width: 0 }}
-              layout
-              transition={{
-                duration: 0.3,
-                ease: "easeOut",
-              }}
-            >
-              <motion.div className="w-fit min-w-fit" layout>
-                Atlas Hosting
-              </motion.div>
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </motion.div>
+      {/* Logo inteira (símbolo + nome): fechada, a barra de 60px mostra só o símbolo; ao abrir, o nome aparece junto.
+          `currentColor`: escura no tema claro e branca no escuro. */}
+      <div className="flex h-16 items-center px-3.5">
+        <div className="min-w-0 overflow-hidden">
+          <AtlasHostingLogo
+            aria-label="Atlas Hosting"
+            className="block h-7 w-[150px] min-w-[150px] text-foreground"
+            role="img"
+          />
+        </div>
+      </div>
       <motion.nav className="relative inset-shadow-[0_1px_0_0] inset-shadow-border z-90 m-0 box-border flex w-auto flex-1 flex-col space-y-1 overflow-y-auto px-2 py-4">
         <TooltipProvider delayDuration={0}>
           {filteredNavigation.map(item => (
