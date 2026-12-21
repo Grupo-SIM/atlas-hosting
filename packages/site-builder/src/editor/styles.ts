@@ -193,6 +193,10 @@ export const editorCss = `
 .sbfx-seg button{padding:5px 9px;border:0;border-radius:6px;background:transparent;color:var(--mute);font-size:12px}
 .sbfx-seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .sbfx-btn{padding:6px 10px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px}
+.sbe-spacing{display:flex;flex-direction:column;gap:6px}
+.sbe-spacing>span{font-size:12px;font-weight:500;color:var(--ink)}
+.sbe-spacing input[type=range]{flex:1;width:auto;min-width:0}
+.sbe-spacing .sbe-num{flex:none;width:58px!important}
 .sbp{display:flex;flex-direction:column;gap:10px;width:208px}
 .sbp-box{position:relative;height:140px;border-radius:10px;cursor:crosshair;touch-action:none;background-image:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,transparent)}
 .sbp-hue{position:relative;height:14px;border-radius:999px;cursor:pointer;touch-action:none;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}

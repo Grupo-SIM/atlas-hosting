@@ -83,6 +83,7 @@ import {
   useOpenSection,
 } from "./section-state.js";
 import { resolveSiteItem } from "./site-items.js";
+import { spacingOf, TextSpacingControls } from "./text-spacing.js";
 import { hasElementOrders } from "./tree.js";
 
 type StyleValue = string | number | undefined;
@@ -1045,6 +1046,11 @@ interface Props {
   focusHint?: FocusHint;
   /** Lê do canvas as cores que o elemento mostra de verdade (a do modelo, não só a definida à mão). */
   getLiveColors?: (blockId: string, elPath: string) => LiveColors | undefined;
+  /** Lê do canvas o espaçamento entre letras e entre linhas que o texto mostra (o ponto de partida dos controles). */
+  getLiveSpacing?: (
+    blockId: string,
+    elPath: string
+  ) => { letters: number; lines: number } | undefined;
   selected?: Block;
   site: Site;
   /** Página aberta no editor: a seção "Cores desta página" edita as cores dela. */
@@ -1470,6 +1476,7 @@ export function Inspector({
   onDuplicatePost,
   onReplicate,
   getLiveColors,
+  getLiveSpacing,
   mediaIdeal,
   itemMedia,
   selected,
@@ -2809,6 +2816,16 @@ export function Inspector({
                 />
               </div>
             </div>
+            <TextSpacingControls
+              {...spacingOf(
+                st,
+                selected && getLiveSpacing
+                  ? getLiveSpacing(selected.id, elPath ?? "")
+                  : undefined,
+                num(st.fontSize) || 16
+              )}
+              onStyle={onStyle}
+            />
             <div className="sbe-line">
               <span>Maiúsculas</span>
               <button

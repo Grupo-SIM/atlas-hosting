@@ -410,6 +410,14 @@ const nodes: Record<string, Node> = {
     ["rect", { height: "20", rx: "2", ry: "2", width: "16", x: "4", y: "2" }],
     ["line", { x1: "12", x2: "12.01", y1: "18", y2: "18" }],
   ],
+  // Espaçamento do texto (letras e linhas): um T com a seta dos dois lados embaixo, como no Canva.
+  "text-spacing": [
+    ["path", { d: "M6 4h12" }],
+    ["path", { d: "M12 4v10" }],
+    ["path", { d: "M4 19h16" }],
+    ["path", { d: "m7 16-3 3 3 3" }],
+    ["path", { d: "m17 16 3 3-3 3" }],
+  ],
   "trash-2": [
     ["path", { d: "M3 6h18" }],
     ["path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" }],

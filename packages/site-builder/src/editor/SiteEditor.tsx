@@ -262,6 +262,7 @@ import { splitStackedBlocks } from "./split-sections.js";
 import { editorCss } from "./styles.js";
 import { socialItemAt, swapNetworkUrl } from "./template-social.js";
 import { probeTarget, probeText } from "./text-probe.js";
+import { readLiveSpacing } from "./text-spacing.js";
 import {
   addFreeBlock,
   addFreeMedia,
@@ -4181,6 +4182,13 @@ export function SiteEditor({
     },
     []
   );
+  const readSpacing = (blockId: string, elP: string) => {
+    const block = canvasRef.current?.querySelector<HTMLElement>(
+      `[data-block-id="${blockId}"]`
+    );
+    const el = block && elP ? elementAt(block, elP) : block;
+    return el ? readLiveSpacing(firstTextElement(el)) : undefined;
+  };
   const getElements = (id: string) => {
     const el = blockEl(id);
     return el ? elementTree(el) : [];
@@ -10033,11 +10041,13 @@ export function SiteEditor({
       // Na hora do clique o canvas pode já ter sido redesenhado: procura o elemento de novo (o antigo não tem estilo).
       const fresh = blockEl(selId);
       const now = fresh ? (selPath ? elementAt(fresh, selPath) : fresh) : null;
-      const t = getComputedStyle(textOf(now?.isConnected ? now : el));
+      const target = textOf(now?.isConnected ? now : el);
+      const t = getComputedStyle(target);
       return {
         align: cs.textAlign,
         bold: Number.parseInt(t.fontWeight, 10) >= 600,
         italic: t.fontStyle === "italic",
+        ...readLiveSpacing(target),
         size: Number.parseFloat(t.fontSize) || 16,
         underline: t.textDecorationLine.includes("underline"),
       };
@@ -12087,6 +12097,7 @@ export function SiteEditor({
               elPath={elPath}
               focusHint={focusHint}
               getLiveColors={readColors}
+              getLiveSpacing={readSpacing}
               itemMedia={quick?.media}
               mediaIdeal={quick?.mediaIdeal}
               onAction={blockAction}

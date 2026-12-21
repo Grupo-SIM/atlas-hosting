@@ -757,6 +757,8 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
             block.style?.color ||
             block.style?.background ||
             Number(block.style?.fontWeight) >= 600 ||
+            block.style?.letterSpacing !== undefined ||
+            block.style?.lineHeight !== undefined ||
             block.style?.fontStyle === "italic" ||
             String(block.style?.textDecoration ?? "").includes("underline") ? (
               <style>

@@ -34,6 +34,9 @@ export const BLOCK_STYLE_KEYS = [
   "isolation",
   // Alinhamento dos itens de uma fileira (ex.: os ícones das redes sociais): esquerda, centro ou direita.
   "justifyContent",
+  // Espaçamento entre letras (`0.05em`, acompanha o tamanho da letra) e entre linhas (múltiplo: `1.4`), como no Canva.
+  "letterSpacing",
+  "lineHeight",
   "margin",
   "maxWidth",
   "minHeight",
@@ -104,6 +107,7 @@ export const STYLE_PATH = /^(\d{1,3}|\*)(\.(\d{1,3}|\*)){0,11}$/;
 
 const UNITLESS = new Set([
   "aspectRatio",
+  "lineHeight",
   "opacity",
   "fontWeight",
   "order",
@@ -575,6 +579,13 @@ export function inheritedCss(
     style.fontStyle === "italic" ? "font-style:italic!important" : "",
     String(style.textDecoration ?? "").includes("underline")
       ? "text-decoration:underline!important"
+      : "",
+    // Espaçamento de uma caixa com texto vale para todo o texto dela (o modelo às vezes fixa nos filhos).
+    style.letterSpacing !== undefined
+      ? `letter-spacing:${style.letterSpacing}!important`
+      : "",
+    style.lineHeight !== undefined
+      ? `line-height:${style.lineHeight}!important`
       : "",
   ]
     .filter(Boolean)

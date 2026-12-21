@@ -38,6 +38,7 @@ import { linkProblem, normalizeLink } from "./link-rules.js";
 import type { LiveColors } from "./live-colors.js";
 import { PostSourceControls } from "./PostSourceControls.js";
 import type { MediaMode } from "./quick-target.js";
+import { spacingOf, TextSpacingControls } from "./text-spacing.js";
 
 const RECENT_KEY = "sbe:recent-colors";
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -442,6 +443,10 @@ export interface LiveText {
   align?: string;
   bold: boolean;
   italic: boolean;
+  /** Espaçamento entre letras que a tela mostra, em milésimos de `em` (0 = normal da fonte). */
+  letters?: number;
+  /** Espaçamento entre linhas que a tela mostra, como múltiplo do tamanho da letra. */
+  lines?: number;
   size: number;
   underline: boolean;
   /**
@@ -1163,6 +1168,52 @@ function OpacityMenu({
   );
 }
 
+/** Espaçamento entre letras e entre linhas do texto, num menu como o do Canva. */
+function SpacingMenu({
+  liveText,
+  onStyle,
+  style,
+}: {
+  liveText?: LiveText;
+  onStyle: (
+    patch: Record<string, string | number | undefined>,
+    what: string
+  ) => void;
+  style: Record<string, string | number | undefined>;
+}) {
+  const { open, ref, setOpen } = usePopover();
+  const on =
+    style.letterSpacing !== undefined || style.lineHeight !== undefined;
+  const live =
+    liveText?.letters !== undefined && liveText.lines !== undefined
+      ? { letters: liveText.letters, lines: liveText.lines }
+      : undefined;
+  const { letters, lines } = spacingOf(style, live, liveText?.size);
+  return (
+    <div className="sbq-menu" ref={ref}>
+      <button
+        aria-expanded={open}
+        aria-label="Espaçamento"
+        className={open || on ? "sbq-btn on" : "sbq-btn"}
+        onClick={() => setOpen(o => !o)}
+        title="Espaçamento entre letras e entre linhas"
+        type="button"
+      >
+        <Icon name="text-spacing" size={16} strokeWidth={2.2} />
+      </button>
+      {open ? (
+        <div className="sbq-pop sbq-fx">
+          <TextSpacingControls
+            letters={letters}
+            lines={lines}
+            onStyle={onStyle}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Alinhamento dos itens de uma fileira (`justify-content`), como os ícones das redes sociais. */
 const ROW_ALIGNS = [
   {
@@ -1605,6 +1656,11 @@ export function QuickBar({
               >
                 <u>U</u>
               </Toggle>
+              <SpacingMenu
+                liveText={liveText}
+                onStyle={onStyle}
+                style={style}
+              />
             </>
           ) : null}
           <ColorMenu
