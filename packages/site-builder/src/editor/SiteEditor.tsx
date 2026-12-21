@@ -12132,6 +12132,7 @@ export function SiteEditor({
               focusHint={focusHint}
               getLiveColors={readColors}
               getLiveSpacing={readSpacing}
+              itemLink={quick?.link}
               itemMedia={quick?.media}
               mediaIdeal={quick?.mediaIdeal}
               onAction={blockAction}

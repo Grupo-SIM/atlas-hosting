@@ -349,6 +349,10 @@ export const editorCss = `
 .sbq-link b{font-size:11px;font-weight:500;color:var(--mute)}
 .sbq-link input{width:100%}
 .sbq-link .sbq-ops{grid-template-columns:1fr}
+.sbe-itemlink{display:flex;flex-direction:column;gap:8px}
+.sbe-itemlink>b{font-size:11px;font-weight:500;color:var(--mute)}
+.sbe-itemlink input{width:100%}
+.sbe-itemlink .sbq-ops{grid-template-columns:1fr}
 .sbq-arrange b{font-size:11px;font-weight:500;color:var(--mute)}
 .sbq-arrange .sbq-ops{grid-template-columns:1fr}
 .sbq-arrange .sbq-ops:empty{display:none}

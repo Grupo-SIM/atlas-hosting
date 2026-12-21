@@ -73,6 +73,7 @@ import {
 import { FieldInput, type ResolveChannel, Tip } from "./fields.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
 import { Icon, type IconName } from "./icons.js";
+import { type ItemLink, LinkField } from "./LinkField.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import type { LiveColors } from "./live-colors.js";
 import { PostSourceControls } from "./PostSourceControls.js";
@@ -1047,6 +1048,11 @@ interface Props {
   /** Lê do canvas as cores que o elemento mostra de verdade (a do modelo, não só a definida à mão). */
   getLiveColors?: (blockId: string, elPath: string) => LiveColors | undefined;
   /** Lê do canvas o espaçamento entre letras e entre linhas que o texto mostra (o ponto de partida dos controles). */
+  /**
+   * Link do item selecionado (o mesmo do botão "Link" da barra): botão, texto, imagem, ícone… Sem ele, a seção Link
+   * não aparece.
+   */
+  itemLink?: ItemLink;
   getLiveSpacing?: (
     blockId: string,
     elPath: string
@@ -1477,6 +1483,7 @@ export function Inspector({
   onReplicate,
   getLiveColors,
   getLiveSpacing,
+  itemLink,
   mediaIdeal,
   itemMedia,
   selected,
@@ -2495,6 +2502,15 @@ export function Inspector({
             >
               + Adicionar link
             </button>
+          </Section>
+        ) : null}
+
+        {itemLink ? (
+          <Section scope={elPath ? "el" : "block"} title="Link">
+            {/* O mesmo link do botão "Link" da barra: os dois lugares mostram e trocam o mesmo endereço. */}
+            <div className="sbe-itemlink">
+              <LinkField link={itemLink} />
+            </div>
           </Section>
         ) : null}
 

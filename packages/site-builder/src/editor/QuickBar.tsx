@@ -32,9 +32,8 @@ import {
 import { FieldInput, Tip } from "./fields.js";
 import type { AlignScope, AlignTo } from "./groups.js";
 import { Icon } from "./icons.js";
-import { LinkInput } from "./LinkInput.js";
+import { type ItemLink, LinkField } from "./LinkField.js";
 import { LAYER_OPS, type LayerCheck, type LayerOp } from "./layer-order.js";
-import { linkProblem, normalizeLink } from "./link-rules.js";
 import type { LiveColors } from "./live-colors.js";
 import { PostSourceControls } from "./PostSourceControls.js";
 import type { MediaMode } from "./quick-target.js";
@@ -863,25 +862,11 @@ function LayersMenu({
 }
 
 /** Endereço do link do item clicado (botão, item de menu, "Especial" do cabeçalho…). */
-export interface QuickLink {
-  onChange: (value: string) => void;
-  value: string;
-  /** O item é um vídeo de link (YouTube, Vimeo): o endereço é o do vídeo. */
-  video?: boolean;
-}
+export type QuickLink = ItemLink;
 
 /** Botão "Link" da barra: para onde vai quem clicar no item. Outro site abre em nova aba. */
 function LinkMenu({ link }: { link: QuickLink }) {
   const { open, ref, setOpen } = usePopover();
-  const [draft, setDraft] = useState(link.value);
-  useEffect(() => setDraft(link.value), [link.value]);
-  const problem = linkProblem(draft);
-  const external = /^https?:\/\//i.test(normalizeLink(draft.trim()));
-  const apply = () => {
-    if (problem) return;
-    link.onChange(normalizeLink(draft.trim()));
-    setOpen(false);
-  };
   return (
     <div className="sbq-menu" ref={ref}>
       <button
@@ -899,56 +884,9 @@ function LinkMenu({ link }: { link: QuickLink }) {
         Link
         <Icon name="chevron-down" size={12} />
       </button>
-      {open && link.video ? (
+      {open ? (
         <div className="sbq-pop sbq-link">
-          <b>Link do vídeo</b>
-          <input
-            // biome-ignore lint/a11y/noAutofocus: o menu abre para trocar o link
-            autoFocus
-            inputMode="url"
-            onChange={e => setDraft(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === "Enter") apply();
-            }}
-            placeholder="https://www.youtube.com/watch?v=…"
-            type="text"
-            value={draft}
-          />
-          <Tip
-            items={[
-              "Este é o link do vídeo que aparece aqui.",
-              "Para trocar, cole o link de outro vídeo do YouTube ou do Vimeo.",
-            ]}
-          />
-          <div className="sbq-ops">
-            <button
-              disabled={Boolean(problem) || draft.trim() === link.value}
-              onClick={apply}
-              type="button"
-            >
-              Trocar vídeo
-            </button>
-          </div>
-        </div>
-      ) : open ? (
-        <div className="sbq-pop sbq-link">
-          <b>Ao clicar, vai para</b>
-          <LinkInput
-            autoFocus
-            onChange={setDraft}
-            onEnter={apply}
-            value={draft}
-          />
-          <Tip>
-            {external
-              ? "Outro site: abre em uma nova aba, e o seu site continua aberto."
-              : "Ligue o switch para escolher uma página ou categoria do site. Desligado, cole o link de outro site (https://…)."}
-          </Tip>
-          <div className="sbq-ops">
-            <button disabled={Boolean(problem)} onClick={apply} type="button">
-              Aplicar link
-            </button>
-          </div>
+          <LinkField autoFocus link={link} onApplied={() => setOpen(false)} />
         </div>
       ) : null}
     </div>
