@@ -473,6 +473,14 @@ const PANEL_MAX = 560;
 type LeftTab = "camadas" | "chat" | "elementos" | "midia" | "paginas" | "telas";
 
 /** Indicador "o endereço já abre?" ao lado do salvamento. */
+/**
+ * Níveis da barra de cima: 1 tira domínio, selo do ar e texto do salvamento; 2 encurta os botões; 3 deixa
+ * Anúncios só com a bolinha; 4 Publicar só com o foguete; 5 o nome da página vira só o globo (nome no title).
+ * Até o 4, o nome da página precisa de pelo menos `TOP_CRUMB_MIN` px.
+ */
+const TOP_LEVELS = 5;
+const TOP_CRUMB_MIN = 110;
+
 const LIVE_PILL = {
   checking: {
     cls: "idle",
@@ -1549,6 +1557,9 @@ export function SiteEditor({
   const [userZoom, setUserZoom] = useState<number | null>(null);
   const zoomRef = useRef(1);
   const [availW, setAvailW] = useState(900);
+  /** Barra de cima: `.sbe-top` e o nível de aperto medido para o estado atual (`key`). */
+  const topRef = useRef<HTMLDivElement>(null);
+  const [topFit, setTopFit] = useState({ key: "", level: 0 });
   const [saveState, setSaveState] = useState<
     "error" | "idle" | "saved" | "saving"
   >("idle");
@@ -8097,7 +8108,11 @@ export function SiteEditor({
             host.getBoundingClientRect()
           )
         ),
-        { id: block.id, key: `nudge:${block.id}`, label: "Moveu · Mídia solta" }
+        {
+          id: block.id,
+          key: `nudge:${block.id}`,
+          label: "Moveu · Mídia solta",
+        }
       );
       return;
     }
@@ -8521,9 +8536,6 @@ export function SiteEditor({
   // Zoom escolhido (pinça, Ctrl + roda); sem ele, o site cabe na largura.
   const zoom = userZoom ?? fitZoom(availW, devW);
   zoomRef.current = zoom;
-  // Barra de cima: o que sai primeiro quando aperta (indicadores, depois o domínio, depois o texto dos botões).
-  const topRoomy = availW >= 900;
-  const topCompact = availW < 720;
 
   const pageLabel =
     route.kind === "page"
@@ -8546,6 +8558,45 @@ export function SiteEditor({
         : dirty
           ? { cls: "unsaved", text: "Não salvo" }
           : { cls: "", text: changesLabel };
+
+  // Mede a barra de cima a cada mudança do que ela mostra: começa do nível 0 (tudo por extenso) e sobe um nível
+  // por vez, antes da pintura, até nada vazar e sobrar espaço para o nome da página.
+  const topKey = [
+    availW,
+    layout,
+    pill.text,
+    mediaSync ? `${mediaSync.done}/${mediaSync.total}` : "",
+    site.theme.ads,
+    maintOn,
+    maintBusy,
+    people.length,
+    publish?.domain ?? site.name,
+    publish?.liveStatus ?? "",
+    publishClock ? 1 : 0,
+    pageLabel,
+  ].join("|");
+  const topLevel = topFit.key === topKey ? topFit.level : 0;
+  // Barra de cima: o que sai primeiro quando aperta (indicadores, depois o domínio, depois o texto dos botões).
+  // O nível vem da medição abaixo, não de larguras fixas: os botões variam por site (Manutenção, Sincronizar
+  // fotos, pessoas), e com limites fixos tudo se espremia e o nome da página sumia.
+  const topRoomy = topLevel < 1;
+  const topCompact = topLevel >= 2;
+  const topAdsDot = topLevel >= 3;
+  const topPublishIcon = topLevel >= 4;
+  const topCrumbIcon = topLevel >= 5;
+  useLayoutEffect(() => {
+    const el = topRef.current;
+    if (!el?.clientWidth) return;
+    const crumb = el.querySelector<HTMLElement>(".sbe-crumb");
+    const fits =
+      el.scrollWidth <= el.clientWidth + 1 &&
+      (topCrumbIcon || !crumb || crumb.clientWidth >= TOP_CRUMB_MIN);
+    if (fits) {
+      if (topFit.key !== topKey) setTopFit({ key: topKey, level: topLevel });
+    } else if (topLevel < TOP_LEVELS) {
+      setTopFit({ key: topKey, level: topLevel + 1 });
+    }
+  }, [topKey, topLevel, topFit.key, topCrumbIcon]);
 
   const currentPage = route.kind === "page" ? route.page : undefined;
   const currentPost = route.kind === "post" ? route.post : undefined;
@@ -11024,8 +11075,11 @@ export function SiteEditor({
             </button>
           </div>
         ) : null}
-        <div className="sbe-top">
-          <div className="sbe-crumb">
+        <div className="sbe-top" ref={topRef}>
+          <div
+            className="sbe-crumb"
+            title={topCrumbIcon ? pageLabel : undefined}
+          >
             <Icon name="globe" size={14} />
             {topRoomy ? (
               <>
@@ -11033,9 +11087,11 @@ export function SiteEditor({
                 <Icon name="chevron-right" size={12} />
               </>
             ) : null}
-            <strong className="sbe-where" title={pageLabel}>
-              {pageLabel}
-            </strong>
+            {topCrumbIcon ? null : (
+              <strong className="sbe-where" title={pageLabel}>
+                {pageLabel}
+              </strong>
+            )}
           </div>
           <div aria-label="Ferramentas" className="sbe-tools" role="toolbar">
             <button
@@ -11143,6 +11199,7 @@ export function SiteEditor({
             </button>
           ) : null}
           <button
+            aria-label={`Anúncios ${site.theme.ads === "on" ? "ligados" : "desligados"}`}
             aria-pressed={site.theme.ads === "on"}
             className={site.theme.ads === "on" ? "sbe-ads on" : "sbe-ads off"}
             hidden={postsOnly || !can("ads")}
@@ -11151,9 +11208,11 @@ export function SiteEditor({
             type="button"
           >
             <i aria-hidden="true" />
-            {topCompact
-              ? "Anúncios"
-              : `Anúncios ${site.theme.ads === "on" ? "ligados" : "desligados"}`}
+            {topAdsDot
+              ? null
+              : topCompact
+                ? "Anúncios"
+                : `Anúncios ${site.theme.ads === "on" ? "ligados" : "desligados"}`}
           </button>
           {maintenance ? (
             <div className="sbe-maint">
@@ -11244,7 +11303,7 @@ export function SiteEditor({
               ) : (
                 <>
                   <Icon name="rocket" size={14} />
-                  {layout === "phone"
+                  {layout === "phone" || topPublishIcon
                     ? null
                     : topCompact
                       ? "Publicar"
