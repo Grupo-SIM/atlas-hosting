@@ -279,6 +279,7 @@ import {
   type DropTarget,
   duplicateBlock,
   findBlock,
+  getStyleScope,
   insertBlockAt,
   insertBlockCopyAt,
   moveBlockTo,
@@ -3704,6 +3705,7 @@ export function SiteEditor({
     const before = [
       "width",
       "max-width",
+      "height",
       "min-height",
       "translate",
       "display",
@@ -3714,6 +3716,18 @@ export function SiteEditor({
       value: el.style.getPropertyValue(prop),
     }));
     if (inline) el.style.setProperty("display", "inline-block", "important");
+    // Menor altura possível = a do conteúdo: a alça para nela, e o número gravado (que o painel mostra) é o da tela.
+    let hMin = 12;
+    if (mode === "height" || mode === "top") {
+      el.style.setProperty("height", "auto", "important");
+      el.style.setProperty("min-height", "0", "important");
+      hMin = Math.max(12, el.getBoundingClientRect().height / zoom);
+      for (const { prio, prop, value } of before)
+        if (prop === "height" || prop === "min-height") {
+          if (value) el.style.setProperty(prop, value, prio);
+          else el.style.removeProperty(prop);
+        }
+    }
     const { factor, fixed, shifts } = resizeSide(anchorOf(el, true), side);
     const pctBase = percentBase(el, zoom);
     const blockW = node.getBoundingClientRect().width / zoom;
@@ -3808,14 +3822,14 @@ export function SiteEditor({
       }
       if (vertical) {
         const dy = (ev.clientY - start.y) / zoom;
-        h = Math.max(12, fromTop ? h0 - dy : h0 + dy);
+        h = Math.max(hMin, fromTop ? h0 - dy : h0 + dy);
         if (!ev.altKey) {
           // Embaixo: a base anda; em cima: o topo anda (a base fica).
           const edge = fromTop
             ? { base: r0.bottom, slope: -zoom }
             : { base: r0.top, slope: zoom };
           const sn = snapSize(h, [edge], lines.ys);
-          h = Math.max(12, sn.size);
+          h = Math.max(hMin, sn.size);
           gy = sn.guide;
         }
         el.style.setProperty(
@@ -3823,6 +3837,8 @@ export function SiteEditor({
           `${Math.round(h / z0)}px`,
           "important"
         );
+        // A altura escrita no painel (ou pelo template) não segura a alça: diminuir também funciona.
+        el.style.setProperty("height", "auto", "important");
       }
       if (moves)
         el.style.setProperty(
@@ -3871,7 +3887,18 @@ export function SiteEditor({
         const zr = Math.round(z * 1000) / 1000;
         patch.zoom = Math.abs(zr - 1) < 0.005 ? undefined : zr;
       }
-      if (vertical) patch.minHeight = Math.round(h / z0);
+      if (vertical) {
+        patch.minHeight = Math.round(h / z0);
+        // A alça passa a ser a altura do item: a do painel sai (em "Só neste aparelho", fica automática ali), senão
+        // ela continuava valendo e a alça não diminuía nada.
+        // Num item de lista, o painel grava a altura na lista inteira (`*`): ela fica automática só neste item.
+        const listKey = stylePathFor(path);
+        const listHeight =
+          listKey !== path ? block.elStyles?.[listKey]?.height : undefined;
+        const listFixed = listHeight !== undefined && listHeight !== "auto";
+        if (saved?.height !== undefined || listFixed)
+          patch.height = getStyleScope() || listFixed ? "auto" : undefined;
+      }
       if (moves) {
         const t = shift(z);
         patch.translate =

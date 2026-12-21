@@ -2559,11 +2559,19 @@ export function Inspector({
               ["width", "Largura", 1600],
               ["height", "Altura", 800],
             ] as const
-          ).map(([key, label, max]) => {
+          ).map(([field, label, max]) => {
+            // Altura pelas alças do canvas é mínima (`minHeight`: o texto nunca fica cortado). O painel mostra e
+            // troca a altura que estiver gravada, então arrastar a alça aparece aqui e o número daqui vale na alça.
+            const key =
+              field === "height" &&
+              (st.height === undefined || st.height === "auto") &&
+              st.minHeight !== undefined
+                ? "minHeight"
+                : field;
             const v = st[key];
             const px = typeof v === "number" ? v : Number.parseFloat(String(v));
             return (
-              <div className="sbe-line" key={key}>
+              <div className="sbe-line" key={field}>
                 <span>{label}</span>
                 <input
                   max={max}
@@ -2584,7 +2592,14 @@ export function Inspector({
                 <button
                   className="sbe-ibtn"
                   disabled={v === undefined}
-                  onClick={() => onStyle({ [key]: "" }, label)}
+                  onClick={() =>
+                    onStyle(
+                      field === "height"
+                        ? { height: "", minHeight: "" }
+                        : { [key]: "" },
+                      label
+                    )
+                  }
                   title="Automático"
                   type="button"
                 >
