@@ -5270,7 +5270,13 @@ export function SiteEditor({
   const alignSelection = (to: AlignTo, scope: AlignScope) => {
     // Item solto: alinha dentro do bloco dele, mudando a posição em %.
     const freeHost = selected ? freeWrapOf(blockEl(selected.id)) : null;
-    if (selected?.place && !elPath && freeHost?.parentElement) {
+    // Só no computador: no tablet/celular o item solto fica no fluxo do bloco e a posição em % não vale ali.
+    if (
+      device === "desktop" &&
+      selected?.place &&
+      !elPath &&
+      freeHost?.parentElement
+    ) {
       const hr = freeHost.parentElement.getBoundingClientRect();
       const d = alignDelta(
         freeHost.getBoundingClientRect(),

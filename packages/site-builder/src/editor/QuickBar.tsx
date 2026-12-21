@@ -1075,8 +1075,8 @@ function ArrangeMenu({ arrange }: { arrange: Arrange }) {
           ) : null}
           <Tip>
             {canMove
-              ? "Arraste para levar a qualquer lugar. As setas do teclado empurram 1 px (Shift = 10 px). No celular e no tablet os itens voltam ao lugar do modelo, para não sair da tela."
-              : "Mover e alinhar só no computador: troque a visualização para Desktop. No celular e no tablet os itens ficam no lugar do modelo."}
+              ? "Arraste para levar a qualquer lugar. As setas do teclado empurram 1 px (Shift = 10 px). No tablet e no celular, o que você move ou alinha vale só naquele aparelho."
+              : "Mover e alinhar não está disponível para este item."}
           </Tip>
         </div>
       ) : null}
