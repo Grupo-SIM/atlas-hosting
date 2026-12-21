@@ -237,7 +237,14 @@ import {
 } from "./replicate.js";
 import { readAutoSave, SaveControl, writeAutoSave } from "./SaveControl.js";
 import { SaveElementModal } from "./SaveElementModal.js";
+import { ScreenSizeMenu } from "./ScreenSizeMenu.js";
 import { cropBlock, cropPaths, suggestName } from "./save-element.js";
+import {
+  readScreenSizes,
+  SCREEN_SIZES_KEY,
+  type ScreenSizes,
+  screenWidth,
+} from "./screen-sizes.js";
 import {
   fillsSection,
   type OpenSlot,
@@ -507,11 +514,10 @@ const DEVICES: {
   icon: "monitor" | "smartphone" | "tablet";
   id: Device;
   label: string;
-  width: number;
 }[] = [
-  { icon: "monitor", id: "desktop", label: "Desktop", width: 1280 },
-  { icon: "tablet", id: "tablet", label: "Tablet", width: 820 },
-  { icon: "smartphone", id: "mobile", label: "Celular", width: 390 },
+  { icon: "monitor", id: "desktop", label: "Desktop" },
+  { icon: "tablet", id: "tablet", label: "Tablet" },
+  { icon: "smartphone", id: "mobile", label: "Celular" },
 ];
 
 interface History {
@@ -1601,6 +1607,23 @@ export function SiteEditor({
   useLottieStill(canvasRef);
   /** Largura do computador no canvas: a da janela do navegador (ver `devW`). */
   const [screenW, setScreenW] = useState(1280);
+  /** Tamanho de tela escolhido por aparelho (menu ao lado de "Só neste aparelho"), guardado neste navegador. */
+  const [screenSizes, setScreenSizes] = useState<ScreenSizes>({});
+  useEffect(() => {
+    setScreenSizes(
+      readScreenSizes(browserStore().getItem(SCREEN_SIZES_KEY) ?? null)
+    );
+  }, []);
+  const pickScreenSize = (d: Device, width: number | undefined) => {
+    setScreenSizes(prev => {
+      const next: ScreenSizes = { ...prev };
+      if (width === undefined) delete next[d];
+      else next[d] = width;
+      browserStore().setItem(SCREEN_SIZES_KEY, JSON.stringify(next));
+      return next;
+    });
+    setUserZoom(null);
+  };
   useEffect(() => {
     // A prévia rola a página e perde a barra de rolagem (0 no Mac com
     // trackpad, ~15 px no Windows); o editor não rola o documento.
@@ -8543,10 +8566,10 @@ export function SiteEditor({
     ];
   })();
 
-  const dev = DEVICES.find(d => d.id === device) ?? DEVICES[0];
-  // Computador = a largura desta janela (a da prévia e do site abertos nesta tela), nunca menos que 1280: com 1280
-  // fixo, numa tela de 1920 a prévia mostrava outro arranjo (título mais largo, item arrastado em outro lugar).
-  const devW = device === "desktop" ? screenW : (dev?.width ?? 1280);
+  // Tamanho escolhido no menu da tela (modelo ou personalizado). Sem escolha, o Padrão: no computador a largura desta
+  // janela (a da prévia e do site abertos nesta tela), nunca menos que 1280 — com 1280 fixo, numa tela de 1920 a
+  // prévia mostrava outro arranjo —; no tablet 820 e no celular 390.
+  const devW = screenWidth(device, screenSizes, screenW);
   // Zoom escolhido (pinça, Ctrl + roda); sem ele, o site cabe na largura.
   const zoom = userZoom ?? fitZoom(availW, devW);
   zoomRef.current = zoom;
@@ -11356,8 +11379,8 @@ export function SiteEditor({
                 onClick={() => setDevice(d.id)}
                 title={
                   d.id === "desktop"
-                    ? `${d.label} (${screenW}px, a largura desta janela, como na prévia)`
-                    : d.label
+                    ? `${d.label} (${screenWidth("desktop", screenSizes, screenW)}px)`
+                    : `${d.label} (${screenWidth(d.id, screenSizes, screenW)}px)`
                 }
                 type="button"
               >
@@ -11383,9 +11406,14 @@ export function SiteEditor({
                 : "Só neste aparelho"}
             </button>
           )}
-          <span className="sbe-muted">
-            {devW}px · {Math.round(zoom * 100)}%
-          </span>
+          <ScreenSizeMenu
+            defaultWidth={screenWidth(device, {}, screenW)}
+            device={device}
+            onChange={w => pickScreenSize(device, w)}
+            value={screenSizes[device]}
+            width={devW}
+            zoom={zoom}
+          />
           {userZoom !== null ? (
             <button
               className="sbe-link"

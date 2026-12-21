@@ -194,6 +194,23 @@ export const editorCss = `
 .sbfx-seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .sbfx-btn{padding:6px 10px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px}
 .sbe-spacing{display:flex;flex-direction:column;gap:6px}
+.sbe-screen{position:relative;min-width:0}
+.sbe .sbe-screen-btn{display:flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px;font-weight:500}
+.sbe .sbe-screen-btn:hover,.sbe .sbe-screen-btn.on{background:var(--chip)}
+.sbe-screen-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:60;width:280px;max-height:70vh;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.14);white-space:normal}
+.sbe-screen-pop>b{margin:6px 8px 2px;font-size:11px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.sbe-screen-pop>b:first-child{margin-top:0}
+.sbe .sbe-screen-pop>button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 8px;border:0;border-radius:8px;background:transparent;color:var(--ink);font-size:13px;text-align:left}
+.sbe .sbe-screen-pop>button:hover{background:var(--chip)}
+.sbe .sbe-screen-pop>button.on{background:#eef0ff;color:#4338ca;font-weight:600}
+.sbe-screen-pop>button em{flex:none;font-style:normal;font-size:12px;color:var(--mute)}
+.sbe-screen-pop>button small{display:block;font-size:11px;font-weight:400;color:var(--soft)}
+.sbe-screen-custom{display:flex;align-items:center;gap:6px;padding:4px 8px}
+.sbe-screen-custom input{width:96px;height:30px;padding:0 8px;border:1px solid var(--field);border-radius:8px;font-size:13px}
+.sbe-screen-custom.on input{border-color:#6366f1}
+.sbe-screen-custom>span{font-size:12px;color:var(--mute)}
+.sbe .sbe-screen-custom button{margin-left:auto;padding:6px 12px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px;font-weight:500}
+.sbe-screen-pop .sbe-tip{margin:6px 8px 0}
 .sbe-spacing>span{font-size:12px;font-weight:500;color:var(--ink)}
 .sbe-spacing input[type=range]{flex:1;width:auto;min-width:0}
 .sbe-spacing .sbe-num{flex:none;width:58px!important}
