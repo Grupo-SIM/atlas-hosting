@@ -39,6 +39,7 @@ ${x} .sb-af-box h3{font-size:18px}
 ${x} .sb-af-box p{font-size:13px}
 ${x} .sb-af-video{padding:3em 0}
 ${x} .sb-af-guarantee{font-size:13px}
+${x} .sb-af-table th,${x} .sb-af-table td{padding:12px 8px}
 ${x} .sb-af-testi{padding:3em 0}
 ${x} .sb-af-faq{padding:0 0 5em}
 ${x} .sb-af-faq-in{grid-template-columns:minmax(0,1fr)}
@@ -170,13 +171,17 @@ ${S} .sb-af-price{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;widt
 ${S} .sb-af-price>h2{margin-top:100px}
 ${S} .sb-af-price-sub{font-size:17px;margin-bottom:.9rem}
 ${S} .sb-af-table-box{overflow-x:auto;padding:24px 8px;max-width:100vw}
-${S} .sb-af-table{width:100%;min-width:900px;margin:0 0 15px;border-collapse:separate;border-spacing:0;border-radius:12px;overflow:hidden;background:#181818;font-size:.9em}
-${S} .sb-af-table th,${S} .sb-af-table td{padding:15px;border:1px solid hsla(0,0%,50%,.502);line-height:1.5;text-align:center;vertical-align:top;color:#fff}
+${S} .sb-af-table{width:100%;min-width:900px;margin:0 0 15px;border-collapse:separate;border-spacing:0;border-radius:12px;overflow:hidden;overflow:clip;background:#181818;font-size:.9em}
+${S} .sb-af-table th,${S} .sb-af-table td{padding:15px;border:1px solid hsla(0,0%,50%,.502);line-height:1.5;text-align:center;vertical-align:top;color:#fff;overflow-wrap:normal;word-break:normal}
 ${S} .sb-af-table th{font-size:1.1em;font-weight:700}
 ${S} .sb-af-table td{background:#181818}
 ${S} .sb-af-table tr:nth-child(odd)>td,${S} .sb-af-table tr:nth-child(odd)>th{background:hsla(0,0%,50%,.071)}
 ${S} .sb-af-table tr:hover>td,${S} .sb-af-table tr:hover>th{background:hsla(0,0%,50%,.102)}
 ${S} .sb-af-table td.feature{font-weight:500;text-align:left}
+/* Sem espaço (tablet, celular, notebook pequeno): rola de lado com a coluna dos recursos parada; clip deixa o sticky grudar. */
+${S} .sb-af-table tr>:first-child{position:sticky;left:0;z-index:1;min-width:9em;background:#181818}
+${S} .sb-af-table tr:nth-child(odd)>:first-child{background:#1f1f1f}
+${S} .sb-af-table tr:hover>:first-child{background:#232323}
 ${S} .sb-af-soon{color:#888;font-size:1.2em}
 ${S} .sb-af-plan-price{color:#baff7b;font-size:1.2em;font-weight:700}
 ${S} .sb-af-plan-info{margin-top:2px;color:#aaa;font-size:.95em;white-space:pre-line}
@@ -220,6 +225,7 @@ ${S} .sb-af-foot p{padding:36px 10px 20px}
 
 @media (max-width:1024px){${tablet(S)}}
 @media (max-width:767px){${mobile(S)}}
+@media (max-width:1180px){${S} .sb-af-table-box{padding:24px 4px}${S} .sb-af-table th,${S} .sb-af-table td{padding:12px 8px}}
 @media (max-width:500px){${S} .sb-af-table-box{padding:6px 0}}
 @media (max-width:480px){${phone(S)}}
 ${tablet(`${S}.sb-narrow`)}
