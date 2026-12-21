@@ -279,6 +279,12 @@ export const editorCss = `
 .sbq-bar .sbq-more[aria-expanded=true]{background:var(--chip)}
 .sbq-btn{display:flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px;white-space:nowrap}
 .sbq-btn.on{background:var(--chip)}
+.sbq-paste-style{border-color:var(--violet);background:var(--violet-bg);color:var(--violet)}
+.sbe-styleclip{display:flex;flex-wrap:wrap;gap:4px;padding:10px 16px;border-bottom:1px solid var(--line2)}
+.sbe-styleclip button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 9px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px;cursor:pointer}
+.sbe-styleclip button.on{border-color:var(--violet);background:var(--violet-bg);color:var(--violet)}
+.sbe-styleclip button span{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.75;font-size:11px}
+.sbq-paste-from{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.75;font-size:11px}
 .sbq-close{display:flex;align-items:center;justify-content:center;width:30px;height:30px;margin-left:2px;border:0;border-radius:8px;background:transparent;color:var(--mute);cursor:pointer}
 .sbq-close:hover{background:var(--chip);color:var(--ink)}
 .sbq-dot{flex:none;width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.2);background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/8px 8px}

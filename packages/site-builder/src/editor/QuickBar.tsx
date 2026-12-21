@@ -910,6 +910,56 @@ export interface Arrange {
   onSave?: () => void;
   onGroup: () => void;
   onUngroup: () => void;
+  /** Copiar estilo / Colar estilo (como no WordPress): `onPaste` só existe com um estilo copiado. */
+  styleClip?: {
+    /** De onde veio o estilo copiado ("botão", "texto"…). */
+    from?: string;
+    onCopy: () => void;
+    onPaste?: () => void;
+  };
+}
+
+/** Copiar estilo e, com um estilo guardado, Colar estilo destacado (mostra de onde ele veio). */
+function StyleClipButtons({
+  clip,
+  copy,
+  paste,
+}: {
+  clip: NonNullable<Arrange["styleClip"]>;
+  /** Só o "Copiar estilo" (o "Colar" já está no começo da barra). */
+  copy?: boolean;
+  /** Só o "Colar estilo" (vários itens: copiar é de um item só). */
+  paste?: boolean;
+}) {
+  return (
+    <>
+      {paste ? null : (
+        <button
+          aria-label="Copiar estilo"
+          className="sbq-btn"
+          onClick={clip.onCopy}
+          title="Copiar estilo (Ctrl+Alt+C): cores, fonte, borda, cantos, sombra e efeitos deste item, para colar em outro"
+          type="button"
+        >
+          <Icon name="paintbrush" size={13} />
+          Copiar estilo
+        </button>
+      )}
+      {clip.onPaste && !copy ? (
+        <button
+          aria-label={`Colar estilo de ${clip.from ?? "item copiado"}`}
+          className="sbq-btn sbq-paste-style"
+          onClick={clip.onPaste}
+          title={`Colar estilo (Ctrl+Alt+V): aplica aqui o estilo copiado de ${clip.from ?? "outro item"}. Tamanho e posição não mudam.`}
+          type="button"
+        >
+          <Icon name="paintbrush" size={13} />
+          Colar estilo
+          <span className="sbq-paste-from">{clip.from}</span>
+        </button>
+      ) : null}
+    </>
+  );
 }
 
 const ALIGNS: {
@@ -1394,6 +1444,9 @@ export function QuickBar({
           <Icon name="copy" size={13} />
           Duplicar
         </button>
+        {arrange.styleClip ? (
+          <StyleClipButtons clip={arrange.styleClip} paste />
+        ) : null}
         {arrange.onSave ? (
           <button
             className="sbq-btn"
@@ -1422,6 +1475,10 @@ export function QuickBar({
 
   return (
     <div className="sbq-bar" data-open={open ? "" : undefined} ref={barRef}>
+      {/* Com um estilo copiado, o "Colar estilo" vem primeiro: nunca fica escondido atrás do "Mais". */}
+      {arrange.styleClip?.onPaste && !social ? (
+        <StyleClipButtons clip={arrange.styleClip} paste />
+      ) : null}
       {isMedia ? (
         media ? (
           <MediaMenu key={media.value} media={media} />
@@ -1690,6 +1747,9 @@ export function QuickBar({
           Duplicar
         </button>
       )}
+      {arrange.styleClip && !social ? (
+        <StyleClipButtons clip={arrange.styleClip} copy />
+      ) : null}
       <EffectsMenu kind={kind} onEffect={onEffect} style={effectStyle} />
       <OpacityMenu onEffect={onEffect} style={effectStyle} />
       <ArrangeMenu arrange={arrange} />

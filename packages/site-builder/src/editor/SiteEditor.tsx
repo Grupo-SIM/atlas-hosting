@@ -266,6 +266,14 @@ import {
 } from "./site-ops.js";
 import { startSort } from "./sort-drag.js";
 import { splitStackedBlocks } from "./split-sections.js";
+import {
+  buildStyleClip,
+  pasteStylePatch,
+  readLiveLook,
+  readStyleClip,
+  STYLE_CLIP_KEY,
+  type StyleClip,
+} from "./style-clip.js";
 import { editorCss } from "./styles.js";
 import { socialItemAt, swapNetworkUrl } from "./template-social.js";
 import { probeTarget, probeText } from "./text-probe.js";
@@ -1608,6 +1616,11 @@ export function SiteEditor({
   useLottieStill(canvasRef);
   /** Largura do computador no canvas: a da janela do navegador (ver `devW`). */
   const [screenW, setScreenW] = useState(1280);
+  /** Estilo copiado ("Copiar estilo"), guardado neste navegador: vale em outra página e depois de recarregar. */
+  const [styleClip, setStyleClip] = useState<StyleClip | null>(null);
+  useEffect(() => {
+    setStyleClip(readStyleClip(browserStore().getItem(STYLE_CLIP_KEY)));
+  }, []);
   /** Tamanho de tela escolhido por aparelho (menu ao lado de "Só neste aparelho"), guardado neste navegador. */
   const [screenSizes, setScreenSizes] = useState<ScreenSizes>({});
   useEffect(() => {
@@ -5489,6 +5502,62 @@ export function SiteEditor({
       flash(`Colado: ${clip.name}.`);
   };
 
+  /**
+   * Copiar estilo (Ctrl+Alt+C): o visual do item selecionado — o que a tela mostra, com o gravado por cima — fica
+   * guardado para colar em outro item. Ver `style-clip.ts`.
+   */
+  const copyStyle = () => {
+    if (!selected) return;
+    const node = blockEl(selected.id);
+    const el = node ? (elPath ? elementAt(node, elPath) : node) : null;
+    if (!el) return;
+    // Link com cara de botão (classe btn/button/pill) aparece como "botão" no "Colar estilo".
+    const from = !elPath
+      ? labelOf(selected.type)
+      : el.tagName === "A" &&
+          /btn|button|pill/i.test(el.getAttribute("class") ?? "")
+        ? "botão"
+        : itemName(el);
+    const clip = buildStyleClip(
+      from,
+      elPath ? itemStyle(selected, elPath) : selected.style,
+      readLiveLook(getComputedStyle(el)),
+      selected.fx?.[elPath]
+    );
+    try {
+      browserStore().setItem(STYLE_CLIP_KEY, JSON.stringify(clip));
+    } catch {
+      // Sem espaço no navegador: o estilo vale só nesta aba.
+    }
+    setStyleClip(clip);
+    flash(`Estilo copiado: ${from}. Selecione outro item e use Colar estilo.`);
+  };
+
+  /** Colar estilo (Ctrl+Alt+V): aplica o estilo copiado no que está selecionado (um item, vários ou o bloco). */
+  const pasteStyle = () => {
+    const clip =
+      styleClip ?? readStyleClip(browserStore().getItem(STYLE_CLIP_KEY));
+    if (!clip) {
+      flash("Nenhum estilo copiado. Selecione um item e use Copiar estilo.");
+      return;
+    }
+    if (!selected) return;
+    const patch = pasteStylePatch(clip);
+    let next = siteRef.current;
+    for (const path of multiPaths ?? [elPath]) {
+      next = path
+        ? updateElementStyle(next, selected.id, path, patch.style)
+        : updateBlockStyle(next, selected.id, patch.style);
+      next = updateBlockFx(next, selected.id, path, patch.fx);
+    }
+    edit(next, {
+      id: selected.id,
+      key: `paste-style:${selected.id}:${Date.now()}`,
+      label: `Colar estilo · ${labelOf(selected.type)}`,
+    });
+    flash(`Estilo de ${clip.from} aplicado. Ctrl+Z desfaz.`);
+  };
+
   /** Insere uma cópia de um elemento salvo (por clique: `insertTarget`; arrastando: o ponto onde soltou). */
   const insertSaved = (el: SavedElement, target?: DropTarget) => {
     if (isLooseElement(el)) {
@@ -5761,6 +5830,16 @@ export function SiteEditor({
         e.preventDefault();
         if (e.shiftKey) ungroupSelection();
         else groupSelection();
+      } else if (
+        mod &&
+        e.altKey &&
+        (e.code === "KeyC" || e.code === "KeyV") &&
+        selectedId
+      ) {
+        // Ctrl+Alt+C / Ctrl+Alt+V (⌘⌥ no Mac, onde o Alt troca a letra: vale a tecla, `code`): estilo.
+        e.preventDefault();
+        if (e.code === "KeyC") copyStyle();
+        else pasteStyle();
       } else if (mod && k === "c" && selectedId) {
         // Texto marcado com o mouse (no canvas ou num painel): deixa o navegador copiar o texto.
         if (window.getSelection()?.toString()) return;
@@ -10055,6 +10134,11 @@ export function SiteEditor({
     onGroup: groupSelection,
     onSave: elementLibrary ? openSaveElement : undefined,
     onUngroup: ungroupSelection,
+    styleClip: {
+      from: styleClip?.from,
+      onCopy: copyStyle,
+      onPaste: styleClip ? pasteStyle : undefined,
+    },
   };
 
   const quick = (() => {
@@ -12326,6 +12410,7 @@ export function SiteEditor({
                   : undefined
               }
               site={site}
+              styleClip={arrange.styleClip}
               stylePath={elPath ? stylePathFor(elPath) : undefined}
             />
           </>

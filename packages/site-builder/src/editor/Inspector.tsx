@@ -77,7 +77,7 @@ import { type ItemLink, LinkField } from "./LinkField.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import type { LiveColors } from "./live-colors.js";
 import { PostSourceControls } from "./PostSourceControls.js";
-import { FrameControls, type QuickMedia } from "./QuickBar.js";
+import { type Arrange, FrameControls, type QuickMedia } from "./QuickBar.js";
 import {
   closeSections,
   toggleSection,
@@ -1053,6 +1053,8 @@ interface Props {
    * não aparece.
    */
   itemLink?: ItemLink;
+  /** Copiar estilo / Colar estilo do item ou bloco selecionado (o mesmo da barra junto do item). */
+  styleClip?: Arrange["styleClip"];
   getLiveSpacing?: (
     blockId: string,
     elPath: string
@@ -1484,6 +1486,7 @@ export function Inspector({
   getLiveColors,
   getLiveSpacing,
   itemLink,
+  styleClip,
   mediaIdeal,
   itemMedia,
   selected,
@@ -2154,6 +2157,30 @@ export function Inspector({
             ))}
           </div>
         )}
+        {styleClip ? (
+          <div className="sbe-styleclip">
+            <button
+              onClick={styleClip.onCopy}
+              title="Copiar estilo (Ctrl+Alt+C): cores, fonte, borda, cantos, sombra e efeitos, para colar em outro item"
+              type="button"
+            >
+              <Icon name="paintbrush" size={13} />
+              Copiar estilo
+            </button>
+            {styleClip.onPaste ? (
+              <button
+                className="on"
+                onClick={styleClip.onPaste}
+                title={`Colar estilo (Ctrl+Alt+V): aplica aqui o estilo copiado de ${styleClip.from ?? "outro item"}. Tamanho e posição não mudam.`}
+                type="button"
+              >
+                <Icon name="paintbrush" size={13} />
+                Colar estilo
+                <span>{styleClip.from}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         {onResetOrder && hasElementOrders(selected) ? (
           <div className="sbe-pinned">
