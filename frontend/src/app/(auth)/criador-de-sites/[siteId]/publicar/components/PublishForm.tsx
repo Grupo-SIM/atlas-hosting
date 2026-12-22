@@ -168,8 +168,7 @@ export default function PublishForm({
         ? Boolean(offer)
         : domain.length > 0 &&
           accountLabelOk &&
-          existing?.status !== "other_site") &&
-    atlasVmEnabled;
+          existing?.status !== "other_site") && atlasVmEnabled;
 
   const submit = (replaceDns = false) =>
     startTransition(async () => {
