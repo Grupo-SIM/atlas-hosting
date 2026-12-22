@@ -1050,6 +1050,8 @@ interface Props {
     item?: string;
     onChange: (next: PostSource | undefined) => void;
     pages?: number;
+    /** Categoria aberta, num bloco do Layout das categorias: a escolha vale só para ela. */
+    scope?: string;
     shown?: number;
     value?: PostSource;
   };
@@ -2275,6 +2277,7 @@ export function Inspector({
                 item={postSource.item}
                 onChange={postSource.onChange}
                 pages={postSource.pages}
+                scope={postSource.scope}
                 shown={postSource.shown}
                 site={site}
                 value={postSource.value}

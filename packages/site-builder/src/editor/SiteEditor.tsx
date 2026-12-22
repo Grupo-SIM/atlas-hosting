@@ -86,6 +86,7 @@ import { HOVER_CLASS } from "../renderer/force-hover.js";
 import type { SiteMetrics } from "../renderer/metrics.js";
 import { pageCount, pagingOf } from "../renderer/pager.js";
 import {
+  blockPostSource,
   NO_CATEGORY,
   PAGE_CATEGORY,
   withPostSource,
@@ -6106,6 +6107,8 @@ export function SiteEditor({
         onChange: (next: PostSource | undefined) => void;
         /** Páginas da paginação (posts da origem ÷ posts por página). */
         pages?: number;
+        /** Categoria aberta, num bloco do Layout das categorias: a escolha vale só para ela. */
+        scope?: string;
         /** Quantos posts diferentes o bloco mostra agora no canvas. */
         shown?: number;
         value?: PostSource;
@@ -6217,8 +6220,14 @@ export function SiteEditor({
         if (paths.has(norm(h))) found.add(norm(h));
       }
     }
-    if (!(block.posts || found.size)) return undefined;
-    const paging = pagingOf(block.posts);
+    // Bloco do Layout das categorias, numa categoria aberta: a escolha vale só para ela (`postsByCategory`).
+    const cat =
+      route.kind === "category" && rootOf(site, block.id) === "categoryLayout"
+        ? route.category
+        : undefined;
+    const value = blockPostSource(block, cat);
+    if (!(value || block.postsByCategory || found.size)) return undefined;
+    const paging = pagingOf(value);
     const pages = paging
       ? pageCount(
           visiblePosts(
@@ -6233,7 +6242,7 @@ export function SiteEditor({
                 mode: "edit",
                 site,
               } as RenderContext,
-              block.posts
+              value
             ).site,
             "edit"
           ).length,
@@ -6242,14 +6251,15 @@ export function SiteEditor({
       : undefined;
     return {
       onChange: next =>
-        edit(setBlockPosts(siteRef.current, block.id, next), {
+        edit(setBlockPosts(siteRef.current, block.id, next, cat?.slug), {
           id: block.id,
-          key: `posts-src:${block.id}`,
-          label: `De onde vêm os posts · ${labelOf(block.type)}`,
+          key: `posts-src:${block.id}${cat ? `:${cat.slug}` : ""}`,
+          label: `De onde vêm os posts · ${labelOf(block.type)}${cat ? ` · ${cat.name}` : ""}`,
         }),
       pages,
+      ...(cat ? { scope: cat.name } : {}),
       shown: found.size || undefined,
-      value: block.posts,
+      value,
     };
   };
 

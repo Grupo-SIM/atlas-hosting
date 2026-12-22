@@ -11,6 +11,7 @@ import {
 import { safeLink } from "../model/links.js";
 import { cleanPlace, type Place } from "../model/place.js";
 import { ELEMENT_PATH, isStyleEntry, STYLE_PATH } from "../model/style.js";
+import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
 import type { Route } from "../renderer/routes.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
 import { cleanGroups } from "./groups.js";
@@ -195,7 +196,13 @@ export function findBlock(site: Site, id: string): Block | undefined {
 export function setBlockPosts(
   site: Site,
   id: string,
-  posts: PostSource | undefined
+  posts: PostSource | undefined,
+  /**
+   * Endereço da categoria aberta, para um bloco do Layout das categorias: a escolha vale só nela (`postsByCategory`).
+   * Uma categoria fixa no bloco inteiro (o jeito antigo, que fazia todas as categorias mostrarem a mesma) vira "a
+   * categoria da página aberta": cada uma volta a mostrar os posts dela.
+   */
+  pageCategory?: string
 ): Site {
   const next = clone(site);
   const at = locate(next, id);
@@ -213,6 +220,17 @@ export function setBlockPosts(
     ...(paging && posts?.per ? { paging, per } : {}),
     ...(skip ? { skip } : {}),
   };
+  if (pageCategory) {
+    const own = { ...block.postsByCategory };
+    if (Object.keys(clean).length) own[pageCategory] = clean;
+    else delete own[pageCategory];
+    if (Object.keys(own).length) block.postsByCategory = own;
+    else delete block.postsByCategory;
+    const shared = block.posts?.category;
+    if (shared && shared !== PAGE_CATEGORY && shared !== NO_CATEGORY)
+      block.posts = { ...block.posts, category: PAGE_CATEGORY };
+    return next;
+  }
   if (Object.keys(clean).length) block.posts = clean;
   else delete block.posts;
   return next;
@@ -774,6 +792,9 @@ export function withNewIds(block: Block): Block {
     origin: block.origin,
     place: block.place ? { ...block.place } : undefined,
     posts: block.posts ? { ...block.posts } : undefined,
+    postsByCategory: block.postsByCategory
+      ? structuredClone(block.postsByCategory)
+      : undefined,
     props: structuredClone(block.props),
     style: block.style ? structuredClone(block.style) : undefined,
   };

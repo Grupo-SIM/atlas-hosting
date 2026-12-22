@@ -89,6 +89,8 @@ export interface QuickPosts {
   onChange: (next: PostSource | undefined) => void;
   /** Páginas da paginação, quando ligada. */
   pages?: number;
+  /** Categoria aberta, num bloco do Layout das categorias: a escolha vale só para ela. */
+  scope?: string;
   /** Quantos posts o bloco mostra agora no canvas. */
   shown?: number;
   site: Site;
@@ -190,6 +192,7 @@ function PostsMenu({ posts }: { posts: QuickPosts }) {
             item={posts.item}
             onChange={posts.onChange}
             pages={posts.pages}
+            scope={posts.scope}
             shown={posts.shown}
             site={posts.site}
             value={posts.value}

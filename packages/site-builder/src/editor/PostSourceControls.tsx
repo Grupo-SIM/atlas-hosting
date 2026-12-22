@@ -40,6 +40,7 @@ export function PostSourceControls({
   item,
   onChange,
   pages,
+  scope,
   shown,
   site,
   value,
@@ -49,6 +50,8 @@ export function PostSourceControls({
   onChange: (next: PostSource | undefined) => void;
   /** Páginas que a paginação deu no canvas (a barra `.sb-paging` do bloco). */
   pages?: number;
+  /** Categoria aberta, num bloco do Layout das categorias: a escolha vale só para ela (`Block.postsByCategory`). */
+  scope?: string;
   /** Quantos posts o bloco mostra agora no canvas (vira "Posts por página" ao ligar a paginação). */
   shown?: number;
   site: Site;
@@ -177,7 +180,9 @@ export function PostSourceControls({
                 "Quando faltam posts na categoria, a coluna completa com os mais recentes das outras.",
               ]
             : [
-                "Vale para este bloco: ele só mostra os posts da origem escolhida.",
+                scope
+                  ? `Vale só para a categoria “${scope}”: as outras categorias do layout continuam com a escolha delas (o resto do bloco, como textos e cores, continua igual em todas).`
+                  : "Vale para este bloco: ele só mostra os posts da origem escolhida.",
                 "Se o bloco também escolhe categoria no Conteúdo, as duas valem juntas.",
                 "“A categoria da página aberta” serve para elementos do Layout das categorias; “Todas, sem seguir…” faz um desses virar comum.",
                 "Paginação: “Carregar mais” acrescenta os próximos posts embaixo; “Páginas” mostra 1, 2, 3… e troca os posts no mesmo lugar. O número de páginas sai sozinho da quantidade de posts da origem.",

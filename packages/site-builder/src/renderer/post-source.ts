@@ -1,11 +1,23 @@
 import { visiblePosts } from "../blocks/helpers.js";
 import type { RenderContext } from "../blocks/types.js";
-import type { PostSource } from "../model/index.js";
+import type { Block, PostSource } from "../model/index.js";
 
 /** `Block.posts.category` especial: seguir a categoria da página aberta (layout das categorias). */
 export const PAGE_CATEGORY = "@pagina";
 /** `Block.posts.category` especial: não seguir categoria nenhuma — o bloco age como numa página comum (todos os posts). */
 export const NO_CATEGORY = "@todas";
+
+/**
+ * A origem dos posts do bloco na página aberta: no Layout das categorias, a escolhida para esta categoria
+ * (`postsByCategory`), senão a do bloco (`posts`), que vale para as categorias sem escolha própria.
+ */
+export function blockPostSource(
+  block: Pick<Block, "posts" | "postsByCategory">,
+  category: { slug: string } | undefined
+): PostSource | undefined {
+  const own = category ? block.postsByCategory?.[category.slug] : undefined;
+  return own ?? block.posts;
+}
 
 /**
  * O que um bloco com `posts` (de onde vêm os posts) enxerga:

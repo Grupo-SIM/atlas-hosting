@@ -3,7 +3,12 @@ import type { RenderContext } from "../blocks/types.js";
 import { setBlockPosts } from "../editor/tree.js";
 import type { Site } from "../model/index.js";
 import { repairSite } from "../model/repair.js";
-import { NO_CATEGORY, PAGE_CATEGORY, withPostSource } from "./post-source.js";
+import {
+  blockPostSource,
+  NO_CATEGORY,
+  PAGE_CATEGORY,
+  withPostSource,
+} from "./post-source.js";
 
 const post = (id: string, cat: string, day: number) => ({
   blocks: [],
@@ -118,5 +123,85 @@ describe("elemento do layout das categorias: seguir ou não a categoria da pági
   test("categoria escolhida vira a categoria da página para o bloco", () => {
     const out = withPostSource(ctx, { category: "esporte" });
     expect(out.current.category?.slug).toBe("esporte");
+  });
+});
+
+describe("Layout das categorias: a origem escolhida numa categoria vale só nela", () => {
+  const layout = {
+    ...site,
+    categoryLayout: [
+      {
+        id: "lay",
+        posts: { category: "politica" },
+        props: {},
+        type: "catSlider",
+      },
+    ],
+  } as unknown as Site;
+  const block = (s: Site) =>
+    s.categoryLayout[0] as Site["categoryLayout"][number];
+  const pol = { slug: "politica" };
+  const esp = { slug: "esporte" };
+
+  test("trocar em Esporte não muda Política (e a categoria fixa do bloco inteiro vira a da página)", () => {
+    const next = setBlockPosts(
+      layout,
+      "lay",
+      { category: "esporte" },
+      "esporte"
+    );
+    expect(blockPostSource(block(next), esp)).toEqual({ category: "esporte" });
+    // A antiga categoria fixa do layout (que fazia as 11 mostrarem a mesma) passa a seguir a categoria aberta.
+    expect(blockPostSource(block(next), pol)).toEqual({
+      category: PAGE_CATEGORY,
+    });
+    const again = setBlockPosts(
+      next,
+      "lay",
+      { category: "politica", skip: 2 },
+      "politica"
+    );
+    expect(blockPostSource(block(again), pol)).toEqual({
+      category: "politica",
+      skip: 2,
+    });
+    expect(blockPostSource(block(again), esp)).toEqual({ category: "esporte" });
+  });
+
+  test("voltar ao padrão numa categoria tira só a escolha dela", () => {
+    const next = setBlockPosts(
+      layout,
+      "lay",
+      { category: "esporte" },
+      "esporte"
+    );
+    const back = setBlockPosts(next, "lay", undefined, "esporte");
+    expect(block(back).postsByCategory).toBeUndefined();
+    expect(blockPostSource(block(back), esp)).toEqual({
+      category: PAGE_CATEGORY,
+    });
+  });
+
+  test("fora do layout (sem categoria) continua valendo para o bloco inteiro", () => {
+    const next = setBlockPosts(layout, "lay", { category: "esporte" });
+    expect(block(next).postsByCategory).toBeUndefined();
+    expect(block(next).posts).toEqual({ category: "esporte" });
+  });
+
+  test("repair mantém a escolha por categoria e limpa o que não presta", () => {
+    const raw = structuredClone(layout) as unknown as Record<string, unknown>;
+    (raw.categoryLayout as Record<string, unknown>[])[0] = {
+      ...(raw.categoryLayout as Record<string, unknown>[])[0],
+      postsByCategory: {
+        esporte: { category: "esporte", skip: 3 },
+        lixo: 5,
+        saude: { paging: "more", per: 8 },
+      },
+    };
+    const fixed = repairSite(raw);
+    expect(block(fixed.content as Site).postsByCategory).toEqual({
+      esporte: { category: "esporte", skip: 3 },
+      saude: { paging: "more", per: 8 },
+    });
   });
 });

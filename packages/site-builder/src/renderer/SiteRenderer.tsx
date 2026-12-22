@@ -70,7 +70,7 @@ import {
   patrimonialVars,
 } from "./patrimonial.js";
 import { isPortal, portalCss, portalVars } from "./portal.js";
-import { withPostSource } from "./post-source.js";
+import { blockPostSource, withPostSource } from "./post-source.js";
 import { isPousada, pousadaCss, pousadaVars } from "./pousada.js";
 import { isPresets, presetsCss, presetsVars } from "./presets.js";
 import { canvasCss } from "./preview-css.js";
@@ -583,16 +583,18 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         </div>
       ) : null;
     }
-    // De onde vêm os posts (`block.posts`): o bloco (e o que estiver dentro dele) só enxerga esses posts.
-    // O id do bloco vai junto: os espaços de anúncio dele são identificados por ele (`adSpotId`).
-    const bctx = { ...withPostSource(ctx, block.posts), blockId: block.id };
+    // De onde vêm os posts (`block.posts`, ou o da categoria aberta no Layout das categorias): o bloco (e o que estiver
+    // dentro dele) só enxerga esses posts. O id do bloco vai junto: os espaços de anúncio dele são identificados por
+    // ele (`adSpotId`).
+    const src = blockPostSource(block, ctx.current.category);
+    const bctx = { ...withPostSource(ctx, src), blockId: block.id };
     // Itens soltos (com `place`) ficam por cima do bloco, onde foram soltos; os outros filhos vão para o bloco.
     const kids = block.children ?? [];
     const free = kids.filter(c => c.place && !c.hidden);
     const childrenIn = (c: RenderContext) =>
       kids.filter(k => !k.place).map(child => renderBlocks([child], c));
     // Paginação dos posts ("De onde vêm os posts" → Paginação): quantas páginas os posts da origem dão.
-    const paging = pagingOf(block.posts);
+    const paging = pagingOf(src);
     const pages = paging
       ? pageCount(visiblePosts(bctx.site, ctx.mode).length, paging.per)
       : 0;
@@ -809,7 +811,7 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
     // No site, as outras páginas vão logo depois do bloco, escondidas: cada uma com os posts seguintes da origem.
     if (!(paging && pages > 1 && ctx.mode === "view" && !ctx.thumbnail))
       return draw(bctx);
-    const skip = Math.max(0, Math.floor(block.posts?.skip ?? 0));
+    const skip = Math.max(0, Math.floor(src?.skip ?? 0));
     return (
       <Fragment key={block.id}>
         {draw(bctx)}
@@ -818,7 +820,7 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
           return draw(
             {
               ...withPostSource(ctx, {
-                ...block.posts,
+                ...src,
                 skip: skip + (page - 1) * paging.per,
               }),
               blockId: block.id,

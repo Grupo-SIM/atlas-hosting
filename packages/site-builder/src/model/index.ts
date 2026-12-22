@@ -27,6 +27,13 @@ const deviceStylesSchema = z.object({
 });
 
 /** Nó da árvore de blocos de uma página. `props` é validado pelo schema do tipo. */
+const postSourceSchema = z.object({
+  category: z.string().max(200).optional(),
+  paging: z.enum(["more", "pages"]).optional(),
+  per: z.number().int().min(1).max(60).optional(),
+  skip: z.number().int().min(0).max(500).optional(),
+});
+
 export const blockSchema: z.ZodType<Block> = z.lazy(() =>
   z.object({
     anchor: z.string().regex(BLOCK_ANCHOR).optional(),
@@ -58,13 +65,15 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
       .regex(/^[a-z0-9-]{1,40}$/)
       .optional(),
     place: placeSchema.optional(),
-    posts: z
-      .object({
-        category: z.string().max(200).optional(),
-        paging: z.enum(["more", "pages"]).optional(),
-        per: z.number().int().min(1).max(60).optional(),
-        skip: z.number().int().min(0).max(500).optional(),
-      })
+    posts: postSourceSchema.optional(),
+    postsByCategory: z
+      .record(postSourceSchema)
+      .refine(
+        o =>
+          Object.keys(o).length <= 200 &&
+          Object.keys(o).every(k => k.length <= 200),
+        "Categoria inválida"
+      )
       .optional(),
     props: z.record(z.unknown()),
     reserve: z
@@ -120,6 +129,11 @@ export interface Block {
    * pulando os N mais recentes. Vale para qualquer bloco que liste posts (o renderer entrega a ele só esses posts).
    */
   posts?: PostSource;
+  /**
+   * "De onde vêm os posts" de um bloco do Layout das categorias, por categoria (endereço → origem): a escolha feita
+   * na página de uma categoria vale só nela; as outras seguem `posts`. Ver `blockPostSource`.
+   */
+  postsByCategory?: Record<string, PostSource>;
   /**
    * Link próprio de um item de dentro do bloco (texto, ícone, imagem que não tem campo de link): caminho `nth-child`
    * (como `elStyles`) → endereço. No site publicado o `links-runtime` torna o item clicável. Ver `safeLink`.

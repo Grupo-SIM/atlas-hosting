@@ -1,6 +1,6 @@
 import { cleanGroups } from "../editor/groups.js";
 import { cleanFx } from "./fx.js";
-import { BLOCK_ANCHOR } from "./index.js";
+import { BLOCK_ANCHOR, type PostSource } from "./index.js";
 import { cleanLinks } from "./links.js";
 import { cleanPlace } from "./place.js";
 import { ELEMENT_PATH, isStyleEntry, STYLE_PATH } from "./style.js";
@@ -212,6 +212,32 @@ function repairBlocks(raw: unknown, note: (what: string) => void): Obj[] {
           clean.skip = Math.min(500, Math.floor(skip));
         if (Object.keys(clean).length) block.posts = clean;
         else delete block.posts;
+      }
+      if (block.postsByCategory !== undefined) {
+        // Por categoria (Layout das categorias): o endereço da categoria → a origem dela, com o mesmo cuidado.
+        const own: Record<string, PostSource> = {};
+        const src = isObj(block.postsByCategory) ? block.postsByCategory : {};
+        for (const [slug, raw] of Object.entries(src).slice(0, 200)) {
+          if (!(slug && slug.length <= 200 && isObj(raw))) continue;
+          const clean: PostSource = {};
+          if (typeof raw.category === "string" && raw.category.length <= 200)
+            clean.category = raw.category;
+          const skip = Number(raw.skip);
+          if (Number.isFinite(skip) && skip > 0)
+            clean.skip = Math.min(500, Math.floor(skip));
+          const per = Number(raw.per);
+          if (
+            (raw.paging === "more" || raw.paging === "pages") &&
+            Number.isFinite(per) &&
+            per >= 1
+          ) {
+            clean.paging = raw.paging;
+            clean.per = Math.min(60, Math.floor(per));
+          }
+          if (Object.keys(clean).length) own[slug] = clean;
+        }
+        if (Object.keys(own).length) block.postsByCategory = own;
+        else delete block.postsByCategory;
       }
 
       const style = cleanStyleMap(block.style, note);
