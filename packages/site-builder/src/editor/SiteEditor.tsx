@@ -842,6 +842,10 @@ function pickElement(
   // moldura inteira. Se valessem para o vídeo de dentro, sobraria uma "caixa" atrás dele (a moldura corta o que sai).
   const frame = target.closest<HTMLElement>(".sb-post-media");
   if (frame && block.contains(frame)) return frame;
+  // O espaço de anúncio (o rótulo "Publicidade" e a caixa com a mídia) também é um item só. A caixa corta o que sai
+  // dela: pegando o aviso ou a mídia de dentro, o arrasto movia só eles, cortados, e a caixa ficava no lugar.
+  const ad = target.closest<HTMLElement>(".sb-ad");
+  if (ad && ad !== block && block.contains(ad)) return ad;
   // Imagem dentro de link continua sendo a imagem (para poder redimensionar).
   if (target instanceof HTMLImageElement) return target;
   // Vídeo (iframe ou <video>) e as caixas que só o embrulham (a moldura, a coluna) são um item só: o clique, o passar
