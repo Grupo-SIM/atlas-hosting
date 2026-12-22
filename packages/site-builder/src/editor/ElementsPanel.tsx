@@ -25,6 +25,7 @@ import {
   MINE_LABEL,
   STANDARD_LABEL,
 } from "./element-groups.js";
+import { Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { LinktreeGallery } from "./LinktreeGallery.js";
 import { SaveElementModal } from "./SaveElementModal.js";
@@ -916,11 +917,18 @@ export function ElementsPanel({
             ) : loose.length > 0 ? (
               <div className="sbl-grid">{loose.map(el => mineCard(el))}</div>
             ) : ownShown.length === 0 ? (
-              <p className="sbl-empty">
-                {q
-                  ? "Nenhum elemento seu com esse nome."
-                  : "Selecione algo no site (um bloco ou itens) e use o botão “Salvar em Meus elementos” no painel da direita. Ao salvar, escolha a categoria (ou crie uma)."}
-              </p>
+              q ? (
+                <p className="sbl-empty">Nenhum elemento seu com esse nome.</p>
+              ) : (
+                <Tip
+                  items={[
+                    "Selecione algo no site: um bloco ou itens.",
+                    "No painel da direita, clique em “Salvar em Meus elementos”.",
+                    "Ao salvar, escolha a categoria (ou crie uma).",
+                  ]}
+                  label="Como salvar um elemento"
+                />
+              )
             ) : null}
           </section>
         ) : null}
