@@ -31,8 +31,9 @@ const lead = async (site: Site) => {
     createElement(SiteRenderer, { path: "/", site, skipFxRuntime: true })
   );
   const html = await new Response(prelude).text();
-  const start = html.indexOf("sb-news-lead");
-  return html.slice(start, html.indexOf("sb-news-photos", start));
+  // O atributo do cartão: o nome da classe sozinho também aparece antes, no CSS do site.
+  const start = html.indexOf('class="sb-news-lead');
+  return html.slice(start, html.indexOf('class="sb-news-photos', start));
 };
 
 describe("destaque da Manchete", () => {
@@ -57,21 +58,73 @@ describe("destaque da Manchete", () => {
       createElement(SiteRenderer, { path: "/", site, skipFxRuntime: true })
     );
     const html = await new Response(prelude).text();
-    const front = html.slice(html.indexOf("sb-news-front"), html.indexOf("sb-news-feedwrap"));
+    const front = html.slice(
+      html.indexOf("sb-news-front"),
+      html.indexOf("sb-news-feedwrap")
+    );
     expect(front).not.toContain("Post novo");
     const feed = html.slice(html.indexOf("sb-news-feed"));
-    const firstRow = feed.slice(feed.indexOf("sb-news-row"), feed.indexOf("</article>"));
+    const firstRow = feed.slice(
+      feed.indexOf("sb-news-row"),
+      feed.indexOf("</article>")
+    );
     expect(firstRow).toContain("Post novo");
   });
 
-  test("embaixo do destaque: o resumo do próprio post e links só da mesma categoria", async () => {
+  test("destaque só com o título (sem a descrição) e links só da mesma categoria", async () => {
     const site = portal(null);
     const out = await lead(site);
-    expect(out).toContain("Resumo do post novo.");
+    expect(out).toContain("Post novo");
+    expect(out).not.toContain("Resumo do post novo.");
     const cat = site.categories[0]?.id;
-    const links = [...out.matchAll(/<li><a href="\/([^/"]+)\/">/g)].map(m => m[1]);
+    const links = [...out.matchAll(/<li><a href="\/([^/"]+)\/">/g)].map(
+      m => m[1]
+    );
     for (const slug of links)
-      expect(site.posts.find(p => p.slug === slug)?.categoryId).toBe(cat ?? null);
+      expect(site.posts.find(p => p.slug === slug)?.categoryId).toBe(
+        cat ?? null
+      );
+  });
+
+  test("categoria, título e o 3º lugar ficam na mesma posição com ou sem capa (ajustes gravados por posição)", async () => {
+    const kids = (out: string) => {
+      const order = [
+        out.indexOf('class="sb-news-kicker"'),
+        out.indexOf('class="sb-news-lead-title"'),
+        out.indexOf('class="sb-news-lead-excerpt"'),
+      ];
+      expect(order.every(n => n > 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      return order;
+    };
+    const plain = await lead(portal(null));
+    kids(plain);
+    expect(plain).not.toContain("<img");
+    const withCover = await lead(portal("https://exemplo.com/capa-nova.jpg"));
+    const [, , slot] = kids(withCover);
+    // A capa vem depois do texto e dos links (fundo do cartão), então não empurra as posições.
+    expect(withCover.indexOf("<img")).toBeGreaterThan(slot ?? 0);
+    expect(withCover.indexOf("<img")).toBeGreaterThan(
+      withCover.lastIndexOf("</li>")
+    );
+    expect(withCover).toMatch(/class="sb-news-lead-excerpt" hidden=""><\/p>/);
+  });
+
+  test("Vitrine 1+2: nenhum cartão mostra a descrição do post", async () => {
+    const site = portal("https://exemplo.com/capa-nova.jpg");
+    const { prelude } = await prerender(
+      createElement(SiteRenderer, {
+        path: "/esporte",
+        site,
+        skipFxRuntime: true,
+      })
+    );
+    const html = await new Response(prelude).text();
+    const start = html.indexOf("sb-mosaic");
+    expect(start).toBeGreaterThan(0);
+    const mosaic = html.slice(start, html.indexOf("</section>", start));
+    expect(mosaic).toContain("<strong>");
+    expect(mosaic).not.toContain("<small>");
   });
 
   test("nenhum post some da home: os que a Manchete não mostrou abrem a lista", async () => {
@@ -96,7 +149,9 @@ describe("destaque da Manchete", () => {
     if (!novo) throw new Error("sem post");
     novo.layout = "small";
     // O destaque passa a ser outro post da mesma categoria do novo.
-    const leadPost = site.posts.find(p => p.id !== "novo" && p.status === "published");
+    const leadPost = site.posts.find(
+      p => p.id !== "novo" && p.status === "published"
+    );
     if (leadPost) {
       leadPost.publishedAt = "2098-01-01";
       leadPost.categoryId = novo.categoryId;
@@ -108,8 +163,10 @@ describe("destaque da Manchete", () => {
     );
     const html = await new Response(prelude).text();
     const feed = html.slice(html.indexOf("sb-news-feed"));
-    const firstRow = feed.slice(feed.indexOf("sb-news-row"), feed.indexOf("</article>"));
+    const firstRow = feed.slice(
+      feed.indexOf("sb-news-row"),
+      feed.indexOf("</article>")
+    );
     expect(firstRow).toContain("Post novo");
   });
 });
-

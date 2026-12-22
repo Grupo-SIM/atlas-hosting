@@ -246,8 +246,8 @@ export const siteCss = `
 .sb-metric-link{font-weight:600;line-height:1.3;color:inherit;text-decoration:none}
 .sb-metric-link:hover{text-decoration:underline}
 .sb-metric-note{margin:12px 0 0;font-size:12px;opacity:.65}
-.sb-news-lead-excerpt{margin:10px 0 0;font-size:1.02em;line-height:1.45;opacity:.85;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.sb-news-lead-img .sb-news-lead-excerpt{color:#fff;opacity:.92}
+/* lugar vazio da antiga descrição no destaque da Manchete (só o título aparece; ver o bloco newsFront) */
+.sb-news-lead-excerpt{display:none!important}
 .sb-post-adside{float:right;width:300px;max-width:100%;margin:4px 0 16px 24px;position:relative;z-index:1}
 .sb-post-adside .sb-ad{padding-block:0}
 .sb-post-adinline{clear:both;margin:28px 0}

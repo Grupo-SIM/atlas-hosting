@@ -1513,13 +1513,12 @@ const mosaic = defineBlock(z.object({ categorySlug: str() }), {
     const offset = ads ? columnOffset(ctx) : 0;
     return (
       <section className="sb-container sb-mosaic">
-        {list.map((post, i) => (
+        {list.map(post => (
           <a href={href(ctx, postPath(post))} key={post.id}>
             <Img alt="" src={post.coverImage} />
             <span>
               <em>{categoryOf(ctx.site, post)?.name ?? ""}</em>
               <strong>{post.title}</strong>
-              {i === 0 ? <small>{post.excerpt}</small> : null}
             </span>
           </a>
         ))}

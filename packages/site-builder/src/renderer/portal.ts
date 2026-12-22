@@ -340,7 +340,6 @@ ${S} .sb-mosaic>a>span{position:absolute;left:20px;right:20px;bottom:18px;z-inde
 ${S} .sb-mosaic em{font:700 12px/1 var(--sb-font-accent);font-style:normal;text-transform:uppercase;letter-spacing:.04em}
 ${S} .sb-mosaic strong{font-size:clamp(1.1rem,1.9vw,1.55rem);font-weight:700;line-height:1.2}
 ${S} .sb-mosaic a:first-child strong{font-size:clamp(1.4rem,2.8vw,2.3rem);line-height:1.15}
-${S} .sb-mosaic small{font-size:14px;line-height:1.4;opacity:.92}
 /* espaço livre na célula vazia da vitrine (categoria com menos de 3 matérias): o quadrado do tamanho da célula */
 ${S} .sb-mosaic>.sb-mosaic-ad{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;container-type:size}
 ${S} .sb-mosaic-ad>.sb-ad{width:min(100cqw,calc((100cqh - 18px) * 1.2));padding-block:0}

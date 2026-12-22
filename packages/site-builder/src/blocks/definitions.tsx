@@ -2125,16 +2125,16 @@ const newsFront = defineBlock(
               leadCover ? "sb-news-lead sb-news-lead-img" : "sb-news-lead"
             }
           >
-            {/* A capa é do próprio post: clicar nela no editor muda a capa daquele post. */}
-            {leadCover ? <Img alt="" src={leadCover} /> : null}
+            {/*
+              Os ajustes do editor (esconder, mover, cor) ficam gravados pela posição no cartão: categoria, título e o
+              3º lugar têm a mesma posição em todo post, com ou sem capa. O 3º era a descrição do post, que o destaque
+              não mostra mais (só o título); fica vazio para os ajustes gravados nele não caírem no título ou nos links.
+            */}
             <span className="sb-news-kicker">{kicker(lead)}</span>
             <a className="sb-news-lead-title" href={href(ctx, postPath(lead))}>
               {lead.title}
             </a>
-            {/* A descrição do próprio post (não links de outros posts). */}
-            {lead.excerpt.trim() ? (
-              <p className="sb-news-lead-excerpt">{lead.excerpt}</p>
-            ) : null}
+            <p aria-hidden="true" className="sb-news-lead-excerpt" hidden />
             {related.length ? (
               <ul>
                 {related.map(post => (
@@ -2144,6 +2144,8 @@ const newsFront = defineBlock(
                 ))}
               </ul>
             ) : null}
+            {/* A capa é do próprio post (fundo do cartão): clicar nela no editor muda a capa daquele post. */}
+            {leadCover ? <Img alt="" src={leadCover} /> : null}
           </div>
           <div className="sb-news-photos">
             {photos.map(post => (
