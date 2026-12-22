@@ -72,12 +72,12 @@ export default function PublishSetupModal({
   domains,
   onOpenChange,
   open,
-  servers,
   siteId,
 }: Props) {
   const router = useRouter();
   const atlasVmEnabled = atlasVmMonthlyBrl !== null;
-  const canHost = atlasVmEnabled || servers.length > 0;
+  // O site fica só na hospedagem do Atlas: a opção de publicar na própria VPS saiu da tela.
+  const canHost = atlasVmEnabled;
 
   const modes: { id: Mode; label: string }[] = [
     ...(baseDomain ? [{ id: "sub" as const, label: "Endereço grátis" }] : []),
@@ -91,11 +91,7 @@ export default function PublishSetupModal({
   const [label, setLabel] = useState(defaultLabel);
   const [ownDomain, setOwnDomain] = useState(domains[0] ?? "");
   const [offer, setOffer] = useState<DomainOffer | null>(null);
-  const [target, setTarget] = useState<"atlas_vm" | "user_vps">(
-    servers.length > 0 ? "user_vps" : "atlas_vm"
-  );
-  const [vpsNodeId, setVpsNodeId] = useState(servers[0]?.id ?? "");
-  const [password, setPassword] = useState("");
+  const target = "atlas_vm" as const;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [publishedDomain, setPublishedDomain] = useState<string | null>(null);
@@ -125,7 +121,7 @@ export default function PublishSetupModal({
       : mode === "buy"
         ? Boolean(offer)
         : ownDomain.length > 0) &&
-    (target === "atlas_vm" ? atlasVmEnabled : vpsNodeId.length > 0);
+    atlasVmEnabled;
 
   // Volta do checkout: acompanha a entrega até o site subir.
   useEffect(() => {
@@ -157,10 +153,8 @@ export default function PublishSetupModal({
       domain: mode === "buy" ? offer?.domain : ownDomain,
       kind: mode === "sub" ? "subdomain" : mode === "buy" ? "buy" : "domain",
       label,
-      password: target === "user_vps" ? password : undefined,
       siteId,
       target,
-      vpsNodeId,
     });
     setPending(false);
     if (!result.ok) {
@@ -329,71 +323,17 @@ export default function PublishSetupModal({
 
                 <div className="flex flex-col gap-2">
                   <span className="font-medium text-[13px]">Servidor</span>
-                  <select
-                    className={field}
-                    onChange={e =>
-                      setTarget(e.target.value as "atlas_vm" | "user_vps")
-                    }
-                    value={target}
-                  >
-                    {servers.length > 0 ? (
-                      <option value="user_vps">
-                        Minha VPS do Atlas (sem custo extra)
-                      </option>
-                    ) : null}
-                    {atlasVmEnabled ? (
-                      <option value="atlas_vm">
-                        Hospedagem do Atlas —{" "}
-                        {complimentaryAtlasHosting
-                          ? "gratuita"
-                          : `${brl(atlasVmMonthlyBrl)}/mês`}
-                      </option>
-                    ) : null}
-                  </select>
-
-                  {target === "user_vps" ? (
-                    <>
-                      <select
-                        className={field}
-                        onChange={e => setVpsNodeId(e.target.value)}
-                        value={vpsNodeId}
-                      >
-                        {servers.map(s => (
-                          <option key={s.id} value={s.id}>
-                            {s.name} ({s.ip})
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        autoComplete="off"
-                        className={field}
-                        onChange={e => setPassword(e.target.value)}
-                        placeholder="Senha root (opcional em VPS criada pelo Atlas)"
-                        type="password"
-                        value={password}
-                      />
-                      <p className="text-[color:var(--sbx-mute)] text-xs">
-                        Usada só para enviar os arquivos agora. Não é gravada.
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-[color:var(--sbx-mute)] text-xs">
-                      {complimentaryAtlasHosting
-                        ? "Nós cuidamos do servidor, do HTTPS e das atualizações sem cobrança para sua conta."
-                        : "Nós cuidamos do servidor, do HTTPS e das atualizações. Cobrança mensal, cancela quando quiser."}
-                    </p>
-                  )}
-
-                  {servers.length === 0 ? (
-                    <p className="text-[color:var(--sbx-mute)] text-xs">
-                      Você não tem VPS contratada no Atlas. Pode publicar na
-                      hospedagem do Atlas acima ou{" "}
-                      <a className="underline" href="/vps">
-                        contratar uma VPS
-                      </a>
-                      .
-                    </p>
-                  ) : null}
+                  <div className={`${field} flex items-center`}>
+                    Hospedagem do Atlas —{" "}
+                    {complimentaryAtlasHosting
+                      ? "gratuita"
+                      : `${brl(atlasVmMonthlyBrl)}/mês`}
+                  </div>
+                  <p className="text-[color:var(--sbx-mute)] text-xs">
+                    {complimentaryAtlasHosting
+                      ? "Nós cuidamos do servidor, do HTTPS e das atualizações sem cobrança para sua conta."
+                      : "Nós cuidamos do servidor, do HTTPS e das atualizações. Cobrança mensal, cancela quando quiser."}
+                  </p>
                 </div>
 
                 {total > 0 ? (
@@ -463,12 +403,7 @@ export default function PublishSetupModal({
               </div>
             ) : (
               <p className="text-[color:var(--sbx-mute)] text-sm">
-                Para publicar você precisa de uma VPS contratada no Atlas ou da
-                hospedagem do Atlas, que ainda não está disponível.{" "}
-                <a className="underline" href="/vps">
-                  Ver planos de VPS
-                </a>
-                .
+                A hospedagem do Atlas não está disponível agora.
               </p>
             )}
           </>

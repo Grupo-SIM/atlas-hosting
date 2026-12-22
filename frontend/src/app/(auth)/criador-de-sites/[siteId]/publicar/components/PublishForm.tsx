@@ -73,7 +73,6 @@ export default function PublishForm({
   domains,
   hosting,
   publication,
-  servers,
   siteId,
 }: Props) {
   const atlasVmEnabled = atlasVmMonthlyBrl !== null;
@@ -95,11 +94,8 @@ export default function PublishForm({
     points: string;
   } | null>(null);
   const [offer, setOffer] = useState<DomainOffer | null>(null);
-  const [target, setTarget] = useState<"atlas_vm" | "user_vps">(
-    servers.length > 0 ? "user_vps" : "atlas_vm"
-  );
-  const [vpsNodeId, setVpsNodeId] = useState(servers[0]?.id ?? "");
-  const [password, setPassword] = useState("");
+  // Publicar novo só na hospedagem do Atlas: a opção da própria VPS saiu da tela (tirar do ar continua valendo).
+  const target = "atlas_vm" as const;
   const [pending, startTransition] = useTransition();
   const passwordId = useId();
   const [confirmingDown, setConfirmingDown] = useState(false);
@@ -173,7 +169,7 @@ export default function PublishForm({
         : domain.length > 0 &&
           accountLabelOk &&
           existing?.status !== "other_site") &&
-    (target === "atlas_vm" ? atlasVmEnabled : vpsNodeId.length > 0);
+    atlasVmEnabled;
 
   const submit = (replaceDns = false) =>
     startTransition(async () => {
@@ -181,18 +177,15 @@ export default function PublishForm({
         domain: kind === "buy" ? offer?.domain : accountHost,
         kind,
         label,
-        password: target === "user_vps" ? password : undefined,
         replaceDns,
         siteId,
         target,
-        vpsNodeId,
       });
       if (!result.ok) {
         if ("dnsConflict" in result) setDnsConflict(result.dnsConflict);
         else toast.error(result.error);
         return;
       }
-      setPassword("");
       if (result.published) {
         toast.success(`Site publicado em ${result.domain}`);
         window.location.reload();
@@ -444,65 +437,23 @@ export default function PublishForm({
 
           <div className="space-y-2">
             <Label>Servidor</Label>
-            <select
-              className={selectClass}
-              onChange={e =>
-                setTarget(e.target.value as "atlas_vm" | "user_vps")
-              }
-              value={target}
-            >
-              {servers.length > 0 ? (
-                <option value="user_vps">Minha VPS do Atlas</option>
-              ) : null}
-              {atlasVmEnabled ? (
-                <option value="atlas_vm">
+            {atlasVmEnabled ? (
+              <>
+                <div className={`${selectClass} flex items-center`}>
                   Hospedagem do Atlas —{" "}
                   {complimentaryAtlasHosting
                     ? "gratuita"
                     : `${brl(atlasVmMonthlyBrl)}/mês`}
-                </option>
-              ) : null}
-            </select>
-
-            {target === "user_vps" ? (
-              servers.length > 0 ? (
-                <>
-                  <select
-                    className={selectClass}
-                    onChange={e => setVpsNodeId(e.target.value)}
-                    value={vpsNodeId}
-                  >
-                    {servers.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.ip})
-                      </option>
-                    ))}
-                  </select>
-                  <Label htmlFor={passwordId}>Senha do servidor (root)</Label>
-                  <Input
-                    autoComplete="off"
-                    id={passwordId}
-                    onChange={e => setPassword(e.target.value)}
-                    type="password"
-                    value={password}
-                  />
-                  <p className="text-muted-foreground text-xs">
-                    Usada só durante a publicação para enviar os arquivos. Não é
-                    gravada. Se a VPS foi criada pelo Atlas, pode deixar em
-                    branco. A VPS precisa ter o caddy-docker-proxy com /srv/www
-                    e /opt/caddy/atlas.conf.
-                  </p>
-                </>
-              ) : (
-                <p className="text-muted-foreground text-sm">
-                  Você não tem VPS contratada no Atlas com assinatura em dia.
+                </div>
+                <p className="text-muted-foreground text-xs">
+                  {complimentaryAtlasHosting
+                    ? "Nós cuidamos do servidor e do HTTPS sem cobrança para sua conta."
+                    : "Nós cuidamos do servidor e do HTTPS. Cobrança mensal por site, cancela quando quiser."}
                 </p>
-              )
+              </>
             ) : (
-              <p className="text-muted-foreground text-xs">
-                {complimentaryAtlasHosting
-                  ? "Nós cuidamos do servidor e do HTTPS sem cobrança para sua conta."
-                  : "Nós cuidamos do servidor e do HTTPS. Cobrança mensal por site, cancela quando quiser."}
+              <p className="text-muted-foreground text-sm">
+                A hospedagem do Atlas não está disponível agora.
               </p>
             )}
           </div>
