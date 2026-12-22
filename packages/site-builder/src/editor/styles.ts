@@ -940,7 +940,7 @@ export const editorCss = `
 .sbe-follow.on{border-color:var(--violet);background:var(--violet);color:#fff}
 .sbe-follow:disabled,.sbe-person .sbe-ibtn:disabled{opacity:.45;cursor:not-allowed}
 .sbe-following-at{position:sticky;top:0;left:0;z-index:30;display:flex;justify-content:center;height:0;pointer-events:none}
-.sbe-following{display:flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 10px;border-radius:0 0 10px 10px;background:var(--c);color:#fff;font:600 12px/1 system-ui,-apple-system,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:auto;translate:0 -16px}
+.sbe-following{display:flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 10px;border-radius:0 0 10px 10px;background:var(--c);color:#fff;font:600 12px/1 system-ui,-apple-system,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:auto}
 .sbe-following span{display:flex;align-items:center;gap:6px}
 .sbe-following-x{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:6px;background:rgba(255,255,255,.2);color:#fff;cursor:pointer}
 .sbe-cursor{position:absolute;left:0;top:0;opacity:0;transition:opacity .2s;will-change:transform}
