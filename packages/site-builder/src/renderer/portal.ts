@@ -183,8 +183,10 @@ ${S} .sb-news-more:hover{background:color-mix(in srgb,var(--sb-accent) 82%,#000)
 ${S} .sb-shorts{width:min(818px,100% - 32px);margin-left:max(16px,calc((100% - 1190px)/2));margin-right:auto;padding-block:32px 36px;border-block:1px solid #d9dadc}
 ${S} .sb-shorts-ad{width:min(1190px,100% - 32px);margin-inline:auto;display:grid;grid-template-columns:minmax(0,1fr) 347px;gap:0 24px;align-items:start;padding-block:0;border-block:0}
 ${S} .sb-shorts-ad .sb-shorts-main{padding-block:32px 36px;border-block:1px solid #d9dadc;min-width:0}
-${S} .sb-shorts-ad>.sb-ad{padding-top:32px}
-@media (max-width:1000px){${S} .sb-shorts-ad{grid-template-columns:minmax(0,1fr)}${S} .sb-shorts-ad>.sb-ad{width:100%;padding-top:16px;max-width:347px;margin-inline:auto}${S} .sb-news-feedwrap>.sb-news-sidecol{width:100%;max-width:347px;margin-inline:auto}}
+/* o anúncio ao lado do carrossel com a altura dos cartões (150 × 16/9 = 266,67 px; 300 × 250 → 320 px de largura),
+   embaixo, rente à linha dos cartões: começa e termina com eles */
+${S} .sb-shorts-ad>.sb-ad{width:320px;justify-self:end;align-self:end;padding:0;margin-bottom:37px}
+@media (max-width:1000px){${S} .sb-shorts-ad{grid-template-columns:minmax(0,1fr)}${S} .sb-shorts-ad>.sb-ad{width:100%;justify-self:auto;align-self:auto;padding:16px 0 0;margin-bottom:0;max-width:347px;margin-inline:auto}${S} .sb-news-feedwrap>.sb-news-sidecol{width:100%;max-width:347px;margin-inline:auto}}
 ${S} .sb-news-sidecol[data-flow]{position:relative;z-index:2;height:0;overflow:visible}
 @media (max-width:1000px){${S} .sb-news-sidecol[data-flow]{height:auto}}
 ${S} .sb-news-sidecol[data-fit]{align-self:stretch}
