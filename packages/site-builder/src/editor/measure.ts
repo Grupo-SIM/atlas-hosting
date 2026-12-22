@@ -76,3 +76,40 @@ export function formatSize(size: Size): string {
     });
   return `${f(size.width)} × ${f(size.height)} px`;
 }
+
+export interface Box {
+  bottom: number;
+  left: number;
+  right: number;
+  top: number;
+}
+
+/**
+ * O que fica logo acima de `target` (a linha tracejada "N px" da seleção, como no Figma): entre `others` (caixas de
+ * tela do que se vê no bloco), o de baixo mais alto que termina acima do topo do item e cruza com ele na horizontal.
+ * Sem nenhum, a borda de cima da seção (`floor`). `x`: onde a linha passa — o meio do trecho em comum.
+ */
+export function gapAbove(
+  target: Box,
+  others: Box[],
+  floor: Box
+): { from: number; x: number } {
+  let best: Box | null = null;
+  for (const o of others) {
+    if (o.bottom > target.top + 0.5) continue;
+    if (Math.min(o.right, target.right) - Math.max(o.left, target.left) <= 0)
+      continue;
+    if (!best || o.bottom > best.bottom) best = o;
+  }
+  const over = best ?? floor;
+  const left = Math.max(over.left, target.left);
+  const right = Math.min(over.right, target.right);
+  return {
+    from: best ? best.bottom : floor.top,
+    x: right > left ? (left + right) / 2 : (target.left + target.right) / 2,
+  };
+}
+
+/** "144 px" (px do site, arredondado). */
+export const formatGap = (px: number) =>
+  `${Math.round(px).toLocaleString("pt-BR")} px`;

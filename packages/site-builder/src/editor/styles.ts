@@ -534,6 +534,8 @@ export const editorCss = `
 
 .sbe-selbox{display:none;position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border:2px solid var(--violet)}
 .sbe-selbox.multi{border-style:dashed}
+.sbe-selgap{display:none;position:fixed;z-index:51;pointer-events:none;width:0;border-left:1px dashed var(--violet)}
+.sbe-selgap span{position:absolute;top:50%;left:6px;translate:0 -50%;background:var(--violet);color:#fff;font-size:10px;font-weight:600;line-height:16px;padding:0 6px;border-radius:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .sbe-selsize{display:none;position:fixed;z-index:6;pointer-events:none;background:var(--violet);color:#fff;font-size:11px;font-weight:600;line-height:18px;padding:0 7px;border-radius:5px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .sbe-carnav{display:none;position:fixed;z-index:9;align-items:center;gap:2px;padding:3px;background:#fff;border:1px solid var(--field);border-radius:999px;box-shadow:0 6px 18px rgba(30,28,24,.18);font-size:12px;font-weight:600;color:var(--ink)}
 .sbe .sbe-carnav button{display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}

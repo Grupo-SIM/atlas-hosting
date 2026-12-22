@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { exactSize, formatSize, type SizeStyle } from "./measure.js";
+import {
+  exactSize,
+  formatGap,
+  formatSize,
+  gapAbove,
+  type SizeStyle,
+} from "./measure.js";
 
 const style = (over: Partial<SizeStyle> = {}): SizeStyle => ({
   borderBottomWidth: "0px",
@@ -72,5 +78,42 @@ describe("formatSize", () => {
       "316,4 × 147,8 px"
     );
     expect(formatSize({ height: 44.96, width: 120.04 })).toBe("120 × 45 px");
+  });
+});
+
+describe("gapAbove (linha tracejada até o item de cima)", () => {
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    bottom,
+    left,
+    right,
+    top,
+  });
+  const section = box(0, 0, 1000, 800);
+
+  test("pega o mais baixo dos que ficam acima e cruzam na horizontal", () => {
+    const target = box(100, 300, 500, 400);
+    const g = gapAbove(
+      target,
+      [
+        box(100, 50, 400, 120),
+        box(200, 150, 600, 220), // o mais perto
+        box(600, 250, 900, 290), // acima, mas fora da faixa horizontal
+        box(100, 310, 300, 330), // começa abaixo do topo
+      ],
+      section
+    );
+    expect(g).toEqual({ from: 220, x: 350 });
+  });
+
+  test("sem nada acima: a borda de cima da seção", () => {
+    expect(gapAbove(box(100, 300, 500, 400), [], section)).toEqual({
+      from: 0,
+      x: 300,
+    });
+  });
+
+  test("formatGap arredonda", () => {
+    expect(formatGap(143.6)).toBe("144 px");
+    expect(formatGap(1200)).toBe("1.200 px");
   });
 });

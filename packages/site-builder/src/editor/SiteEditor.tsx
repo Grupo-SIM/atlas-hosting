@@ -192,7 +192,7 @@ import { useLottieStill } from "./lottie-still.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
 import { PHONE_MAX_W } from "./Modal.js";
-import { exactSize, formatSize } from "./measure.js";
+import { exactSize, formatGap, formatSize, gapAbove } from "./measure.js";
 import {
   externalImageUrls,
   type MediaSyncResult,
@@ -1792,6 +1792,7 @@ export function SiteEditor({
   } | null>(null);
   const selBoxRef = useRef<HTMLDivElement | null>(null);
   const selSizeRef = useRef<HTMLDivElement | null>(null);
+  const selGapRef = useRef<HTMLDivElement | null>(null);
   const mediaBoxRef = useRef<HTMLDivElement | null>(null);
   const quickRef = useRef<HTMLDivElement | null>(null);
   // Onde foi o último clique no canvas: a lista "Neste ponto" mostra tudo o que está empilhado ali.
@@ -2843,6 +2844,7 @@ export function SiteEditor({
     // Vários itens: a caixa tracejada envolve todos (cada um ganha o próprio contorno fino em paintMembers).
     const many = block && multiPaths ? memberRect(block, multiPaths) : null;
     paintSelSize(target ?? block, many);
+    paintSelGap(many ? null : target, block);
     if (!box) return;
     if (!target) {
       box.style.display = "none";
@@ -2899,6 +2901,67 @@ export function SiteEditor({
     const mid = rect.left + rect.width / 2 - w / 2;
     tag.style.left = `${Math.min(Math.max(mid, view.left + 4), view.right - w - 4)}px`;
     tag.style.top = `${Math.max(top, view.top + 4)}px`;
+  };
+
+  /**
+   * Linha tracejada com a distância (px do site) do topo do item selecionado até o que se vê logo acima dele — outro
+   * item do bloco ou, sem nenhum, a borda de cima da seção. Como no Figma; acompanha o arrasto ao vivo.
+   */
+  const paintSelGap = (el: HTMLElement | null, block: HTMLElement | null) => {
+    const line = selGapRef.current;
+    if (!line) return;
+    if (!(el && block?.contains(el) && el.isConnected)) {
+      line.style.display = "none";
+      return;
+    }
+    const frame = el.closest<HTMLElement>(".sbe-frame");
+    const frameZoom =
+      (frame as (HTMLElement & { currentCSSZoom?: number }) | null)
+        ?.currentCSSZoom ?? zoomRef.current;
+    const t = el.getBoundingClientRect();
+    // Candidatos: o que termina acima do topo do item e cruza com ele na horizontal (fora ele, o que o contém e o de
+    // dentro dele). Do mais baixo para o mais alto, o primeiro que aparece na tela (texto, mídia, caixa pintada).
+    const near: { el: HTMLElement; r: DOMRect }[] = [];
+    for (const o of Array.from(block.querySelectorAll<HTMLElement>("*"))) {
+      if (o === el || o.contains(el) || el.contains(o)) continue;
+      if (["STYLE", "SCRIPT", "LINK", "BR", "SOURCE"].includes(o.tagName))
+        continue;
+      const r = o.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || r.bottom > t.top + 0.5) continue;
+      if (Math.min(r.right, t.right) - Math.max(r.left, t.left) <= 0) continue;
+      near.push({ el: o, r });
+    }
+    near.sort((a, b) => b.r.bottom - a.r.bottom);
+    const shows = (o: HTMLElement) => {
+      const cs = getComputedStyle(o);
+      if (cs.visibility === "hidden" || Number(cs.opacity) === 0) return false;
+      if (o.matches("img,svg,video,iframe,canvas,picture")) return true;
+      if (showsOwnBox(cs)) return true;
+      return Array.from(o.childNodes).some(
+        n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()
+      );
+    };
+    const hit = near.find(n => shows(n.el));
+    const gap = gapAbove(t, hit ? [hit.r] : [], block.getBoundingClientRect());
+    const h = t.top - gap.from;
+    if (h / frameZoom < 1) {
+      line.style.display = "none";
+      return;
+    }
+    // Item estreito (um botão): a linha vai para a direita dele, longe do nome do item no canto de cima.
+    const x =
+      t.width < 240
+        ? Math.max(
+            Math.min(t.right - 12, (hit?.r.right ?? t.right) - 4),
+            Math.max(t.left, hit?.r.left ?? t.left) + 4
+          )
+        : gap.x;
+    line.style.display = "block";
+    line.style.left = `${x}px`;
+    line.style.top = `${gap.from}px`;
+    line.style.height = `${h}px`;
+    const label = line.firstElementChild as HTMLElement | null;
+    if (label) label.textContent = formatGap(h / frameZoom);
   };
 
   /**
@@ -11874,6 +11937,9 @@ export function SiteEditor({
           </div>
           <div className="sbe-selbox" ref={selBoxRef} />
           <div aria-hidden="true" className="sbe-selsize" ref={selSizeRef} />
+          <div aria-hidden="true" className="sbe-selgap" ref={selGapRef}>
+            <span />
+          </div>
           <div className="sbe-members" ref={membersRef} />
           <div className="sbe-marquee" ref={marqueeRef} />
           <div className="sbe-slotprev" ref={slotPreviewRef} />
