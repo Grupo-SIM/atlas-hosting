@@ -754,6 +754,43 @@ function looseKids(el: HTMLElement): HTMLElement[] {
 }
 
 /** O primeiro elemento com texto próprio dentro de `el` (ou o próprio `el`, se não houver). */
+/**
+ * Caixa invisível que só embrulha itens (a "área" com título, texto e botão, ou a faixa larga em volta de um botão):
+ * sem fundo, borda nem sombra, sem texto próprio. Na tela ela não existe — mostrar a moldura dela dava a entender um
+ * grupo que ninguém criou.
+ */
+function clearGroup(el: HTMLElement, block: HTMLElement): boolean {
+  if (el === block || !block.contains(el) || ownText(el)) return false;
+  if (el.matches("a,button,.sb-free,[data-block-id]")) return false;
+  if (visualKids(el).length < 1) return false;
+  return !showsOwnBox(getComputedStyle(el));
+}
+
+/**
+ * O ponteiro está no espaço vazio de uma caixa invisível (`clearGroup`)? Então é fundo, como no Canva: o clique e o
+ * passar do mouse pegam o que está em volta e se vê (o cartão, ou a seção), não a caixa invisível. O que está dentro
+ * dela continua sendo pego sozinho; ela mesma ainda se seleciona pelas Camadas.
+ */
+function pastClearGroup(
+  picked: HTMLElement,
+  start: HTMLElement,
+  block: HTMLElement
+): HTMLElement {
+  if (pickElement(start, null, false) !== start) return picked;
+  if (!(picked === start || picked.contains(start))) return picked;
+  let cur = picked;
+  while (clearGroup(cur, block) && cur.parentElement)
+    cur = cur.parentElement as HTMLElement;
+  if (cur === picked) return picked;
+  if (cur === block) return block;
+  // O fundo pintado que cobre a seção inteira (o fundo do hero) é a própria seção.
+  const a = cur.getBoundingClientRect();
+  const b = block.getBoundingClientRect();
+  return a.width * a.height >= 0.8 * b.width * b.height
+    ? block
+    : outerBox(cur, block);
+}
+
 function firstTextElement(el: HTMLElement): HTMLElement {
   const walk = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode())
@@ -6247,12 +6284,9 @@ export function SiteEditor({
         return;
       }
     }
-    const el = block
-      ? pickElement(
-          frameAt(target, e.clientX, e.clientY) ?? target,
-          selectedItemEl()
-        )
-      : null;
+    const start = frameAt(target, e.clientX, e.clientY) ?? target;
+    const picked = block ? pickElement(start, selectedItemEl()) : null;
+    const el = block && picked ? pastClearGroup(picked, start, block) : picked;
     const path = block && el ? pathWithin(el, block) : "";
 
     // Shift + clique num item do mesmo bloco: soma (ou tira) da seleção, para mover, alinhar, agrupar, duplicar,
@@ -8473,7 +8507,17 @@ export function SiteEditor({
     box.style.borderRadius = radiusOf(el);
     const label = box.firstElementChild as HTMLElement | null;
     const type = el.closest<HTMLElement>("[data-block-id]")?.dataset.blockType;
-    if (label) label.textContent = `${type ?? ""} › ${itemName(el)}`;
+    // A própria seção (o fundo dela): o nome do bloco, não "área".
+    if (label)
+      label.textContent =
+        el.dataset.blockId && type
+          ? labelOf(type)
+          : `${type ?? ""} › ${itemName(el)}`;
+  };
+  const hoverPick = (start: HTMLElement) => {
+    const picked = pickElement(start, selectedItemEl());
+    const block = picked?.closest<HTMLElement>("[data-block-id]");
+    return picked && block ? pastClearGroup(picked, start, block) : picked;
   };
   const onCanvasOver = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement;
@@ -8483,7 +8527,7 @@ export function SiteEditor({
       inlineEdit.current ||
       inSelectedFrame(t, e.clientX, e.clientY)
         ? null
-        : pickElement(frameAt(t, e.clientX, e.clientY) ?? t, selectedItemEl());
+        : hoverPick(frameAt(t, e.clientX, e.clientY) ?? t);
     if (el === hoverRef.current) return;
     hoverRef.current = el;
     paintHover();
