@@ -262,6 +262,8 @@ interface TypeDraft {
   id: string | null;
   name: string;
   slotIds: string[];
+  /** Espaços que já vieram marcados ao abrir (o clicado no site, os do tipo): as páginas deles ficam no topo da lista. */
+  first?: string[];
 }
 
 const plural = (n: number, one: string, many = `${one}s`) =>
@@ -790,8 +792,15 @@ export function AdsModal({
     setTeReturn(ret);
     setTe(
       t
-        ? { format: t.format, id: t.id, name: t.name, slotIds: [...t.slots] }
+        ? {
+            first: [...t.slots],
+            format: t.format,
+            id: t.id,
+            name: t.name,
+            slotIds: [...t.slots],
+          }
         : {
+            first: slotIds,
             format,
             id: null,
             name: `Tipo ${nextTypeNumber(m)}`,
@@ -826,38 +835,42 @@ export function AdsModal({
     if (d.typeId === id)
       setDraft({ pages: [], pagesMode: "all", typeId: null });
   };
-  const saveType = () => {
-    if (!(te?.name.trim() && te.format && te.slotIds.length)) return;
-    const id = te.id ?? newId("t");
+  /** Grava o tipo (novo ou editado) e volta: no passo 4 do anúncio, o tipo já fica escolhido. */
+  const commitType = (td: TypeDraft, ret: "types" | "wizard") => {
+    if (!(td.name.trim() && td.format && td.slotIds.length)) return;
+    const id = td.id ?? newId("t");
     const prev = m.types.find(t => t.id === id);
     let types = m.types.map(t =>
       t.id === id
         ? t
-        : { ...t, slots: t.slots.filter(x => !te.slotIds.includes(x)) }
+        : { ...t, slots: t.slots.filter(x => !td.slotIds.includes(x)) }
     );
     const nt = {
-      format: te.format,
+      format: td.format,
       id,
-      name: te.name.trim(),
+      name: td.name.trim(),
       ...(prev?.seconds ? { seconds: prev.seconds } : {}),
-      slots: te.slotIds,
+      slots: td.slotIds,
     };
-    types = te.id ? types.map(t => (t.id === id ? nt : t)) : [...types, nt];
+    types = td.id ? types.map(t => (t.id === id ? nt : t)) : [...types, nt];
     save(
       { ...m, types },
-      `${te.id ? "Alterou" : "Criou"} · ${nt.name}`,
+      `${td.id ? "Alterou" : "Criou"} · ${nt.name}`,
       `ads-type:${id}`
     );
     setTe(null);
-    if (teReturn === "wizard") {
+    if (ret === "wizard") {
       setView("wizard");
       setDraft({
         pages: [],
         pagesMode: "all",
-        shapes: autoShapes(te.slotIds, te.format),
+        shapes: autoShapes(td.slotIds, td.format),
         typeId: id,
       });
     } else setView("types");
+  };
+  const saveType = () => {
+    if (te) commitType(te, teReturn);
   };
   /** Envia as imagens escolhidas e põe no fim do slide (até `MAX_AD_SLIDES`). */
   const upload = async (files: File[]) => {
@@ -2356,7 +2369,7 @@ export function AdsModal({
                                 items={[
                                   `Este espaço ainda não faz parte de nenhum tipo de ${f?.name.toLowerCase()}.`,
                                   "Os tipos abaixo têm outros espaços: escolhendo um deles, o anúncio aparece lá, não neste.",
-                                  "Criar tipo com ele: o tipo novo já vem com este espaço marcado, e dá para marcar outros.",
+                                  "Criar tipo com ele: cria um tipo novo com este espaço e já escolhe ele; para juntar outros espaços, “+ Criar novo tipo”.",
                                   "Só neste espaço: volte ao passo 3 e escolha “Em um espaço só”.",
                                 ]}
                                 label="Por que ele não está na lista?"
@@ -2364,11 +2377,18 @@ export function AdsModal({
                             </div>
                             <button
                               onClick={() => {
+                                // Cria na hora e já escolhe: o espaço clicado aparece como o tipo do anúncio.
                                 setPvPage(loose.place);
                                 setPvFocus(null);
-                                openTypeEdit(null, d.format, "wizard", [
-                                  loose.id,
-                                ]);
+                                commitType(
+                                  {
+                                    format: d.format,
+                                    id: null,
+                                    name: `Tipo ${nextTypeNumber(m)}`,
+                                    slotIds: [loose.id],
+                                  },
+                                  "wizard"
+                                );
                               }}
                               style={{ ...darkBtn, height: 38 }}
                               type="button"
@@ -3748,7 +3768,15 @@ export function AdsModal({
                     <div style={{ fontSize: 14, fontWeight: 500 }}>
                       Quais espaços fazem parte deste tipo?
                     </div>
-                    {places.map(p => {
+                    {[
+                      // As páginas dos espaços que vieram marcados (o clicado no site) primeiro: dá para ver na hora.
+                      ...places.filter(p =>
+                        te.first?.some(id => slot(id)?.place === p.place)
+                      ),
+                      ...places.filter(
+                        p => !te.first?.some(id => slot(id)?.place === p.place)
+                      ),
+                    ].map(p => {
                       // Os que aparecem e os que o tipo já tinha (para poder tirar e pôr de volta).
                       const had = type(te.id)?.slots ?? [];
                       const list = all.filter(
@@ -3798,7 +3826,20 @@ export function AdsModal({
                                 >
                                   <span style={box(on)}>{on ? "✓" : ""}</span>
                                   <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ fontSize: 14 }}>{z.name}</div>
+                                    <div style={{ fontSize: 14 }}>
+                                      {z.name}
+                                      {!te.id && te.first?.includes(z.id) ? (
+                                        <span
+                                          style={{
+                                            color: VIOLET,
+                                            fontSize: 12,
+                                            marginLeft: 8,
+                                          }}
+                                        >
+                                          espaço escolhido
+                                        </span>
+                                      ) : null}
+                                    </div>
                                     <div
                                       style={{
                                         color: "#8a867f",
