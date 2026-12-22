@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { prerender } from "react-dom/static";
 import { createBlock } from "../blocks/registry.js";
-import type { Block, MenuItem } from "../model/index.js";
+import type { Block, MenuItem, Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { getTemplate } from "../templates/index.js";
 import {
@@ -12,7 +12,7 @@ import {
   loosePlace,
   shiftPlace,
 } from "./duplicate.js";
-import { addFreeBlock } from "./tree.js";
+import { addFreeBlock, releaseReserve, reserveFreeSpace } from "./tree.js";
 
 // Bloco: 1 (seção: 1.1 cabeçalho [1.1.1 título, 1.1.2 texto], 1.2 grade [1.2.1, 1.2.2]), 2 (rodapé)
 const all = ["1", "1.1", "1.1.1", "1.1.2", "1.2", "1.2.1", "1.2.2", "2"];
@@ -185,5 +185,78 @@ describe("cópia solta no site", () => {
     expect(html).toContain(
       `[data-block-id="${res.id}"]>:nth-child(1){display:contents!important}`
     );
+  });
+});
+
+describe("cópia que entra embaixo do original", () => {
+  const withCopy = () => {
+    const site = structuredClone(getTemplate("portal-noticias")?.site);
+    if (!site) throw new Error("sem modelo");
+    const page = site.pages.find(p => p.slug === "");
+    const host = createBlock("heading");
+    host.children = [
+      { id: "outro", place: { w: 20, x: 5, y: 50 }, props: {}, type: "image" },
+    ];
+    page?.blocks.unshift(host);
+    const res = addFreeBlock(
+      site,
+      host.id,
+      cutoutBlock(host, "1.1", ["1", "1.1"]),
+      { w: 40, x: 10, y: 60 }
+    );
+    if (!res.id) throw new Error("sem cópia");
+    return { hostId: host.id, id: res.id, site: res.site };
+  };
+  const placeOf = (site: Site, id: string) => {
+    for (const p of site.pages)
+      for (const b of p.blocks)
+        for (const c of b.children ?? []) if (c.id === id) return c;
+    return undefined;
+  };
+
+  test("abre o espaço embaixo do original só em tela larga e os outros itens soltos ficam no lugar", async () => {
+    const { hostId, id, site } = withCopy();
+    // Bloco de 200 px que passa a ter 300: o item solto que já estava (50%) fica nos mesmos 100 px (33,3%).
+    const next = reserveFreeSpace(
+      site,
+      id,
+      { add: 100, path: "1.1", px: 124 },
+      200
+    );
+    expect(placeOf(next, id)?.reserve).toEqual({
+      add: 100,
+      path: "1.1",
+      px: 124,
+    });
+    expect(placeOf(next, id)?.place?.y).toBe(60);
+    expect(placeOf(next, "outro")?.place?.y).toBeCloseTo(33.3, 0);
+    const { prelude } = await prerender(
+      createElement(SiteRenderer, {
+        path: "/",
+        site: next,
+        skipFxRuntime: true,
+      })
+    );
+    const html = await new Response(prelude).text();
+    expect(html).toContain(
+      `@media (min-width:861px){[data-block-id="${hostId}"]>:nth-child(1)>:nth-child(1){margin-bottom:124px!important}}`
+    );
+  });
+
+  test("arrastar a cópia fecha o espaço e o que estava embaixo sobe", () => {
+    const { id, site } = withCopy();
+    const open = reserveFreeSpace(
+      site,
+      id,
+      { add: 100, path: "1.1", px: 124 },
+      200
+    );
+    const closed = releaseReserve(open, id, 300);
+    expect(placeOf(closed, id)?.reserve).toBeUndefined();
+    // De volta a 200 px: os itens ficam nos mesmos px (o outro volta aos 50%).
+    expect(placeOf(closed, "outro")?.place?.y).toBeCloseTo(50, 0);
+    expect(placeOf(closed, id)?.place?.y).toBeCloseTo(90, 0);
+    // Sem espaço aberto, nada muda.
+    expect(releaseReserve(closed, id, 200)).toBe(closed);
   });
 });

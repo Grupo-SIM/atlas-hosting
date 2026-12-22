@@ -11,11 +11,15 @@ import { cropBlock, cropPaths } from "./save-element.js";
  * - um card de post (lista que vem dos posts): o post, logo abaixo dele;
  * - um link do menu do site: o item do menu, logo depois;
  * - qualquer outra parte do modelo (um título, uma foto, um botão, um quadro): uma cópia solta dentro do mesmo
- *   bloco, um pouco deslocada do original, que dá para arrastar para qualquer lugar e editar como o original.
+ *   bloco, que dá para arrastar para qualquer lugar e editar como o original. No computador ela entra logo embaixo
+ *   do original (`DUP_GAP`) e o que vem depois desce para abrir o espaço (`Block.reserve`); arrastada, o espaço fecha.
  */
 
 /** Quanto a cópia solta (ou de um item solto) fica deslocada do original, em px, para as duas aparecerem. */
 export const DUP_OFFSET = 16;
+
+/** Espacinho entre o original e a cópia que entra logo embaixo dele, em px. */
+export const DUP_GAP = 16;
 
 /** Do estilo do bloco, só o que chega aos itens por herança (letra e cor): fundo, espaçamento e altura ficam com a seção. */
 const INHERITED = [

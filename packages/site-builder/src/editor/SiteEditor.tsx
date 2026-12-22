@@ -124,6 +124,7 @@ import {
 } from "./draft-backup.js";
 import {
   cutoutBlock,
+  DUP_GAP,
   duplicateMenuItem,
   looseLook,
   loosePlace,
@@ -292,7 +293,9 @@ import {
   insertBlockCopyAt,
   moveBlockTo,
   pinToBlock,
+  releaseReserve,
   removeBlock,
+  reserveFreeSpace,
   rootBlocks,
   rootForRoute,
   rootLabel,
@@ -5177,11 +5180,20 @@ export function SiteEditor({
       setTimeout(() => {
         justDragged.current = false;
       }, 0);
-      edit(setBlockPlace(siteRef.current, id, next), {
-        id,
-        key: `place:${id}`,
-        label: "Moveu · Mídia solta",
-      });
+      // Cópia recém-duplicada que saiu do lugar: o espaço aberto embaixo do original fecha.
+      const hostEl = wrap.parentElement;
+      edit(
+        releaseReserve(
+          setBlockPlace(siteRef.current, id, next),
+          id,
+          hostEl ? hostEl.getBoundingClientRect().height / zoom : 0
+        ),
+        {
+          id,
+          key: `place:${id}`,
+          label: "Moveu · Mídia solta",
+        }
+      );
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -8010,19 +8022,94 @@ export function SiteEditor({
     window.addEventListener("pointercancel", up);
   };
 
-  /** Bloco inteiro: a cópia entra logo abaixo; a de um item solto fica um pouco deslocada, para não cobrir o original. */
+  /**
+   * Espaço para a cópia de `paths` (partes do bloco `node`) entrar logo embaixo deles: mede no canvas quanto de margem
+   * embaixo do último (o mais de baixo) faz o que vem depois descer a altura deles + `DUP_GAP`. Margem que se junta
+   * com a de cima do vizinho (margin collapse) é compensada medindo de novo. `null` quando nada desce (item preso por
+   * cima de outro, sem nada depois): aí a cópia entra deslocada, como antes. Medidas em px da tela, menos `px`/`add`.
+   */
+  const openRoomBelow = (node: HTMLElement, paths: string[]) => {
+    const els = paths.flatMap(p => {
+      const el = elementAt(node, p);
+      return el ? [{ el, p, r: el.getBoundingClientRect() }] : [];
+    });
+    if (!els.length) return null;
+    const top = Math.min(...els.map(e => e.r.top));
+    const bottom = Math.max(...els.map(e => e.r.bottom));
+    const last = els.reduce((a, b) => (b.r.bottom > a.r.bottom ? b : a));
+    const el = last.el;
+    // O que vem depois no fluxo (o vizinho dele ou de uma caixa em volta); sem nada, a base do bloco.
+    let below: Element | null = null;
+    for (let a: Element | null = el; a && a !== node && !below; ) {
+      let n = a.nextElementSibling;
+      while (
+        n &&
+        (["LINK", "SCRIPT", "STYLE"].includes(n.tagName) ||
+          n.classList.contains("sb-free"))
+      )
+        n = n.nextElementSibling;
+      below = n;
+      a = a.parentElement;
+    }
+    const at = () =>
+      (below ?? node).getBoundingClientRect()[below ? "top" : "bottom"];
+    const want = ((bottom - top) / zoom + DUP_GAP) * zoom;
+    const prop = "margin-bottom";
+    const prev = {
+      prio: el.style.getPropertyPriority(prop),
+      value: el.style.getPropertyValue(prop),
+    };
+    const h0 = node.getBoundingClientRect().height;
+    const y0 = at();
+    let px =
+      (Number.parseFloat(getComputedStyle(el).marginBottom) || 0) + want / zoom;
+    el.style.setProperty(prop, `${px}px`, "important");
+    const first = at() - y0;
+    if (first > 0.5 && first < want - 0.5) {
+      px += (want - first) / zoom;
+      el.style.setProperty(prop, `${px}px`, "important");
+    }
+    const moved = at() - y0;
+    const hostAfter = node.getBoundingClientRect().height;
+    if (prev.value) el.style.setProperty(prop, prev.value, prev.prio);
+    else el.style.removeProperty(prop);
+    if (moved < 0.5 || hostAfter <= h0) return null;
+    return {
+      add: (hostAfter - h0) / zoom,
+      hostAfter,
+      path: last.p,
+      px,
+      /** Quanto a cópia fica abaixo do original (px da tela). */
+      shift: bottom - top + DUP_GAP * zoom,
+    };
+  };
+
+  /** Bloco inteiro: a cópia entra logo abaixo; a de um item solto, logo embaixo dele, com um espacinho. */
   const duplicateWhole = () => {
     if (!selected) return;
     const res = duplicateBlock(site, selected.id);
     if (!res.id) return;
     let next = res.site;
-    const host = freeWrapOf(blockEl(selected.id))?.parentElement;
-    if (selected.place && host)
+    const wrap = freeWrapOf(blockEl(selected.id));
+    const host = wrap?.parentElement;
+    if (selected.place && wrap && host) {
+      const hr = host.getBoundingClientRect();
+      const down =
+        hr.height > 0
+          ? ((wrap.getBoundingClientRect().height + DUP_GAP * zoom) /
+              hr.height) *
+            100
+          : 0;
       next = setBlockPlace(
         next,
         res.id,
-        shiftPlace(selected.place, host.getBoundingClientRect())
+        device === "desktop" && down > 0
+          ? { ...selected.place, y: selected.place.y + down }
+          : shiftPlace(selected.place, hr)
       );
+      // A cópia de uma cópia recém-duplicada não abre outro espaço.
+      next = releaseReserve(next, res.id, 0);
+    }
     edit(next, {
       id: res.id,
       kind: "Novo",
@@ -8169,11 +8256,30 @@ export function SiteEditor({
           : `${menuLinks.length} itens do menu`
       );
     const hostBox = node.getBoundingClientRect();
+    // No computador a cópia entra logo embaixo do original, e o que vem depois desce (`Block.reserve`).
+    const room = device === "desktop" ? openRoomBelow(node, loose) : null;
     const looseIds: string[] = [];
     for (const path of loose) {
       const el = elementAt(node, path);
-      const place = el
-        ? loosePlace(el.getBoundingClientRect(), hostBox)
+      const r = el?.getBoundingClientRect();
+      const place = r
+        ? room
+          ? loosePlace(
+              {
+                height: r.height,
+                left: r.left,
+                top: r.top + room.shift,
+                width: r.width,
+              },
+              {
+                height: room.hostAfter,
+                left: hostBox.left,
+                top: hostBox.top,
+                width: hostBox.width,
+              },
+              0
+            )
+          : loosePlace(r, hostBox)
         : undefined;
       if (!(el && place)) continue;
       const res = addFreeBlock(
@@ -8186,6 +8292,15 @@ export function SiteEditor({
       next = res.site;
       looseIds.push(res.id);
     }
+    const [firstLoose] = looseIds;
+    if (room && firstLoose)
+      next = reserveFreeSpace(
+        next,
+        firstLoose,
+        { add: room.add, path: room.path, px: room.px },
+        hostBox.height / zoom,
+        looseIds
+      );
     if (looseIds.length)
       done.push(
         looseIds.length === 1
@@ -8207,7 +8322,9 @@ export function SiteEditor({
     if (paths.length === 1 && onlyLoose) {
       select(onlyLoose);
       flash(
-        "Cópia criada por cima do original: arraste para onde quiser. Clique nela de novo para editar o texto."
+        room
+          ? "Cópia criada logo abaixo do original. Arraste para onde quiser: o espaço aberto fecha sozinho."
+          : "Cópia criada: arraste para onde quiser. Clique nela de novo para editar o texto."
       );
     } else if (paths.length === 1 && onlyItem) {
       const cut = onlyItem.lastIndexOf(".");

@@ -20,6 +20,7 @@ import {
   cleanStyle,
   colorsCss,
   deviceStylesCss,
+  ELEMENT_PATH,
   elementStylesCss,
   gradientPaintCss,
   hoverCss,
@@ -550,6 +551,25 @@ const REMOVED_BLOCK_TYPES = new Set(["atChat"]);
  */
 const isTopFree = (item: Block) => (item.place?.y ?? 100) < 50;
 
+/**
+ * Espaço aberto embaixo do original para a cópia solta recém-duplicada (`Block.reserve`): margem de baixo dele, só em
+ * tela larga (no celular e no tablet o item solto já fica no fluxo do bloco).
+ */
+const reserveCss = (id: string, free: Block[]): string => {
+  const rules = free.flatMap(item => {
+    const r = item.reserve;
+    if (!(r && ELEMENT_PATH.test(r.path) && Number.isFinite(r.px))) return [];
+    const sel = r.path
+      .split(".")
+      .map(n => `>:nth-child(${Number(n)})`)
+      .join("");
+    return [
+      `[data-block-id="${id.replace(/["<>]/g, "")}"]${sel}{margin-bottom:${Math.round(r.px)}px!important}`,
+    ];
+  });
+  return rules.length ? `@media (min-width:861px){${rules.join("")}}` : "";
+};
+
 function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
   const css = (text: string) => canvasCss(text, ctx);
   return blocks.map(block => {
@@ -723,6 +743,9 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         ) : null}
         {page ? null : (
           <>
+            {free.some(f => f.reserve) ? (
+              <style>{css(reserveCss(block.id, free))}</style>
+            ) : null}
             {block.elStyles ? (
               <style>
                 {css(

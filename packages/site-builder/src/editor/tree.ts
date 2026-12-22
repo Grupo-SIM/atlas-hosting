@@ -506,6 +506,63 @@ export function addFreeBlock(
 }
 
 /**
+ * O bloco `host` mudou de altura (de `from` para `to` px na tela): os itens soltos dele (`place.y` é % da altura)
+ * ficam no mesmo lugar em px. `skip` = o que já está na posição certa.
+ */
+function keepFreeInPlace(
+  host: Block,
+  from: number,
+  to: number,
+  skip: string[] = []
+) {
+  if (!(from > 0 && to > 0) || from === to) return;
+  for (const c of host.children ?? []) {
+    if (!c.place || skip.includes(c.id)) continue;
+    c.place = cleanPlace({ ...c.place, y: (c.place.y * from) / to }) ?? c.place;
+  }
+}
+
+/**
+ * Cópia solta que entra logo embaixo do original abrindo espaço (ver `Block.reserve`): grava o espaço na cópia `id` e
+ * mantém no lugar os outros itens soltos do bloco, que agora é mais alto (`height` → `height + reserve.add`, px).
+ * `fresh` = as cópias novas, já posicionadas na altura nova.
+ */
+export function reserveFreeSpace(
+  site: Site,
+  id: string,
+  reserve: NonNullable<Block["reserve"]>,
+  height: number,
+  fresh: string[] = [id]
+): Site {
+  const next = clone(site);
+  const item = findBlock(next, id);
+  const host = parentOf(next, id);
+  if (!(item?.place && host)) return site;
+  item.reserve = {
+    add: Math.round(reserve.add),
+    path: reserve.path,
+    px: Math.round(reserve.px),
+  };
+  keepFreeInPlace(host, height, height + reserve.add, fresh);
+  return next;
+}
+
+/**
+ * A cópia solta saiu do lugar (foi arrastada): o espaço aberto embaixo do original fecha e o que estava embaixo
+ * sobe. O bloco fica `add` px mais baixo (`height` = altura dele agora, px): os itens soltos ficam onde estão na tela.
+ */
+export function releaseReserve(site: Site, id: string, height: number): Site {
+  const next = clone(site);
+  const item = findBlock(next, id);
+  const host = parentOf(next, id);
+  if (!(item?.reserve && host)) return site;
+  const { add } = item.reserve;
+  delete item.reserve;
+  if (height > add) keepFreeInPlace(host, height, height - add);
+  return next;
+}
+
+/**
  * Imagem (bloco da página) arrastada no computador para cima de outro bloco: vira um item solto dele, na mesma
  * posição (`place` em % do bloco), como no Canva. Assim ela deixa de reservar um espaço vazio onde estava e, no
  * celular e no tablet, aparece junto do bloco em que foi posta (antes ou depois do conteúdo dele), em vez de voltar

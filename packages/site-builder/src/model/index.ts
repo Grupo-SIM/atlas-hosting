@@ -67,6 +67,13 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
       })
       .optional(),
     props: z.record(z.unknown()),
+    reserve: z
+      .object({
+        add: z.number().min(0).max(4000),
+        path: z.string().regex(ELEMENT_PATH),
+        px: z.number().min(0).max(4000),
+      })
+      .optional(),
     style: styleSchema.optional(),
     type: z.string(),
   })
@@ -121,6 +128,13 @@ export interface Block {
   /** Item solto (imagem ou vídeo) por cima do bloco pai, na posição dada; ver `model/place.ts`. */
   place?: Place;
   props: Record<string, unknown>;
+  /**
+   * Cópia solta recém-duplicada que ainda não saiu do lugar: o espaço aberto embaixo do original (`path`, no bloco
+   * pai) para ela caber sem cobrir nada — tudo o que vem depois desce. `px` = margem de baixo do original com o
+   * espaço; `add` = quanto ela abriu. Só em tela larga (onde o item solto fica por cima do bloco). Arrastar a cópia
+   * para outro lugar tira o espaço (`releaseReserve`).
+   */
+  reserve?: { add: number; path: string; px: number };
   /** Sobrescritas de CSS aplicadas ao contêiner do bloco (ver `BLOCK_STYLE_KEYS`). */
   style?: Record<string, string | number>;
   type: string;
