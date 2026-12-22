@@ -419,7 +419,7 @@ export const editorCss = `
 .sbe-frame [data-sb-lottie]>svg{pointer-events:none}
 .sbe-frame .sb-lottie[data-sb-lottie]:not([data-lot-still])::before{content:"Animação Lottie";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;min-height:80px;border:2px dashed currentColor;border-radius:12px;opacity:.45;font:600 13px/1.2 system-ui,-apple-system,sans-serif}
 .sbe-menu-box{position:relative}
-.sbe-menu-grip{position:absolute;top:6px;right:6px;z-index:2;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:var(--soft);cursor:grab;touch-action:none;user-select:none}
+.sbe-menu-grip{position:absolute;top:7px;left:4px;z-index:2;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:var(--soft);cursor:grab;touch-action:none;user-select:none}
 .sbe-menu-grip:hover{background:var(--chip);color:var(--ink)}
 .sbe-menu-box[data-drag-self]{opacity:.45}
 .sbe-menu-box[data-drop=before]::before,.sbe-menu-box[data-drop=after]::after{content:"";position:absolute;left:-2px;right:-2px;z-index:3;height:3px;border-radius:2px;background:var(--violet);pointer-events:none}
@@ -432,7 +432,7 @@ export const editorCss = `
 .sbe-subitems .sbe-list-row{flex-wrap:wrap}
 /* Item do menu recolhido: o cabeçalho (texto e "N subitens") abre e fecha; o puxador fica no canto de cima à direita. */
 .sbe-menu-item .sbe-menu-body{display:flex;flex-direction:column;gap:8px}
-.sbe-menu-head{min-height:18px;padding-right:30px;cursor:pointer}
+.sbe-sec-head.sbe-menu-head{min-height:18px;padding-left:22px;cursor:pointer}
 .sbe-menu-label{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbe-menu-label small{font-size:11px;font-weight:400;color:var(--mute)}
 .sbe-menu-place+.sbe-menu-place{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
