@@ -3,6 +3,7 @@ import {
   isClearColor,
   type PaintStyle,
   paintsOwnBox,
+  showsOwnBox,
   snapSize,
   translateBasis,
 } from "./free-move.js";
@@ -161,5 +162,18 @@ describe("paintsOwnBox (caixa pintada é forma: arrastar nela move, não selecio
       )
     ).toBe(false);
     expect(paintsOwnBox(style({ borderTopWidth: "2px" }))).toBe(false);
+  });
+  test("showsOwnBox: a área invisível não se vê (leva tudo junto); fundo ou sombra se veem", () => {
+    expect(showsOwnBox(style())).toBe(false);
+    expect(showsOwnBox({ ...style(), boxShadow: "none" })).toBe(false);
+    expect(
+      showsOwnBox({
+        ...style(),
+        boxShadow: "rgba(0, 0, 0, 0.2) 0px 4px 12px 0px",
+      })
+    ).toBe(true);
+    expect(showsOwnBox(style({ backgroundColor: "rgb(28, 20, 51)" }))).toBe(
+      true
+    );
   });
 });

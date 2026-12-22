@@ -149,6 +149,7 @@ import {
   paintsOwnBox,
   parseTranslate,
   type SnapLines,
+  showsOwnBox,
   snap,
   snapSize,
   type ToTranslate,
@@ -729,7 +730,8 @@ interface StayingKid {
 
 /**
  * Itens de dentro de `el` que ficam no lugar quando ele é movido: os filhos que o clique pega sozinhos (o título, os
- * cartões e o botão de uma caixa). Arrastar a caixa leva só a caixa — itens só andam juntos agrupados (Agrupar) ou
+ * cartões e o botão de uma caixa com fundo, borda ou sombra). Arrastar a caixa leva só a caixa; a caixa invisível
+ * (`showsOwnBox`) leva tudo o que tem dentro — itens só andam juntos agrupados (Agrupar) ou
  * na seleção múltipla, como no Canva. Vão junto o que é parte do item: o texto e a formatação de um texto ou link, o
  * ícone de um botão, o conteúdo de um card que é link, a caixa que só embrulha outra (o clique pega a de fora), e o
  * que está em linha no texto (o `translate` não vale nele). Um bloco movido leva tudo o que tem. Quem usa o `translate`
@@ -741,6 +743,8 @@ function looseKids(el: HTMLElement): HTMLElement[] {
   // ficasse para trás sumiria cortado.
   const cs = getComputedStyle(el);
   if (cs.overflowX !== "visible" || cs.overflowY !== "visible") return [];
+  // Caixa invisível (a "área" que só junta título, texto e botão): sozinha não aparece, então leva tudo junto.
+  if (!showsOwnBox(cs)) return [];
   return visualKids(el).filter(k => {
     const display = getComputedStyle(k).display;
     if (display === "inline" || display === "contents") return false;

@@ -378,3 +378,14 @@ export function paintsOwnBox(cs: PaintStyle): boolean {
       !isClearColor(cs[`border${side}Color`])
   );
 }
+
+/**
+ * A caixa se vê na tela (fundo, borda ou sombra)? Só então arrastá-la leva só a caixa, com o que tem dentro parado no
+ * lugar. A "área" invisível que só junta título, texto e botão não tem o que mostrar sozinha: arrastá-la leva tudo o
+ * que tem dentro, como a moldura e o Excluir já dão a entender.
+ */
+export function showsOwnBox(cs: PaintStyle & { boxShadow?: string }): boolean {
+  if (paintsOwnBox(cs)) return true;
+  const shadow = (cs.boxShadow ?? "").trim();
+  return Boolean(shadow) && shadow !== "none";
+}
