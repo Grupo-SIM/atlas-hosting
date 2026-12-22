@@ -554,6 +554,11 @@ export const editorCss = `
 .sbe-members>div{position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border:1px solid var(--violet);background:#6a5ad80f}
 .sbe-selhead{padding:14px 16px 12px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:6px}
 .sbe-selhead .row{display:flex;align-items:center;gap:8px}
+.sbe-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line2)}
+.sbe-tabs button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px 8px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--mute);font-size:12px;cursor:pointer}
+.sbe-tabs button:hover{color:var(--ink);background:var(--chip)}
+.sbe-tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--violet);font-weight:600}
+.sbe-tabs button[aria-selected=true] svg{color:var(--violet)}
 .sbe-selhead .name{font-size:14px;font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbe-chip{font-size:11px;color:var(--mute);background:var(--chip);padding:3px 8px;border-radius:999px;white-space:nowrap}
 .sbe-crumbs{display:flex;flex-wrap:wrap;gap:2px;align-items:center;font-size:11px;color:var(--soft)}

@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  createContext,
   Fragment,
   type ReactNode,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -425,17 +427,41 @@ function ColorRow({
   );
 }
 
+/**
+ * Abas do painel do item selecionado, como no Elementor: Conteúdo (textos, imagens, links, de onde vêm os posts),
+ * Estilo (cores, tipografia, caixa, borda e sombra) e Avançado (tamanho, posição, efeitos, âncora).
+ */
+export type InspectorTab = "advanced" | "content" | "style";
+
+const INSPECTOR_TABS: {
+  icon: Parameters<typeof Icon>[0]["name"];
+  id: InspectorTab;
+  label: string;
+}[] = [
+  { icon: "pencil", id: "content", label: "Conteúdo" },
+  { icon: "contrast", id: "style", label: "Estilo" },
+  { icon: "settings", id: "advanced", label: "Avançado" },
+];
+
+/** Aba aberta agora; `null` = painel sem abas (o tema, sem nada selecionado): toda seção aparece. */
+const TabContext = createContext<InspectorTab | null>(null);
+
 function Section({
   children,
   scope = "block",
+  tab,
   title,
 }: {
   children: ReactNode;
   scope?: string;
+  /** Em que aba a seção fica (no painel do item selecionado). */
+  tab?: InspectorTab;
   title: string;
 }) {
   const id = `${scope}:${title}`;
   const open = useOpenSection() === id;
+  const current = useContext(TabContext);
+  if (tab && current && tab !== current) return null;
   return (
     <div className={open ? "sbe-sec open" : "sbe-sec closed"}>
       <button
@@ -1507,6 +1533,12 @@ export function Inspector({
     return () => cancelAnimationFrame(frame);
   }, [selected, elPath, site.theme, getLiveColors]);
   const openSection = useOpenSection();
+  // Aba escolhida para o que está selecionado; outro bloco ou item recomeça na aba padrão (`defaultTab`).
+  const selKey = `${selected?.id ?? ""}:${elPath ?? ""}`;
+  const [tabPick, setTabPick] = useState<{
+    key: string;
+    tab: InspectorTab;
+  } | null>(null);
   // Outro bloco ou item selecionado: o painel recomeça com todas as seções fechadas.
   useEffect(() => {
     closeSections();
@@ -2048,12 +2080,31 @@ export function Inspector({
     </div>
   );
 
+  // Sem nada para a aba Conteúdo (bloco só de enfeite): abre direto no Estilo.
+  const hasContent =
+    Boolean(elPath) ||
+    pinned.length > 0 ||
+    Boolean(postSource) ||
+    Boolean(onResetOrder && hasElementOrders(selected)) ||
+    Boolean(def && def.fields.length > 0) ||
+    Boolean(itemLink) ||
+    selected.type === "header" ||
+    selected.type === "footer";
+  const tab: InspectorTab =
+    tabPick?.key === selKey ? tabPick.tab : hasContent ? "content" : "style";
+  const pickTab = (next: InspectorTab) => {
+    closeSections();
+    setTabPick({ key: selKey, tab: next });
+  };
+
   return (
     <div ref={root} style={{ display: "contents" }}>
       <div className="sbe-selhead">
         <div className="row">
           <Icon name="box" size={15} style={{ color: "#6a5ad8" }} />
-          <div className="name">{elPath ? elLabel || "Elemento" : label}</div>
+          <div className="name">
+            Editar {elPath ? elLabel || "elemento" : label}
+          </div>
           <span className="sbe-chip">{elPath ? "Elemento" : "Bloco"}</span>
         </div>
         <div className="sbe-crumbs">
@@ -2078,878 +2129,898 @@ export function Inspector({
         ) : null}
       </div>
 
-      <div className="sbe-scroll">
-        {onReplicate ? (
-          <div className="sbe-replicate">
-            <button onClick={onReplicate.run} type="button">
-              <Icon name="copy" size={13} />
-              Replicar nos outros posts ({onReplicate.targets})
-            </button>
-          </div>
-        ) : null}
-        {elPath ? (
-          <div className="sbe-actions">
-            {canSaveElement ? (
+      <div aria-label="Abas do painel" className="sbe-tabs" role="tablist">
+        {INSPECTOR_TABS.map(t => (
+          <button
+            aria-selected={tab === t.id}
+            key={t.id}
+            onClick={() => pickTab(t.id)}
+            role="tab"
+            type="button"
+          >
+            <Icon name={t.icon} size={15} />
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <TabContext.Provider value={tab}>
+        <div className="sbe-scroll">
+          {onReplicate && tab === "content" ? (
+            <div className="sbe-replicate">
+              <button onClick={onReplicate.run} type="button">
+                <Icon name="copy" size={13} />
+                Replicar nos outros posts ({onReplicate.targets})
+              </button>
+            </div>
+          ) : null}
+          {elPath ? (
+            <div className="sbe-actions">
+              {canSaveElement ? (
+                <button
+                  onClick={() => onAction("save")}
+                  title="Salvar este item em Meus elementos (com o que você customizou)"
+                  type="button"
+                >
+                  <Icon name="bookmark-plus" size={14} />
+                </button>
+              ) : null}
               <button
-                onClick={() => onAction("save")}
-                title="Salvar este item em Meus elementos (com o que você customizou)"
+                onClick={() => onAction("copy")}
+                title="Copiar este item (Ctrl+C) para colar em qualquer página (Ctrl+V)"
                 type="button"
               >
-                <Icon name="bookmark-plus" size={14} />
+                <Icon name="clipboard-copy" size={14} />
               </button>
-            ) : null}
-            <button
-              onClick={() => onAction("copy")}
-              title="Copiar este item (Ctrl+C) para colar em qualquer página (Ctrl+V)"
-              type="button"
-            >
-              <Icon name="clipboard-copy" size={14} />
-            </button>
-            <button
-              className="danger"
-              onClick={() => onAction("delete")}
-              title="Excluir só este item (Delete); o bloco fica"
-              type="button"
-            >
-              <Icon name="trash-2" size={14} />
-            </button>
-          </div>
-        ) : (
-          <div className="sbe-actions">
-            {canSaveElement ? (
               <button
-                onClick={() => onAction("save")}
-                title="Salvar este bloco em Meus elementos (com o que você customizou)"
+                className="danger"
+                onClick={() => onAction("delete")}
+                title="Excluir só este item (Delete); o bloco fica"
                 type="button"
               >
-                <Icon name="bookmark-plus" size={14} />
+                <Icon name="trash-2" size={14} />
               </button>
-            ) : null}
-            <button
-              onClick={() => onAction("copy")}
-              title="Copiar este bloco (Ctrl+C) para colar em qualquer página (Ctrl+V)"
-              type="button"
-            >
-              <Icon name="clipboard-copy" size={14} />
-            </button>
-            {(
-              [
-                ["duplicate", "Duplicar (Ctrl+D)", "copy"],
+            </div>
+          ) : (
+            <div className="sbe-actions">
+              {canSaveElement ? (
+                <button
+                  onClick={() => onAction("save")}
+                  title="Salvar este bloco em Meus elementos (com o que você customizou)"
+                  type="button"
+                >
+                  <Icon name="bookmark-plus" size={14} />
+                </button>
+              ) : null}
+              <button
+                onClick={() => onAction("copy")}
+                title="Copiar este bloco (Ctrl+C) para colar em qualquer página (Ctrl+V)"
+                type="button"
+              >
+                <Icon name="clipboard-copy" size={14} />
+              </button>
+              {(
                 [
-                  "hide",
-                  selected.hidden ? "Mostrar" : "Ocultar",
-                  selected.hidden ? "eye" : "eye-off",
-                ],
-                ["up", "Mover para cima", "arrow-up"],
-                ["down", "Mover para baixo", "arrow-down"],
-                ["delete", "Excluir (Delete)", "trash-2"],
-              ] as const
-            ).map(([action, title, icon]) => (
+                  ["duplicate", "Duplicar (Ctrl+D)", "copy"],
+                  [
+                    "hide",
+                    selected.hidden ? "Mostrar" : "Ocultar",
+                    selected.hidden ? "eye" : "eye-off",
+                  ],
+                  ["up", "Mover para cima", "arrow-up"],
+                  ["down", "Mover para baixo", "arrow-down"],
+                  ["delete", "Excluir (Delete)", "trash-2"],
+                ] as const
+              ).map(([action, title, icon]) => (
+                <button
+                  className={action === "delete" ? "danger" : ""}
+                  key={action}
+                  onClick={() => onAction(action)}
+                  title={title}
+                  type="button"
+                >
+                  <Icon name={icon} size={14} />
+                </button>
+              ))}
+            </div>
+          )}
+          {styleClip ? (
+            <div className="sbe-styleclip">
               <button
-                className={action === "delete" ? "danger" : ""}
-                key={action}
-                onClick={() => onAction(action)}
-                title={title}
-                type="button"
-              >
-                <Icon name={icon} size={14} />
-              </button>
-            ))}
-          </div>
-        )}
-        {styleClip ? (
-          <div className="sbe-styleclip">
-            <button
-              onClick={styleClip.onCopy}
-              title="Copiar estilo (Ctrl+Alt+C): cores, fonte, borda, cantos, sombra e efeitos, para colar em outro item"
-              type="button"
-            >
-              <Icon name="paintbrush" size={13} />
-              Copiar estilo
-            </button>
-            {styleClip.onPaste ? (
-              <button
-                className="on"
-                onClick={styleClip.onPaste}
-                title={`Colar estilo (Ctrl+Alt+V): aplica aqui o estilo copiado de ${styleClip.from ?? "outro item"}. Tamanho e posição não mudam.`}
+                onClick={styleClip.onCopy}
+                title="Copiar estilo (Ctrl+Alt+C): cores, fonte, borda, cantos, sombra e efeitos, para colar em outro item"
                 type="button"
               >
                 <Icon name="paintbrush" size={13} />
-                Colar estilo
-                <span>{styleClip.from}</span>
+                Copiar estilo
               </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {onResetOrder && hasElementOrders(selected) ? (
-          <div className="sbe-pinned">
-            <small className="sbe-pinned-h">Ordem dos itens</small>
-            <p className="sbe-hint">Itens deste bloco mudaram de lugar.</p>
-            <Tip
-              items={[
-                "Eles foram trocados de lugar arrastando ou pelas setinhas.",
-                "Se a montagem do bloco ficou estranha, volte à ordem do modelo: só as trocas de lugar saem, o resto do estilo fica.",
-              ]}
-            />
-            <button className="sbe-btn" onClick={onResetOrder} type="button">
-              Voltar à ordem original
-            </button>
-          </div>
-        ) : null}
-
-        {postSource ? (
-          <div className="sbe-pinned">
-            <small className="sbe-pinned-h">
-              De onde vêm os posts
-              {postSource.item ? ` · coluna “${postSource.item}”` : ""}
-            </small>
-            <PostSourceControls
-              item={postSource.item}
-              onChange={postSource.onChange}
-              pages={postSource.pages}
-              shown={postSource.shown}
-              site={site}
-              value={postSource.value}
-            />
-          </div>
-        ) : null}
-
-        {pinned.length ? (
-          <div className="sbe-pinned">
-            <small className="sbe-pinned-h">{label}</small>
-            {pinned.map(field => (
-              <FieldInput
-                field={field}
-                key={field.key}
-                onChange={v => onProp(field.key, v)}
-                onProp={onProp}
-                onResolveChannel={onResolveChannel}
-                onUpload={onUploadImage}
-                value={blockValues[field.key]}
-                values={blockValues}
-              />
-            ))}
-          </div>
-        ) : null}
-
-        {elPath ? (
-          <Section scope="el" title="Conteúdo do item">
-            {itemMedia &&
-            !(() => {
-              // O primeiro do item clicado já é essa imagem: não repete.
-              const first = itemMatches.find(m => !m.other);
-              if (!(first && def)) return false;
-              const stored =
-                selected.props[first.field.key] ??
-                def.defaults[first.field.key];
-              if (first.kind === "field")
-                return (
-                  first.field.kind !== "list" &&
-                  String(stored ?? "") === itemMedia.value
-                );
-              const item = Array.isArray(stored)
-                ? (stored[first.index] as Record<string, unknown> | undefined)
-                : undefined;
-              return Boolean(
-                item &&
-                  Object.values(item).some(
-                    v => typeof v === "string" && v && v === itemMedia.value
-                  )
-              );
-            })() ? (
-              <div className="sbe-list-item">
-                <FieldInput
-                  field={{
-                    ...itemMedia.field,
-                    label: itemMedia.card
-                      ? "Imagem deste item"
-                      : itemMedia.field.label,
-                  }}
-                  ideal={itemMedia.ideal}
-                  onChange={v => itemMedia.onChange(String(v ?? ""))}
-                  onUpload={itemMedia.onUpload}
-                  value={itemMedia.value}
-                />
-                {itemMedia.frame && itemMedia.value ? (
-                  <FrameControls frame={itemMedia.frame} />
-                ) : null}
-              </div>
-            ) : null}
-            {repeatCount ? (
-              <RepeatCount
-                field={repeatCount.field}
-                onAdd={() =>
-                  repeatCount.post
-                    ? onDuplicatePost(
-                        repeatCount.post.id,
-                        repeatCount.field.key,
-                        repeatCount.value + 1
-                      )
-                    : onProp(repeatCount.field.key, repeatCount.value + 1)
-                }
-                onChange={v => onProp(repeatCount.field.key, v)}
-                post={repeatCount.post}
-                value={repeatCount.value}
-              />
-            ) : null}
-            {postBlockHit ? (
-              <div className="sbe-list-item">
-                <Tip label="Como funciona">
-                  Este trecho faz parte do conteúdo do post aberto.
-                </Tip>
-                {postBlockHit.matches.map(m =>
-                  m.kind === "field" ? (
-                    <FieldInput
-                      field={m.field}
-                      hideLabel={m.field.kind === "textarea"}
-                      key={m.field.key}
-                      onChange={v =>
-                        onBlockProp(postBlockHit.block.id, m.field.key, v)
-                      }
-                      onResolveChannel={onResolveChannel}
-                      onUpload={onUploadImage}
-                      value={
-                        postBlockHit.block.props[m.field.key] ??
-                        getBlockDefinition(postBlockHit.block.type)?.defaults[
-                          m.field.key
-                        ]
-                      }
-                    />
-                  ) : null
-                )}
-              </div>
-            ) : null}
-            {itemMatches.length > 0 && def && !postBlockHit ? (
-              itemMatches.map((m, i) => (
-                <Fragment
-                  key={
-                    m.kind === "item"
-                      ? `${m.field.key}-${m.index}`
-                      : m.field.key
-                  }
+              {styleClip.onPaste ? (
+                <button
+                  className="on"
+                  onClick={styleClip.onPaste}
+                  title={`Colar estilo (Ctrl+Alt+V): aplica aqui o estilo copiado de ${styleClip.from ?? "outro item"}. Tamanho e posição não mudam.`}
+                  type="button"
                 >
-                  {m.other && !itemMatches[i - 1]?.other ? (
-                    <div className="sbe-other-items">
-                      <span>Outros itens neste ponto</span>
-                      <Tip
-                        items={[
-                          "Não fazem parte do item clicado: estão atrás ou em volta dele (ex.: a imagem de fundo do bloco).",
-                          "Mudar aqui muda esse outro item, não o clicado.",
-                        ]}
-                      />
-                    </div>
-                  ) : null}
-                  {m.kind === "field" ? (
-                    <FieldInput
-                      adSpec={adSpecFor(m.field)}
-                      field={m.field}
-                      ideal={
-                        m.field.kind === "image" && !m.other
-                          ? mediaIdeal
-                          : undefined
-                      }
-                      key={m.field.key}
-                      onChange={v => onProp(m.field.key, v)}
-                      onResolveChannel={onResolveChannel}
-                      onUpload={onUploadImage}
-                      value={
-                        selected.props[m.field.key] ?? def.defaults[m.field.key]
-                      }
-                    />
-                  ) : (
-                    <ItemFields
-                      ideal={m.other ? undefined : mediaIdeal}
-                      index={m.index}
-                      key={`${m.field.key}-${m.index}`}
-                      list={m.field}
-                      onChange={v => onProp(m.field.key, v)}
-                      onResolveChannel={onResolveChannel}
-                      onUpload={onUploadImage}
-                      value={
-                        selected.props[m.field.key] ?? def.defaults[m.field.key]
-                      }
-                    />
-                  )}
-                </Fragment>
-              ))
-            ) : repeatCount ||
-              siteItem.post ||
-              siteItem.category ||
-              postBlockHit ? null : (
+                  <Icon name="paintbrush" size={13} />
+                  Colar estilo
+                  <span>{styleClip.from}</span>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {tab === "content" && onResetOrder && hasElementOrders(selected) ? (
+            <div className="sbe-pinned">
+              <small className="sbe-pinned-h">Ordem dos itens</small>
+              <p className="sbe-hint">Itens deste bloco mudaram de lugar.</p>
               <Tip
-                items={
-                  menuHit ||
-                  (elLabel === "link" &&
-                    (selected.type === "header" || selected.type === "footer"))
-                    ? ["Os links do menu ficam em “Menu do site”, logo abaixo."]
-                    : focusHint?.ad
-                      ? [
-                          "Este espaço usa o anúncio global do site.",
-                          "Vale para todos os anúncios da mesma posição.",
-                          "Edite as imagens e o link logo abaixo.",
-                        ]
-                      : [
-                          "Este item não tem texto ou imagem próprios para editar aqui.",
-                          "Para o conteúdo do bloco, selecione o bloco no caminho acima.",
-                        ]
-                }
+                items={[
+                  "Eles foram trocados de lugar arrastando ou pelas setinhas.",
+                  "Se a montagem do bloco ficou estranha, volte à ordem do modelo: só as trocas de lugar saem, o resto do estilo fica.",
+                ]}
               />
-            )}
-            {siteItem.post || siteItem.category ? (
-              <SiteItemFields
-                category={siteItem.category}
-                focus={focusHint?.value}
-                key={`${siteItem.post?.id ?? siteItem.category?.id}-${focusHint?.n}`}
-                onCategory={onCategory}
-                onOpenPath={onOpenPath}
-                onPost={onPost}
-                onUpload={onUploadImage}
-                post={siteItem.post}
+              <button className="sbe-btn" onClick={onResetOrder} type="button">
+                Voltar à ordem original
+              </button>
+            </div>
+          ) : null}
+
+          {tab === "content" && postSource ? (
+            <div className="sbe-pinned">
+              <small className="sbe-pinned-h">
+                De onde vêm os posts
+                {postSource.item ? ` · coluna “${postSource.item}”` : ""}
+              </small>
+              <PostSourceControls
+                item={postSource.item}
+                onChange={postSource.onChange}
+                pages={postSource.pages}
+                shown={postSource.shown}
                 site={site}
+                value={postSource.value}
               />
-            ) : null}
-            {focusHint?.ad &&
-            selected.type === "newsFeed" &&
-            focusHint.adKind !== "banner" ? (
-              <SideCountField onTheme={onTheme} site={site} />
-            ) : null}
-            {focusHint?.ad && focusHint.adKind && itemMatches.length === 0 ? (
-              <AdButton
-                blockId={selected.id}
-                kind={focusHint.adKind}
-                label="Este anúncio"
-                onOpenAd={onOpenAd}
-              />
-            ) : null}
-          </Section>
-        ) : def && def.fields.length > 0 ? (
-          <Section title="Conteúdo">
-            {def.fields
-              .filter(f => !f.pin)
-              .filter(f => !(numberedAds && isOwnAdField(selected.type, f.key)))
-              .filter(f =>
-                fieldVisible(f, { ...def.defaults, ...selected.props })
-              )
-              .map(field => (
+            </div>
+          ) : null}
+
+          {tab === "content" && pinned.length ? (
+            <div className="sbe-pinned">
+              <small className="sbe-pinned-h">{label}</small>
+              {pinned.map(field => (
                 <FieldInput
-                  adSpec={adSpecFor(field)}
                   field={field}
                   key={field.key}
                   onChange={v => onProp(field.key, v)}
                   onProp={onProp}
                   onResolveChannel={onResolveChannel}
                   onUpload={onUploadImage}
-                  value={selected.props[field.key] ?? def.defaults[field.key]}
-                  values={{ ...def.defaults, ...selected.props }}
+                  value={blockValues[field.key]}
+                  values={blockValues}
                 />
               ))}
-            {numberedAds && selected.type === "newsFeed" ? (
-              <SideCountField onTheme={onTheme} site={site} />
-            ) : null}
-            {numberedAds
-              ? blockAdKeys(
-                  selected.type,
-                  selected.props,
-                  sideAdCount(site.theme, 1)
-                ).map(kind => (
-                  <AdButton
-                    blockId={selected.id}
-                    key={kind}
-                    kind={kind}
-                    label={BLOCK_AD_LABELS[kind]}
-                    onOpenAd={onOpenAd}
-                  />
-                ))
-              : null}
-          </Section>
-        ) : null}
-
-        {elPath ? null : (
-          <Section title="Âncora">
-            <AnchorInput
-              key={selected.id}
-              onCommit={onAnchor}
-              value={selected.anchor ?? ""}
-            />
-          </Section>
-        )}
-
-        {(selected.type === "header" ||
-          selected.type === "footer" ||
-          (elPath && menuHit)) &&
-        (!elPath ||
-          ((elLabel === "link" || menuHit) &&
-            !itemMatches.some(m => m.kind === "item"))) ? (
-          <Section scope={elPath ? "el" : "block"} title="Menu do site">
-            <Tip items={["Mudar aqui vale para o cabeçalho e o rodapé."]} />
-            {selected.type === "footer" && elPath ? (
-              <div className="sbe-list-item">
-                <Tip
-                  items={[
-                    "Para ter links diferentes só no rodapé, sem mexer no menu do cabeçalho, use Personalizar.",
-                    "O rodapé ganha a própria lista de links, cada um com nome e endereço seus.",
-                  ]}
-                  label="Links só do rodapé"
-                />
-                <button
-                  onClick={() =>
-                    onProp(
-                      "menuLinks",
-                      site.menu.map(m => ({ label: m.label, url: m.href }))
-                    )
-                  }
-                  type="button"
-                >
-                  Personalizar os links do rodapé
-                </button>
-              </div>
-            ) : null}
-            {menuActive.length > 0 ? (
-              <>
-                <h4 className="sbe-h">Este link</h4>
-                {menuActive.map(i =>
-                  renderMenuItem(site.menu[i] as MenuItem, i)
-                )}
-                <details className="sbe-more">
-                  <summary>Todos os links do menu</summary>
-                  {site.menu.map((item, i) =>
-                    menuActive.includes(i) ? null : renderMenuItem(item, i)
-                  )}
-                </details>
-              </>
-            ) : (
-              site.menu.map((item, i) => renderMenuItem(item, i))
-            )}
-            <button
-              onClick={() =>
-                onMenu([...site.menu, { href: "/", label: "Novo link" }])
-              }
-              type="button"
-            >
-              + Adicionar link
-            </button>
-          </Section>
-        ) : null}
-
-        {itemLink ? (
-          <Section scope={elPath ? "el" : "block"} title="Link">
-            {/* O mesmo link do botão "Link" da barra: os dois lugares mostram e trocam o mesmo endereço. */}
-            <div className="sbe-itemlink">
-              <LinkField link={itemLink} />
             </div>
-          </Section>
-        ) : null}
-
-        <Section scope={elPath ? "el" : "block"} title="Cores">
-          <ColorRow
-            colors={BOX_PALETTE}
-            gradient
-            label="Fundo"
-            live={live?.background}
-            onChange={set("background", "Fundo")}
-            override={st.background as string | undefined}
-            placeholder="sem cor de fundo"
-            resolve={resolve}
-          />
-          {live?.backgroundImage ? (
-            <Tip
-              items={[
-                "Este item tem imagem de fundo: a cor aparece por trás dela.",
-              ]}
-              label="Sobre esta cor"
-            />
-          ) : live?.backgroundFrom === "parent" && !st.background ? (
-            <Tip
-              items={[
-                "Esta cor vem do elemento de fora.",
-                "Escolher uma aqui pinta só este item.",
-              ]}
-              label="Sobre esta cor"
-            />
           ) : null}
-          <ColorRow
-            colors={TEXT_PALETTE}
-            gradient
-            label="Texto"
-            live={live?.color}
-            onChange={set("color", "Cor do texto")}
-            override={st.color as string | undefined}
-            placeholder="herdar do tema"
-            resolve={resolve}
-          />
-        </Section>
 
-        <Section scope={elPath ? "el" : "block"} title="Tamanho">
-          {(
-            [
-              ["width", "Largura", 1600],
-              ["height", "Altura", 800],
-            ] as const
-          ).map(([field, label, max]) => {
-            // Altura pelas alças do canvas é mínima (`minHeight`: o texto nunca fica cortado). O painel mostra e
-            // troca a altura que estiver gravada, então arrastar a alça aparece aqui e o número daqui vale na alça.
-            const key =
-              field === "height" &&
-              (st.height === undefined || st.height === "auto") &&
-              st.minHeight !== undefined
-                ? "minHeight"
-                : field;
-            const v = st[key];
-            const px = typeof v === "number" ? v : Number.parseFloat(String(v));
-            return (
-              <div className="sbe-line" key={field}>
-                <span>{label}</span>
-                <input
-                  max={max}
-                  min={0}
-                  onChange={e =>
-                    onStyle({ [key]: Number(e.target.value) }, label)
+          {elPath ? (
+            <Section scope="el" tab="content" title="Conteúdo do item">
+              {itemMedia &&
+              !(() => {
+                // O primeiro do item clicado já é essa imagem: não repete.
+                const first = itemMatches.find(m => !m.other);
+                if (!(first && def)) return false;
+                const stored =
+                  selected.props[first.field.key] ??
+                  def.defaults[first.field.key];
+                if (first.kind === "field")
+                  return (
+                    first.field.kind !== "list" &&
+                    String(stored ?? "") === itemMedia.value
+                  );
+                const item = Array.isArray(stored)
+                  ? (stored[first.index] as Record<string, unknown> | undefined)
+                  : undefined;
+                return Boolean(
+                  item &&
+                    Object.values(item).some(
+                      v => typeof v === "string" && v && v === itemMedia.value
+                    )
+                );
+              })() ? (
+                <div className="sbe-list-item">
+                  <FieldInput
+                    field={{
+                      ...itemMedia.field,
+                      label: itemMedia.card
+                        ? "Imagem deste item"
+                        : itemMedia.field.label,
+                    }}
+                    ideal={itemMedia.ideal}
+                    onChange={v => itemMedia.onChange(String(v ?? ""))}
+                    onUpload={itemMedia.onUpload}
+                    value={itemMedia.value}
+                  />
+                  {itemMedia.frame && itemMedia.value ? (
+                    <FrameControls frame={itemMedia.frame} />
+                  ) : null}
+                </div>
+              ) : null}
+              {repeatCount ? (
+                <RepeatCount
+                  field={repeatCount.field}
+                  onAdd={() =>
+                    repeatCount.post
+                      ? onDuplicatePost(
+                          repeatCount.post.id,
+                          repeatCount.field.key,
+                          repeatCount.value + 1
+                        )
+                      : onProp(repeatCount.field.key, repeatCount.value + 1)
                   }
-                  type="range"
-                  value={Number.isFinite(px) ? px : 0}
+                  onChange={v => onProp(repeatCount.field.key, v)}
+                  post={repeatCount.post}
+                  value={repeatCount.value}
                 />
+              ) : null}
+              {postBlockHit ? (
+                <div className="sbe-list-item">
+                  <Tip label="Como funciona">
+                    Este trecho faz parte do conteúdo do post aberto.
+                  </Tip>
+                  {postBlockHit.matches.map(m =>
+                    m.kind === "field" ? (
+                      <FieldInput
+                        field={m.field}
+                        hideLabel={m.field.kind === "textarea"}
+                        key={m.field.key}
+                        onChange={v =>
+                          onBlockProp(postBlockHit.block.id, m.field.key, v)
+                        }
+                        onResolveChannel={onResolveChannel}
+                        onUpload={onUploadImage}
+                        value={
+                          postBlockHit.block.props[m.field.key] ??
+                          getBlockDefinition(postBlockHit.block.type)?.defaults[
+                            m.field.key
+                          ]
+                        }
+                      />
+                    ) : null
+                  )}
+                </div>
+              ) : null}
+              {itemMatches.length > 0 && def && !postBlockHit ? (
+                itemMatches.map((m, i) => (
+                  <Fragment
+                    key={
+                      m.kind === "item"
+                        ? `${m.field.key}-${m.index}`
+                        : m.field.key
+                    }
+                  >
+                    {m.other && !itemMatches[i - 1]?.other ? (
+                      <div className="sbe-other-items">
+                        <span>Outros itens neste ponto</span>
+                        <Tip
+                          items={[
+                            "Não fazem parte do item clicado: estão atrás ou em volta dele (ex.: a imagem de fundo do bloco).",
+                            "Mudar aqui muda esse outro item, não o clicado.",
+                          ]}
+                        />
+                      </div>
+                    ) : null}
+                    {m.kind === "field" ? (
+                      <FieldInput
+                        adSpec={adSpecFor(m.field)}
+                        field={m.field}
+                        ideal={
+                          m.field.kind === "image" && !m.other
+                            ? mediaIdeal
+                            : undefined
+                        }
+                        key={m.field.key}
+                        onChange={v => onProp(m.field.key, v)}
+                        onResolveChannel={onResolveChannel}
+                        onUpload={onUploadImage}
+                        value={
+                          selected.props[m.field.key] ??
+                          def.defaults[m.field.key]
+                        }
+                      />
+                    ) : (
+                      <ItemFields
+                        ideal={m.other ? undefined : mediaIdeal}
+                        index={m.index}
+                        key={`${m.field.key}-${m.index}`}
+                        list={m.field}
+                        onChange={v => onProp(m.field.key, v)}
+                        onResolveChannel={onResolveChannel}
+                        onUpload={onUploadImage}
+                        value={
+                          selected.props[m.field.key] ??
+                          def.defaults[m.field.key]
+                        }
+                      />
+                    )}
+                  </Fragment>
+                ))
+              ) : repeatCount ||
+                siteItem.post ||
+                siteItem.category ||
+                postBlockHit ? null : (
+                <Tip
+                  items={
+                    menuHit ||
+                    (elLabel === "link" &&
+                      (selected.type === "header" ||
+                        selected.type === "footer"))
+                      ? [
+                          "Os links do menu ficam em “Menu do site”, logo abaixo.",
+                        ]
+                      : focusHint?.ad
+                        ? [
+                            "Este espaço usa o anúncio global do site.",
+                            "Vale para todos os anúncios da mesma posição.",
+                            "Edite as imagens e o link logo abaixo.",
+                          ]
+                        : [
+                            "Este item não tem texto ou imagem próprios para editar aqui.",
+                            "Para o conteúdo do bloco, selecione o bloco no caminho acima.",
+                          ]
+                  }
+                />
+              )}
+              {siteItem.post || siteItem.category ? (
+                <SiteItemFields
+                  category={siteItem.category}
+                  focus={focusHint?.value}
+                  key={`${siteItem.post?.id ?? siteItem.category?.id}-${focusHint?.n}`}
+                  onCategory={onCategory}
+                  onOpenPath={onOpenPath}
+                  onPost={onPost}
+                  onUpload={onUploadImage}
+                  post={siteItem.post}
+                  site={site}
+                />
+              ) : null}
+              {focusHint?.ad &&
+              selected.type === "newsFeed" &&
+              focusHint.adKind !== "banner" ? (
+                <SideCountField onTheme={onTheme} site={site} />
+              ) : null}
+              {focusHint?.ad && focusHint.adKind && itemMatches.length === 0 ? (
+                <AdButton
+                  blockId={selected.id}
+                  kind={focusHint.adKind}
+                  label="Este anúncio"
+                  onOpenAd={onOpenAd}
+                />
+              ) : null}
+            </Section>
+          ) : def && def.fields.length > 0 ? (
+            <Section tab="content" title="Conteúdo">
+              {def.fields
+                .filter(f => !f.pin)
+                .filter(
+                  f => !(numberedAds && isOwnAdField(selected.type, f.key))
+                )
+                .filter(f =>
+                  fieldVisible(f, { ...def.defaults, ...selected.props })
+                )
+                .map(field => (
+                  <FieldInput
+                    adSpec={adSpecFor(field)}
+                    field={field}
+                    key={field.key}
+                    onChange={v => onProp(field.key, v)}
+                    onProp={onProp}
+                    onResolveChannel={onResolveChannel}
+                    onUpload={onUploadImage}
+                    value={selected.props[field.key] ?? def.defaults[field.key]}
+                    values={{ ...def.defaults, ...selected.props }}
+                  />
+                ))}
+              {numberedAds && selected.type === "newsFeed" ? (
+                <SideCountField onTheme={onTheme} site={site} />
+              ) : null}
+              {numberedAds
+                ? blockAdKeys(
+                    selected.type,
+                    selected.props,
+                    sideAdCount(site.theme, 1)
+                  ).map(kind => (
+                    <AdButton
+                      blockId={selected.id}
+                      key={kind}
+                      kind={kind}
+                      label={BLOCK_AD_LABELS[kind]}
+                      onOpenAd={onOpenAd}
+                    />
+                  ))
+                : null}
+            </Section>
+          ) : null}
+
+          {elPath ? null : (
+            <Section tab="advanced" title="Âncora">
+              <AnchorInput
+                key={selected.id}
+                onCommit={onAnchor}
+                value={selected.anchor ?? ""}
+              />
+            </Section>
+          )}
+
+          {(selected.type === "header" ||
+            selected.type === "footer" ||
+            (elPath && menuHit)) &&
+          (!elPath ||
+            ((elLabel === "link" || menuHit) &&
+              !itemMatches.some(m => m.kind === "item"))) ? (
+            <Section
+              scope={elPath ? "el" : "block"}
+              tab="content"
+              title="Menu do site"
+            >
+              <Tip items={["Mudar aqui vale para o cabeçalho e o rodapé."]} />
+              {selected.type === "footer" && elPath ? (
+                <div className="sbe-list-item">
+                  <Tip
+                    items={[
+                      "Para ter links diferentes só no rodapé, sem mexer no menu do cabeçalho, use Personalizar.",
+                      "O rodapé ganha a própria lista de links, cada um com nome e endereço seus.",
+                    ]}
+                    label="Links só do rodapé"
+                  />
+                  <button
+                    onClick={() =>
+                      onProp(
+                        "menuLinks",
+                        site.menu.map(m => ({ label: m.label, url: m.href }))
+                      )
+                    }
+                    type="button"
+                  >
+                    Personalizar os links do rodapé
+                  </button>
+                </div>
+              ) : null}
+              {menuActive.length > 0 ? (
+                <>
+                  <h4 className="sbe-h">Este link</h4>
+                  {menuActive.map(i =>
+                    renderMenuItem(site.menu[i] as MenuItem, i)
+                  )}
+                  <details className="sbe-more">
+                    <summary>Todos os links do menu</summary>
+                    {site.menu.map((item, i) =>
+                      menuActive.includes(i) ? null : renderMenuItem(item, i)
+                    )}
+                  </details>
+                </>
+              ) : (
+                site.menu.map((item, i) => renderMenuItem(item, i))
+              )}
+              <button
+                onClick={() =>
+                  onMenu([...site.menu, { href: "/", label: "Novo link" }])
+                }
+                type="button"
+              >
+                + Adicionar link
+              </button>
+            </Section>
+          ) : null}
+
+          {itemLink ? (
+            <Section scope={elPath ? "el" : "block"} tab="content" title="Link">
+              {/* O mesmo link do botão "Link" da barra: os dois lugares mostram e trocam o mesmo endereço. */}
+              <div className="sbe-itemlink">
+                <LinkField link={itemLink} />
+              </div>
+            </Section>
+          ) : null}
+
+          <Section scope={elPath ? "el" : "block"} tab="style" title="Cores">
+            <ColorRow
+              colors={BOX_PALETTE}
+              gradient
+              label="Fundo"
+              live={live?.background}
+              onChange={set("background", "Fundo")}
+              override={st.background as string | undefined}
+              placeholder="sem cor de fundo"
+              resolve={resolve}
+            />
+            {live?.backgroundImage ? (
+              <Tip
+                items={[
+                  "Este item tem imagem de fundo: a cor aparece por trás dela.",
+                ]}
+                label="Sobre esta cor"
+              />
+            ) : live?.backgroundFrom === "parent" && !st.background ? (
+              <Tip
+                items={[
+                  "Esta cor vem do elemento de fora.",
+                  "Escolher uma aqui pinta só este item.",
+                ]}
+                label="Sobre esta cor"
+              />
+            ) : null}
+            <ColorRow
+              colors={TEXT_PALETTE}
+              gradient
+              label="Texto"
+              live={live?.color}
+              onChange={set("color", "Cor do texto")}
+              override={st.color as string | undefined}
+              placeholder="herdar do tema"
+              resolve={resolve}
+            />
+          </Section>
+
+          <Section
+            scope={elPath ? "el" : "block"}
+            tab="advanced"
+            title="Tamanho"
+          >
+            {(
+              [
+                ["width", "Largura", 1600],
+                ["height", "Altura", 800],
+              ] as const
+            ).map(([field, label, max]) => {
+              // Altura pelas alças do canvas é mínima (`minHeight`: o texto nunca fica cortado). O painel mostra e
+              // troca a altura que estiver gravada, então arrastar a alça aparece aqui e o número daqui vale na alça.
+              const key =
+                field === "height" &&
+                (st.height === undefined || st.height === "auto") &&
+                st.minHeight !== undefined
+                  ? "minHeight"
+                  : field;
+              const v = st[key];
+              const px =
+                typeof v === "number" ? v : Number.parseFloat(String(v));
+              return (
+                <div className="sbe-line" key={field}>
+                  <span>{label}</span>
+                  <input
+                    max={max}
+                    min={0}
+                    onChange={e =>
+                      onStyle({ [key]: Number(e.target.value) }, label)
+                    }
+                    type="range"
+                    value={Number.isFinite(px) ? px : 0}
+                  />
+                  <input
+                    className="sbe-num"
+                    onChange={e => strSetter(key, label)(e.target.value)}
+                    placeholder="auto"
+                    type="text"
+                    value={v ?? ""}
+                  />
+                  <button
+                    className="sbe-ibtn"
+                    disabled={v === undefined}
+                    onClick={() =>
+                      onStyle(
+                        field === "height"
+                          ? { height: "", minHeight: "" }
+                          : { [key]: "" },
+                        label
+                      )
+                    }
+                    title="Automático"
+                    type="button"
+                  >
+                    <Icon name="x" size={12} />
+                  </button>
+                </div>
+              );
+            })}
+            {elPath ? (
+              <div className="sbe-line">
+                <span>Escala</span>
                 <input
-                  className="sbe-num"
-                  onChange={e => strSetter(key, label)(e.target.value)}
-                  placeholder="auto"
-                  type="text"
-                  value={v ?? ""}
+                  max={300}
+                  min={20}
+                  onChange={e => {
+                    const z = Number(e.target.value) / 100;
+                    onStyle({ zoom: z === 1 ? "" : z }, "Escala");
+                  }}
+                  type="range"
+                  value={Math.round((Number(st.zoom) || 1) * 100)}
                 />
+                <span className="sbe-num">
+                  {Math.round((Number(st.zoom) || 1) * 100)}%
+                </span>
                 <button
                   className="sbe-ibtn"
-                  disabled={v === undefined}
-                  onClick={() =>
-                    onStyle(
-                      field === "height"
-                        ? { height: "", minHeight: "" }
-                        : { [key]: "" },
-                      label
-                    )
-                  }
-                  title="Automático"
+                  disabled={st.zoom === undefined}
+                  onClick={() => onStyle({ zoom: "" }, "Escala")}
+                  title="Tamanho do template (100%)"
                   type="button"
                 >
                   <Icon name="x" size={12} />
                 </button>
               </div>
-            );
-          })}
-          {elPath ? (
-            <div className="sbe-line">
-              <span>Escala</span>
-              <input
-                max={300}
-                min={20}
-                onChange={e => {
-                  const z = Number(e.target.value) / 100;
-                  onStyle({ zoom: z === 1 ? "" : z }, "Escala");
-                }}
-                type="range"
-                value={Math.round((Number(st.zoom) || 1) * 100)}
-              />
-              <span className="sbe-num">
-                {Math.round((Number(st.zoom) || 1) * 100)}%
-              </span>
-              <button
-                className="sbe-ibtn"
-                disabled={st.zoom === undefined}
-                onClick={() => onStyle({ zoom: "" }, "Escala")}
-                title="Tamanho do template (100%)"
-                type="button"
-              >
-                <Icon name="x" size={12} />
-              </button>
-            </div>
-          ) : null}
-          <Tip
-            items={[
-              "Número = pixels; também aceita %, rem…",
-              "Deixe um dos dois em auto para não deformar a imagem.",
-              "No canvas: lados mudam a largura (o texto quebra em mais linhas), em cima e embaixo a altura, e os cantos a escala.",
-              "Escala: o item inteiro (letra, espaçamento, ícones) fica menor ou maior no mesmo formato, em proporção ao tamanho de cada aparelho.",
-            ]}
-          />
-        </Section>
+            ) : null}
+            <Tip
+              items={[
+                "Número = pixels; também aceita %, rem…",
+                "Deixe um dos dois em auto para não deformar a imagem.",
+                "No canvas: lados mudam a largura (o texto quebra em mais linhas), em cima e embaixo a altura, e os cantos a escala.",
+                "Escala: o item inteiro (letra, espaçamento, ícones) fica menor ou maior no mesmo formato, em proporção ao tamanho de cada aparelho.",
+              ]}
+            />
+          </Section>
 
-        <Section scope={elPath ? "el" : "block"} title="Posição">
-          {(["x", "y"] as const).map(axis => {
-            const pos = parseTranslate(st.translate);
-            return (
-              <div className="sbe-line" key={axis}>
-                <span>
-                  {axis === "x" ? "Mover na horizontal" : "Mover na vertical"}
-                </span>
-                <input
-                  className="sbe-num"
-                  onChange={e => {
-                    const n = Number(e.target.value.replace(",", "."));
-                    if (!Number.isFinite(n)) return;
-                    const next = { ...pos, [axis]: n };
-                    set(
-                      "translate",
-                      "Posição"
-                    )(
-                      next.x === 0 && next.y === 0
-                        ? undefined
-                        : formatTranslate(next)
-                    );
-                  }}
-                  type="text"
-                  value={pos[axis]}
-                />
-              </div>
-            );
-          })}
-          {elPath && onLayer ? (
-            <div className="sbe-field">
-              <span>Camada (o que fica na frente de quê)</span>
-              <div className="sbe-tabs2">
-                {LAYER_OPS.map(o => (
-                  <button
-                    key={o.op}
-                    onClick={() => onLayer(o.op)}
-                    type="button"
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <Tip
-            items={[
-              "Arraste o item no canvas (Shift = um eixo só, Alt = sem encaixe).",
-              "Setas do teclado empurram 1 px (Shift = 10 px).",
-              "Só vale em tela larga; no celular e no tablet o item volta ao lugar.",
-            ]}
-          />
-          {st.translate ? (
-            <button
-              className="sbe-btn"
-              onClick={() => set("translate", "Posição")(undefined)}
-              type="button"
-            >
-              Voltar ao lugar original
-            </button>
-          ) : null}
-        </Section>
-
-        {elPath && elLabel === "imagem" ? (
-          <Section scope="el" title="Enquadrar imagem">
-            {(() => {
-              const f = parseFrame(st.frame);
-              const save = (patch: Partial<Frame>) => {
-                const next = { ...f, ...patch };
-                onStyle(
-                  {
-                    frame: isDefaultFrame(next) ? undefined : formatFrame(next),
-                  },
-                  "Enquadramento"
-                );
-              };
+          <Section
+            scope={elPath ? "el" : "block"}
+            tab="advanced"
+            title="Posição"
+          >
+            {(["x", "y"] as const).map(axis => {
+              const pos = parseTranslate(st.translate);
               return (
-                <>
-                  <Tip
-                    items={[
-                      "Dois cliques na imagem para arrastá-la direto no canvas.",
-                      "A roda do mouse dá o zoom.",
-                    ]}
+                <div className="sbe-line" key={axis}>
+                  <span>
+                    {axis === "x" ? "Mover na horizontal" : "Mover na vertical"}
+                  </span>
+                  <input
+                    className="sbe-num"
+                    onChange={e => {
+                      const n = Number(e.target.value.replace(",", "."));
+                      if (!Number.isFinite(n)) return;
+                      const next = { ...pos, [axis]: n };
+                      set(
+                        "translate",
+                        "Posição"
+                      )(
+                        next.x === 0 && next.y === 0
+                          ? undefined
+                          : formatTranslate(next)
+                      );
+                    }}
+                    type="text"
+                    value={pos[axis]}
                   />
-                  <Slider
-                    label="Zoom"
-                    max={FRAME_ZOOM_MAX * 100}
-                    min={FRAME_ZOOM_MIN * 100}
-                    onChange={v => save({ z: v / 100 })}
-                    suffix="%"
-                    value={Math.round(f.z * 100)}
-                  />
-                  <Slider
-                    label="Horizontal"
-                    max={100}
-                    min={-100}
-                    onChange={v => save({ x: v })}
-                    value={f.x}
-                  />
-                  <Slider
-                    label="Vertical"
-                    max={100}
-                    min={-100}
-                    onChange={v => save({ y: v })}
-                    value={f.y}
-                  />
-                  {isDefaultFrame(f) ? null : (
+                </div>
+              );
+            })}
+            {elPath && onLayer ? (
+              <div className="sbe-field">
+                <span>Camada (o que fica na frente de quê)</span>
+                <div className="sbe-tabs2">
+                  {LAYER_OPS.map(o => (
                     <button
-                      className="sbe-btn"
-                      onClick={() =>
-                        onStyle({ frame: undefined }, "Enquadramento")
-                      }
+                      key={o.op}
+                      onClick={() => onLayer(o.op)}
                       type="button"
                     >
-                      Restaurar enquadramento
+                      {o.label}
                     </button>
-                  )}
-                </>
-              );
-            })()}
-          </Section>
-        ) : null}
-        {elLabel === "imagem" || elLabel === "vídeo" ? null : (
-          <Section scope={elPath ? "el" : "block"} title="Tipografia">
-            <FontPicker
-              custom={customFonts(site.theme)}
-              onPick={v => set("fontFamily", "Fonte")(v)}
-              onTheme={onTheme}
-              onUploadFont={onUploadFont}
-              value={st.fontFamily as string | undefined}
-            />
-            <div className="sbe-line">
-              <span>Tamanho</span>
-              <input
-                max={96}
-                min={8}
-                onChange={e =>
-                  set("fontSize", "Tamanho")(Number(e.target.value))
-                }
-                type="range"
-                value={num(st.fontSize) || 16}
-              />
-              <input
-                className="sbe-num"
-                onChange={e =>
-                  set(
-                    "fontSize",
-
-                    "Tamanho"
-                  )(e.target.value === "" ? undefined : Number(e.target.value))
-                }
-                placeholder="auto"
-                type="text"
-                value={st.fontSize ?? ""}
-              />
-            </div>
-            <div className="sbe-field">
-              <span>Peso</span>
-              <Seg
-                onPick={v => set("fontWeight", "Peso")(v)}
-                options={[
-                  { label: "Fino", value: 300 },
-                  { label: "Normal", value: 400 },
-                  { label: "Médio", value: 500 },
-                  { label: "Negrito", value: 700 },
-                  { label: "Black", value: 900 },
-                ]}
-                value={num(st.fontWeight) || undefined}
-              />
-            </div>
-            <div className="sbe-field">
-              <span>Cor do texto</span>
-              <Swatches
-                active={st.color as string | undefined}
-                colors={TEXT_PALETTE}
-                gradient
-                onPick={textPick}
-                resolve={resolve}
-              />
-              <input
-                className="sbe-mono"
-                onChange={e => set("color", "Cor do texto")(e.target.value)}
-                placeholder="herdar do tema"
-                type="text"
-                value={st.color ?? ""}
-              />
-            </div>
-            <div className="sbe-line">
-              <span>Alinhamento</span>
-              <div style={{ width: 144 }}>
-                <Seg
-                  onPick={v => set("textAlign", "Alinhamento")(v)}
-                  options={[
-                    { icon: "align-left", value: "left" },
-                    { icon: "align-center", value: "center" },
-                    { icon: "align-right", value: "right" },
-                    { icon: "align-justify", value: "justify" },
-                  ]}
-                  value={(st.textAlign as string | undefined) ?? "left"}
-                />
+                  ))}
+                </div>
               </div>
-            </div>
-            <TextSpacingControls
-              {...spacingOf(
-                st,
-                selected && getLiveSpacing
-                  ? getLiveSpacing(selected.id, elPath ?? "")
-                  : undefined,
-                num(st.fontSize) || 16
-              )}
-              onStyle={onStyle}
+            ) : null}
+            <Tip
+              items={[
+                "Arraste o item no canvas (Shift = um eixo só, Alt = sem encaixe).",
+                "Setas do teclado empurram 1 px (Shift = 10 px).",
+                "Só vale em tela larga; no celular e no tablet o item volta ao lugar.",
+              ]}
             />
-            <div className="sbe-line">
-              <span>Maiúsculas</span>
+            {st.translate ? (
               <button
-                className={
-                  st.textTransform === "uppercase"
-                    ? "sbe-toggle on"
-                    : "sbe-toggle"
-                }
-                onClick={() =>
-                  set(
-                    "textTransform",
-                    "Maiúsculas"
-                  )(st.textTransform === "uppercase" ? undefined : "uppercase")
-                }
+                className="sbe-btn"
+                onClick={() => set("translate", "Posição")(undefined)}
                 type="button"
               >
-                <span />
+                Voltar ao lugar original
               </button>
-            </div>
+            ) : null}
           </Section>
-        )}
 
-        <Section scope={elPath ? "el" : "block"} title="Efeitos">
-          <VisibilityControls onStyle={onStyle} style={st} />
-          <div className="sbe-field">
-            <span>Entrada (ao rolar até aqui)</span>
-            <select
-              onChange={e =>
-                onFx(
-                  { enter: (e.target.value || undefined) as Fx["enter"] },
-                  "Efeito de entrada"
-                )
-              }
-              value={fx.enter ?? ""}
+          {elPath && elLabel === "imagem" ? (
+            <Section scope="el" tab="style" title="Enquadrar imagem">
+              {(() => {
+                const f = parseFrame(st.frame);
+                const save = (patch: Partial<Frame>) => {
+                  const next = { ...f, ...patch };
+                  onStyle(
+                    {
+                      frame: isDefaultFrame(next)
+                        ? undefined
+                        : formatFrame(next),
+                    },
+                    "Enquadramento"
+                  );
+                };
+                return (
+                  <>
+                    <Tip
+                      items={[
+                        "Dois cliques na imagem para arrastá-la direto no canvas.",
+                        "A roda do mouse dá o zoom.",
+                      ]}
+                    />
+                    <Slider
+                      label="Zoom"
+                      max={FRAME_ZOOM_MAX * 100}
+                      min={FRAME_ZOOM_MIN * 100}
+                      onChange={v => save({ z: v / 100 })}
+                      suffix="%"
+                      value={Math.round(f.z * 100)}
+                    />
+                    <Slider
+                      label="Horizontal"
+                      max={100}
+                      min={-100}
+                      onChange={v => save({ x: v })}
+                      value={f.x}
+                    />
+                    <Slider
+                      label="Vertical"
+                      max={100}
+                      min={-100}
+                      onChange={v => save({ y: v })}
+                      value={f.y}
+                    />
+                    {isDefaultFrame(f) ? null : (
+                      <button
+                        className="sbe-btn"
+                        onClick={() =>
+                          onStyle({ frame: undefined }, "Enquadramento")
+                        }
+                        type="button"
+                      >
+                        Restaurar enquadramento
+                      </button>
+                    )}
+                  </>
+                );
+              })()}
+            </Section>
+          ) : null}
+          {elLabel === "imagem" || elLabel === "vídeo" ? null : (
+            <Section
+              scope={elPath ? "el" : "block"}
+              tab="style"
+              title="Tipografia"
             >
-              <option value="">Nenhum</option>
-              {ENTER_EFFECTS.map(k => (
-                <option key={k} value={k}>
-                  {ENTER_LABELS[k]}
-                </option>
-              ))}
-            </select>
-          </div>
-          {(
-            [
-              ["enterTablet", "Efeito no tablet (768–1024px)"],
-              ["enterMobile", "Efeito no celular (até 767px)"],
-            ] as const
-          ).map(([key, label]) => (
-            <div className="sbe-field" key={key}>
-              <span>{label}</span>
+              <FontPicker
+                custom={customFonts(site.theme)}
+                onPick={v => set("fontFamily", "Fonte")(v)}
+                onTheme={onTheme}
+                onUploadFont={onUploadFont}
+                value={st.fontFamily as string | undefined}
+              />
+              <div className="sbe-line">
+                <span>Tamanho</span>
+                <input
+                  max={96}
+                  min={8}
+                  onChange={e =>
+                    set("fontSize", "Tamanho")(Number(e.target.value))
+                  }
+                  type="range"
+                  value={num(st.fontSize) || 16}
+                />
+                <input
+                  className="sbe-num"
+                  onChange={e =>
+                    set(
+                      "fontSize",
+
+                      "Tamanho"
+                    )(
+                      e.target.value === "" ? undefined : Number(e.target.value)
+                    )
+                  }
+                  placeholder="auto"
+                  type="text"
+                  value={st.fontSize ?? ""}
+                />
+              </div>
+              <div className="sbe-field">
+                <span>Peso</span>
+                <Seg
+                  onPick={v => set("fontWeight", "Peso")(v)}
+                  options={[
+                    { label: "Fino", value: 300 },
+                    { label: "Normal", value: 400 },
+                    { label: "Médio", value: 500 },
+                    { label: "Negrito", value: 700 },
+                    { label: "Black", value: 900 },
+                  ]}
+                  value={num(st.fontWeight) || undefined}
+                />
+              </div>
+              <div className="sbe-field">
+                <span>Cor do texto</span>
+                <Swatches
+                  active={st.color as string | undefined}
+                  colors={TEXT_PALETTE}
+                  gradient
+                  onPick={textPick}
+                  resolve={resolve}
+                />
+                <input
+                  className="sbe-mono"
+                  onChange={e => set("color", "Cor do texto")(e.target.value)}
+                  placeholder="herdar do tema"
+                  type="text"
+                  value={st.color ?? ""}
+                />
+              </div>
+              <div className="sbe-line">
+                <span>Alinhamento</span>
+                <div style={{ width: 144 }}>
+                  <Seg
+                    onPick={v => set("textAlign", "Alinhamento")(v)}
+                    options={[
+                      { icon: "align-left", value: "left" },
+                      { icon: "align-center", value: "center" },
+                      { icon: "align-right", value: "right" },
+                      { icon: "align-justify", value: "justify" },
+                    ]}
+                    value={(st.textAlign as string | undefined) ?? "left"}
+                  />
+                </div>
+              </div>
+              <TextSpacingControls
+                {...spacingOf(
+                  st,
+                  selected && getLiveSpacing
+                    ? getLiveSpacing(selected.id, elPath ?? "")
+                    : undefined,
+                  num(st.fontSize) || 16
+                )}
+                onStyle={onStyle}
+              />
+              <div className="sbe-line">
+                <span>Maiúsculas</span>
+                <button
+                  className={
+                    st.textTransform === "uppercase"
+                      ? "sbe-toggle on"
+                      : "sbe-toggle"
+                  }
+                  onClick={() =>
+                    set(
+                      "textTransform",
+                      "Maiúsculas"
+                    )(
+                      st.textTransform === "uppercase" ? undefined : "uppercase"
+                    )
+                  }
+                  type="button"
+                >
+                  <span />
+                </button>
+              </div>
+            </Section>
+          )}
+
+          <Section
+            scope={elPath ? "el" : "block"}
+            tab="advanced"
+            title="Efeitos"
+          >
+            <VisibilityControls onStyle={onStyle} style={st} />
+            <div className="sbe-field">
+              <span>Entrada (ao rolar até aqui)</span>
               <select
                 onChange={e =>
                   onFx(
-                    { [key]: (e.target.value || undefined) as EnterScreen },
-                    label
+                    { enter: (e.target.value || undefined) as Fx["enter"] },
+                    "Efeito de entrada"
                   )
                 }
-                value={fx[key] ?? ""}
+                value={fx.enter ?? ""}
               >
-                <option value="">
-                  {key === "enterMobile"
-                    ? "Igual ao tablet"
-                    : "Igual ao computador"}
-                </option>
-                <option value="none">Nenhum nesta tela</option>
+                <option value="">Nenhum</option>
                 {ENTER_EFFECTS.map(k => (
                   <option key={k} value={k}>
                     {ENTER_LABELS[k]}
@@ -2957,360 +3028,396 @@ export function Inspector({
                 ))}
               </select>
             </div>
-          ))}
-          {fx.enter || fx.enterTablet || fx.enterMobile ? (
-            <Slider
-              label="Atraso (ms)"
-              max={2000}
-              onChange={v => onFx({ delay: v }, "Atraso do efeito")}
-              value={fx.delay ?? 0}
-            />
-          ) : null}
-          <div className="sbe-field">
-            <span>Ao passar o mouse</span>
-            <select
-              onChange={e =>
-                onFx(
-                  { hover: (e.target.value || undefined) as Fx["hover"] },
-                  "Efeito de hover"
-                )
-              }
-              value={fx.hover ?? ""}
-            >
-              <option value="">Nenhum</option>
-              {HOVER_EFFECTS.map(k => (
-                <option key={k} value={k}>
-                  {HOVER_LABELS[k]}
-                </option>
-              ))}
-            </select>
-          </div>
-          {fx.hover ? (
-            <Slider
-              label="Duração do hover (ms)"
-              max={HOVER_MS.max}
-              min={HOVER_MS.min}
-              onChange={v =>
-                onFx(
-                  {
-                    hoverMs: Math.min(
-                      HOVER_MS.max,
-                      Math.max(HOVER_MS.min, Math.round(v))
-                    ),
-                  },
-                  "Duração do hover"
-                )
-              }
-              value={fx.hoverMs ?? HOVER_MS.default}
-            />
-          ) : null}
-          {fx.hover === "tilt" ? (
-            <>
+            {(
+              [
+                ["enterTablet", "Efeito no tablet (768–1024px)"],
+                ["enterMobile", "Efeito no celular (até 767px)"],
+              ] as const
+            ).map(([key, label]) => (
+              <div className="sbe-field" key={key}>
+                <span>{label}</span>
+                <select
+                  onChange={e =>
+                    onFx(
+                      { [key]: (e.target.value || undefined) as EnterScreen },
+                      label
+                    )
+                  }
+                  value={fx[key] ?? ""}
+                >
+                  <option value="">
+                    {key === "enterMobile"
+                      ? "Igual ao tablet"
+                      : "Igual ao computador"}
+                  </option>
+                  <option value="none">Nenhum nesta tela</option>
+                  {ENTER_EFFECTS.map(k => (
+                    <option key={k} value={k}>
+                      {ENTER_LABELS[k]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+            {fx.enter || fx.enterTablet || fx.enterMobile ? (
               <Slider
-                label="Inclinação máxima (graus)"
-                max={TILT.max}
-                min={TILT.min}
+                label="Atraso (ms)"
+                max={2000}
+                onChange={v => onFx({ delay: v }, "Atraso do efeito")}
+                value={fx.delay ?? 0}
+              />
+            ) : null}
+            <div className="sbe-field">
+              <span>Ao passar o mouse</span>
+              <select
+                onChange={e =>
+                  onFx(
+                    { hover: (e.target.value || undefined) as Fx["hover"] },
+                    "Efeito de hover"
+                  )
+                }
+                value={fx.hover ?? ""}
+              >
+                <option value="">Nenhum</option>
+                {HOVER_EFFECTS.map(k => (
+                  <option key={k} value={k}>
+                    {HOVER_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {fx.hover ? (
+              <Slider
+                label="Duração do hover (ms)"
+                max={HOVER_MS.max}
+                min={HOVER_MS.min}
                 onChange={v =>
                   onFx(
                     {
-                      tiltMax: Math.min(
-                        TILT.max,
-                        Math.max(TILT.min, Math.round(v))
+                      hoverMs: Math.min(
+                        HOVER_MS.max,
+                        Math.max(HOVER_MS.min, Math.round(v))
                       ),
                     },
-                    "Inclinação máxima"
+                    "Duração do hover"
                   )
                 }
-                value={fx.tiltMax ?? TILT.default}
+                value={fx.hoverMs ?? HOVER_MS.default}
               />
-              <div className="sbe-line">
-                <span>Reflexo de luz seguindo o mouse</span>
-                <button
-                  className={fx.tiltGlare ? "sbe-toggle on" : "sbe-toggle"}
-                  onClick={() =>
-                    onFx(
-                      { tiltGlare: fx.tiltGlare ? undefined : true },
-                      "Reflexo da inclinação"
-                    )
-                  }
-                  type="button"
-                >
-                  <span />
-                </button>
-              </div>
-            </>
-          ) : null}
-          <Slider
-            label="Parallax"
-            max={10}
-            min={-10}
-            onChange={v => onFx({ parallax: v }, "Parallax")}
-            value={fx.parallax ?? 0}
-          />
-          {fx.parallax ? (
-            <div className="sbe-line">
-              <span>Parallax só no computador</span>
-              <button
-                className={
-                  fx.parallaxScreens === "desktop"
-                    ? "sbe-toggle on"
-                    : "sbe-toggle"
-                }
-                onClick={() =>
-                  onFx(
-                    {
-                      parallaxScreens:
-                        fx.parallaxScreens === "desktop"
-                          ? undefined
-                          : "desktop",
-                    },
-                    "Parallax só no computador"
-                  )
-                }
-                type="button"
-              >
-                <span />
-              </button>
-            </div>
-          ) : null}
-          <Slider
-            label="Seguir o mouse (negativo = ao contrário)"
-            max={10}
-            min={-10}
-            onChange={v => onFx({ mouse: v || undefined }, "Seguir o mouse")}
-            value={fx.mouse ?? 0}
-          />
-          {fx.enter === "pulse" ? (
-            <div className="sbe-line">
-              <span>Pulsar sem parar</span>
-              <button
-                className={fx.loop ? "sbe-toggle on" : "sbe-toggle"}
-                onClick={() =>
-                  onFx({ loop: fx.loop ? undefined : true }, "Pulso em loop")
-                }
-                type="button"
-              >
-                <span />
-              </button>
-            </div>
-          ) : null}
-          <div className="sbe-line">
-            <span>Contar números de 0 até o valor</span>
-            <button
-              className={fx.count ? "sbe-toggle on" : "sbe-toggle"}
-              onClick={() =>
-                onFx({ count: fx.count ? undefined : true }, "Contador")
-              }
-              type="button"
-            >
-              <span />
-            </button>
-          </div>
-          {fx.enter ||
-          fx.enterTablet ||
-          fx.enterMobile ||
-          fx.hover ||
-          fx.parallax ||
-          fx.mouse ||
-          fx.count ? (
-            <>
-              <div className="sbe-line">
-                <span>Aplicar a cada item de dentro</span>
-                <button
-                  className={fx.each ? "sbe-toggle on" : "sbe-toggle"}
-                  onClick={() =>
-                    onFx(
-                      { each: fx.each ? undefined : true },
-                      "Efeito por item"
-                    )
-                  }
-                  type="button"
-                >
-                  <span />
-                </button>
-              </div>
-              {fx.each && (fx.enter || fx.enterTablet || fx.enterMobile) ? (
+            ) : null}
+            {fx.hover === "tilt" ? (
+              <>
                 <Slider
-                  label="Atraso entre itens (ms)"
-                  max={600}
-                  onChange={v => onFx({ stagger: v }, "Atraso entre itens")}
-                  value={fx.stagger ?? 0}
+                  label="Inclinação máxima (graus)"
+                  max={TILT.max}
+                  min={TILT.min}
+                  onChange={v =>
+                    onFx(
+                      {
+                        tiltMax: Math.min(
+                          TILT.max,
+                          Math.max(TILT.min, Math.round(v))
+                        ),
+                      },
+                      "Inclinação máxima"
+                    )
+                  }
+                  value={fx.tiltMax ?? TILT.default}
                 />
-              ) : null}
+                <div className="sbe-line">
+                  <span>Reflexo de luz seguindo o mouse</span>
+                  <button
+                    className={fx.tiltGlare ? "sbe-toggle on" : "sbe-toggle"}
+                    onClick={() =>
+                      onFx(
+                        { tiltGlare: fx.tiltGlare ? undefined : true },
+                        "Reflexo da inclinação"
+                      )
+                    }
+                    type="button"
+                  >
+                    <span />
+                  </button>
+                </div>
+              </>
+            ) : null}
+            <Slider
+              label="Parallax"
+              max={10}
+              min={-10}
+              onChange={v => onFx({ parallax: v }, "Parallax")}
+              value={fx.parallax ?? 0}
+            />
+            {fx.parallax ? (
+              <div className="sbe-line">
+                <span>Parallax só no computador</span>
+                <button
+                  className={
+                    fx.parallaxScreens === "desktop"
+                      ? "sbe-toggle on"
+                      : "sbe-toggle"
+                  }
+                  onClick={() =>
+                    onFx(
+                      {
+                        parallaxScreens:
+                          fx.parallaxScreens === "desktop"
+                            ? undefined
+                            : "desktop",
+                      },
+                      "Parallax só no computador"
+                    )
+                  }
+                  type="button"
+                >
+                  <span />
+                </button>
+              </div>
+            ) : null}
+            <Slider
+              label="Seguir o mouse (negativo = ao contrário)"
+              max={10}
+              min={-10}
+              onChange={v => onFx({ mouse: v || undefined }, "Seguir o mouse")}
+              value={fx.mouse ?? 0}
+            />
+            {fx.enter === "pulse" ? (
+              <div className="sbe-line">
+                <span>Pulsar sem parar</span>
+                <button
+                  className={fx.loop ? "sbe-toggle on" : "sbe-toggle"}
+                  onClick={() =>
+                    onFx({ loop: fx.loop ? undefined : true }, "Pulso em loop")
+                  }
+                  type="button"
+                >
+                  <span />
+                </button>
+              </div>
+            ) : null}
+            <div className="sbe-line">
+              <span>Contar números de 0 até o valor</span>
               <button
-                className="sbe-btn"
+                className={fx.count ? "sbe-toggle on" : "sbe-toggle"}
                 onClick={() =>
-                  onFx(
-                    {
-                      count: undefined,
-                      delay: undefined,
-                      each: undefined,
-                      enter: undefined,
-                      enterMobile: undefined,
-                      enterTablet: undefined,
-                      hover: undefined,
-                      hoverMs: undefined,
-                      mouse: undefined,
-                      parallax: undefined,
-                      parallaxScreens: undefined,
-                      stagger: undefined,
-                      tiltGlare: undefined,
-                      tiltMax: undefined,
-                    },
-                    "Remover efeitos"
-                  )
+                  onFx({ count: fx.count ? undefined : true }, "Contador")
                 }
                 type="button"
               >
-                Remover efeitos
+                <span />
               </button>
-            </>
-          ) : null}
-          <Tip
-            items={[
-              "Entrada, parallax, seguir o mouse e contador aparecem na prévia e no site publicado.",
-              "No editor o conteúdo fica parado, para facilitar a edição.",
-            ]}
-          />
-        </Section>
+            </div>
+            {fx.enter ||
+            fx.enterTablet ||
+            fx.enterMobile ||
+            fx.hover ||
+            fx.parallax ||
+            fx.mouse ||
+            fx.count ? (
+              <>
+                <div className="sbe-line">
+                  <span>Aplicar a cada item de dentro</span>
+                  <button
+                    className={fx.each ? "sbe-toggle on" : "sbe-toggle"}
+                    onClick={() =>
+                      onFx(
+                        { each: fx.each ? undefined : true },
+                        "Efeito por item"
+                      )
+                    }
+                    type="button"
+                  >
+                    <span />
+                  </button>
+                </div>
+                {fx.each && (fx.enter || fx.enterTablet || fx.enterMobile) ? (
+                  <Slider
+                    label="Atraso entre itens (ms)"
+                    max={600}
+                    onChange={v => onFx({ stagger: v }, "Atraso entre itens")}
+                    value={fx.stagger ?? 0}
+                  />
+                ) : null}
+                <button
+                  className="sbe-btn"
+                  onClick={() =>
+                    onFx(
+                      {
+                        count: undefined,
+                        delay: undefined,
+                        each: undefined,
+                        enter: undefined,
+                        enterMobile: undefined,
+                        enterTablet: undefined,
+                        hover: undefined,
+                        hoverMs: undefined,
+                        mouse: undefined,
+                        parallax: undefined,
+                        parallaxScreens: undefined,
+                        stagger: undefined,
+                        tiltGlare: undefined,
+                        tiltMax: undefined,
+                      },
+                      "Remover efeitos"
+                    )
+                  }
+                  type="button"
+                >
+                  Remover efeitos
+                </button>
+              </>
+            ) : null}
+            <Tip
+              items={[
+                "Entrada, parallax, seguir o mouse e contador aparecem na prévia e no site publicado.",
+                "No editor o conteúdo fica parado, para facilitar a edição.",
+              ]}
+            />
+          </Section>
 
-        <Section scope={elPath ? "el" : "block"} title="Caixa">
-          <div className="sbe-field">
-            <span>Fundo</span>
-            <Swatches
-              active={st.background as string | undefined}
-              colors={BOX_PALETTE}
-              gradient
-              onPick={c => set("background", "Fundo")(c)}
-              resolve={resolve}
-            />
-            <input
-              className="sbe-mono"
-              onChange={e => set("background", "Fundo")(e.target.value)}
-              placeholder="nenhum"
-              type="text"
-              value={st.background ?? ""}
-            />
-          </div>
-          {(
-            [
-              ["hoverBackground", "Fundo ao passar o mouse", TEXT_PALETTE],
-              ["hoverColor", "Cor do texto ao passar o mouse", TEXT_PALETTE],
-              [
-                "hoverBorderColor",
-                "Cor da borda ao passar o mouse",
-                TEXT_PALETTE,
-              ],
-            ] as const
-          ).map(([key, label, colors]) => (
-            <div className="sbe-field" key={key}>
-              <span>{label}</span>
+          <Section scope={elPath ? "el" : "block"} tab="style" title="Caixa">
+            <div className="sbe-field">
+              <span>Fundo</span>
               <Swatches
-                active={st[key] as string | undefined}
-                colors={colors}
+                active={st.background as string | undefined}
+                colors={BOX_PALETTE}
                 gradient
-                onPick={c => set(key, label)(c)}
+                onPick={c => set("background", "Fundo")(c)}
                 resolve={resolve}
               />
               <input
                 className="sbe-mono"
-                onChange={e => set(key, label)(e.target.value)}
-                placeholder="sem mudança"
+                onChange={e => set("background", "Fundo")(e.target.value)}
+                placeholder="nenhum"
                 type="text"
-                value={st[key] ?? ""}
+                value={st.background ?? ""}
               />
             </div>
-          ))}
-          <Slider
-            label="Arredondamento"
-            max={64}
-            onChange={set("borderRadius", "Arredondamento")}
-            value={num(st.borderRadius)}
-          />
-          <div className="sbe-line">
-            <span>Espaçamento interno</span>
-            <input
-              className="sbe-sm"
-              onChange={e =>
-                strSetter("padding", "Espaçamento")(e.target.value)
-              }
-              placeholder="ex: 16 ou 8px 24px"
-              style={{ width: 120 }}
-              type="text"
-              value={st.padding ?? ""}
+            {(
+              [
+                ["hoverBackground", "Fundo ao passar o mouse", TEXT_PALETTE],
+                ["hoverColor", "Cor do texto ao passar o mouse", TEXT_PALETTE],
+                [
+                  "hoverBorderColor",
+                  "Cor da borda ao passar o mouse",
+                  TEXT_PALETTE,
+                ],
+              ] as const
+            ).map(([key, label, colors]) => (
+              <div className="sbe-field" key={key}>
+                <span>{label}</span>
+                <Swatches
+                  active={st[key] as string | undefined}
+                  colors={colors}
+                  gradient
+                  onPick={c => set(key, label)(c)}
+                  resolve={resolve}
+                />
+                <input
+                  className="sbe-mono"
+                  onChange={e => set(key, label)(e.target.value)}
+                  placeholder="sem mudança"
+                  type="text"
+                  value={st[key] ?? ""}
+                />
+              </div>
+            ))}
+            <Slider
+              label="Arredondamento"
+              max={64}
+              onChange={set("borderRadius", "Arredondamento")}
+              value={num(st.borderRadius)}
             />
-          </div>
-          <div className="sbe-line">
-            <span>Margem externa</span>
-            <input
-              className="sbe-sm"
-              onChange={e => strSetter("margin", "Margem")(e.target.value)}
-              placeholder="ex: 0 0 24px"
-              style={{ width: 120 }}
-              type="text"
-              value={st.margin ?? ""}
-            />
-          </div>
-          <div className="sbe-line">
-            <span>Borda</span>
-            <input
-              className="sbe-num"
-              onChange={e => {
-                const w = Number(e.target.value) || 0;
+            <div className="sbe-line">
+              <span>Espaçamento interno</span>
+              <input
+                className="sbe-sm"
+                onChange={e =>
+                  strSetter("padding", "Espaçamento")(e.target.value)
+                }
+                placeholder="ex: 16 ou 8px 24px"
+                style={{ width: 120 }}
+                type="text"
+                value={st.padding ?? ""}
+              />
+            </div>
+            <div className="sbe-line">
+              <span>Margem externa</span>
+              <input
+                className="sbe-sm"
+                onChange={e => strSetter("margin", "Margem")(e.target.value)}
+                placeholder="ex: 0 0 24px"
+                style={{ width: 120 }}
+                type="text"
+                value={st.margin ?? ""}
+              />
+            </div>
+            <div className="sbe-line">
+              <span>Borda</span>
+              <input
+                className="sbe-num"
+                onChange={e => {
+                  const w = Number(e.target.value) || 0;
+                  onStyle(
+                    w
+                      ? {
+                          borderColor:
+                            st.borderColor ?? "rgba(255,255,255,0.2)",
+                          borderStyle: "solid",
+                          borderWidth: w,
+                        }
+                      : { borderWidth: undefined },
+                    "Borda"
+                  );
+                }}
+                type="text"
+                value={st.borderWidth ?? 0}
+              />
+              <span style={{ color: "#9a968e", flex: "none" }}>px</span>
+            </div>
+            <Swatches
+              active={st.borderColor as string | undefined}
+              colors={BOX_PALETTE}
+              gradient
+              onPick={c =>
                 onStyle(
-                  w
-                    ? {
-                        borderColor: st.borderColor ?? "rgba(255,255,255,0.2)",
-                        borderStyle: "solid",
-                        borderWidth: w,
-                      }
-                    : { borderWidth: undefined },
-                  "Borda"
-                );
-              }}
-              type="text"
-              value={st.borderWidth ?? 0}
-            />
-            <span style={{ color: "#9a968e", flex: "none" }}>px</span>
-          </div>
-          <Swatches
-            active={st.borderColor as string | undefined}
-            colors={BOX_PALETTE}
-            gradient
-            onPick={c =>
-              onStyle(
-                {
-                  ...borderColorPatch(c, st, liveBg),
-                  borderStyle: "solid",
-                  borderWidth: st.borderWidth || 1,
-                },
-                "Cor da borda"
-              )
-            }
-            resolve={resolve}
-          />
-          <div className="sbe-line">
-            <span>Largura máxima</span>
-            <input
-              className="sbe-sm"
-              onChange={e =>
-                strSetter("maxWidth", "Largura máxima")(e.target.value)
+                  {
+                    ...borderColorPatch(c, st, liveBg),
+                    borderStyle: "solid",
+                    borderWidth: st.borderWidth || 1,
+                  },
+                  "Cor da borda"
+                )
               }
-              placeholder="livre"
-              style={{ width: 80 }}
-              type="text"
-              value={st.maxWidth ?? ""}
+              resolve={resolve}
             />
-          </div>
-        </Section>
+            <div className="sbe-line">
+              <span>Largura máxima</span>
+              <input
+                className="sbe-sm"
+                onChange={e =>
+                  strSetter("maxWidth", "Largura máxima")(e.target.value)
+                }
+                placeholder="livre"
+                style={{ width: 80 }}
+                type="text"
+                value={st.maxWidth ?? ""}
+              />
+            </div>
+          </Section>
 
-        <Section scope={elPath ? "el" : "block"} title="Borda e sombra">
-          <BorderControls liveBg={liveBg} onStyle={onStyle} style={st} />
-          <ShadowControls onStyle={onStyle} style={st} />
-          <ShadowControls onStyle={onStyle} style={st} text />
-          <AnimationControl onStyle={onStyle} style={st} />
-        </Section>
-      </div>
+          <Section
+            scope={elPath ? "el" : "block"}
+            tab="style"
+            title="Borda e sombra"
+          >
+            <BorderControls liveBg={liveBg} onStyle={onStyle} style={st} />
+            <ShadowControls onStyle={onStyle} style={st} />
+            <ShadowControls onStyle={onStyle} style={st} text />
+            <AnimationControl onStyle={onStyle} style={st} />
+          </Section>
+        </div>
+      </TabContext.Provider>
     </div>
   );
 }

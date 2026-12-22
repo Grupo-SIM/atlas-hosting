@@ -111,6 +111,10 @@ const nodes: Record<string, Node> = {
     ["path", { d: "M21 14H11" }],
     ["path", { d: "m15 10-4 4 4 4" }],
   ],
+  contrast: [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["path", { d: "M12 18a6 6 0 0 0 0-12v12z" }],
+  ],
   copy: [
     ["rect", { height: "14", rx: "2", ry: "2", width: "14", x: "8", y: "8" }],
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" }],
