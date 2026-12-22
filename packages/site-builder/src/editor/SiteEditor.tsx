@@ -192,6 +192,7 @@ import { useLottieStill } from "./lottie-still.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
 import { PHONE_MAX_W } from "./Modal.js";
+import { exactSize, formatSize } from "./measure.js";
 import {
   externalImageUrls,
   type MediaSyncResult,
@@ -753,7 +754,6 @@ function looseKids(el: HTMLElement): HTMLElement[] {
   });
 }
 
-/** O primeiro elemento com texto próprio dentro de `el` (ou o próprio `el`, se não houver). */
 /**
  * Caixa invisível que só embrulha itens (a "área" com título, texto e botão, ou a faixa larga em volta de um botão):
  * sem fundo, borda nem sombra, sem texto próprio. Na tela ela não existe — mostrar a moldura dela dava a entender um
@@ -791,6 +791,7 @@ function pastClearGroup(
     : outerBox(cur, block);
 }
 
+/** O primeiro elemento com texto próprio dentro de `el` (ou o próprio `el`, se não houver). */
 function firstTextElement(el: HTMLElement): HTMLElement {
   const walk = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode())
@@ -1790,6 +1791,7 @@ export function SiteEditor({
     partial: boolean;
   } | null>(null);
   const selBoxRef = useRef<HTMLDivElement | null>(null);
+  const selSizeRef = useRef<HTMLDivElement | null>(null);
   const mediaBoxRef = useRef<HTMLDivElement | null>(null);
   const quickRef = useRef<HTMLDivElement | null>(null);
   // Onde foi o último clique no canvas: a lista "Neste ponto" mostra tudo o que está empilhado ali.
@@ -2838,13 +2840,14 @@ export function SiteEditor({
     if (block && !target) block.setAttribute("data-selected", "true");
     forceHover(root, target ?? block);
     paintMembers(block);
+    // Vários itens: a caixa tracejada envolve todos (cada um ganha o próprio contorno fino em paintMembers).
+    const many = block && multiPaths ? memberRect(block, multiPaths) : null;
+    paintSelSize(target ?? block, many);
     if (!box) return;
     if (!target) {
       box.style.display = "none";
       return;
     }
-    // Vários itens: a caixa tracejada envolve todos (cada um ganha o próprio contorno fino em paintMembers).
-    const many = block && multiPaths ? memberRect(block, multiPaths) : null;
     const r = many ?? target.getBoundingClientRect();
     box.classList.toggle("multi", Boolean(many));
     box.style.display = "block";
@@ -2853,6 +2856,49 @@ export function SiteEditor({
     box.style.width = `${r.width}px`;
     box.style.height = `${r.height}px`;
     box.style.borderRadius = many ? "0" : radiusOf(target);
+  };
+
+  /**
+   * Etiqueta "L × A px" embaixo da seleção: o tamanho exato do item no site (px do CSS, sem o zoom do canvas nem a
+   * rotação — ver `exactSize`). Com vários itens, o da caixa que envolve todos. Sem espaço embaixo, vai por dentro.
+   */
+  const paintSelSize = (
+    el: HTMLElement | null,
+    many: { height: number; left: number; top: number; width: number } | null
+  ) => {
+    const tag = selSizeRef.current;
+    const view = canvasRef.current?.getBoundingClientRect();
+    if (!tag) return;
+    if (!(el && view) || !el.isConnected) {
+      tag.style.display = "none";
+      return;
+    }
+    const frame = el.closest<HTMLElement>(".sbe-frame");
+    const zoomOf = (x: Element | null) =>
+      (x as (Element & { currentCSSZoom?: number }) | null)?.currentCSSZoom;
+    const frameZoom = zoomOf(frame) ?? zoomRef.current;
+    const screenZoom = zoomOf(el) ?? frameZoom;
+    const rect = many ?? el.getBoundingClientRect();
+    const size = many
+      ? { height: many.height / frameZoom, width: many.width / frameZoom }
+      : exactSize(
+          getComputedStyle(el),
+          rect,
+          screenZoom / (frameZoom || 1),
+          screenZoom
+        );
+    tag.textContent = formatSize(size);
+    tag.style.display = "block";
+    const w = tag.offsetWidth;
+    const h = tag.offsetHeight;
+    const below = rect.top + rect.height + 12;
+    const top =
+      below + h <= view.bottom - 4
+        ? below
+        : Math.max(rect.top + 4, rect.top + rect.height - h - 12);
+    const mid = rect.left + rect.width / 2 - w / 2;
+    tag.style.left = `${Math.min(Math.max(mid, view.left + 4), view.right - w - 4)}px`;
+    tag.style.top = `${Math.max(top, view.top + 4)}px`;
   };
 
   /**
@@ -11827,6 +11873,7 @@ export function SiteEditor({
             <span />
           </div>
           <div className="sbe-selbox" ref={selBoxRef} />
+          <div aria-hidden="true" className="sbe-selsize" ref={selSizeRef} />
           <div className="sbe-members" ref={membersRef} />
           <div className="sbe-marquee" ref={marqueeRef} />
           <div className="sbe-slotprev" ref={slotPreviewRef} />
