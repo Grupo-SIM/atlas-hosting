@@ -7,8 +7,13 @@ import simpayApi, {
 import { round2 } from "@/lib/template-exclusivity/rules";
 
 export interface WalletBalance {
+  /** Disponível para saque na carteira SimIntPay inteira (todas as plataformas da pessoa). */
   available: number;
+  /** Saques pendentes da carteira inteira. */
   pendingWithdrawals: number;
+  /** Parte do saldo que veio do Atlas: é o que o Atlas deve à pessoa (telas de admin). */
+  platformAvailable: number;
+  platformPending: number;
   /** Comissões de afiliado creditadas ou em liberação na carteira Simpay. */
   commissions: number;
   /** Vendas de exclusividade repassadas à carteira Simpay (registro do Atlas). */
@@ -47,6 +52,8 @@ function emptySnapshot(): WalletSnapshot {
     commissionRows: [],
     commissions: 0,
     pendingWithdrawals: 0,
+    platformAvailable: 0,
+    platformPending: 0,
     reachable: false,
     sales: 0,
   };
@@ -81,6 +88,8 @@ async function snapshotFor(
       commissionRows: receipts.items,
       commissions: round2(receipts.summary.credited + receipts.summary.locked),
       pendingWithdrawals: round2(summary.pendingWithdraws),
+      platformAvailable: round2(summary.atlas?.available ?? 0),
+      platformPending: round2(summary.atlas?.pendingWithdraws ?? 0),
       reachable: true,
       sales: round2(Number(salesRow?.total ?? 0)),
     };

@@ -460,6 +460,8 @@ class SimpayApi {
     availableBalance: number;
     pendingWithdraws: number;
     lockedBalance: number;
+    /** Parcela da carteira que pertence à plataforma Atlas (a carteira é única por pessoa). */
+    atlas: { available: number; balance: number; pendingWithdraws: number };
   }> {
     const query = new URLSearchParams();
     if (params.cpf) query.append("cpf", params.cpf);

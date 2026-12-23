@@ -84,9 +84,9 @@ export default async function AdminAffiliatesPage() {
     const wallet = wallets.get(affiliate.id);
     return {
       ...affiliate,
-      balance: wallet?.available ?? 0,
+      balance: wallet?.platformAvailable ?? 0,
       commissionTotal: wallet?.commissions ?? 0,
-      pending: wallet?.pendingWithdrawals ?? 0,
+      pending: wallet?.platformPending ?? 0,
       salesCount: commission?.salesCount ?? 0,
       salesTotal: Number(commission?.salesTotal ?? 0),
     };
@@ -162,7 +162,8 @@ export default async function AdminAffiliatesPage() {
           </div>
           <CardDescription>
             Histórico completo de indicações e vendas que geraram comissão.
-            Saldo e comissões vêm da carteira SimIntPay de cada afiliado.
+            Saldo e comissões são a parcela do Atlas na carteira SimIntPay de
+            cada afiliado.
           </CardDescription>
         </CardHeader>
         <CardContent>

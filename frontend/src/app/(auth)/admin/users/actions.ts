@@ -84,7 +84,9 @@ export async function getAllUsersWithBalanceAction(): Promise<UserRow[]> {
   const orgsWithDomain = new Set(activeDomains.map(d => d.organizationId));
 
   return users.map(u => ({
-    balanceCents: Math.round((walletByUser.get(u.id)?.available ?? 0) * 100),
+    balanceCents: Math.round(
+      (walletByUser.get(u.id)?.platformAvailable ?? 0) * 100
+    ),
     createdAt: u.createdAt,
     email: u.email,
     hasActiveDomain:
