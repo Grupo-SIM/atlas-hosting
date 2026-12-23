@@ -42,9 +42,9 @@ export async function affiliateTrackingForInvoice(
       where: (t, { eq }) => eq(t.id, attribution.affiliateUserId),
     });
     const cpf = affiliate?.billingDocument?.replace(/\D/g, "") ?? "";
-    if (!affiliate || cpf.length !== 11) {
+    if (!affiliate || (cpf.length !== 11 && cpf.length !== 14)) {
       console.warn(
-        `[AFFILIATE] Afiliado ${attribution.affiliateUserId} sem CPF cadastrado: fatura ${invoice.id} sem comissão.`
+        `[AFFILIATE] Afiliado ${attribution.affiliateUserId} sem CPF/CNPJ cadastrado: fatura ${invoice.id} sem comissão.`
       );
       return undefined;
     }
