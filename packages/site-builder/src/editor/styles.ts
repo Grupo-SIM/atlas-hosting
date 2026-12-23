@@ -471,6 +471,7 @@ export const editorCss = `
 .sbe-more{margin-top:4px}
 .sbe-more>summary{cursor:pointer;font-size:12px;color:#55524c;padding:6px 0}
 .sbe-tip{font-size:11.5px;color:var(--mute)}
+.sbe-tip>ol,.sbe-tip>div{white-space:normal;overflow-wrap:anywhere}
 .sbe-tip summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:5px;padding:2px 6px 2px 2px;border-radius:6px;color:var(--soft);user-select:none;transition:color .15s,background .15s}
 .sbe-tip summary::-webkit-details-marker{display:none}
 .sbe-tip summary:hover{color:var(--ink);background:var(--chip)}
