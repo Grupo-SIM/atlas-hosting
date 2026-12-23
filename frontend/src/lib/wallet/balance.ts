@@ -1,4 +1,4 @@
-import { eq, sum } from "drizzle-orm";
+import { eq, inArray, sum } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { pgUser, pgWalletEntry } from "@/lib/db/schema";
 import simpayApi, {
@@ -34,7 +34,15 @@ export interface WalletSnapshot extends WalletBalance {
 export async function getWalletSnapshot(
   userId: string
 ): Promise<WalletSnapshot> {
-  const empty: WalletSnapshot = {
+  const user = await db.query.pgUser.findFirst({
+    columns: { billingDocument: true, email: true },
+    where: eq(pgUser.id, userId),
+  });
+  return user ? snapshotFor(userId, user) : emptySnapshot();
+}
+
+function emptySnapshot(): WalletSnapshot {
+  return {
     available: 0,
     commissionRows: [],
     commissions: 0,
@@ -42,13 +50,20 @@ export async function getWalletSnapshot(
     reachable: false,
     sales: 0,
   };
+}
 
-  const user = await db.query.pgUser.findFirst({
-    columns: { billingDocument: true, email: true },
-    where: eq(pgUser.id, userId),
-  });
-  const cpf = user?.billingDocument?.replace(/\D/g, "") ?? "";
-  if (!user || cpf.length !== 11) return empty;
+/** Documento de conta Simpay: CPF (11) ou CNPJ (14), só dígitos. */
+function walletDocument(raw: string | null | undefined): string | null {
+  const digits = raw?.replace(/\D/g, "") ?? "";
+  return digits.length === 11 || digits.length === 14 ? digits : null;
+}
+
+async function snapshotFor(
+  userId: string,
+  user: { billingDocument: string | null; email: string }
+): Promise<WalletSnapshot> {
+  const cpf = walletDocument(user.billingDocument);
+  if (!cpf) return emptySnapshot();
 
   try {
     const owner = { cpf, email: user.email };
@@ -71,8 +86,31 @@ export async function getWalletSnapshot(
     };
   } catch (err) {
     console.error(`[WALLET] Simpay indisponível para ${userId}:`, err);
-    return empty;
+    return emptySnapshot();
   }
+}
+
+/**
+ * Carteiras de várias pessoas de uma vez (telas de admin), com poucas chamadas
+ * simultâneas à Simpay. Quem não tem documento ou não responde fica zerado.
+ */
+export async function getWalletSnapshots(
+  userIds: string[]
+): Promise<Map<string, WalletSnapshot>> {
+  const result = new Map<string, WalletSnapshot>();
+  if (userIds.length === 0) return result;
+  const users = await db.query.pgUser.findMany({
+    columns: { billingDocument: true, email: true, id: true },
+    where: inArray(pgUser.id, userIds),
+  });
+  const queue = [...users];
+  const worker = async () => {
+    for (let user = queue.shift(); user; user = queue.shift()) {
+      result.set(user.id, await snapshotFor(user.id, user));
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return result;
 }
 
 export async function getWalletBalance(userId: string): Promise<WalletBalance> {

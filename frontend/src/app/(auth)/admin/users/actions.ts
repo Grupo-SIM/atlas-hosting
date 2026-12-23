@@ -12,6 +12,7 @@ import {
   pgVpsSubscription,
 } from "@/lib/db/schema";
 import { hasAreaAccess } from "@/lib/permissions/access";
+import { getWalletSnapshots } from "@/lib/wallet/balance";
 import {
   type BillingMethod,
   classifySubscriptions,
@@ -69,8 +70,9 @@ export async function getAllUsersWithBalanceAction(): Promise<UserRow[]> {
         .where(eq(pgOrganizationDomains.active, true)),
     ]);
 
-  const totalsMap = new Map(
-    commissionTotals.map(r => [r.affiliateUserId, Number(r.total ?? 0)])
+  // Saldo e ganhos de afiliado ficam na carteira SimIntPay de cada pessoa.
+  const walletByUser = await getWalletSnapshots(
+    commissionTotals.map(r => r.affiliateUserId)
   );
   const subscriptionsByUser = new Map<string, typeof activeSubscriptions>();
   for (const subscription of activeSubscriptions) {
@@ -82,7 +84,7 @@ export async function getAllUsersWithBalanceAction(): Promise<UserRow[]> {
   const orgsWithDomain = new Set(activeDomains.map(d => d.organizationId));
 
   return users.map(u => ({
-    balanceCents: (u.organization as any)?.wallet?.balance ?? 0,
+    balanceCents: Math.round((walletByUser.get(u.id)?.available ?? 0) * 100),
     createdAt: u.createdAt,
     email: u.email,
     hasActiveDomain:
@@ -92,7 +94,7 @@ export async function getAllUsersWithBalanceAction(): Promise<UserRow[]> {
     isAdmin: u.isAdmin ?? false,
     name: u.name,
     suspendedAt: u.suspendedAt ?? null,
-    totalEarnedBrl: totalsMap.get(u.id) ?? 0,
+    totalEarnedBrl: walletByUser.get(u.id)?.commissions ?? 0,
   }));
 }
 

@@ -22,12 +22,9 @@ import {
 } from "@/components/ui/table";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { db } from "@/lib/db";
-import {
-  pgAffiliateCommission,
-  pgUser,
-  pgWithdrawalRequests,
-} from "@/lib/db/schema";
+import { pgAffiliateCommission, pgUser } from "@/lib/db/schema";
 import { requireAreaPage } from "@/lib/permissions/access";
+import { getWalletSnapshots } from "@/lib/wallet/balance";
 
 import { AffiliateReportButton } from "./components";
 
@@ -64,28 +61,12 @@ export default async function AdminAffiliatesPage() {
     )`)
     .orderBy(pgUser.name, pgUser.id);
 
-  // Saldo líquido = comissões disponíveis menos o que já está preso em saques
-  // pendentes. Mesma conta do `getAffiliateBalance` que o afiliado vê na conta dele.
-  const [availableRows, pendingRows, commissionRows] = await Promise.all([
+  // Saldo, comissões e saques pendentes vêm da carteira SimIntPay de cada
+  // afiliado (conta no nome dele). Vendas comissionadas seguem do histórico local.
+  const [wallets, commissionRows] = await Promise.all([
+    getWalletSnapshots(affiliates.map(affiliate => affiliate.id)),
     db
       .select({
-        total: sum(pgAffiliateCommission.commissionAmount),
-        userId: pgAffiliateCommission.affiliateUserId,
-      })
-      .from(pgAffiliateCommission)
-      .where(eq(pgAffiliateCommission.status, "available"))
-      .groupBy(pgAffiliateCommission.affiliateUserId),
-    db
-      .select({
-        total: sum(pgWithdrawalRequests.amount),
-        userId: pgWithdrawalRequests.userId,
-      })
-      .from(pgWithdrawalRequests)
-      .where(eq(pgWithdrawalRequests.status, "pending"))
-      .groupBy(pgWithdrawalRequests.userId),
-    db
-      .select({
-        commissionTotal: sum(pgAffiliateCommission.commissionAmount),
         salesCount: count(),
         salesTotal: sum(pgAffiliateCommission.grossAmount),
         userId: pgAffiliateCommission.affiliateUserId,
@@ -95,24 +76,17 @@ export default async function AdminAffiliatesPage() {
       .groupBy(pgAffiliateCommission.affiliateUserId),
   ]);
 
-  const availableByUser = new Map(
-    availableRows.map(r => [r.userId, Number(r.total ?? 0)])
-  );
-  const pendingByUser = new Map(
-    pendingRows.map(r => [r.userId, Number(r.total ?? 0)])
-  );
-
   const commissionsByUser = new Map(
     commissionRows.map(row => [row.userId, row])
   );
   const report = affiliates.map(affiliate => {
     const commission = commissionsByUser.get(affiliate.id);
-    const pending = pendingByUser.get(affiliate.id) ?? 0;
+    const wallet = wallets.get(affiliate.id);
     return {
       ...affiliate,
-      balance: Math.max(0, (availableByUser.get(affiliate.id) ?? 0) - pending),
-      commissionTotal: Number(commission?.commissionTotal ?? 0),
-      pending,
+      balance: wallet?.available ?? 0,
+      commissionTotal: wallet?.commissions ?? 0,
+      pending: wallet?.pendingWithdrawals ?? 0,
       salesCount: commission?.salesCount ?? 0,
       salesTotal: Number(commission?.salesTotal ?? 0),
     };
@@ -188,8 +162,7 @@ export default async function AdminAffiliatesPage() {
           </div>
           <CardDescription>
             Histórico completo de indicações e vendas que geraram comissão.
-            Comissões canceladas não entram nos totais; saldo disponível
-            desconta saques pendentes.
+            Saldo e comissões vêm da carteira SimIntPay de cada afiliado.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -214,9 +187,7 @@ export default async function AdminAffiliatesPage() {
                 </TableHeader>
                 <TableBody>
                   {report.map(affiliate => {
-                    const available = availableByUser.get(affiliate.id) ?? 0;
-                    const pending = pendingByUser.get(affiliate.id) ?? 0;
-                    const balance = Math.max(0, available - pending);
+                    const { balance, pending } = affiliate;
 
                     return (
                       <TableRow key={affiliate.id}>

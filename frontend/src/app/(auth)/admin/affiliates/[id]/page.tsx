@@ -22,6 +22,7 @@ import {
 import { db } from "@/lib/db";
 import { pgAffiliateCommission, pgInvoice, pgUser } from "@/lib/db/schema";
 import { requireAreaPage } from "@/lib/permissions/access";
+import { getWalletSnapshot } from "@/lib/wallet/balance";
 import { AffiliateSalesTable } from "./components";
 import { toBrl } from "./components/format-money";
 import {
@@ -101,10 +102,8 @@ export default async function AffiliateDetailsPage({ params }: PageProps) {
     (sum, c) => sum + c.grossAmount,
     0
   );
-  const commissionTotal = activeCommissions.reduce(
-    (sum, c) => sum + c.commissionAmount,
-    0
-  );
+  // Comissões acumuladas: da carteira SimIntPay do afiliado.
+  const commissionTotal = (await getWalletSnapshot(affiliate.id)).commissions;
 
   return (
     <div className="space-y-6 p-6">
