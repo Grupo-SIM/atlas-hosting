@@ -3257,18 +3257,30 @@ export function SiteEditor({
   };
 
   /**
-   * Qual borda fica parada ao arrastar a alça do lado `side` (-1 esquerda, 1 direita): no item centrado, o centro (as
-   * duas andam); senão, a do lado oposto à alça. `factor` é quanto a largura muda por px de arrasto, e `shifts`
-   * diz se o item precisa andar junto (alça do lado em que ele está preso: a borda dela segue o ponteiro e a outra
-   * fica, com deslocamento, que vale em tela larga).
+   * Qual borda fica parada ao arrastar a alça do lado `side` (-1 esquerda, 1 direita). Alça do lado (`edge`): sempre a
+   * do lado oposto, como no Canva — só a borda puxada anda, também no item centrado (antes as duas andavam e a área
+   * "escorregava"). Quina de item centrado: o centro (tudo escala junto). `factor` é quanto a largura muda por px de
+   * arrasto; `shifts` diz se o item precisa andar junto (deslocamento) e `k` quanto do que a largura mudou o layout
+   * já tira do lugar (centrado: metade de cada lado; preso: tudo do lado da alça) — `edgeDrift` corrige o resto.
    */
-  const resizeSide = (anchor: "center" | "left" | "right", side: number) => {
-    const fixed: "center" | "left" | "right" =
-      anchor === "center" ? "center" : side === 1 ? "left" : "right";
+  const resizeSide = (
+    anchor: "center" | "left" | "right",
+    side: number,
+    edge = false
+  ) => {
+    if (anchor === "center" && !edge)
+      return {
+        factor: 2 * side,
+        fixed: "center" as const,
+        k: 0,
+        shifts: false,
+      };
+    const fixed: "left" | "right" = side === 1 ? "left" : "right";
     return {
-      factor: anchor === "center" ? 2 * side : side,
+      factor: side,
       fixed,
-      shifts: anchor !== "center" && fixed !== anchor,
+      k: anchor === "center" ? 0.5 : 1,
+      shifts: fixed !== anchor,
     };
   };
 
@@ -3757,7 +3769,11 @@ export function SiteEditor({
     const reshaped =
       natural > 0 && Math.abs(w0 / Math.max(1, h0) - natural) / natural > 0.03;
     const side = corner.includes("w") ? -1 : 1;
-    const { factor, fixed, shifts } = resizeSide(anchorOf(el, true), side);
+    const { factor, fixed, k, shifts } = resizeSide(
+      anchorOf(el, true),
+      side,
+      mode === "side"
+    );
     const vertical = mode === "height" || mode === "top";
     // Corte só em imagem e vídeo de arquivo; o player de link só escala.
     const crop = !iframe && (mode !== "corner" || hadCrop || reshaped);
@@ -3798,7 +3814,7 @@ export function SiteEditor({
           : r0.left + r0.width / 2;
     const shift = () => ({
       x: Math.round(
-        base.x - (shifts && !vertical ? side * -1 * (w - w0) : 0) + fix
+        base.x - (shifts && !vertical ? side * -k * (w - w0) : 0) + fix
       ),
       y: Math.round(base.y - (fromTop ? h - h0 : 0)),
     });
@@ -4105,7 +4121,11 @@ export function SiteEditor({
           else el.style.removeProperty(prop);
         }
     }
-    const { factor, fixed, shifts } = resizeSide(anchorOf(el, true), side);
+    const { factor, fixed, k, shifts } = resizeSide(
+      anchorOf(el, true),
+      side,
+      mode === "side"
+    );
     const pctBase = percentBase(el, zoom);
     const blockW = node.getBoundingClientRect().width / zoom;
     // Os lados não param na coluna do item: o texto pode ficar mais largo que ela, até a borda da página do lado
@@ -4163,7 +4183,7 @@ export function SiteEditor({
     const shift = (zz: number) => ({
       x: Math.round(
         (base.x * z0 -
-          (shifts && horizontal ? side * -1 * (w - w0) : 0) +
+          (shifts && horizontal ? side * -k * (w - w0) : 0) +
           (horizontal ? push(w) : 0) +
           fix) /
           zz

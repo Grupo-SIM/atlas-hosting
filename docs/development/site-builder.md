@@ -1304,7 +1304,9 @@ Chrome headless em 390/820/1280/1440 px.
 - Alças de redimensionar (`.sbe-mediabox`, `startMediaResize` no `SiteEditor.tsx`): qualquer item selecionado tem alças nos
   4 lados e nos 4 cantos, e todas funcionam — a borda arrastada segue o ponteiro e a oposta fica (`resizeSide`: o lado em
   que o item está preso é medido com metade da largura, `anchorOf(el, true)`; alça desse lado anda o item junto com
-  `translate`, que vale em tela larga). **Itens** (`startBoxResize`: texto, botão, card): lados = largura (o texto quebra em
+  `translate`, que vale em tela larga). Nas alças dos **lados** isso vale também no item centralizado, como no Canva: só a
+  borda puxada anda, o conteúdo se ajeita dentro (`k` = 0,5 no palpite do `translate`, `edgeDrift` corrige o resto); só
+  os cantos do item centralizado escalam a partir do centro. **Itens** (`startBoxResize`: texto, botão, card): lados = largura (o texto quebra em
   mais linhas e cresce para baixo); em cima/embaixo = `minHeight` (a de cima cresce para cima); **cantos = escala** (`zoom`
   no `elStyles`): o mesmo formato, com letra, espaçamento e ícones juntos, e, como é proporção, vale sobre o tamanho que o
   template usa em cada aparelho (Tamanho → Escala no painel, com voltar a 100%). **Imagens e vídeos** (`startElementResize`):
