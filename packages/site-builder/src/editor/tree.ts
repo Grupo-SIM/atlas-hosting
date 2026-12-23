@@ -336,21 +336,41 @@ export function savedTranslate(
   return own ?? (path ? block?.elStyles?.[path] : block?.style)?.translate;
 }
 
+/** Largura em % maior que o espaço (`150%`): no estilo geral, só vale em tela larga (ver `wideWidthCss`). */
+const widerThanSpace = (v: string | number | undefined) => {
+  const m = typeof v === "string" ? /^(\d+(?:\.\d+)?)%$/.exec(v) : null;
+  return Boolean(m && Number(m[1]) > 100);
+};
+
 /**
- * No tablet/celular, sem "Só neste aparelho": separa do `patch` o `translate` (e o `display` que vai junto dele, para
- * texto em linha andar), que vai para os ajustes do aparelho; o resto segue para o estilo geral, como sempre.
+ * No tablet/celular, sem "Só neste aparelho": separa do `patch` o que no estilo geral não apareceria ali e vai para os
+ * ajustes do aparelho; o resto segue para o estilo geral, como sempre.
+ * - `translate` (e o `display` que vai junto dele, para texto em linha andar).
+ * - `width` (com o `maxWidth` que a alça põe junto) mais largo que o espaço, ou quando o aparelho já tem largura própria
+ *   para o item (`layer`): no geral ele voltaria a caber no espaço ao soltar a alça, e a do aparelho venceria a nova.
  */
-function splitMove(patch: Record<string, string | number | undefined>): {
+function splitMove(
+  patch: Record<string, string | number | undefined>,
+  layer?: Record<string, string | number>
+): {
   move: Record<string, string | number | undefined>;
   rest: Record<string, string | number | undefined>;
 } | null {
-  if (styleScope || moveDevice === "desktop" || !("translate" in patch))
-    return null;
-  const { display, translate, ...rest } = patch;
-  return {
-    move: { translate, ...("display" in patch ? { display } : {}) },
-    rest,
-  };
+  if (styleScope || moveDevice === "desktop") return null;
+  const keys: string[] = [];
+  if ("translate" in patch) keys.push("translate", "display");
+  if (
+    layer &&
+    "width" in patch &&
+    (widerThanSpace(patch.width) || layer.width !== undefined)
+  )
+    keys.push("width", "maxWidth");
+  if (!keys.length) return null;
+  const move: Record<string, string | number | undefined> = {};
+  const rest: Record<string, string | number | undefined> = {};
+  for (const [key, value] of Object.entries(patch))
+    (keys.includes(key) ? move : rest)[key] = value;
+  return { move, rest };
 }
 
 /** Roda `fn` gravando no estilo geral (a IA, por exemplo, não segue o modo do editor). */
@@ -424,7 +444,10 @@ export function updateElementStyle(
 ): Site {
   // Caminho que o servidor não aceita (elemento fundo demais): melhor não aplicar do que travar o salvamento.
   if (!STYLE_PATH.test(path)) return site;
-  const split = splitMove(patch);
+  const split = splitMove(
+    patch,
+    findBlock(site, id)?.byDevice?.[moveDevice]?.elStyles?.[path] ?? {}
+  );
   if (split) {
     const base = Object.keys(split.rest).length
       ? updateElementStyle(site, id, path, split.rest)

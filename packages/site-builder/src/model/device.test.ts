@@ -257,3 +257,48 @@ describe("ajustes por aparelho", () => {
     );
   });
 });
+
+describe("largura maior que o espaço no tablet/celular", () => {
+  test("ajustada só no aparelho, vale como está (não volta a caber no espaço ao soltar a alça)", () => {
+    const css = deviceStylesCss("b1", {
+      tablet: { elStyles: { "1": { maxWidth: "none", width: "200%" } } },
+    });
+    expect(css).toContain("width:200%!important");
+    expect(css).not.toContain("max-width:100%");
+  });
+
+  test("no tablet sem “Só neste aparelho”, mais largo que o espaço vai para o aparelho", () => {
+    const site = base();
+    const b = firstBlock(site);
+    setMoveDevice("tablet");
+    const wide = updateElementStyle(site, b.id, "1", {
+      color: "#ff0000",
+      maxWidth: "none",
+      width: "200%",
+    });
+    const wb = firstBlock(wide);
+    expect(wb.elStyles?.["1"]?.color).toBe("#ff0000");
+    expect(wb.elStyles?.["1"]?.width).toBeUndefined();
+    expect(wb.byDevice?.tablet?.elStyles?.["1"]).toEqual({
+      maxWidth: "none",
+      width: "200%",
+    });
+    // Com largura própria no aparelho, diminuir também fica nele (senão a de 200% venceria).
+    const narrow = updateElementStyle(wide, b.id, "1", { width: "80%" });
+    expect(firstBlock(narrow).byDevice?.tablet?.elStyles?.["1"]?.width).toBe(
+      "80%"
+    );
+    expect(firstBlock(narrow).elStyles?.["1"]?.width).toBeUndefined();
+  });
+
+  test("no computador e dentro do espaço, a largura continua no estilo geral", () => {
+    const site = base();
+    const b = firstBlock(site);
+    const desk = updateElementStyle(site, b.id, "1", { width: "200%" });
+    expect(firstBlock(desk).elStyles?.["1"]?.width).toBe("200%");
+    setMoveDevice("tablet");
+    const fit = updateElementStyle(site, b.id, "1", { width: "80%" });
+    expect(firstBlock(fit).elStyles?.["1"]?.width).toBe("80%");
+    expect(firstBlock(fit).byDevice).toBeUndefined();
+  });
+});

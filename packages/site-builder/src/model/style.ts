@@ -389,7 +389,11 @@ export function elementStylesCss(
       style.translate,
       inDevice
     );
-    css += wideWidthCss(`[data-block-id="${id}"]${selector}`, style.width);
+    css += wideWidthCss(
+      `[data-block-id="${id}"]${selector}`,
+      style.width,
+      inDevice
+    );
     css += frameCss(
       `[data-block-id="${id}"]${selector}`,
       `[data-block-id="${id}"]${selector.split(">:nth-child").slice(0, -1).join(">:nth-child")}`,
@@ -608,11 +612,17 @@ const TRANSLATE_VALUE = /^-?\d+(\.\d+)?px -?\d+(\.\d+)?px$/;
  * Item mais largo que o espaço dele (as alças deixam um texto passar da coluna, até a largura da página: `150%`). Só
  * em tela larga: no celular e no tablet estreito ele volta a caber (`max-width:100%`), senão a página rolaria para o
  * lado. `.sb-narrow` é o preview estreito do editor.
+ *
+ * `inDevice`: largura gravada nos ajustes de um aparelho (tablet, celular). Ela foi escolhida naquela tela, com a alça
+ * parando na borda da página, então vale como está: limitar ao espaço fazia o item voltar ao tamanho de antes ao soltar
+ * a alça (o painel mostrava 200% e a tela, o espaço). O `.sb` corta o que passar da tela (`overflow-x:clip`).
  */
 export function wideWidthCss(
   selector: string,
-  value: string | number | undefined
+  value: string | number | undefined,
+  inDevice = false
 ): string {
+  if (inDevice) return "";
   const pct =
     typeof value === "string" ? /^(\d+(?:\.\d+)?)%$/.exec(value) : null;
   if (!(pct && Number(pct[1]) > 100)) return "";
