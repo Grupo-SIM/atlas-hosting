@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { AiChat } from "@/lib/site-builder/ai/chats";
 import { deleteSite } from "../../actions";
+import { EditorLink } from "../../components/EditorLink";
 
 const NEW_HREF = "/criador-de-sites/novo/ia";
 
@@ -124,9 +125,13 @@ export default function AiChatList({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                   <DropdownMenuItem asChild>
-                    <Link href={`/criador-de-sites/${chat.id}`}>
+                    <EditorLink
+                      href={`/criador-de-sites/${chat.id}`}
+                      icon={null}
+                      spinnerClassName="size-3.5"
+                    >
                       Abrir no editor
-                    </Link>
+                    </EditorLink>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <a

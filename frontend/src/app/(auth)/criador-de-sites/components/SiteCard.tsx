@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { deleteSite, renameSite } from "../actions";
+import { EditorLink } from "./EditorLink";
 import { useSiteLive } from "./useSiteLive";
 
 export type SiteStatus = "draft" | "failed" | "published" | "suspended";
@@ -164,11 +165,10 @@ export default function SiteCard({
         style={{ background }}
       >
         {thumb}
-        <Link
+        <EditorLink
           aria-label={`Editar ${name}`}
           className="absolute inset-0"
           href={`/criador-de-sites/${id}`}
-          prefetch={false}
         />
       </div>
       <div className="flex flex-col gap-3 p-4">
@@ -192,14 +192,14 @@ export default function SiteCard({
           </p>
         ) : null}
         <div className="flex gap-2">
-          <Link
+          <EditorLink
             className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[color:var(--sbx-ink)] px-3 py-[9px] text-[13px] text-[color:var(--sbx-on-ink)]"
             href={`/criador-de-sites/${id}`}
-            prefetch={false}
+            icon={<Pencil className="size-3.5" />}
+            spinnerClassName="size-3.5"
           >
-            <Pencil className="size-3.5" />
             Editar site
-          </Link>
+          </EditorLink>
           {status === "published" && domain ? (
             <a
               className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-3 py-[9px] text-[13px]"

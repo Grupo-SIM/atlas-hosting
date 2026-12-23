@@ -19,6 +19,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { formatBrl } from "@/lib/template-exclusivity/rules";
+import { EditorLink } from "../../components/EditorLink";
 import {
   BuyExclusivityButton,
   ExclusivityBadge,
@@ -537,11 +538,10 @@ function TemplateCard({
           <>
             <ExclusivityBadge premium={isPremium(t)} state={state} />
             {editing ? (
-              <Link
+              <EditorLink
                 aria-label={`Editar o template ${t.name} (modo Dev)`}
                 className="absolute inset-0"
                 href={`/criador-de-sites/templates/${t.id}`}
-                prefetch={false}
               />
             ) : (
               <UseTemplateButton

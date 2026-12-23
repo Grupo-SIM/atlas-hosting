@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowLeft, ExternalLink, Loader, Search, Users } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dialog,
@@ -23,6 +22,7 @@ import {
   searchClients,
   setAdminValidation,
 } from "../client-actions";
+import { EditorLink } from "./EditorLink";
 
 const STATUS: Record<ClientSiteStatus, { label: string; pill: string }> = {
   draft: {
@@ -185,13 +185,14 @@ export default function ClientSitesModal({
                             {status.label}
                           </span>
                           {canEdit ? (
-                            <Link
+                            <EditorLink
                               className="flex items-center gap-1 rounded-full border border-[color:var(--sbx-line)] px-3 py-1.5 text-[12px]"
                               href={`/criador-de-sites/${site.id}`}
+                              icon={<ExternalLink className="size-[12px]" />}
+                              spinnerClassName="size-[12px]"
                             >
-                              <ExternalLink className="size-[12px]" />
                               Abrir
-                            </Link>
+                            </EditorLink>
                           ) : null}
                         </div>
                       </div>

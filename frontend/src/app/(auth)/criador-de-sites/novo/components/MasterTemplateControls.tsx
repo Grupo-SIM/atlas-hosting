@@ -1,7 +1,6 @@
 "use client";
 
 import { ArchiveRestore, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
@@ -14,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { EditorLink } from "../../components/EditorLink";
 import {
   hideWordpressTemplate,
   resetTemplateOverride,
@@ -65,14 +65,14 @@ export default function MasterTemplateControls({
 
   return (
     <>
-      <Link
+      <EditorLink
         className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-ink)] bg-[color:var(--sbx-ink)] px-3 py-2 text-[13px] text-[color:var(--sbx-on-ink)]"
         href={`/criador-de-sites/templates/${templateId}`}
-        prefetch={false}
+        icon={<Pencil className="size-[14px]" />}
+        spinnerClassName="size-[14px]"
       >
-        <Pencil className="size-[14px]" />
         Editar template
-      </Link>
+      </EditorLink>
       {edited ? (
         <button
           className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-3 py-2 text-[13px] disabled:opacity-60"

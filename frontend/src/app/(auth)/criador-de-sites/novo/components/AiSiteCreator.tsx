@@ -40,6 +40,7 @@ import type { AiChat, AiChatMessage } from "@/lib/site-builder/ai/chats";
 import { type AiTopup, creditsLabel } from "@/lib/site-builder/ai/pricing";
 import { uploadEditorFile } from "@/lib/site-builder/editor-client";
 import { createAiBuilderTopup, createAiSite } from "../../ai-actions";
+import { EditorLink } from "../../components/EditorLink";
 import AiChatList from "./AiChatList";
 import AiCodeDialog from "./AiCodeDialog";
 import AiCursors, { type AiCursorsHandle } from "./AiCursors";
@@ -563,12 +564,14 @@ export default function AiSiteCreator({
           {chatOpen ? "Pré-visualizar" : "Mostrar chat"}
         </button>
         {created && <AiCodeDialog site={site} siteId={siteId} />}
-        <Link
-          className="hidden h-7 items-center rounded-[7px] px-2.5 text-[#a1a1a7] text-[12.5px] hover:bg-[#222225] hover:text-[#ededed] md:flex"
+        <EditorLink
+          className="hidden h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[#a1a1a7] text-[12.5px] hover:bg-[#222225] hover:text-[#ededed] md:flex"
           href={`/criador-de-sites/${siteId}`}
+          icon={null}
+          spinnerClassName="size-[13px]"
         >
           Abrir no editor
-        </Link>
+        </EditorLink>
         <Link
           className="flex h-7 items-center rounded-[7px] bg-[#ededed] px-3 font-medium text-[#141416] text-[12.5px] hover:bg-white"
           href={`/criador-de-sites/${siteId}/publicar`}

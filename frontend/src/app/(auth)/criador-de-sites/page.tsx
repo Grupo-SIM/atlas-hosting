@@ -34,6 +34,7 @@ import {
 } from "@/lib/site-builder/members";
 import { loadThumbSites } from "@/lib/site-builder/thumb-sites";
 import ClientSitesModal from "./components/ClientSitesModal";
+import { EditorLink } from "./components/EditorLink";
 import { Frame } from "./components/Frame";
 import LiveCursorsModal from "./components/LiveCursorsModal";
 import PendingChanges from "./components/PendingChanges";
@@ -341,13 +342,14 @@ function PostSitesGrid({
               {format(site.updatedAt, "dd/MM/yyyy")}
             </span>
           </div>
-          <Link
+          <EditorLink
             className="flex items-center justify-center gap-1.5 rounded-full bg-[#1d1c1a] px-4 py-2.5 font-medium text-sm text-white"
             href={`/criador-de-sites/${site.id}`}
+            icon={<PenLine className="size-[15px]" />}
+            spinnerClassName="size-[15px]"
           >
-            <PenLine className="size-[15px]" />
             {label}
-          </Link>
+          </EditorLink>
         </div>
       ))}
     </div>
