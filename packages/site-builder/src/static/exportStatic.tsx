@@ -10,6 +10,7 @@ import {
 } from "../model/color-mode.js";
 import type { Post, Site } from "../model/index.js";
 import { FX_RUNTIME } from "../renderer/fx-runtime.js";
+import { IDS_RUNTIME } from "../renderer/ids-runtime.js";
 import { KIT_RUNTIME } from "../renderer/kit-runtime.js";
 import { LINKS_RUNTIME } from "../renderer/links-runtime.js";
 import { MARGEM_RUNTIME } from "../renderer/margem-runtime.js";
@@ -241,6 +242,8 @@ async function document(
       : "",
     // Links próprios de itens (texto, ícone, imagem): só nas páginas que têm algum.
     body.includes(" data-sb-links=") ? `<script>${LINKS_RUNTIME}</script>` : "",
+    // IDs dos itens ("ID do botão"): só nas páginas que têm algum.
+    body.includes(" data-sb-ids=") ? `<script>${IDS_RUNTIME}</script>` : "",
     live,
     // Movimento dos blocos do template Margem: só nas páginas que têm um deles.
     body.includes(" data-mg=")

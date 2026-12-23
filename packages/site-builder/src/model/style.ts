@@ -1,4 +1,5 @@
 import { type ByDevice, DEVICE_IDS, DEVICE_MEDIA } from "./device.js";
+import { iconDataUrl } from "./icon-set.js";
 
 /** Estilo por bloco, editado no painel de propriedades. Só estas propriedades CSS são aceitas. */
 export const BLOCK_STYLE_KEYS = [
@@ -15,8 +16,13 @@ export const BLOCK_STYLE_KEYS = [
   "borderStyle",
   "borderWidth",
   "boxShadow",
+  // Máscara (Avançado → Máscara): recorta o item numa forma (`circle(50%)`, `polygon(…)`).
+  "clipPath",
   "color",
   "display",
+  // ID do item no HTML (Conteúdo → ID do botão / Avançado → Layout): âncora `#id` e rastreio de cliques. Não vira
+  // CSS; o bloco leva os IDs em `data-sb-ids` e o `ids-runtime` os põe nos itens do site publicado.
+  "elId",
   // Desfoque do próprio item (`blur(4px)`): texto, imagem, botão, caixa.
   "filter",
   "flexDirection",
@@ -27,9 +33,16 @@ export const BLOCK_STYLE_KEYS = [
   "frame",
   "gap",
   "height",
+  // Ocultar por aparelho (Avançado → Responsivo): "desktop tablet mobile" (os que escondem). Ver `hideCss`.
+  "hideOn",
   "hoverBackground",
   "hoverBorderColor",
   "hoverColor",
+  // Ícone do item (Conteúdo → Ícone): `i:<nome>` da biblioteca (`model/icon-set.ts`) ou o endereço de uma imagem.
+  // Posição ("before" | "after") e espaço até o texto (px). Ver `iconCss`.
+  "icon",
+  "iconGap",
+  "iconPos",
   // "isolate": camada própria para um item ir para trás de tudo dentro dela (Camadas → Enviar para trás).
   "isolation",
   // Alinhamento dos itens de uma fileira (ex.: os ícones das redes sociais): esquerda, centro ou direita.
@@ -47,6 +60,9 @@ export const BLOCK_STYLE_KEYS = [
   "overflow",
   "padding",
   "position",
+  // Transformar (Avançado): girar (`15deg`) e espelhar (`scale: -1 1`).
+  "rotate",
+  "scale",
   "textAlign",
   "textDecoration",
   "textShadow",
@@ -365,7 +381,7 @@ export function elementStylesCss(
     // Texto ou borda em degradê: o degradê (e o fundo, que vira camada) saem pelo `gradientPaintCss`.
     const skip = layeredKeys(style);
     const decls = Object.entries(style)
-      .filter(([k]) => k !== "translate" && k !== "frame" && !isHoverKey(k))
+      .filter(([k]) => !(SPECIAL_KEYS.has(k) || isHoverKey(k)))
       .filter(([k]) => !skip.has(k))
       .map(([k, v]) => {
         if (k === "color") return solidText(v);
@@ -400,6 +416,8 @@ export function elementStylesCss(
       style.frame
     );
     css += inheritedCss(`[data-block-id="${id}"]${selector}`, style);
+    css += iconCss(`[data-block-id="${id}"]${selector}`, style);
+    css += hideCss(`[data-block-id="${id}"]${selector}`, style.hideOn);
   }
   css += siblingColorCss(id, elStyles, pageBg);
   return css;
@@ -420,7 +438,7 @@ export function blockStyleCss(
   const sel = `[data-block-id="${blockId.replace(/["<>]/g, "")}"]`;
   const skip = layeredKeys(style, false);
   const decls = Object.entries(style)
-    .filter(([k]) => k !== "translate" && k !== "frame" && !isHoverKey(k))
+    .filter(([k]) => !(SPECIAL_KEYS.has(k) || isHoverKey(k)))
     .filter(([k]) => !skip.has(k))
     .map(([k, v]) => {
       // Altura do bloco é mínima, como no estilo geral: o conteúdo que cresce empurra os blocos de baixo.
@@ -440,7 +458,8 @@ export function blockStyleCss(
     gradientPaintCss(sel, style, true) +
     hoverCss(sel, style, style, true) +
     translateCss(sel, style.translate, inDevice) +
-    inheritedCss(sel, style, true)
+    inheritedCss(sel, style, true) +
+    hideCss(sel, style.hideOn)
   );
 }
 
@@ -602,6 +621,60 @@ export function inheritedCss(
       ? "background"
       : "background-color";
     css += `${root}>:where(:not(style,script,.sb-free)){${prop}:${bg}!important}`;
+  }
+  return css;
+}
+
+/** Chaves que não viram declaração CSS direta: cada uma tem a própria regra (`translateCss`, `frameCss`, `iconCss`…). */
+const SPECIAL_KEYS = new Set([
+  "elId",
+  "frame",
+  "hideOn",
+  "icon",
+  "iconGap",
+  "iconPos",
+  "translate",
+]);
+
+/** Ícone da biblioteca (`i:<nome>`) ou endereço de imagem que pode ir num `url()` sem escapar nada. */
+const ICON_URL = /^(https?:\/\/|\/)[^\s"'()\\]+$/i;
+
+/**
+ * Ícone do item (`icon`, `iconPos`, `iconGap`): um `::before` (ou `::after`, depois do texto) do tamanho da letra. O
+ * da biblioteca é uma máscara pintada com a cor do texto (acompanha o hover); uma imagem enviada aparece com as cores
+ * dela. O espaço até o texto vai numa variável (`--sb-icon-gap`), então o ajuste de um aparelho muda só o espaço.
+ */
+export function iconCss(
+  selector: string,
+  style: { icon?: unknown; iconGap?: unknown; iconPos?: unknown }
+): string {
+  const gap = Number(style.iconGap);
+  let css =
+    style.iconGap !== undefined && Number.isFinite(gap)
+      ? `${selector}{--sb-icon-gap:${Math.max(0, Math.min(200, gap))}px}`
+      : "";
+  const icon = typeof style.icon === "string" ? style.icon.trim() : "";
+  const lib = icon.startsWith("i:") ? iconDataUrl(icon.slice(2)) : undefined;
+  const img = !lib && ICON_URL.test(icon) ? `url("${icon}")` : undefined;
+  if (!(lib || img)) return css;
+  const after = style.iconPos === "after";
+  const paint = lib
+    ? `background:currentColor!important;-webkit-mask:${lib} center/contain no-repeat!important;mask:${lib} center/contain no-repeat!important`
+    : `background:${img} center/contain no-repeat!important;-webkit-mask:none!important;mask:none!important`;
+  css += `${selector}::${after ? "after" : "before"}{content:""!important;display:inline-block!important;flex:none!important;align-self:center!important;width:1em!important;height:1em!important;vertical-align:-0.125em!important;${after ? "margin:0 0 0 var(--sb-icon-gap,8px)" : "margin:0 var(--sb-icon-gap,8px) 0 0"}!important;position:static!important;inset:auto!important;transform:none!important;opacity:1!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;animation:none!important;${paint}}`;
+  return css;
+}
+
+/**
+ * Ocultar por aparelho (`hideOn`): some do site publicado na faixa de largura de cada aparelho escolhido. No editor
+ * (`.sb-edit`) continua lá, apagado, para dar para selecionar e voltar a mostrar.
+ */
+export function hideCss(selector: string, hideOn: unknown): string {
+  if (typeof hideOn !== "string") return "";
+  let css = "";
+  for (const d of DEVICE_IDS) {
+    if (!hideOn.split(/\s+/).includes(d)) continue;
+    css += `@media ${DEVICE_MEDIA[d]}{.sb:not(.sb-edit) ${selector}{display:none!important}.sb-edit ${selector}{opacity:.35!important}}`;
   }
   return css;
 }

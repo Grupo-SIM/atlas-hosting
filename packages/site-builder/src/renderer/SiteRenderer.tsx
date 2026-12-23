@@ -23,6 +23,7 @@ import {
   ELEMENT_PATH,
   elementStylesCss,
   gradientPaintCss,
+  hideCss,
   hoverCss,
   inheritedCss,
   layeredKeys,
@@ -50,6 +51,7 @@ import {
   isHabilidades,
 } from "./habilidades.js";
 import { holofoteCss, holofoteVars, isHolofote } from "./holofote.js";
+import { elementIds } from "./ids-runtime.js";
 import { igrejaCss, igrejaVars, isIgreja } from "./igreja.js";
 import { instafanCss, instafanVars, isInstafan } from "./instafan.js";
 import { isJournal, journalCss, journalVars } from "./journal.js";
@@ -444,6 +446,8 @@ export function SiteRenderer({
     <div
       className={[
         "sb",
+        // Editor: o que está oculto num aparelho (`hideCss`) continua no canvas, apagado.
+        mode === "edit" ? "sb-edit" : "",
         // Fonte escolhida para o site inteiro: vale também onde o template tinha fonte própria (menu, botões…).
         site.theme.fontAll === "on" ? "sb-font-all" : "",
         narrow ? "sb-narrow" : "",
@@ -606,8 +610,16 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
       hoverBackground,
       hoverBorderColor,
       hoverColor,
+      hideOn: blockHideOn,
+      icon: _icon,
+      iconGap: _iconGap,
+      iconPos: _iconPos,
       ...blockStyle
     } = cleanStyle(block.style) ?? {};
+    const blockHide = hideCss(
+      `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
+      blockHideOn
+    );
     const blockHover = hoverCss(
       `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
       { hoverBackground, hoverBorderColor, hoverColor } as Record<
@@ -646,6 +658,11 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         data-block-id={block.id}
         data-block-type={block.type}
         data-fx={fxData.length ? JSON.stringify(fxData) : undefined}
+        // IDs dos itens (`ids-runtime` no site publicado).
+        data-sb-ids={(() => {
+          const ids = elementIds(block);
+          return ids ? JSON.stringify(ids) : undefined;
+        })()}
         // Links próprios dos itens (`links-runtime` no site publicado): só os válidos.
         data-sb-links={(() => {
           const links = cleanLinks(block.links);
@@ -767,6 +784,7 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
               </style>
             ) : null}
             {blockHover ? <style>{css(blockHover)}</style> : null}
+            {blockHide ? <style>{css(blockHide)}</style> : null}
             {blockPaint ? <style>{css(blockPaint)}</style> : null}
             {blockShift ? (
               <style>

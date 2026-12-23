@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { setStyleScope, updateElementStyle } from "../editor/tree.js";
+import { elementIds, IDS_RUNTIME } from "../renderer/ids-runtime.js";
+import { getTemplate } from "../templates/index.js";
+import { ICONS, iconDataUrl } from "./icon-set.js";
+import type { Block, Site } from "./index.js";
+import { elementStylesCss, hideCss, iconCss, isStyleEntry } from "./style.js";
+
+afterEach(() => setStyleScope(null));
+
+const site = (): Site => {
+  const s = getTemplate("marketing-raiz")?.site;
+  if (!s) throw new Error("template");
+  return structuredClone(s);
+};
+
+describe("ícone do item (Conteúdo → Ícone)", () => {
+  test("a biblioteca tem setas, contato e marcas, e cada ícone vira um data URL sem aspas soltas", () => {
+    for (const name of ["arrow-right", "phone", "marca-whatsapp", "marca-pix"])
+      expect(ICONS[name]).toBeDefined();
+    for (const name of Object.keys(ICONS)) {
+      const url = iconDataUrl(name) ?? "";
+      expect(url.startsWith('url("data:image/svg+xml,')).toBe(true);
+      // Só as aspas do próprio url("…"): nada que feche a string do CSS antes da hora.
+      expect(url.slice(5, -2)).not.toMatch(/["<>#]/);
+    }
+  });
+
+  test("da biblioteca: máscara na cor do texto, antes do texto, com o espaço em variável", () => {
+    const css = iconCss(".b", { icon: "i:arrow-right" });
+    expect(css).toContain(".b::before{");
+    expect(css).toContain("background:currentColor");
+    expect(css).toContain("mask:url(");
+    expect(css).toContain("var(--sb-icon-gap,8px)");
+  });
+
+  test("depois do texto, espaço próprio e imagem enviada", () => {
+    const after = iconCss(".b", {
+      icon: "i:check",
+      iconGap: 14,
+      iconPos: "after",
+    });
+    expect(after).toContain(".b{--sb-icon-gap:14px}");
+    expect(after).toContain(".b::after{");
+    const img = iconCss(".b", { icon: "https://cdn.x/i.svg" });
+    expect(img).toContain('background:url("https://cdn.x/i.svg")');
+  });
+
+  test("nome desconhecido ou endereço com aspas/parênteses não desenha nada", () => {
+    expect(iconCss(".b", { icon: "i:nao-existe" })).toBe("");
+    expect(iconCss(".b", { icon: 'https://x/a")' })).toBe("");
+    expect(iconCss(".b", { icon: "javascript:alert(1)" })).toBe("");
+  });
+
+  test("o estilo do item leva o ícone sem virar declaração CSS solta", () => {
+    const css = elementStylesCss("b1", {
+      "1.2": { elId: "comprar", icon: "i:star", iconGap: 6 },
+    });
+    expect(css).toContain(
+      '[data-block-id="b1"]>:nth-child(1)>:nth-child(2)::before'
+    );
+    expect(css).not.toMatch(/[;{]icon-gap:/);
+    expect(css).not.toContain("el-id");
+  });
+
+  test("com Só neste aparelho, ícone e ID vão para o geral; o espaço fica no aparelho", () => {
+    const s = site();
+    const b = s.pages[0]?.blocks[0] as Block;
+    setStyleScope("mobile");
+    const next = updateElementStyle(s, b.id, "1", {
+      elId: "topo",
+      icon: "i:star",
+      iconGap: 4,
+    });
+    const nb = next.pages[0]?.blocks[0] as Block;
+    expect(nb.elStyles?.["1"]).toMatchObject({ elId: "topo", icon: "i:star" });
+    expect(nb.byDevice?.mobile?.elStyles?.["1"]).toEqual({ iconGap: 4 });
+  });
+});
+
+describe("ocultar por aparelho (Avançado → Responsivo)", () => {
+  test("some no site naquela faixa e fica apagado no editor", () => {
+    const css = hideCss(".b", "tablet mobile");
+    expect(css).toContain(
+      "@media (min-width:768px) and (max-width:1024px){.sb:not(.sb-edit) .b{display:none!important}"
+    );
+    expect(css).toContain("@media (max-width:767px)");
+    expect(css).not.toContain("min-width:1025px");
+    expect(css).toContain(".sb-edit .b{opacity:.35!important}");
+    expect(hideCss(".b", undefined)).toBe("");
+  });
+
+  test("as novas propriedades passam na validação do estilo", () => {
+    for (const [k, v] of [
+      ["hideOn", "desktop"],
+      ["clipPath", "circle(50% at 50% 50%)"],
+      ["rotate", "15deg"],
+      ["scale", "-1 1"],
+      ["elId", "botao-comprar"],
+    ] as const)
+      expect(isStyleEntry(k, v)).toBe(true);
+  });
+});
+
+describe("ID do item (ids-runtime)", () => {
+  test("só caminhos e ids válidos, um por id", () => {
+    const block: Block = {
+      elStyles: {
+        "*.1": { elId: "lista" },
+        "1": { elId: "comprar" },
+        "2": { elId: "comprar" },
+        "3": { elId: "1ruim" },
+      },
+      id: "b",
+      props: {},
+      type: "text",
+    };
+    expect(elementIds(block)).toEqual({ "1": "comprar" });
+    expect(IDS_RUNTIME).toContain("data-sb-ids");
+  });
+});

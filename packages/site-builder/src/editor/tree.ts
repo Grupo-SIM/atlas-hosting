@@ -310,6 +310,25 @@ export const setMoveDevice = (device: DeviceId) => {
 const translateScope = (): DeviceId | null =>
   moveDevice !== "desktop" ? moveDevice : styleScope;
 
+/**
+ * Propriedades que valem em todas as telas mesmo com "Só neste aparelho": o ID do item, o ícone e a posição dele e o
+ * "Ocultar em…" (que já diz em quais aparelhos). O espaço do ícone (`iconGap`) segue o modo, como o resto.
+ */
+const GLOBAL_STYLE_KEYS = new Set(["elId", "hideOn", "icon", "iconPos"]);
+
+/** Separa do `patch` o que vai sempre para o estilo geral (`GLOBAL_STYLE_KEYS`), quando há um aparelho em jogo. */
+function splitGlobal(patch: Record<string, string | number | undefined>): {
+  global: Record<string, string | number | undefined>;
+  rest: Record<string, string | number | undefined>;
+} | null {
+  if (!styleScope) return null;
+  const global: Record<string, string | number | undefined> = {};
+  const rest: Record<string, string | number | undefined> = {};
+  for (const [k, v] of Object.entries(patch))
+    (GLOBAL_STYLE_KEYS.has(k) ? global : rest)[k] = v;
+  return Object.keys(global).length ? { global, rest } : null;
+}
+
 /** Roda `fn` gravando nos ajustes de `device` (`null` = estilo geral). */
 function withStyleScope<T>(device: DeviceId | null, fn: () => T): T {
   const before = styleScope;
@@ -404,6 +423,15 @@ export function updateBlockStyle(
   id: string,
   patch: Record<string, string | number | undefined>
 ): Site {
+  const always = splitGlobal(patch);
+  if (always) {
+    const base = withStyleScope(null, () =>
+      updateBlockStyle(site, id, always.global)
+    );
+    return Object.keys(always.rest).length
+      ? updateBlockStyle(base, id, always.rest)
+      : base;
+  }
   const split = splitMove(patch);
   if (split) {
     const base = Object.keys(split.rest).length
@@ -444,6 +472,15 @@ export function updateElementStyle(
 ): Site {
   // Caminho que o servidor não aceita (elemento fundo demais): melhor não aplicar do que travar o salvamento.
   if (!STYLE_PATH.test(path)) return site;
+  const always = splitGlobal(patch);
+  if (always) {
+    const base = withStyleScope(null, () =>
+      updateElementStyle(site, id, path, always.global)
+    );
+    return Object.keys(always.rest).length
+      ? updateElementStyle(base, id, path, always.rest)
+      : base;
+  }
   const split = splitMove(
     patch,
     findBlock(site, id)?.byDevice?.[moveDevice]?.elStyles?.[path] ?? {}
