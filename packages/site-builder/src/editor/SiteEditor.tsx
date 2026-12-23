@@ -795,6 +795,15 @@ function pastClearGroup(
 ): HTMLElement {
   if (pickElement(start, null, false) !== start) return picked;
   if (!(picked === start || picked.contains(start))) return picked;
+  // O ponteiro está em algo que se vê (o vídeo, uma imagem, um texto, uma caixa com fundo): não é espaço vazio. Sem
+  // isso, clicar no vídeo de uma coluna invisível subia até a seção — o vídeo só se pegava pelas Camadas.
+  if (
+    start !== picked &&
+    (start.matches("iframe,video,img,svg,canvas,picture") ||
+      ownText(start) ||
+      showsOwnBox(getComputedStyle(start)))
+  )
+    return picked;
   let cur = picked;
   while (clearGroup(cur, block) && cur.parentElement)
     cur = cur.parentElement as HTMLElement;
@@ -806,6 +815,31 @@ function pastClearGroup(
   return a.width * a.height >= 0.8 * b.width * b.height
     ? block
     : outerBox(cur, block);
+}
+
+/**
+ * `pastClearGroup` com o ponto do clique: no espaço vazio de uma caixa invisível que fica por cima de uma foto (o texto
+ * sobre a foto de um cartão de "case"), a foto que se vê ali é o item — senão o clique subia até a seção. Só vale a
+ * foto de dentro das caixas invisíveis atravessadas: o fundo decorativo da seção continua sendo a seção.
+ */
+function pastClearGroupAt(
+  picked: HTMLElement,
+  start: HTMLElement,
+  block: HTMLElement,
+  x: number,
+  y: number
+): HTMLElement {
+  const el = pastClearGroup(picked, start, block);
+  if (el === picked) return el;
+  let top = picked;
+  while (
+    top.parentElement &&
+    top.parentElement !== block &&
+    clearGroup(top.parentElement, block)
+  )
+    top = top.parentElement;
+  const img = top === block ? null : imageAt(top, x, y);
+  return img ? (pickElement(img, null) ?? el) : el;
 }
 
 /** O primeiro elemento com texto próprio dentro de `el` (ou o próprio `el`, se não houver). */
@@ -6428,7 +6462,10 @@ export function SiteEditor({
     }
     const start = frameAt(target, e.clientX, e.clientY) ?? target;
     const picked = block ? pickElement(start, selectedItemEl()) : null;
-    const el = block && picked ? pastClearGroup(picked, start, block) : picked;
+    const el =
+      block && picked
+        ? pastClearGroupAt(picked, start, block, e.clientX, e.clientY)
+        : picked;
     const path = block && el ? pathWithin(el, block) : "";
 
     // Shift + clique num item do mesmo bloco: soma (ou tira) da seleção, para mover, alinhar, agrupar, duplicar,
@@ -8656,10 +8693,12 @@ export function SiteEditor({
           ? labelOf(type)
           : `${type ?? ""} › ${itemName(el)}`;
   };
-  const hoverPick = (start: HTMLElement) => {
+  const hoverPick = (start: HTMLElement, x: number, y: number) => {
     const picked = pickElement(start, selectedItemEl());
     const block = picked?.closest<HTMLElement>("[data-block-id]");
-    return picked && block ? pastClearGroup(picked, start, block) : picked;
+    return picked && block
+      ? pastClearGroupAt(picked, start, block, x, y)
+      : picked;
   };
   const onCanvasOver = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement;
@@ -8669,7 +8708,11 @@ export function SiteEditor({
       inlineEdit.current ||
       inSelectedFrame(t, e.clientX, e.clientY)
         ? null
-        : hoverPick(frameAt(t, e.clientX, e.clientY) ?? t);
+        : hoverPick(
+            frameAt(t, e.clientX, e.clientY) ?? t,
+            e.clientX,
+            e.clientY
+          );
     if (el === hoverRef.current) return;
     hoverRef.current = el;
     paintHover();
