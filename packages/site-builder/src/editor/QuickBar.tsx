@@ -981,7 +981,7 @@ export const ALIGNS: {
 
 function ArrangeMenu({ arrange }: { arrange: Arrange }) {
   const { open, ref, setOpen } = usePopover();
-  const [scope, setScope] = useState<AlignScope>("item");
+  const [scope, setScope] = useState<AlignScope>("section");
   const { canMove, count, grouped } = arrange;
   return (
     <div className="sbq-menu" ref={ref}>
@@ -1029,8 +1029,8 @@ function ArrangeMenu({ arrange }: { arrange: Arrange }) {
             <div className="sbq-scope">
               {(
                 [
-                  ["item", "No espaço do item"],
                   ["section", "Na seção inteira"],
+                  ["item", "No espaço do item"],
                 ] as const
               ).map(([value, label]) => (
                 <button

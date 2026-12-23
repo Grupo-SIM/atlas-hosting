@@ -5656,8 +5656,28 @@ export function SiteEditor({
   };
 
   /**
+   * A seção inteira para alinhar: o bloco sem o recuo e, na horizontal, dentro da largura de conteúdo do site (a
+   * coluna centralizada do template), para o item não grudar na beirada da tela larga.
+   */
+  const sectionArea = (
+    node: HTMLElement,
+    el: HTMLElement | undefined,
+    horizontal: boolean
+  ) => {
+    const c = contentBox(node);
+    const frame = node.closest<HTMLElement>(".sbe-frame");
+    const site = horizontal && el && frame ? contentBounds(el, frame) : null;
+    if (!site) return c;
+    const left = Math.max(c.left, site.left);
+    const right = Math.min(c.right, site.right);
+    return right - left > 40 ? { ...c, left, right } : c;
+  };
+
+  /**
    * Onde alinhar. "Seção": o bloco inteiro. "Espaço do item": o primeiro contêiner em volta dos itens que tem folga
-   * na direção do alinhamento (a coluna, o cartão), sem passar do bloco.
+   * na direção do alinhamento (a coluna, o cartão), sem passar do bloco. "auto" (o painel): a caixa que se vê em volta
+   * dos itens (cartão com fundo, borda ou sombra, ou que corta o que sai dele); sem nenhuma, a seção — a "área"
+   * invisível que junta título, texto e botão não prende o botão numa coluna pequena.
    */
   const alignArea = (
     node: HTMLElement,
@@ -5665,7 +5685,21 @@ export function SiteEditor({
     scope: AlignScope,
     horizontal: boolean
   ) => {
-    if (scope === "section" || !els[0]) return contentBox(node);
+    if (scope === "section" || !els[0])
+      return sectionArea(node, els[0], horizontal);
+    if (scope === "auto") {
+      for (let p = layoutParent(els[0]); p && p !== node; p = layoutParent(p)) {
+        if (!els.every(el => p?.contains(el))) continue;
+        const cs = getComputedStyle(p);
+        if (
+          showsOwnBox(cs) ||
+          cs.overflowX !== "visible" ||
+          cs.overflowY !== "visible"
+        )
+          return contentBox(p);
+      }
+      return sectionArea(node, els[0], horizontal);
+    }
     const own = unionBox(
       els.map(el => {
         const r = el.getBoundingClientRect();
@@ -12680,7 +12714,7 @@ export function SiteEditor({
               onAction={blockAction}
               onAlign={
                 elPath || (selected?.place && device === "desktop")
-                  ? to => alignSelection(to, "item")
+                  ? to => alignSelection(to, "auto")
                   : undefined
               }
               onAnchor={anchor =>

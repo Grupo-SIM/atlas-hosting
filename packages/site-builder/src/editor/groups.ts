@@ -118,8 +118,11 @@ export function unionBox(rects: Box[]): Box | null {
   };
 }
 
-/** Alinhar em relação à seção (o bloco) ou ao espaço em volta do item (a coluna, o cartão). */
-export type AlignScope = "item" | "section";
+/**
+ * Alinhar em relação à seção (o bloco), ao espaço em volta do item (a coluna, o cartão) ou, em `auto` (o padrão do
+ * painel), à caixa que se vê em volta dele (o cartão com fundo, borda ou sombra) e, sem nenhuma, à seção.
+ */
+export type AlignScope = "auto" | "item" | "section";
 
 export type AlignTo = "bottom" | "center" | "left" | "middle" | "right" | "top";
 
