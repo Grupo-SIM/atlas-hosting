@@ -573,8 +573,8 @@ número de itens; (3) o link próprio do item, `Block.links` (caminho `nth-child
 ## Cores do item no painel
 
 Várias seções do `Inspector` podem ficar abertas (`editor/section-state.ts`: `setSection`, `usePickedSections`, e
-`resetSections` quando a seleção muda). Quem começa aberta leva `defaultOpen` (Conteúdo, Link, Tamanho e posição,
-Tipografia); o estado guarda só o que a pessoa mudou. O foco no campo do item clicado (`focusHint`) roda de novo ao abrir
+`resetSections` quando a seleção muda). Quem começa aberta leva `defaultOpen` (Conteúdo, Link, a seção de Estilo com o nome do item e
+Layout); o estado guarda só o que a pessoa mudou. O foco no campo do item clicado (`focusHint`) roda de novo ao abrir
 uma seção e vale só na que a pessoa abriu (`data-picked`): numa que já começa aberta, puxar o foco tiraria o Delete, as
 setas e o Ctrl+C do canvas. Número ou medida na aba Estilo usa `PropField` (`editor/prop-field.tsx`: nome ou ícone dentro do
 campo, régua embaixo, × para voltar ao automático), em grade `.sbe-props`. "Alinhar" usa os `ALIGNS` da `QuickBar`
@@ -590,6 +590,28 @@ definira à mão). `SiteEditor` lê do DOM com `readLiveColors` (`editor/live-co
 elemento; se for transparente, o do filho que o cobre (até 4 níveis) ou o do elemento de fora; `parseCssColor` entende o
 `rgb()`, `rgba()` e `color(srgb …)` (como o navegador devolve `color-mix`). Escolher uma cor grava no estilo do item (mesmas
 chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** limpa e volta a valer a do modelo.
+
+**Painel do item no jeito do Elementor** (`editor/Inspector.tsx` + controles em `editor/inspector-controls.tsx`):
+
+- **Conteúdo** termina no Link (só quando nenhum campo do item já é o link), em **Ícone** (⊘ sem ícone / enviar imagem /
+  biblioteca), em Posição do ícone (Antes/Depois) e Espaçamento, e no "ID do botão" quando o item é um botão (`isButton`:
+  tem "botão" no nome, ou é um link com fundo próprio ou de dentro, ou com imagem de fundo).
+- **Estilo**: uma seção com o nome do item (Posição, Tipografia ✎ e Sombra do texto ✎ em `PopButton`, abas Normal/Ao
+  passar o mouse em `StateTabs`, Sombra da caixa ✎, Tipo de borda, Raio, Preenchimento, Opacidade e desfoque ✎).
+- **Avançado**: Layout (Margem, tamanho, posição, camada, ID do item ou âncora do bloco), Efeitos de movimento,
+  Transformar (`scale`/`rotate`), Máscara (`clipPath`) e Responsivo (`hideOn`).
+- Cor: `ColorField`, com um globo que abre as cores do site e um quadrado que abre o seletor livre. Margem e preenchimento
+  usam `SidesField` (4 lados, unidade, cadeado).
+- A biblioteca de ícones fica em `model/icon-set.ts`, gerada de Lucide + Simple Icons (marcas com o prefixo `marca-`). O
+  estilo guarda `icon: "i:<nome>"` ou a URL da imagem, e `iconCss` desenha o ícone num `::before`/`::after`: máscara na
+  `currentColor`, ou `background` para imagem enviada.
+- `hideCss` esconde o item no site publicado (`.sb:not(.sb-edit)`) e só o deixa apagado no editor, onde a raiz ganha a
+  classe `sb-edit`.
+- `elId`, `hideOn`, `icon` e `iconPos` são `GLOBAL_STYLE_KEYS` (`editor/tree.ts`): vão para o estilo geral mesmo com
+  "Só neste aparelho".
+- IDs de item chegam ao HTML por `data-sb-ids` no bloco (`elementIds` em `renderer/ids-runtime.ts`). A exportação
+  inclui o `IDS_RUNTIME`, que aplica os IDs e rola até o `#hash`.
+- Ficaram de fora as opções pagas/de fora do Elementor (estrela), Atributos e CSS personalizado.
 
 **Setinhas da seleção** (`.sbe-movebar`, fora do canvas para o clique não virar arrasto): `moveScope` decide o que andam —
 o bloco (`stepBlock`) ou um elemento **grande** (pelo menos 80% da largura do bloco) com os irmãos (sobe até um nível com

@@ -67,7 +67,6 @@ import { UPLOAD_LIMIT_MB, uploadSizeError } from "../upload-limits.js";
 import { ColorPickerButton } from "./ColorPicker.js";
 import {
   AnimationControl,
-  BorderControls,
   borderColorPatch,
   ShadowControls,
   VisibilityControls,
@@ -76,6 +75,14 @@ import { FieldInput, type ResolveChannel, Tip } from "./fields.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
 import type { AlignTo } from "./groups.js";
 import { Icon, type IconName } from "./icons.js";
+import {
+  ColorField,
+  IconLibrary,
+  LibIcon,
+  PopRow,
+  SidesField,
+  StateTabs,
+} from "./inspector-controls.js";
 import { type ItemLink, LinkField } from "./LinkField.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import type { LiveColors } from "./live-colors.js";
@@ -105,6 +112,73 @@ import {
 import { hasElementOrders } from "./tree.js";
 
 type StyleValue = string | number | undefined;
+
+/** Propriedades da janelinha "Tipografia" (o ↺ dela limpa todas). */
+const TYPO_KEYS = [
+  "fontFamily",
+  "fontSize",
+  "fontWeight",
+  "letterSpacing",
+  "lineHeight",
+  "textAlign",
+  "textTransform",
+] as const;
+
+/** "Tipo de borda", como no Elementor. Padrão = a do modelo. */
+const BORDER_TYPES = [
+  { label: "Padrão", value: "" },
+  { label: "Nenhuma", value: "none" },
+  { label: "Sólida", value: "solid" },
+  { label: "Dupla", value: "double" },
+  { label: "Pontilhada", value: "dotted" },
+  { label: "Tracejada", value: "dashed" },
+  { label: "Ranhura", value: "groove" },
+];
+
+/** Formas da Máscara (Avançado): recortam o item (`clip-path`). */
+const MASK_SHAPES = [
+  { label: "Nenhuma", value: "" },
+  { label: "Círculo", value: "circle(50% at 50% 50%)" },
+  { label: "Elipse", value: "ellipse(50% 50% at 50% 50%)" },
+  { label: "Losango", value: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)" },
+  { label: "Triângulo", value: "polygon(50% 0%, 100% 100%, 0% 100%)" },
+  {
+    label: "Hexágono",
+    value: "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)",
+  },
+  {
+    label: "Pentágono",
+    value: "polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%)",
+  },
+  {
+    label: "Estrela",
+    value:
+      "polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)",
+  },
+  {
+    label: "Cantos cortados",
+    value:
+      "polygon(12% 0%, 88% 0%, 100% 12%, 100% 88%, 88% 100%, 12% 100%, 0% 88%, 0% 12%)",
+  },
+];
+
+/** Espelhado (`scale: -1 1`) em cada eixo. */
+const parseFlip = (v: unknown) => {
+  const [x = "1", y = x] = String(v ?? "")
+    .trim()
+    .split(/\s+/);
+  return { x: Number(x) < 0, y: Number(y) < 0 };
+};
+const formatFlip = (f: { x: boolean; y: boolean }) =>
+  f.x || f.y ? `${f.x ? -1 : 1} ${f.y ? -1 : 1}` : undefined;
+
+/** Aparelhos em que o item some (`hideOn`). */
+const hideList = (v: unknown) =>
+  String(v ?? "")
+    .split(/\s+/)
+    .filter((d): d is "desktop" | "mobile" | "tablet" =>
+      ["desktop", "mobile", "tablet"].includes(d)
+    );
 
 /** Tokens do tema aparecem como swatches; o valor gravado é a variável CSS do site. */
 const TOKEN_COLORS = [
@@ -1136,6 +1210,46 @@ interface Props {
  * Nome do bloco para links `#nome` (ex.: botão "Saber mais" com link `#sabermais`). Grava ao sair do
  * campo; o que não for válido (`BLOCK_ANCHOR`) é avisado e não é salvo.
  */
+/** ID de um item ("ID do botão"): mesma regra da âncora do bloco; grava ao sair do campo. */
+function IdInput({
+  label,
+  onCommit,
+  value,
+}: {
+  label: string;
+  onCommit: (id: string) => void;
+  value: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  const clean = draft.trim();
+  const ok = clean === "" || BLOCK_ANCHOR.test(clean);
+  return (
+    <label className="sbe-field">
+      <span>{label}</span>
+      <input
+        onBlur={() => ok && clean !== value && onCommit(clean)}
+        onChange={e => setDraft(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === "Enter" && ok) onCommit(clean);
+        }}
+        placeholder="ex.: botao-comprar"
+        type="text"
+        value={draft}
+      />
+      {ok ? null : (
+        <small>Use letras, números, - ou _, começando com letra.</small>
+      )}
+      <Tip
+        items={[
+          "Único na página: links para #este-id rolam até o item.",
+          "Serve também para rastrear cliques (Google Tag Manager, Meta Pixel).",
+          "Use letras, números, - ou _, começando com letra.",
+        ]}
+      />
+    </label>
+  );
+}
+
 function AnchorInput({
   onCommit,
   value,
@@ -1148,7 +1262,7 @@ function AnchorInput({
   const ok = clean === "" || BLOCK_ANCHOR.test(clean);
   return (
     <label className="sbe-field">
-      <span>Nome para links (#)</span>
+      <span>ID do bloco (âncora #)</span>
       <input
         onBlur={() => ok && clean !== value && onCommit(clean)}
         onChange={e => setDraft(e.target.value)}
@@ -1572,6 +1686,10 @@ export function Inspector({
     return () => cancelAnimationFrame(frame);
   }, [selected, elPath, site.theme, getLiveColors]);
   const pickedSections = usePickedSections();
+  // Abas Normal / Ao passar o mouse das cores do item (Estilo) e a biblioteca de ícones (Conteúdo).
+  const [colorState, setColorState] = useState<"hover" | "normal">("normal");
+  const [iconLib, setIconLib] = useState(false);
+  const [iconError, setIconError] = useState("");
   // Aba escolhida para o que está selecionado; outro bloco ou item recomeça na aba padrão (`defaultTab`).
   const selKey = `${selected?.id ?? ""}:${elPath ?? ""}`;
   const [tabPick, setTabPick] = useState<{
@@ -2076,6 +2194,26 @@ export function Inspector({
     onStyle({ [prop]: /^\d+(\.\d+)?$/.test(v) ? Number(v) : v }, what);
   };
   const fx: Fx = selected.fx?.[elPath ?? ""] ?? {};
+  // Tipo do item ("link", "botão", "imagem"…): o nome antes do " · texto".
+  const kind = elPath ? (elLabel ?? "").split(" · ")[0]?.trim() || "item" : "";
+  const media = kind === "imagem" || kind === "vídeo";
+  // Link com fundo próprio no canvas é um botão (como no Elementor, "Botão").
+  const isButton =
+    kind === "botão" ||
+    (kind === "link" &&
+      (live?.backgroundFrom === "self" ||
+        live?.backgroundFrom === "inner" ||
+        Boolean(live?.backgroundImage)));
+  const kindTitle = !elPath
+    ? "Bloco"
+    : isButton
+      ? "Botão"
+      : `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
+  // Itens de texto podem ganhar um ícone antes ou depois do texto.
+  const iconable =
+    Boolean(elPath) && ["botão", "link", "texto", "título"].includes(kind);
+  const iconValue = typeof st.icon === "string" ? st.icon : "";
+  const libName = iconValue.startsWith("i:") ? iconValue.slice(2) : "";
   const spacing = spacingOf(
     st,
     getLiveSpacing ? getLiveSpacing(selected.id, elPath ?? "") : undefined,
@@ -2085,7 +2223,6 @@ export function Inspector({
     onStyle({ letterSpacing: letterValue(n) }, "Espaçamento entre letras");
   const setLines = (n: number) =>
     onStyle({ lineHeight: lineValue(n) }, "Espaçamento entre linhas");
-  const textPick = (c: string) => set("color", "Cor do texto")(c);
   // Fundo que o próprio item mostra no canvas: a borda em degradê o copia para manter os cantos arredondados.
   const liveBg =
     live?.backgroundFrom === "self" && !live.backgroundImage
@@ -2508,7 +2645,10 @@ export function Inspector({
               ) : repeatCount ||
                 siteItem.post ||
                 siteItem.category ||
-                postBlockHit ? null : (
+                postBlockHit ||
+                ((itemLink || iconable) &&
+                  !menuHit &&
+                  !focusHint?.ad) ? null : (
                 <Tip
                   items={
                     menuHit ||
@@ -2557,6 +2697,141 @@ export function Inspector({
                   onOpenAd={onOpenAd}
                 />
               ) : null}
+              {itemLink &&
+              !itemMatches.some(
+                m =>
+                  !m.other &&
+                  (m.kind === "field"
+                    ? m.field.kind === "url"
+                    : m.field.itemFields?.some(f => f.kind === "url"))
+              ) ? (
+                <div className="sbe-itemlink">
+                  <LinkField link={itemLink} />
+                </div>
+              ) : null}
+              {iconable ? (
+                <div className="sbe-iconset">
+                  <div className="sbe-cf">
+                    <span className="sbe-cf-l">
+                      Ícone
+                      {libName ? <LibIcon name={libName} size={14} /> : null}
+                    </span>
+                    <div className="sbe-cf-tools">
+                      <button
+                        aria-label="Sem ícone"
+                        className={iconValue ? "sbe-iconbtn" : "sbe-iconbtn on"}
+                        onClick={() => onStyle({ icon: undefined }, "Ícone")}
+                        title="Sem ícone"
+                        type="button"
+                      >
+                        <Icon name="ban" size={13} />
+                      </button>
+                      {onUploadImage ? (
+                        <label
+                          aria-label="Enviar ícone"
+                          className={
+                            iconValue && !libName
+                              ? "sbe-iconbtn on"
+                              : "sbe-iconbtn"
+                          }
+                          title="Enviar um ícone (SVG, PNG ou WebP)"
+                        >
+                          <Icon name="upload" size={13} />
+                          <input
+                            accept="image/svg+xml,image/png,image/webp"
+                            hidden
+                            onChange={async e => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (!file) return;
+                              setIconError("");
+                              try {
+                                const url = await onUploadImage(file);
+                                onStyle({ icon: url }, "Ícone");
+                              } catch (err) {
+                                setIconError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Não deu para enviar o ícone."
+                                );
+                              }
+                            }}
+                            type="file"
+                          />
+                        </label>
+                      ) : null}
+                      <button
+                        aria-label="Biblioteca de ícones"
+                        className={libName ? "sbe-iconbtn on" : "sbe-iconbtn"}
+                        onClick={() => setIconLib(true)}
+                        title="Biblioteca de ícones"
+                        type="button"
+                      >
+                        <Icon name="library-big" size={13} />
+                      </button>
+                    </div>
+                  </div>
+                  {iconError ? <p className="sbe-hint">{iconError}</p> : null}
+                  {iconValue ? (
+                    <>
+                      <div className="sbe-cf">
+                        <span className="sbe-cf-l">Posição do ícone</span>
+                        <Seg
+                          onPick={v =>
+                            onStyle(
+                              { iconPos: v === "after" ? "after" : undefined },
+                              "Posição do ícone"
+                            )
+                          }
+                          options={[
+                            {
+                              label: "Antes",
+                              title: "Antes do texto",
+                              value: "before",
+                            },
+                            {
+                              label: "Depois",
+                              title: "Depois do texto",
+                              value: "after",
+                            },
+                          ]}
+                          value={st.iconPos === "after" ? "after" : "before"}
+                        />
+                      </div>
+                      <Slider
+                        label="Espaçamento do ícone"
+                        max={60}
+                        onChange={v =>
+                          onStyle({ iconGap: v }, "Espaçamento do ícone")
+                        }
+                        suffix="px"
+                        value={
+                          st.iconGap !== undefined && st.iconGap !== ""
+                            ? num(st.iconGap)
+                            : 8
+                        }
+                      />
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+              {iconLib ? (
+                <IconLibrary
+                  onClose={() => setIconLib(false)}
+                  onPick={n => onStyle({ icon: `i:${n}` }, "Ícone")}
+                  value={libName}
+                />
+              ) : null}
+              {isButton ? (
+                <IdInput
+                  key={`id-${selKey}`}
+                  label="ID do botão"
+                  onCommit={v =>
+                    onStyle({ elId: v || undefined }, "ID do botão")
+                  }
+                  value={String(st.elId ?? "")}
+                />
+              ) : null}
             </Section>
           ) : def && def.fields.length > 0 ? (
             <Section defaultOpen tab="content" title="Conteúdo">
@@ -2601,16 +2876,6 @@ export function Inspector({
                 : null}
             </Section>
           ) : null}
-
-          {elPath ? null : (
-            <Section tab="advanced" title="Âncora">
-              <AnchorInput
-                key={selected.id}
-                onCommit={onAnchor}
-                value={selected.anchor ?? ""}
-              />
-            </Section>
-          )}
 
           {(selected.type === "header" ||
             selected.type === "footer" ||
@@ -2673,13 +2938,8 @@ export function Inspector({
             </Section>
           ) : null}
 
-          {itemLink ? (
-            <Section
-              defaultOpen
-              scope={elPath ? "el" : "block"}
-              tab="content"
-              title="Link"
-            >
+          {itemLink && !elPath ? (
+            <Section defaultOpen scope="block" tab="content" title="Link">
               {/* O mesmo link do botão "Link" da barra: os dois lugares mostram e trocam o mesmo endereço. */}
               <div className="sbe-itemlink">
                 <LinkField link={itemLink} />
@@ -2687,410 +2947,445 @@ export function Inspector({
             </Section>
           ) : null}
 
-          {onAlign && tab === "style" ? (
-            <div className="sbe-sec">
-              <h4 className="sbe-sectitle">Alinhar</h4>
-              <div className="sbe-aligns">
-                {ALIGNS.map(a => (
-                  <button
-                    aria-label={`Alinhar: ${a.label}`}
-                    key={a.to}
-                    onClick={() => onAlign(a.to)}
-                    title={a.label}
-                    type="button"
-                  >
-                    <Icon name={a.icon} size={15} />
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
           <Section
             defaultOpen
             scope={elPath ? "el" : "block"}
             tab="style"
-            title="Tamanho e posição"
+            title={kindTitle}
           >
-            <div className="sbe-props" key={selKey}>
-              {(["x", "y"] as const).map(axis => {
-                const pos = parseTranslate(st.translate);
-                return (
-                  <PropField
-                    key={axis}
-                    label={
-                      axis === "x" ? "Mover na horizontal" : "Mover na vertical"
-                    }
-                    onText={raw => {
-                      const n = raw.trim() === "" ? 0 : typedNumber(raw);
-                      if (n === undefined) return;
-                      const next = { ...pos, [axis]: n };
-                      set(
-                        "translate",
-                        "Posição"
-                      )(
-                        next.x === 0 && next.y === 0
-                          ? undefined
-                          : formatTranslate(next)
-                      );
-                    }}
-                    prefix={axis.toUpperCase()}
-                    value={pos[axis]}
-                  />
-                );
-              })}
-              {(
-                [
-                  ["width", "Largura", "L", 1600],
-                  ["height", "Altura", "A", 800],
-                ] as const
-              ).map(([field, label, prefix, max]) => {
-                // Altura pelas alças do canvas é mínima (`minHeight`: o texto nunca fica cortado). O painel mostra e
-                // troca a altura que estiver gravada, então arrastar a alça aparece aqui e o número daqui vale na alça.
-                const key =
-                  field === "height" &&
-                  (st.height === undefined || st.height === "auto") &&
-                  st.minHeight !== undefined
-                    ? "minHeight"
-                    : field;
-                const v = st[key];
-                const px =
-                  typeof v === "number" ? v : Number.parseFloat(String(v));
-                return (
-                  <PropField
-                    key={field}
-                    label={label}
-                    onReset={
-                      v === undefined || v === ""
-                        ? undefined
-                        : () =>
-                            onStyle(
-                              field === "height"
-                                ? { height: "", minHeight: "" }
-                                : { [key]: "" },
-                              label
-                            )
-                    }
-                    onText={strSetter(key, label)}
-                    placeholder="auto"
-                    prefix={prefix}
-                    range={{
-                      max,
-                      min: 0,
-                      onChange: n => onStyle({ [key]: n }, label),
-                      value: Number.isFinite(px) ? px : 0,
-                    }}
-                    value={v ?? ""}
-                  />
-                );
-              })}
-              {elPath ? (
-                <PropField
-                  icon="scale"
-                  label="Escala"
-                  onReset={
-                    st.zoom === undefined || st.zoom === ""
-                      ? undefined
-                      : () => onStyle({ zoom: "" }, "Escala")
-                  }
-                  onText={raw => {
-                    const n = typedNumber(raw);
-                    if (n === undefined || n < 20 || n > 300) return;
-                    onStyle({ zoom: n === 100 ? "" : n / 100 }, "Escala");
-                  }}
-                  range={{
-                    max: 300,
-                    min: 20,
-                    onChange: n =>
-                      onStyle({ zoom: n === 100 ? "" : n / 100 }, "Escala"),
-                    value: Math.round((Number(st.zoom) || 1) * 100),
-                  }}
-                  resetTitle="Tamanho do template (100%)"
-                  suffix="%"
-                  value={Math.round((Number(st.zoom) || 1) * 100)}
-                />
-              ) : null}
-              <PropField
-                icon="corner"
-                label="Arredondamento"
-                onText={strSetter("borderRadius", "Arredondamento")}
-                placeholder="0"
-                range={{
-                  max: 64,
-                  min: 0,
-                  onChange: set("borderRadius", "Arredondamento"),
-                  value: num(st.borderRadius),
-                }}
-                value={st.borderRadius ?? ""}
-              />
-            </div>
-            <Tip
-              items={[
-                "Número = pixels; também aceita %, rem…",
-                "Deixe um dos dois em auto para não deformar a imagem.",
-                "No canvas: lados mudam a largura (o texto quebra em mais linhas), em cima e embaixo a altura, e os cantos a escala.",
-                "Escala: o item inteiro (letra, espaçamento, ícones) fica menor ou maior no mesmo formato, em proporção ao tamanho de cada aparelho.",
-              ]}
-              label="Como redimensionar"
-            />
-            {elPath && onLayer ? (
-              <div className="sbe-field">
-                <span>Camada (o que fica na frente de quê)</span>
-                <div className="sbe-tabs2">
-                  {LAYER_OPS.map(o => (
+            {onAlign ? (
+              <div className="sbe-cf">
+                <span className="sbe-cf-l">Posição</span>
+                <div className="sbe-aligns">
+                  {ALIGNS.map(a => (
                     <button
-                      key={o.op}
-                      onClick={() => onLayer(o.op)}
+                      aria-label={`Alinhar: ${a.label}`}
+                      key={a.to}
+                      onClick={() => onAlign(a.to)}
+                      title={a.label}
                       type="button"
                     >
-                      {o.label}
+                      <Icon name={a.icon} size={15} />
                     </button>
                   ))}
                 </div>
               </div>
             ) : null}
-            <Tip
-              items={[
-                "Arraste o item no canvas (Shift = um eixo só, Alt = sem encaixe).",
-                "Setas do teclado empurram 1 px (Shift = 10 px).",
-                "Só vale em tela larga; no celular e no tablet o item volta ao lugar.",
-              ]}
-              label="Como mover"
-            />
-            {st.translate ? (
-              <button
-                className="sbe-btn"
-                onClick={() => set("translate", "Posição")(undefined)}
-                type="button"
-              >
-                Voltar ao lugar original
-              </button>
-            ) : null}
-          </Section>
-
-          <Section
-            scope={elPath ? "el" : "block"}
-            tab="style"
-            title="Espaçamento"
-          >
-            <div className="sbe-props" key={selKey}>
-              <div className="sbe-field">
-                <span>Interno</span>
-                <PropField
-                  label="Espaçamento interno"
-                  onText={strSetter("padding", "Espaçamento")}
-                  placeholder="16 ou 8px 24px"
-                  value={st.padding ?? ""}
-                />
-              </div>
-              <div className="sbe-field">
-                <span>Margem externa</span>
-                <PropField
-                  label="Margem externa"
-                  onText={strSetter("margin", "Margem")}
-                  placeholder="0 0 24px"
-                  value={st.margin ?? ""}
-                />
-              </div>
-            </div>
-          </Section>
-
-          {elLabel === "imagem" || elLabel === "vídeo" ? null : (
-            <Section
-              defaultOpen
-              scope={elPath ? "el" : "block"}
-              tab="style"
-              title="Tipografia"
-            >
-              <FontPicker
-                aside={
-                  <Seg
-                    onPick={v => set("textAlign", "Alinhamento")(v)}
-                    options={[
-                      {
-                        icon: "align-left",
-                        title: "Esquerda",
-                        value: "left",
-                      },
-                      {
-                        icon: "align-center",
-                        title: "Centro",
-                        value: "center",
-                      },
-                      {
-                        icon: "align-right",
-                        title: "Direita",
-                        value: "right",
-                      },
-                      {
-                        icon: "align-justify",
-                        title: "Justificado",
-                        value: "justify",
-                      },
-                    ]}
-                    value={(st.textAlign as string | undefined) ?? "left"}
-                  />
-                }
-                custom={customFonts(site.theme)}
-                onPick={v => set("fontFamily", "Fonte")(v)}
-                onTheme={onTheme}
-                onUploadFont={onUploadFont}
-                value={st.fontFamily as string | undefined}
-              />
-              <div className="sbe-props" key={selKey}>
-                <select
-                  aria-label="Peso"
-                  onChange={e =>
-                    set(
-                      "fontWeight",
-                      "Peso"
-                    )(e.target.value ? Number(e.target.value) : undefined)
-                  }
-                  title="Peso"
-                  value={num(st.fontWeight) || ""}
-                >
-                  <option value="">Peso padrão</option>
-                  {num(st.fontWeight) &&
-                  !FONT_WEIGHTS.some(w => w.value === num(st.fontWeight)) ? (
-                    <option value={num(st.fontWeight)}>
-                      {num(st.fontWeight)}
-                    </option>
-                  ) : null}
-                  {FONT_WEIGHTS.map(w => (
-                    <option key={w.value} value={w.value}>
-                      {w.label}
-                    </option>
-                  ))}
-                </select>
-                <PropField
-                  icon="type"
-                  label="Tamanho da letra"
-                  onText={raw => {
-                    if (raw.trim() === "")
-                      set("fontSize", "Tamanho")(undefined);
-                    const n = typedNumber(raw);
-                    if (n !== undefined && n > 0) set("fontSize", "Tamanho")(n);
-                  }}
-                  placeholder="auto"
-                  range={{
-                    max: 96,
-                    min: 8,
-                    onChange: set("fontSize", "Tamanho"),
-                    value: num(st.fontSize) || 16,
-                  }}
-                  value={st.fontSize ?? ""}
-                />
-                <PropField
-                  icon="letter-space"
-                  label="Espaçamento entre letras"
-                  onText={raw => {
-                    const n = typedNumber(raw);
-                    if (n !== undefined) setLetters(n);
-                  }}
-                  range={{
-                    max: LETTER_MAX,
-                    min: LETTER_MIN,
-                    onChange: setLetters,
-                    step: 10,
-                    value: spacing.letters,
-                  }}
-                  value={spacing.letters}
-                />
-                <PropField
-                  icon="line-space"
-                  label="Espaçamento entre linhas"
-                  onText={raw => {
-                    const n = typedNumber(raw);
-                    if (n !== undefined && n >= LINE_MIN) setLines(n);
-                  }}
-                  range={{
-                    max: LINE_MAX,
-                    min: LINE_MIN,
-                    onChange: setLines,
-                    step: 0.01,
-                    value: spacing.lines,
-                  }}
-                  value={spacing.lines}
-                />
-              </div>
-              <div className="sbe-field">
-                <span>Cor do texto</span>
-                <Swatches
-                  active={st.color as string | undefined}
-                  colors={TEXT_PALETTE}
-                  gradient
-                  onPick={textPick}
-                  resolve={resolve}
-                />
-                <input
-                  className="sbe-mono"
-                  onChange={e => set("color", "Cor do texto")(e.target.value)}
-                  placeholder="herdar do tema"
-                  type="text"
-                  value={st.color ?? ""}
-                />
-              </div>
-              <div className="sbe-line">
-                <span>Maiúsculas</span>
-                <button
-                  className={
-                    st.textTransform === "uppercase"
-                      ? "sbe-toggle on"
-                      : "sbe-toggle"
-                  }
-                  onClick={() =>
-                    set(
-                      "textTransform",
-                      "Maiúsculas"
-                    )(
-                      st.textTransform === "uppercase" ? undefined : "uppercase"
+            {media ? null : (
+              <>
+                <PopRow
+                  active={TYPO_KEYS.some(
+                    k => st[k] !== undefined && st[k] !== ""
+                  )}
+                  label="Tipografia"
+                  onReset={() =>
+                    onStyle(
+                      Object.fromEntries(TYPO_KEYS.map(k => [k, undefined])),
+                      "Tipografia"
                     )
                   }
-                  type="button"
+                  width={284}
                 >
-                  <span />
-                </button>
-              </div>
-            </Section>
-          )}
+                  <FontPicker
+                    aside={
+                      <Seg
+                        onPick={v => set("textAlign", "Alinhamento")(v)}
+                        options={[
+                          {
+                            icon: "align-left",
+                            title: "Esquerda",
+                            value: "left",
+                          },
+                          {
+                            icon: "align-center",
+                            title: "Centro",
+                            value: "center",
+                          },
+                          {
+                            icon: "align-right",
+                            title: "Direita",
+                            value: "right",
+                          },
+                          {
+                            icon: "align-justify",
+                            title: "Justificado",
+                            value: "justify",
+                          },
+                        ]}
+                        value={(st.textAlign as string | undefined) ?? "left"}
+                      />
+                    }
+                    custom={customFonts(site.theme)}
+                    onPick={v => set("fontFamily", "Fonte")(v)}
+                    onTheme={onTheme}
+                    onUploadFont={onUploadFont}
+                    value={st.fontFamily as string | undefined}
+                  />
+                  <div className="sbe-props" key={selKey}>
+                    <select
+                      aria-label="Peso"
+                      onChange={e =>
+                        set(
+                          "fontWeight",
+                          "Peso"
+                        )(e.target.value ? Number(e.target.value) : undefined)
+                      }
+                      title="Peso"
+                      value={num(st.fontWeight) || ""}
+                    >
+                      <option value="">Peso padrão</option>
+                      {num(st.fontWeight) &&
+                      !FONT_WEIGHTS.some(
+                        w => w.value === num(st.fontWeight)
+                      ) ? (
+                        <option value={num(st.fontWeight)}>
+                          {num(st.fontWeight)}
+                        </option>
+                      ) : null}
+                      {FONT_WEIGHTS.map(w => (
+                        <option key={w.value} value={w.value}>
+                          {w.label}
+                        </option>
+                      ))}
+                    </select>
+                    <PropField
+                      icon="type"
+                      label="Tamanho da letra"
+                      onText={raw => {
+                        if (raw.trim() === "")
+                          set("fontSize", "Tamanho")(undefined);
+                        const n = typedNumber(raw);
+                        if (n !== undefined && n > 0)
+                          set("fontSize", "Tamanho")(n);
+                      }}
+                      placeholder="auto"
+                      range={{
+                        max: 96,
+                        min: 8,
+                        onChange: set("fontSize", "Tamanho"),
+                        value: num(st.fontSize) || 16,
+                      }}
+                      value={st.fontSize ?? ""}
+                    />
+                    <PropField
+                      icon="letter-space"
+                      label="Espaçamento entre letras"
+                      onText={raw => {
+                        const n = typedNumber(raw);
+                        if (n !== undefined) setLetters(n);
+                      }}
+                      range={{
+                        max: LETTER_MAX,
+                        min: LETTER_MIN,
+                        onChange: setLetters,
+                        step: 10,
+                        value: spacing.letters,
+                      }}
+                      value={spacing.letters}
+                    />
+                    <PropField
+                      icon="line-space"
+                      label="Espaçamento entre linhas"
+                      onText={raw => {
+                        const n = typedNumber(raw);
+                        if (n !== undefined && n >= LINE_MIN) setLines(n);
+                      }}
+                      range={{
+                        max: LINE_MAX,
+                        min: LINE_MIN,
+                        onChange: setLines,
+                        step: 0.01,
+                        value: spacing.lines,
+                      }}
+                      value={spacing.lines}
+                    />
+                  </div>
 
-          <Section scope={elPath ? "el" : "block"} tab="style" title="Cores">
-            <ColorRow
-              colors={BOX_PALETTE}
-              gradient
-              label="Fundo"
-              live={live?.background}
-              onChange={set("background", "Fundo")}
-              override={st.background as string | undefined}
-              placeholder="sem cor de fundo"
-              resolve={resolve}
-            />
-            {live?.backgroundImage ? (
-              <Tip
-                items={[
-                  "Este item tem imagem de fundo: a cor aparece por trás dela.",
-                ]}
-                label="Sobre esta cor"
-              />
-            ) : live?.backgroundFrom === "parent" && !st.background ? (
-              <Tip
-                items={[
-                  "Esta cor vem do elemento de fora.",
-                  "Escolher uma aqui pinta só este item.",
-                ]}
-                label="Sobre esta cor"
-              />
+                  <div className="sbe-line">
+                    <span>Maiúsculas</span>
+                    <button
+                      className={
+                        st.textTransform === "uppercase"
+                          ? "sbe-toggle on"
+                          : "sbe-toggle"
+                      }
+                      onClick={() =>
+                        set(
+                          "textTransform",
+                          "Maiúsculas"
+                        )(
+                          st.textTransform === "uppercase"
+                            ? undefined
+                            : "uppercase"
+                        )
+                      }
+                      type="button"
+                    >
+                      <span />
+                    </button>
+                  </div>
+                </PopRow>
+                <PopRow
+                  active={Boolean(st.textShadow)}
+                  label="Sombra do texto"
+                  onReset={() =>
+                    onStyle({ textShadow: undefined }, "Sombra do texto")
+                  }
+                >
+                  <ShadowControls onStyle={onStyle} style={st} text />
+                </PopRow>
+              </>
+            )}
+            <StateTabs onPick={setColorState} value={colorState} />
+            {colorState === "normal" ? (
+              <>
+                {media ? null : (
+                  <ColorField
+                    gradient
+                    label="Cor do texto"
+                    live={live?.color}
+                    onChange={set("color", "Cor do texto")}
+                    resolve={resolve}
+                    value={st.color as string | undefined}
+                  />
+                )}
+                <ColorField
+                  gradient
+                  label="Cor de fundo"
+                  live={live?.background}
+                  none
+                  onChange={set("background", "Fundo")}
+                  resolve={resolve}
+                  value={st.background as string | undefined}
+                />
+                {live?.backgroundImage ? (
+                  <Tip
+                    items={[
+                      "Este item tem imagem de fundo: a cor aparece por trás dela.",
+                    ]}
+                    label="Sobre esta cor"
+                  />
+                ) : live?.backgroundFrom === "parent" && !st.background ? (
+                  <Tip
+                    items={[
+                      "Esta cor vem do elemento de fora.",
+                      "Escolher uma aqui pinta só este item.",
+                    ]}
+                    label="Sobre esta cor"
+                  />
+                ) : null}
+              </>
+            ) : (
+              <>
+                {media ? null : (
+                  <ColorField
+                    gradient
+                    label="Cor do texto"
+                    onChange={set(
+                      "hoverColor",
+                      "Cor do texto ao passar o mouse"
+                    )}
+                    resolve={resolve}
+                    value={st.hoverColor as string | undefined}
+                  />
+                )}
+                <ColorField
+                  gradient
+                  label="Cor de fundo"
+                  none
+                  onChange={set("hoverBackground", "Fundo ao passar o mouse")}
+                  resolve={resolve}
+                  value={st.hoverBackground as string | undefined}
+                />
+                <ColorField
+                  gradient
+                  label="Cor da borda"
+                  onChange={set(
+                    "hoverBorderColor",
+                    "Cor da borda ao passar o mouse"
+                  )}
+                  resolve={resolve}
+                  value={st.hoverBorderColor as string | undefined}
+                />
+                <div className="sbe-field">
+                  <span>Ao passar o mouse</span>
+                  <select
+                    onChange={e =>
+                      onFx(
+                        { hover: (e.target.value || undefined) as Fx["hover"] },
+                        "Efeito de hover"
+                      )
+                    }
+                    value={fx.hover ?? ""}
+                  >
+                    <option value="">Nenhum</option>
+                    {HOVER_EFFECTS.map(k => (
+                      <option key={k} value={k}>
+                        {HOVER_LABELS[k]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {fx.hover ? (
+                  <Slider
+                    label="Duração do hover (ms)"
+                    max={HOVER_MS.max}
+                    min={HOVER_MS.min}
+                    onChange={v =>
+                      onFx(
+                        {
+                          hoverMs: Math.min(
+                            HOVER_MS.max,
+                            Math.max(HOVER_MS.min, Math.round(v))
+                          ),
+                        },
+                        "Duração do hover"
+                      )
+                    }
+                    value={fx.hoverMs ?? HOVER_MS.default}
+                  />
+                ) : null}
+                {fx.hover === "tilt" ? (
+                  <>
+                    <Slider
+                      label="Inclinação máxima (graus)"
+                      max={TILT.max}
+                      min={TILT.min}
+                      onChange={v =>
+                        onFx(
+                          {
+                            tiltMax: Math.min(
+                              TILT.max,
+                              Math.max(TILT.min, Math.round(v))
+                            ),
+                          },
+                          "Inclinação máxima"
+                        )
+                      }
+                      value={fx.tiltMax ?? TILT.default}
+                    />
+                    <div className="sbe-line">
+                      <span>Reflexo de luz seguindo o mouse</span>
+                      <button
+                        className={
+                          fx.tiltGlare ? "sbe-toggle on" : "sbe-toggle"
+                        }
+                        onClick={() =>
+                          onFx(
+                            { tiltGlare: fx.tiltGlare ? undefined : true },
+                            "Reflexo da inclinação"
+                          )
+                        }
+                        type="button"
+                      >
+                        <span />
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </>
+            )}
+            <PopRow
+              active={Boolean(st.boxShadow)}
+              label="Sombra da caixa"
+              onReset={() =>
+                onStyle({ boxShadow: undefined }, "Sombra da caixa")
+              }
+            >
+              <ShadowControls onStyle={onStyle} style={st} />
+            </PopRow>
+            <div className="sbe-cf">
+              <span className="sbe-cf-l">Tipo de borda</span>
+              <select
+                aria-label="Tipo de borda"
+                className="sbe-cf-select"
+                onChange={e => {
+                  const v = e.target.value;
+                  onStyle(
+                    v === ""
+                      ? {
+                          borderColor: undefined,
+                          borderStyle: undefined,
+                          borderWidth: undefined,
+                        }
+                      : v === "none"
+                        ? { borderStyle: "none" }
+                        : {
+                            borderColor: st.borderColor ?? "#1d1c1a",
+                            borderStyle: v,
+                            borderWidth: st.borderWidth || 1,
+                          },
+                    "Tipo de borda"
+                  );
+                }}
+                value={String(st.borderStyle ?? "")}
+              >
+                {BORDER_TYPES.map(b => (
+                  <option key={b.value} value={b.value}>
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {st.borderStyle && st.borderStyle !== "none" ? (
+              <>
+                <SidesField
+                  label="Largura da borda"
+                  onChange={v =>
+                    onStyle({ borderWidth: v }, "Largura da borda")
+                  }
+                  units={["px"]}
+                  value={st.borderWidth}
+                />
+                <ColorField
+                  gradient
+                  label="Cor da borda"
+                  onChange={c =>
+                    onStyle(
+                      c
+                        ? borderColorPatch(c, st, liveBg)
+                        : { borderColor: undefined },
+                      "Cor da borda"
+                    )
+                  }
+                  resolve={resolve}
+                  value={st.borderColor as string | undefined}
+                />
+              </>
             ) : null}
-            <ColorRow
-              colors={TEXT_PALETTE}
-              gradient
-              label="Texto"
-              live={live?.color}
-              onChange={set("color", "Cor do texto")}
-              override={st.color as string | undefined}
-              placeholder="herdar do tema"
-              resolve={resolve}
+            <SidesField
+              corners
+              label="Raio da borda"
+              onChange={v => onStyle({ borderRadius: v }, "Raio da borda")}
+              units={["px", "%"]}
+              value={st.borderRadius}
             />
+            <SidesField
+              label="Preenchimento"
+              onChange={v => onStyle({ padding: v }, "Preenchimento")}
+              units={["px", "em", "%"]}
+              value={st.padding}
+            />
+            <PopRow
+              active={
+                st.opacity !== undefined ||
+                Boolean(st.filter) ||
+                Boolean(st.backdropFilter)
+              }
+              label="Opacidade e desfoque"
+              onReset={() =>
+                onStyle(
+                  {
+                    backdropFilter: undefined,
+                    filter: undefined,
+                    opacity: undefined,
+                  },
+                  "Opacidade e desfoque"
+                )
+              }
+            >
+              <VisibilityControls onStyle={onStyle} style={st} />
+            </PopRow>
           </Section>
 
           {elPath && elLabel === "imagem" ? (
@@ -3154,12 +3449,166 @@ export function Inspector({
               })()}
             </Section>
           ) : null}
+
+          <Section
+            defaultOpen
+            scope={elPath ? "el" : "block"}
+            tab="advanced"
+            title="Layout"
+          >
+            <SidesField
+              label="Margem"
+              negative
+              onChange={v => onStyle({ margin: v }, "Margem")}
+              units={["px", "%", "em"]}
+              value={st.margin}
+            />
+            <div className="sbe-props" key={selKey}>
+              {(
+                [
+                  ["width", "Largura", "L", 1600],
+                  ["height", "Altura", "A", 800],
+                ] as const
+              ).map(([field, label, prefix, max]) => {
+                // Altura pelas alças do canvas é mínima (`minHeight`: o texto nunca fica cortado). O painel mostra e
+                // troca a altura que estiver gravada, então arrastar a alça aparece aqui e o número daqui vale na alça.
+                const key =
+                  field === "height" &&
+                  (st.height === undefined || st.height === "auto") &&
+                  st.minHeight !== undefined
+                    ? "minHeight"
+                    : field;
+                const v = st[key];
+                const px =
+                  typeof v === "number" ? v : Number.parseFloat(String(v));
+                return (
+                  <PropField
+                    key={field}
+                    label={label}
+                    onReset={
+                      v === undefined || v === ""
+                        ? undefined
+                        : () =>
+                            onStyle(
+                              field === "height"
+                                ? { height: "", minHeight: "" }
+                                : { [key]: "" },
+                              label
+                            )
+                    }
+                    onText={strSetter(key, label)}
+                    placeholder="auto"
+                    prefix={prefix}
+                    range={{
+                      max,
+                      min: 0,
+                      onChange: n => onStyle({ [key]: n }, label),
+                      value: Number.isFinite(px) ? px : 0,
+                    }}
+                    value={v ?? ""}
+                  />
+                );
+              })}
+              <PropField
+                label="Largura máxima"
+                onText={strSetter("maxWidth", "Largura máxima")}
+                placeholder="livre"
+                prefix="Máx"
+                value={st.maxWidth ?? ""}
+              />
+              {(["x", "y"] as const).map(axis => {
+                const pos = parseTranslate(st.translate);
+                return (
+                  <PropField
+                    key={axis}
+                    label={
+                      axis === "x" ? "Mover na horizontal" : "Mover na vertical"
+                    }
+                    onText={raw => {
+                      const n = raw.trim() === "" ? 0 : typedNumber(raw);
+                      if (n === undefined) return;
+                      const next = { ...pos, [axis]: n };
+                      set(
+                        "translate",
+                        "Posição"
+                      )(
+                        next.x === 0 && next.y === 0
+                          ? undefined
+                          : formatTranslate(next)
+                      );
+                    }}
+                    prefix={axis.toUpperCase()}
+                    value={pos[axis]}
+                  />
+                );
+              })}
+            </div>
+            <Tip
+              items={[
+                "Número = pixels; também aceita %, rem…",
+                "Deixe um dos dois em auto para não deformar a imagem.",
+                "No canvas: lados mudam a largura (o texto quebra em mais linhas), em cima e embaixo a altura, e os cantos a escala.",
+              ]}
+              label="Como redimensionar"
+            />
+            <Tip
+              items={[
+                "Arraste o item no canvas (Shift = um eixo só, Alt = sem encaixe).",
+                "Setas do teclado empurram 1 px (Shift = 10 px).",
+                "Só vale em tela larga; no celular e no tablet o item volta ao lugar.",
+              ]}
+              label="Como mover"
+            />
+            {st.translate ? (
+              <button
+                className="sbe-btn"
+                onClick={() => set("translate", "Posição")(undefined)}
+                type="button"
+              >
+                Voltar ao lugar original
+              </button>
+            ) : null}
+            {elPath && onLayer ? (
+              <div className="sbe-field">
+                <span>Camada (o que fica na frente de quê)</span>
+                <div className="sbe-tabs2">
+                  {LAYER_OPS.map(o => (
+                    <button
+                      key={o.op}
+                      onClick={() => onLayer(o.op)}
+                      type="button"
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {elPath ? (
+              isButton ? null : (
+                <IdInput
+                  key={`id-${selKey}`}
+                  label="ID do item"
+                  onCommit={v =>
+                    onStyle({ elId: v || undefined }, "ID do item")
+                  }
+                  value={String(st.elId ?? "")}
+                />
+              )
+            ) : (
+              <AnchorInput
+                key={selected.id}
+                onCommit={onAnchor}
+                value={selected.anchor ?? ""}
+              />
+            )}
+          </Section>
+
           <Section
             scope={elPath ? "el" : "block"}
             tab="advanced"
-            title="Efeitos"
+            title="Efeitos de movimento"
           >
-            <VisibilityControls onStyle={onStyle} style={st} />
             <div className="sbe-field">
               <span>Entrada (ao rolar até aqui)</span>
               <select
@@ -3217,80 +3666,6 @@ export function Inspector({
                 onChange={v => onFx({ delay: v }, "Atraso do efeito")}
                 value={fx.delay ?? 0}
               />
-            ) : null}
-            <div className="sbe-field">
-              <span>Ao passar o mouse</span>
-              <select
-                onChange={e =>
-                  onFx(
-                    { hover: (e.target.value || undefined) as Fx["hover"] },
-                    "Efeito de hover"
-                  )
-                }
-                value={fx.hover ?? ""}
-              >
-                <option value="">Nenhum</option>
-                {HOVER_EFFECTS.map(k => (
-                  <option key={k} value={k}>
-                    {HOVER_LABELS[k]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {fx.hover ? (
-              <Slider
-                label="Duração do hover (ms)"
-                max={HOVER_MS.max}
-                min={HOVER_MS.min}
-                onChange={v =>
-                  onFx(
-                    {
-                      hoverMs: Math.min(
-                        HOVER_MS.max,
-                        Math.max(HOVER_MS.min, Math.round(v))
-                      ),
-                    },
-                    "Duração do hover"
-                  )
-                }
-                value={fx.hoverMs ?? HOVER_MS.default}
-              />
-            ) : null}
-            {fx.hover === "tilt" ? (
-              <>
-                <Slider
-                  label="Inclinação máxima (graus)"
-                  max={TILT.max}
-                  min={TILT.min}
-                  onChange={v =>
-                    onFx(
-                      {
-                        tiltMax: Math.min(
-                          TILT.max,
-                          Math.max(TILT.min, Math.round(v))
-                        ),
-                      },
-                      "Inclinação máxima"
-                    )
-                  }
-                  value={fx.tiltMax ?? TILT.default}
-                />
-                <div className="sbe-line">
-                  <span>Reflexo de luz seguindo o mouse</span>
-                  <button
-                    className={fx.tiltGlare ? "sbe-toggle on" : "sbe-toggle"}
-                    onClick={() =>
-                      onFx(
-                        { tiltGlare: fx.tiltGlare ? undefined : true },
-                        "Reflexo da inclinação"
-                      )
-                    }
-                    type="button"
-                  >
-                    <span />
-                  </button>
-                </div>
-              </>
             ) : null}
             <Slider
               label="Parallax"
@@ -3418,6 +3793,7 @@ export function Inspector({
                 </button>
               </>
             ) : null}
+            <AnimationControl onStyle={onStyle} style={st} />
             <Tip
               items={[
                 "Entrada, parallax, seguir o mouse e contador aparecem na prévia e no site publicado.",
@@ -3426,116 +3802,151 @@ export function Inspector({
             />
           </Section>
 
-          <Section scope={elPath ? "el" : "block"} tab="style" title="Caixa">
-            <div className="sbe-field">
-              <span>Fundo</span>
-              <Swatches
-                active={st.background as string | undefined}
-                colors={BOX_PALETTE}
-                gradient
-                onPick={c => set("background", "Fundo")(c)}
-                resolve={resolve}
-              />
-              <input
-                className="sbe-mono"
-                onChange={e => set("background", "Fundo")(e.target.value)}
-                placeholder="nenhum"
-                type="text"
-                value={st.background ?? ""}
-              />
+          <Section
+            scope={elPath ? "el" : "block"}
+            tab="advanced"
+            title="Transformar"
+          >
+            <div className="sbe-props" key={selKey}>
+              {elPath ? (
+                <PropField
+                  icon="scale"
+                  label="Escala"
+                  onReset={
+                    st.zoom === undefined || st.zoom === ""
+                      ? undefined
+                      : () => onStyle({ zoom: "" }, "Escala")
+                  }
+                  onText={raw => {
+                    const n = typedNumber(raw);
+                    if (n === undefined || n < 20 || n > 300) return;
+                    onStyle({ zoom: n === 100 ? "" : n / 100 }, "Escala");
+                  }}
+                  range={{
+                    max: 300,
+                    min: 20,
+                    onChange: n =>
+                      onStyle({ zoom: n === 100 ? "" : n / 100 }, "Escala"),
+                    value: Math.round((Number(st.zoom) || 1) * 100),
+                  }}
+                  resetTitle="Tamanho do template (100%)"
+                  suffix="%"
+                  value={Math.round((Number(st.zoom) || 1) * 100)}
+                />
+              ) : null}
             </div>
+            <Slider
+              label="Girar (graus)"
+              max={180}
+              min={-180}
+              onChange={v =>
+                onStyle({ rotate: v ? `${v}deg` : undefined }, "Girar")
+              }
+              value={Math.round(num(st.rotate))}
+            />
             {(
               [
-                ["hoverBackground", "Fundo ao passar o mouse", TEXT_PALETTE],
-                ["hoverColor", "Cor do texto ao passar o mouse", TEXT_PALETTE],
-                [
-                  "hoverBorderColor",
-                  "Cor da borda ao passar o mouse",
-                  TEXT_PALETTE,
-                ],
+                ["x", "Espelhar na horizontal"],
+                ["y", "Espelhar na vertical"],
               ] as const
-            ).map(([key, label, colors]) => (
-              <div className="sbe-field" key={key}>
-                <span>{label}</span>
-                <Swatches
-                  active={st[key] as string | undefined}
-                  colors={colors}
-                  gradient
-                  onPick={c => set(key, label)(c)}
-                  resolve={resolve}
-                />
-                <input
-                  className="sbe-mono"
-                  onChange={e => set(key, label)(e.target.value)}
-                  placeholder="sem mudança"
-                  type="text"
-                  value={st[key] ?? ""}
-                />
-              </div>
-            ))}
-            <div className="sbe-line">
-              <span>Borda</span>
-              <input
-                className="sbe-num"
-                onChange={e => {
-                  const w = Number(e.target.value) || 0;
-                  onStyle(
-                    w
-                      ? {
-                          borderColor:
-                            st.borderColor ?? "rgba(255,255,255,0.2)",
-                          borderStyle: "solid",
-                          borderWidth: w,
-                        }
-                      : { borderWidth: undefined },
-                    "Borda"
-                  );
-                }}
-                type="text"
-                value={st.borderWidth ?? 0}
-              />
-              <span style={{ color: "#9a968e", flex: "none" }}>px</span>
-            </div>
-            <Swatches
-              active={st.borderColor as string | undefined}
-              colors={BOX_PALETTE}
-              gradient
-              onPick={c =>
-                onStyle(
-                  {
-                    ...borderColorPatch(c, st, liveBg),
-                    borderStyle: "solid",
-                    borderWidth: st.borderWidth || 1,
-                  },
-                  "Cor da borda"
-                )
-              }
-              resolve={resolve}
-            />
-            <div className="sbe-line">
-              <span>Largura máxima</span>
-              <input
-                className="sbe-sm"
+            ).map(([axis, label]) => {
+              const flip = parseFlip(st.scale);
+              const on = flip[axis];
+              return (
+                <div className="sbe-line" key={axis}>
+                  <span>{label}</span>
+                  <button
+                    aria-checked={on}
+                    aria-label={label}
+                    className={on ? "sbe-toggle on" : "sbe-toggle"}
+                    onClick={() =>
+                      onStyle(
+                        { scale: formatFlip({ ...flip, [axis]: !on }) },
+                        label
+                      )
+                    }
+                    role="switch"
+                    type="button"
+                  >
+                    <span />
+                  </button>
+                </div>
+              );
+            })}
+          </Section>
+
+          <Section
+            scope={elPath ? "el" : "block"}
+            tab="advanced"
+            title="Máscara"
+          >
+            <div className="sbe-cf">
+              <span className="sbe-cf-l">Forma</span>
+              <select
+                aria-label="Forma da máscara"
+                className="sbe-cf-select"
                 onChange={e =>
-                  strSetter("maxWidth", "Largura máxima")(e.target.value)
+                  onStyle({ clipPath: e.target.value || undefined }, "Máscara")
                 }
-                placeholder="livre"
-                style={{ width: 80 }}
-                type="text"
-                value={st.maxWidth ?? ""}
-              />
+                value={String(st.clipPath ?? "")}
+              >
+                {MASK_SHAPES.some(m => m.value === st.clipPath) ||
+                !st.clipPath ? null : (
+                  <option value={String(st.clipPath)}>Personalizada</option>
+                )}
+                {MASK_SHAPES.map(m => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </Section>
 
           <Section
             scope={elPath ? "el" : "block"}
-            tab="style"
-            title="Borda e sombra"
+            tab="advanced"
+            title="Responsivo"
           >
-            <BorderControls liveBg={liveBg} onStyle={onStyle} style={st} />
-            <ShadowControls onStyle={onStyle} style={st} />
-            <ShadowControls onStyle={onStyle} style={st} text />
-            <AnimationControl onStyle={onStyle} style={st} />
+            {(
+              [
+                ["desktop", "Ocultar no computador"],
+                ["tablet", "Ocultar no tablet"],
+                ["mobile", "Ocultar no celular"],
+              ] as const
+            ).map(([device, label]) => {
+              const hidden = hideList(st.hideOn);
+              const on = hidden.includes(device);
+              return (
+                <div className="sbe-line" key={device}>
+                  <span>{label}</span>
+                  <button
+                    aria-checked={on}
+                    aria-label={label}
+                    className={on ? "sbe-toggle on" : "sbe-toggle"}
+                    onClick={() => {
+                      const next = on
+                        ? hidden.filter(d => d !== device)
+                        : [...hidden, device];
+                      onStyle(
+                        { hideOn: next.length ? next.join(" ") : undefined },
+                        label
+                      );
+                    }}
+                    role="switch"
+                    type="button"
+                  >
+                    <span />
+                  </button>
+                </div>
+              );
+            })}
+            <Tip
+              items={[
+                "Some do site publicado só na tela escolhida.",
+                "No editor ele continua aparecendo, apagado, para dar para selecionar e mostrar de novo.",
+              ]}
+            />
           </Section>
         </div>
       </TabContext.Provider>
