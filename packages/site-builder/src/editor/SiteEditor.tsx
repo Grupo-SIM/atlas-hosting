@@ -496,6 +496,17 @@ const layoutFor = (w: number): EditorLayout =>
   w < PHONE_MAX_W ? "phone" : w < OVERLAY_MAX_W ? "overlay" : "dock";
 const PANEL_MAX = 560;
 type LeftTab = "camadas" | "chat" | "elementos" | "midia" | "paginas" | "telas";
+/** Título no topo do painel esquerdo, ao lado da coluna de ícones. */
+const LEFT_TITLES: Record<LeftTab, string> = {
+  camadas: "Camadas",
+  chat: "IA",
+  elementos: "Elementos",
+  midia: "Mídia",
+  paginas: "Páginas",
+  telas: "Telas",
+};
+/** Largura da coluna de ícones (`.sbe-rail`): a largura guardada do painel esquerdo é sem ela. */
+const RAIL_W = 72;
 
 /** Indicador "o endereço já abre?" ao lado do salvamento. */
 /**
@@ -1897,7 +1908,9 @@ export function SiteEditor({
     );
     if (!panel) return;
     const x = e.clientX;
-    const start = panel.getBoundingClientRect().width;
+    const start =
+      panel.getBoundingClientRect().width -
+      (side === "left" && !postsOnly ? RAIL_W : 0);
     let last: number | undefined;
     // Sem animação enquanto a pessoa arrasta a borda do painel.
     const root = panel.closest<HTMLElement>(".sbe");
@@ -11142,13 +11155,90 @@ export function SiteEditor({
           panelW.left && docked
             ? ({
                 "--pw": `${panelW.left}px`,
-                width: panelW.left,
+                width: panelW.left + (postsOnly ? 0 : RAIL_W),
               } as CSSProperties)
             : undefined
         }
       >
-        <div style={{ borderBottom: "1px solid var(--line2)", padding: 10 }}>
-          {/* Abas em blocos quadrados, duas por fileira (Camadas | Elementos, Mídia | Páginas, IA). */}
+        {/* Coluna de ícones (some no celular, que tem a barra de baixo) e, ao lado, o painel da aba aberta. */}
+        <nav
+          aria-label="Ferramentas do site"
+          className="sbe-rail"
+          hidden={postsOnly}
+        >
+          {universo ? (
+            <button
+              aria-pressed={leftTab === "telas"}
+              className={leftTab === "telas" ? "on" : ""}
+              onClick={() => setLeftTab("telas")}
+              type="button"
+            >
+              <Icon name="layout-template" size={18} />
+              Telas
+            </button>
+          ) : null}
+          <button
+            aria-pressed={leftTab === "camadas"}
+            className={leftTab === "camadas" ? "on" : ""}
+            onClick={() => setLeftTab("camadas")}
+            type="button"
+          >
+            <Icon name="layers" size={18} />
+            Camadas
+          </button>
+          <button
+            aria-pressed={leftTab === "elementos"}
+            className={leftTab === "elementos" ? "on" : ""}
+            hidden={!can("layout")}
+            onClick={() => setLeftTab("elementos")}
+            type="button"
+          >
+            <Icon name="layout-template" size={18} />
+            Elementos
+          </button>
+          <button
+            aria-pressed={leftTab === "midia"}
+            className={leftTab === "midia" ? "on" : ""}
+            onClick={() => setLeftTab("midia")}
+            type="button"
+          >
+            <Icon name="image" size={18} />
+            Mídia
+          </button>
+          <button
+            aria-pressed={leftTab === "paginas"}
+            className={leftTab === "paginas" ? "on" : ""}
+            onClick={() => setLeftTab("paginas")}
+            type="button"
+          >
+            <Icon name="file-text" size={18} />
+            Páginas
+          </button>
+          <button
+            aria-pressed={leftTab === "chat"}
+            className={leftTab === "chat" ? "on" : ""}
+            hidden={!can("ai")}
+            onClick={() => {
+              setLeftTab("chat");
+              setAiOpened(true);
+            }}
+            type="button"
+          >
+            <Icon name="sparkles" size={18} />
+            <span>IA{ai ? null : <span className="sbe-soon">BREVE</span>}</span>
+          </button>
+          <hr />
+          {/* Não é aba: abre o modal "Vídeos no site". */}
+          <button
+            onClick={() => setVideos(true)}
+            title="Vídeos do YouTube (vídeos, Shorts e lives) ou de outras plataformas: coloque em posts, Vídeos curtos e anúncios"
+            type="button"
+          >
+            <Icon name="video" size={18} />
+            Vídeos
+          </button>
+        </nav>
+        <div className="sbe-leftmain">
           {postsOnly ? (
             <p className="sbe-postsonly-head">
               <Icon name="file-text" size={16} />
@@ -11157,273 +11247,206 @@ export function SiteEditor({
                 Você cria, edita e publica os posts deste site.
               </span>
             </p>
+          ) : (
+            <h3 className="sbe-paneltitle">{LEFT_TITLES[leftTab]}</h3>
+          )}
+          {universo && leftTab === "telas" && (
+            <UniversoScreensPanel
+              onOpen={screen => {
+                goTo(screen.path);
+                setUniversoScreen(screen);
+                select(screen.blockId);
+                revealCanvas();
+                revealInCanvas(screen.blockId);
+              }}
+              path={path}
+              site={canvasSite}
+            />
+          )}
+
+          {leftTab === "elementos" && (
+            <ElementsPanel
+              library={elementLibrary}
+              onAdd={type => {
+                addBlock(type);
+                revealCanvas();
+              }}
+              onConfirm={setConfirm}
+              onDrag={item => {
+                draggingElement.current = item;
+                if (!item) paintDropLine(null);
+              }}
+              onInsertSaved={el => {
+                insertSaved(el);
+                revealCanvas();
+              }}
+              version={elementsVersion}
+            />
+          )}
+
+          {leftTab === "midia" && (
+            <MediaPanel
+              library={library}
+              onConfirm={setConfirm}
+              onDragItem={item => {
+                draggingUrl.current = item?.url ?? "";
+                if (!item) {
+                  endDwell();
+                  clearHover();
+                }
+              }}
+              onPick={item => {
+                pickMedia(item);
+                revealCanvas();
+              }}
+              version={mediaVersion}
+            />
+          )}
+
+          {leftTab === "camadas" && (
+            <LayersPanel
+              elementHidden={elementHidden}
+              elPath={elPath}
+              getElements={getElements}
+              onAdd={type => addBlock(type)}
+              onInsert={insertAt}
+              onLayer={changeLayer}
+              onMove={moveTo}
+              onSelect={id => {
+                select(id);
+                revealCanvas();
+                revealInCanvas(id);
+              }}
+              onSelectElement={(id, elementPath, label) => {
+                selectElement(id, elementPath, label);
+                revealCanvas();
+                revealInCanvas(id, elementPath);
+              }}
+              onShowElement={showElement}
+              onToggleHidden={toggleHidden}
+              sections={layerSections}
+              selectedId={selectedId}
+            />
+          )}
+
+          {leftTab === "paginas" && (
+            <div className="sbe-scroll">
+              <ContentPanel
+                confirm={setConfirm}
+                currentPage={currentPage}
+                currentPath={path}
+                currentPost={currentPost}
+                edit={edit}
+                goTo={goTo}
+                onOpenPart={openPart}
+                onUploadImage={onUploadImage}
+                parts={sharedParts(site, route)}
+                postsOnly={postsOnly}
+                setPath={setPath}
+                site={site}
+                siteUrl={
+                  publish?.domain ? `https://${publish.domain}` : undefined
+                }
+              />
+            </div>
+          )}
+
+          {ai && aiOpened ? (
+            <div
+              style={{
+                display: leftTab === "chat" ? "flex" : "none",
+                flex: 1,
+                flexDirection: "column",
+                minHeight: 0,
+              }}
+            >
+              <AiPanel
+                ai={ai}
+                getContext={() => {
+                  const current = siteRef.current;
+                  const r = resolveRoute(current, path, "edit");
+                  const picked = selectedId
+                    ? findBlock(current, selectedId)
+                    : undefined;
+                  return {
+                    currentRoot: rootForRoute(r),
+                    currentTitle:
+                      r.kind === "page"
+                        ? r.page.title
+                        : r.kind === "post"
+                          ? r.post.title
+                          : undefined,
+                    selected: picked
+                      ? { id: picked.id, type: picked.type }
+                      : undefined,
+                  };
+                }}
+                getSite={() => siteRef.current}
+                onApply={(next, change, turn) =>
+                  edit(next, {
+                    key: turn,
+                    kind: "Editado",
+                    label: `IA · ${change ?? "Editou o site"}`,
+                  })
+                }
+                onBusy={setAiBusy}
+                onUploadImage={onUploadImage}
+                storageKey={storageKey}
+              />
+            </div>
           ) : null}
-          <div className="sbe-tabgrid" hidden={postsOnly}>
-            {universo ? (
-              <button
-                className={leftTab === "telas" ? "on" : ""}
-                onClick={() => setLeftTab("telas")}
-                type="button"
-              >
-                <Icon name="layout-template" size={18} />
-                Telas
-              </button>
-            ) : null}
-            <button
-              className={leftTab === "camadas" ? "on" : ""}
-              onClick={() => setLeftTab("camadas")}
-              type="button"
-            >
-              <Icon name="layers" size={18} />
-              Camadas
-            </button>
-            <button
-              className={leftTab === "elementos" ? "on" : ""}
-              hidden={!can("layout")}
-              onClick={() => setLeftTab("elementos")}
-              type="button"
-            >
-              <Icon name="layout-template" size={18} />
-              Elementos
-            </button>
-            <button
-              className={leftTab === "midia" ? "on" : ""}
-              onClick={() => setLeftTab("midia")}
-              type="button"
-            >
-              <Icon name="image" size={18} />
-              Mídia
-            </button>
-            <button
-              className={leftTab === "paginas" ? "on" : ""}
-              onClick={() => setLeftTab("paginas")}
-              type="button"
-            >
-              <Icon name="file-text" size={18} />
-              Páginas
-            </button>
-            <button
-              className={leftTab === "chat" ? "on" : ""}
-              hidden={!can("ai")}
-              onClick={() => {
-                setLeftTab("chat");
-                setAiOpened(true);
-              }}
-              type="button"
-            >
-              <Icon name="sparkles" size={18} />
-              <span>
-                IA{ai ? null : <span className="sbe-soon">BREVE</span>}
-              </span>
-            </button>
-            {/* Não é aba: abre o modal "Vídeos no site". */}
-            <button
-              onClick={() => setVideos(true)}
-              title="Vídeos do YouTube (vídeos, Shorts e lives) ou de outras plataformas: coloque em posts, Vídeos curtos e anúncios"
-              type="button"
-            >
-              <Icon name="video" size={18} />
-              Vídeos
-            </button>
-          </div>
-        </div>
 
-        {universo && leftTab === "telas" && (
-          <UniversoScreensPanel
-            onOpen={screen => {
-              goTo(screen.path);
-              setUniversoScreen(screen);
-              select(screen.blockId);
-              revealCanvas();
-              revealInCanvas(screen.blockId);
-            }}
-            path={path}
-            site={canvasSite}
-          />
-        )}
-
-        {leftTab === "elementos" && (
-          <ElementsPanel
-            library={elementLibrary}
-            onAdd={type => {
-              addBlock(type);
-              revealCanvas();
-            }}
-            onConfirm={setConfirm}
-            onDrag={item => {
-              draggingElement.current = item;
-              if (!item) paintDropLine(null);
-            }}
-            onInsertSaved={el => {
-              insertSaved(el);
-              revealCanvas();
-            }}
-            version={elementsVersion}
-          />
-        )}
-
-        {leftTab === "midia" && (
-          <MediaPanel
-            library={library}
-            onConfirm={setConfirm}
-            onDragItem={item => {
-              draggingUrl.current = item?.url ?? "";
-              if (!item) {
-                endDwell();
-                clearHover();
-              }
-            }}
-            onPick={item => {
-              pickMedia(item);
-              revealCanvas();
-            }}
-            version={mediaVersion}
-          />
-        )}
-
-        {leftTab === "camadas" && (
-          <LayersPanel
-            elementHidden={elementHidden}
-            elPath={elPath}
-            getElements={getElements}
-            onAdd={type => addBlock(type)}
-            onInsert={insertAt}
-            onLayer={changeLayer}
-            onMove={moveTo}
-            onSelect={id => {
-              select(id);
-              revealCanvas();
-              revealInCanvas(id);
-            }}
-            onSelectElement={(id, elementPath, label) => {
-              selectElement(id, elementPath, label);
-              revealCanvas();
-              revealInCanvas(id, elementPath);
-            }}
-            onShowElement={showElement}
-            onToggleHidden={toggleHidden}
-            sections={layerSections}
-            selectedId={selectedId}
-          />
-        )}
-
-        {leftTab === "paginas" && (
-          <div className="sbe-scroll">
-            <ContentPanel
-              confirm={setConfirm}
-              currentPage={currentPage}
-              currentPath={path}
-              currentPost={currentPost}
-              edit={edit}
-              goTo={goTo}
-              onOpenPart={openPart}
-              onUploadImage={onUploadImage}
-              parts={sharedParts(site, route)}
-              postsOnly={postsOnly}
-              setPath={setPath}
-              site={site}
-              siteUrl={
-                publish?.domain ? `https://${publish.domain}` : undefined
-              }
-            />
-          </div>
-        )}
-
-        {ai && aiOpened ? (
-          <div
-            style={{
-              display: leftTab === "chat" ? "flex" : "none",
-              flex: 1,
-              flexDirection: "column",
-              minHeight: 0,
-            }}
-          >
-            <AiPanel
-              ai={ai}
-              getContext={() => {
-                const current = siteRef.current;
-                const r = resolveRoute(current, path, "edit");
-                const picked = selectedId
-                  ? findBlock(current, selectedId)
-                  : undefined;
-                return {
-                  currentRoot: rootForRoute(r),
-                  currentTitle:
-                    r.kind === "page"
-                      ? r.page.title
-                      : r.kind === "post"
-                        ? r.post.title
-                        : undefined,
-                  selected: picked
-                    ? { id: picked.id, type: picked.type }
-                    : undefined,
-                };
-              }}
-              getSite={() => siteRef.current}
-              onApply={(next, change, turn) =>
-                edit(next, {
-                  key: turn,
-                  kind: "Editado",
-                  label: `IA · ${change ?? "Editou o site"}`,
-                })
-              }
-              onBusy={setAiBusy}
-              onUploadImage={onUploadImage}
-              storageKey={storageKey}
-            />
-          </div>
-        ) : null}
-
-        {!ai && leftTab === "chat" && (
-          <>
-            <div className="sbe-empty">
-              <div className="ico">
-                <Icon name="sparkles" size={20} />
+          {!ai && leftTab === "chat" && (
+            <>
+              <div className="sbe-empty">
+                <div className="ico">
+                  <Icon name="sparkles" size={20} />
+                </div>
+                <span className="tag">EM BREVE</span>
+                <h4>Editar com a IA</h4>
+                <p>
+                  Em breve você poderá pedir mudanças no site conversando com a
+                  Atlas IA. Por enquanto, edite pelo painel lateral.
+                </p>
+                <button
+                  className="sbe-btn round"
+                  onClick={() => setLeftTab("camadas")}
+                  type="button"
+                >
+                  Ver camadas
+                </button>
               </div>
-              <span className="tag">EM BREVE</span>
-              <h4>Editar com a IA</h4>
-              <p>
-                Em breve você poderá pedir mudanças no site conversando com a
-                Atlas IA. Por enquanto, edite pelo painel lateral.
-              </p>
-              <button
-                className="sbe-btn round"
-                onClick={() => setLeftTab("camadas")}
-                type="button"
-              >
-                Ver camadas
-              </button>
-            </div>
-            <div className="sbe-fake-input">
-              Pergunte qualquer coisa…
-              <span>
-                <Icon name="arrow-up" size={14} />
-              </span>
-            </div>
-          </>
-        )}
+              <div className="sbe-fake-input">
+                Pergunte qualquer coisa…
+                <span>
+                  <Icon name="arrow-up" size={14} />
+                </span>
+              </div>
+            </>
+          )}
 
-        <div className="sbe-leftfoot">
-          <button
-            className="sbe-btn round"
-            hidden={!can("posts")}
-            onClick={() => setNewPost(true)}
-            title="Criar um post: escolha a categoria e o que ele mostra"
-            type="button"
-          >
-            <Icon name="plus" size={14} />
-            Novo post
-          </button>
-          <button
-            className="sbe-btn round"
-            hidden={postsOnly || !can("ads")}
-            onClick={() => setAdModal({ kind: "banner", pick: true })}
-            title="Anúncios do site: imagens, vídeos e links de cada posição"
-            type="button"
-          >
-            <Icon name="image" size={14} />
-            Anúncios
-          </button>
+          <div className="sbe-leftfoot">
+            <button
+              className="sbe-btn round"
+              hidden={!can("posts")}
+              onClick={() => setNewPost(true)}
+              title="Criar um post: escolha a categoria e o que ele mostra"
+              type="button"
+            >
+              <Icon name="plus" size={14} />
+              Novo post
+            </button>
+            <button
+              className="sbe-btn round"
+              hidden={postsOnly || !can("ads")}
+              onClick={() => setAdModal({ kind: "banner", pick: true })}
+              title="Anúncios do site: imagens, vídeos e links de cada posição"
+              type="button"
+            >
+              <Icon name="image" size={14} />
+              Anúncios
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -12539,6 +12562,11 @@ export function SiteEditor({
               itemMedia={quick?.media}
               mediaIdeal={quick?.mediaIdeal}
               onAction={blockAction}
+              onAlign={
+                elPath || (selected?.place && device === "desktop")
+                  ? to => alignSelection(to, "item")
+                  : undefined
+              }
               onAnchor={anchor =>
                 selected &&
                 edit(setBlockAnchor(site, selected.id, anchor), {

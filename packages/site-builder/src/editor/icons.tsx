@@ -119,6 +119,8 @@ const nodes: Record<string, Node> = {
     ["rect", { height: "14", rx: "2", ry: "2", width: "14", x: "8", y: "8" }],
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" }],
   ],
+  // Cantos arredondados, escala e espaçamentos: campos compactos do painel da direita.
+  corner: [["path", { d: "M4 20v-6A10 10 0 0 1 14 4h6" }]],
   crosshair: [
     ["circle", { cx: "12", cy: "12", r: "10" }],
     ["line", { x1: "22", x2: "18", y1: "12", y2: "12" }],
@@ -249,6 +251,18 @@ const nodes: Record<string, Node> = {
     ["rect", { height: "7", rx: "1", width: "9", x: "3", y: "14" }],
     ["rect", { height: "7", rx: "1", width: "5", x: "16", y: "14" }],
   ],
+  "letter-space": [
+    ["path", { d: "M3 4v16" }],
+    ["path", { d: "M21 4v16" }],
+    ["path", { d: "m8 17 4-10 4 10" }],
+    ["path", { d: "M9.5 14h5" }],
+  ],
+  "line-space": [
+    ["path", { d: "M4 3h16" }],
+    ["path", { d: "M4 21h16" }],
+    ["path", { d: "m8 17 4-10 4 10" }],
+    ["path", { d: "M9.5 14h5" }],
+  ],
   link: [
     [
       "path",
@@ -378,6 +392,12 @@ const nodes: Record<string, Node> = {
     ],
     ["path", { d: "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" }],
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7" }],
+  ],
+  scale: [
+    ["path", { d: "M15 3h6v6" }],
+    ["path", { d: "M9 21H3v-6" }],
+    ["path", { d: "m21 3-7 7" }],
+    ["path", { d: "m3 21 7-7" }],
   ],
   search: [
     ["circle", { cx: "11", cy: "11", r: "8" }],

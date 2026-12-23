@@ -74,19 +74,34 @@ import {
 } from "./EffectsControls.js";
 import { FieldInput, type ResolveChannel, Tip } from "./fields.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
+import type { AlignTo } from "./groups.js";
 import { Icon, type IconName } from "./icons.js";
 import { type ItemLink, LinkField } from "./LinkField.js";
 import { LAYER_OPS, type LayerOp } from "./layer-order.js";
 import type { LiveColors } from "./live-colors.js";
 import { PostSourceControls } from "./PostSourceControls.js";
-import { type Arrange, FrameControls, type QuickMedia } from "./QuickBar.js";
+import { PropField, typedNumber } from "./prop-field.js";
 import {
-  closeSections,
-  toggleSection,
-  useOpenSection,
+  ALIGNS,
+  type Arrange,
+  FrameControls,
+  type QuickMedia,
+} from "./QuickBar.js";
+import {
+  resetSections,
+  setSection,
+  usePickedSections,
 } from "./section-state.js";
 import { resolveSiteItem } from "./site-items.js";
-import { spacingOf, TextSpacingControls } from "./text-spacing.js";
+import {
+  LETTER_MAX,
+  LETTER_MIN,
+  LINE_MAX,
+  LINE_MIN,
+  letterValue,
+  lineValue,
+  spacingOf,
+} from "./text-spacing.js";
 import { hasElementOrders } from "./tree.js";
 
 type StyleValue = string | number | undefined;
@@ -179,16 +194,27 @@ function Swatches({
   );
 }
 
+const FONT_WEIGHTS = [
+  { label: "Fino", value: 300 },
+  { label: "Normal", value: 400 },
+  { label: "Médio", value: 500 },
+  { label: "Negrito", value: 700 },
+  { label: "Black", value: 900 },
+];
+
 const fontLabel = (v: string) => /^'([^']+)'/.exec(v)?.[1] ?? v;
 
 /** Fonte do texto: lista do Google Fonts, fontes enviadas pelo usuário e envio de arquivo novo. */
 function FontPicker({
+  aside,
   custom,
   onPick,
   onTheme,
   onUploadFont,
   value,
 }: {
+  /** Fica ao lado da lista de fontes (o alinhamento). */
+  aside?: ReactNode;
   custom: { name: string; url: string }[];
   onPick: (v: string | undefined) => void;
   onTheme: (patch: Record<string, string>, what: string) => void;
@@ -229,32 +255,36 @@ function FontPicker({
 
   return (
     <div className="sbe-field">
-      <span>Fonte</span>
-      <select
-        onChange={e => onPick(e.target.value || undefined)}
-        value={value ?? ""}
-      >
-        <option value="">Herdar do tema</option>
-        {!known && value ? (
-          <option value={value}>{fontLabel(value)}</option>
-        ) : null}
-        {custom.length ? (
-          <optgroup label="Minhas fontes">
-            {custom.map(c => (
-              <option key={c.name} value={fontStack(c.name)}>
-                {c.name}
+      <div className="sbe-props">
+        <select
+          aria-label="Fonte"
+          onChange={e => onPick(e.target.value || undefined)}
+          title="Fonte"
+          value={value ?? ""}
+        >
+          <option value="">Herdar do tema</option>
+          {!known && value ? (
+            <option value={value}>{fontLabel(value)}</option>
+          ) : null}
+          {custom.length ? (
+            <optgroup label="Minhas fontes">
+              {custom.map(c => (
+                <option key={c.name} value={fontStack(c.name)}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
+          <optgroup label="Google Fonts">
+            {SITE_FONTS.map(f => (
+              <option key={f} value={fontStack(f)}>
+                {f}
               </option>
             ))}
           </optgroup>
-        ) : null}
-        <optgroup label="Google Fonts">
-          {SITE_FONTS.map(f => (
-            <option key={f} value={fontStack(f)}>
-              {f}
-            </option>
-          ))}
-        </optgroup>
-      </select>
+        </select>
+        {aside}
+      </div>
       {onUploadFont ? (
         <label className="sbe-btn" style={{ cursor: "pointer" }}>
           {busy ? "Enviando..." : "+ Enviar arquivo de fonte"}
@@ -299,7 +329,7 @@ function Seg<T extends string | number>({
           title={o.title}
           type="button"
         >
-          {o.icon ? <Icon name={o.icon} size={13} /> : o.label}
+          {o.icon ? <Icon name={o.icon} size={14} /> : o.label}
         </button>
       ))}
     </div>
@@ -429,18 +459,15 @@ function ColorRow({
 
 /**
  * Abas do painel do item selecionado, como no Elementor: Conteúdo (textos, imagens, links, de onde vêm os posts),
- * Estilo (cores, tipografia, caixa, borda e sombra) e Avançado (tamanho, posição, efeitos, âncora).
+ * Estilo (alinhar, tamanho e posição, espaçamento, tipografia, cores, caixa, borda e sombra) e Avançado (efeitos,
+ * âncora).
  */
 export type InspectorTab = "advanced" | "content" | "style";
 
-const INSPECTOR_TABS: {
-  icon: Parameters<typeof Icon>[0]["name"];
-  id: InspectorTab;
-  label: string;
-}[] = [
-  { icon: "pencil", id: "content", label: "Conteúdo" },
-  { icon: "contrast", id: "style", label: "Estilo" },
-  { icon: "settings", id: "advanced", label: "Avançado" },
+const INSPECTOR_TABS: { id: InspectorTab; label: string }[] = [
+  { id: "content", label: "Conteúdo" },
+  { id: "style", label: "Estilo" },
+  { id: "advanced", label: "Avançado" },
 ];
 
 /** Aba aberta agora; `null` = painel sem abas (o tema, sem nada selecionado): toda seção aparece. */
@@ -448,30 +475,37 @@ const TabContext = createContext<InspectorTab | null>(null);
 
 function Section({
   children,
+  defaultOpen = false,
   scope = "block",
   tab,
   title,
 }: {
   children: ReactNode;
+  /** Começa aberta quando algo é selecionado. */
+  defaultOpen?: boolean;
   scope?: string;
   /** Em que aba a seção fica (no painel do item selecionado). */
   tab?: InspectorTab;
   title: string;
 }) {
   const id = `${scope}:${title}`;
-  const open = useOpenSection() === id;
+  const picked = usePickedSections().get(id);
+  const open = picked ?? defaultOpen;
   const current = useContext(TabContext);
   if (tab && current && tab !== current) return null;
   return (
-    <div className={open ? "sbe-sec open" : "sbe-sec closed"}>
+    <div
+      className={open ? "sbe-sec open" : "sbe-sec closed"}
+      data-picked={picked ? "" : undefined}
+    >
       <button
         aria-expanded={open}
         className="sbe-sec-head"
-        onClick={() => toggleSection(id)}
+        onClick={() => setSection(id, !open)}
         type="button"
       >
-        <h4 className="sbe-h">{title}</h4>
-        <Icon name={open ? "chevron-down" : "chevron-right"} size={14} />
+        <h4 className="sbe-sectitle">{title}</h4>
+        <Icon name="chevron-down" size={14} />
       </button>
       {open ? <div className="sbe-sec-body">{children}</div> : null}
     </div>
@@ -1083,6 +1117,8 @@ interface Props {
   itemLink?: ItemLink;
   /** Copiar estilo / Colar estilo do item ou bloco selecionado (o mesmo da barra junto do item). */
   styleClip?: Arrange["styleClip"];
+  /** Alinha o item no espaço dele, como na barra (Posição); sem isso, a parte "Alinhar" não aparece. */
+  onAlign?: (to: AlignTo) => void;
   getLiveSpacing?: (
     blockId: string,
     elPath: string
@@ -1483,6 +1519,7 @@ export function Inspector({
   elPath,
   focusHint,
   onAction,
+  onAlign,
   onAnchor,
   onLayer,
   onFx,
@@ -1534,16 +1571,16 @@ export function Inspector({
     });
     return () => cancelAnimationFrame(frame);
   }, [selected, elPath, site.theme, getLiveColors]);
-  const openSection = useOpenSection();
+  const pickedSections = usePickedSections();
   // Aba escolhida para o que está selecionado; outro bloco ou item recomeça na aba padrão (`defaultTab`).
   const selKey = `${selected?.id ?? ""}:${elPath ?? ""}`;
   const [tabPick, setTabPick] = useState<{
     key: string;
     tab: InspectorTab;
   } | null>(null);
-  // Outro bloco ou item selecionado: o painel recomeça com todas as seções fechadas.
+  // Outro bloco ou item selecionado: o painel recomeça com as seções como no começo.
   useEffect(() => {
-    closeSections();
+    resetSections();
   }, [selected?.id, elPath]);
 
   // Clique num item do site: leva o foco ao campo que guarda aquele texto/imagem/link.
@@ -1557,13 +1594,19 @@ export function Inspector({
     >(".sbe-field input[type=text], .sbe-field textarea");
     const norm = (v: string) => v.replace(/\s+/g, " ").trim();
     const want = norm(focusHint.value);
-    const hit = Array.from(fields ?? []).find(f => norm(f.value) === want);
+    // Seção que já começa aberta não puxa o foco: ele fica no canvas (Delete, setas e Ctrl+C valem para o item).
+    const hit = Array.from(fields ?? []).find(f => {
+      const section = f.closest<HTMLElement>(".sbe-sec");
+      return (
+        norm(f.value) === want && (!section || "picked" in section.dataset)
+      );
+    });
     if (!hit) return;
     hit.scrollIntoView({ block: "center" });
     hit.focus();
     hit.select();
-    // As seções começam fechadas: ao abrir a do conteúdo, o campo do item clicado recebe o foco.
-  }, [focusHint?.n, openSection]);
+    // Ao abrir a seção do conteúdo, o campo do item clicado recebe o foco.
+  }, [focusHint?.n, pickedSections]);
 
   // Campos que pertencem ao item clicado: decididos no clique (o texto muda enquanto se digita).
   const itemDef = selected ? getBlockDefinition(selected.type) : undefined;
@@ -2033,6 +2076,15 @@ export function Inspector({
     onStyle({ [prop]: /^\d+(\.\d+)?$/.test(v) ? Number(v) : v }, what);
   };
   const fx: Fx = selected.fx?.[elPath ?? ""] ?? {};
+  const spacing = spacingOf(
+    st,
+    getLiveSpacing ? getLiveSpacing(selected.id, elPath ?? "") : undefined,
+    num(st.fontSize) || 16
+  );
+  const setLetters = (n: number) =>
+    onStyle({ letterSpacing: letterValue(n) }, "Espaçamento entre letras");
+  const setLines = (n: number) =>
+    onStyle({ lineHeight: lineValue(n) }, "Espaçamento entre linhas");
   const textPick = (c: string) => set("color", "Cor do texto")(c);
   // Fundo que o próprio item mostra no canvas: a borda em degradê o copia para manter os cantos arredondados.
   const liveBg =
@@ -2095,7 +2147,6 @@ export function Inspector({
   const tab: InspectorTab =
     tabPick?.key === selKey ? tabPick.tab : hasContent ? "content" : "style";
   const pickTab = (next: InspectorTab) => {
-    closeSections();
     setTabPick({ key: selKey, tab: next });
   };
 
@@ -2131,16 +2182,20 @@ export function Inspector({
         ) : null}
       </div>
 
-      <div aria-label="Abas do painel" className="sbe-tabs" role="tablist">
+      <div
+        aria-label="Abas do painel"
+        className="sbe-seg sbe-tabs"
+        role="tablist"
+      >
         {INSPECTOR_TABS.map(t => (
           <button
             aria-selected={tab === t.id}
+            className={tab === t.id ? "on" : ""}
             key={t.id}
             onClick={() => pickTab(t.id)}
             role="tab"
             type="button"
           >
-            <Icon name={t.icon} size={15} />
             {t.label}
           </button>
         ))}
@@ -2304,7 +2359,12 @@ export function Inspector({
           ) : null}
 
           {elPath ? (
-            <Section scope="el" tab="content" title="Conteúdo do item">
+            <Section
+              defaultOpen
+              scope="el"
+              tab="content"
+              title="Conteúdo do item"
+            >
               {itemMedia &&
               !(() => {
                 // O primeiro do item clicado já é essa imagem: não repete.
@@ -2499,7 +2559,7 @@ export function Inspector({
               ) : null}
             </Section>
           ) : def && def.fields.length > 0 ? (
-            <Section tab="content" title="Conteúdo">
+            <Section defaultOpen tab="content" title="Conteúdo">
               {def.fields
                 .filter(f => !f.pin)
                 .filter(
@@ -2614,13 +2674,385 @@ export function Inspector({
           ) : null}
 
           {itemLink ? (
-            <Section scope={elPath ? "el" : "block"} tab="content" title="Link">
+            <Section
+              defaultOpen
+              scope={elPath ? "el" : "block"}
+              tab="content"
+              title="Link"
+            >
               {/* O mesmo link do botão "Link" da barra: os dois lugares mostram e trocam o mesmo endereço. */}
               <div className="sbe-itemlink">
                 <LinkField link={itemLink} />
               </div>
             </Section>
           ) : null}
+
+          {onAlign && tab === "style" ? (
+            <div className="sbe-sec">
+              <h4 className="sbe-sectitle">Alinhar</h4>
+              <div className="sbe-aligns">
+                {ALIGNS.map(a => (
+                  <button
+                    aria-label={`Alinhar: ${a.label}`}
+                    key={a.to}
+                    onClick={() => onAlign(a.to)}
+                    title={a.label}
+                    type="button"
+                  >
+                    <Icon name={a.icon} size={15} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <Section
+            defaultOpen
+            scope={elPath ? "el" : "block"}
+            tab="style"
+            title="Tamanho e posição"
+          >
+            <div className="sbe-props" key={selKey}>
+              {(["x", "y"] as const).map(axis => {
+                const pos = parseTranslate(st.translate);
+                return (
+                  <PropField
+                    key={axis}
+                    label={
+                      axis === "x" ? "Mover na horizontal" : "Mover na vertical"
+                    }
+                    onText={raw => {
+                      const n = raw.trim() === "" ? 0 : typedNumber(raw);
+                      if (n === undefined) return;
+                      const next = { ...pos, [axis]: n };
+                      set(
+                        "translate",
+                        "Posição"
+                      )(
+                        next.x === 0 && next.y === 0
+                          ? undefined
+                          : formatTranslate(next)
+                      );
+                    }}
+                    prefix={axis.toUpperCase()}
+                    value={pos[axis]}
+                  />
+                );
+              })}
+              {(
+                [
+                  ["width", "Largura", "L", 1600],
+                  ["height", "Altura", "A", 800],
+                ] as const
+              ).map(([field, label, prefix, max]) => {
+                // Altura pelas alças do canvas é mínima (`minHeight`: o texto nunca fica cortado). O painel mostra e
+                // troca a altura que estiver gravada, então arrastar a alça aparece aqui e o número daqui vale na alça.
+                const key =
+                  field === "height" &&
+                  (st.height === undefined || st.height === "auto") &&
+                  st.minHeight !== undefined
+                    ? "minHeight"
+                    : field;
+                const v = st[key];
+                const px =
+                  typeof v === "number" ? v : Number.parseFloat(String(v));
+                return (
+                  <PropField
+                    key={field}
+                    label={label}
+                    onReset={
+                      v === undefined || v === ""
+                        ? undefined
+                        : () =>
+                            onStyle(
+                              field === "height"
+                                ? { height: "", minHeight: "" }
+                                : { [key]: "" },
+                              label
+                            )
+                    }
+                    onText={strSetter(key, label)}
+                    placeholder="auto"
+                    prefix={prefix}
+                    range={{
+                      max,
+                      min: 0,
+                      onChange: n => onStyle({ [key]: n }, label),
+                      value: Number.isFinite(px) ? px : 0,
+                    }}
+                    value={v ?? ""}
+                  />
+                );
+              })}
+              {elPath ? (
+                <PropField
+                  icon="scale"
+                  label="Escala"
+                  onReset={
+                    st.zoom === undefined || st.zoom === ""
+                      ? undefined
+                      : () => onStyle({ zoom: "" }, "Escala")
+                  }
+                  onText={raw => {
+                    const n = typedNumber(raw);
+                    if (n === undefined || n < 20 || n > 300) return;
+                    onStyle({ zoom: n === 100 ? "" : n / 100 }, "Escala");
+                  }}
+                  range={{
+                    max: 300,
+                    min: 20,
+                    onChange: n =>
+                      onStyle({ zoom: n === 100 ? "" : n / 100 }, "Escala"),
+                    value: Math.round((Number(st.zoom) || 1) * 100),
+                  }}
+                  resetTitle="Tamanho do template (100%)"
+                  suffix="%"
+                  value={Math.round((Number(st.zoom) || 1) * 100)}
+                />
+              ) : null}
+              <PropField
+                icon="corner"
+                label="Arredondamento"
+                onText={strSetter("borderRadius", "Arredondamento")}
+                placeholder="0"
+                range={{
+                  max: 64,
+                  min: 0,
+                  onChange: set("borderRadius", "Arredondamento"),
+                  value: num(st.borderRadius),
+                }}
+                value={st.borderRadius ?? ""}
+              />
+            </div>
+            <Tip
+              items={[
+                "Número = pixels; também aceita %, rem…",
+                "Deixe um dos dois em auto para não deformar a imagem.",
+                "No canvas: lados mudam a largura (o texto quebra em mais linhas), em cima e embaixo a altura, e os cantos a escala.",
+                "Escala: o item inteiro (letra, espaçamento, ícones) fica menor ou maior no mesmo formato, em proporção ao tamanho de cada aparelho.",
+              ]}
+              label="Como redimensionar"
+            />
+            {elPath && onLayer ? (
+              <div className="sbe-field">
+                <span>Camada (o que fica na frente de quê)</span>
+                <div className="sbe-tabs2">
+                  {LAYER_OPS.map(o => (
+                    <button
+                      key={o.op}
+                      onClick={() => onLayer(o.op)}
+                      type="button"
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <Tip
+              items={[
+                "Arraste o item no canvas (Shift = um eixo só, Alt = sem encaixe).",
+                "Setas do teclado empurram 1 px (Shift = 10 px).",
+                "Só vale em tela larga; no celular e no tablet o item volta ao lugar.",
+              ]}
+              label="Como mover"
+            />
+            {st.translate ? (
+              <button
+                className="sbe-btn"
+                onClick={() => set("translate", "Posição")(undefined)}
+                type="button"
+              >
+                Voltar ao lugar original
+              </button>
+            ) : null}
+          </Section>
+
+          <Section
+            scope={elPath ? "el" : "block"}
+            tab="style"
+            title="Espaçamento"
+          >
+            <div className="sbe-props" key={selKey}>
+              <div className="sbe-field">
+                <span>Interno</span>
+                <PropField
+                  label="Espaçamento interno"
+                  onText={strSetter("padding", "Espaçamento")}
+                  placeholder="16 ou 8px 24px"
+                  value={st.padding ?? ""}
+                />
+              </div>
+              <div className="sbe-field">
+                <span>Margem externa</span>
+                <PropField
+                  label="Margem externa"
+                  onText={strSetter("margin", "Margem")}
+                  placeholder="0 0 24px"
+                  value={st.margin ?? ""}
+                />
+              </div>
+            </div>
+          </Section>
+
+          {elLabel === "imagem" || elLabel === "vídeo" ? null : (
+            <Section
+              defaultOpen
+              scope={elPath ? "el" : "block"}
+              tab="style"
+              title="Tipografia"
+            >
+              <FontPicker
+                aside={
+                  <Seg
+                    onPick={v => set("textAlign", "Alinhamento")(v)}
+                    options={[
+                      {
+                        icon: "align-left",
+                        title: "Esquerda",
+                        value: "left",
+                      },
+                      {
+                        icon: "align-center",
+                        title: "Centro",
+                        value: "center",
+                      },
+                      {
+                        icon: "align-right",
+                        title: "Direita",
+                        value: "right",
+                      },
+                      {
+                        icon: "align-justify",
+                        title: "Justificado",
+                        value: "justify",
+                      },
+                    ]}
+                    value={(st.textAlign as string | undefined) ?? "left"}
+                  />
+                }
+                custom={customFonts(site.theme)}
+                onPick={v => set("fontFamily", "Fonte")(v)}
+                onTheme={onTheme}
+                onUploadFont={onUploadFont}
+                value={st.fontFamily as string | undefined}
+              />
+              <div className="sbe-props" key={selKey}>
+                <select
+                  aria-label="Peso"
+                  onChange={e =>
+                    set(
+                      "fontWeight",
+                      "Peso"
+                    )(e.target.value ? Number(e.target.value) : undefined)
+                  }
+                  title="Peso"
+                  value={num(st.fontWeight) || ""}
+                >
+                  <option value="">Peso padrão</option>
+                  {num(st.fontWeight) &&
+                  !FONT_WEIGHTS.some(w => w.value === num(st.fontWeight)) ? (
+                    <option value={num(st.fontWeight)}>
+                      {num(st.fontWeight)}
+                    </option>
+                  ) : null}
+                  {FONT_WEIGHTS.map(w => (
+                    <option key={w.value} value={w.value}>
+                      {w.label}
+                    </option>
+                  ))}
+                </select>
+                <PropField
+                  icon="type"
+                  label="Tamanho da letra"
+                  onText={raw => {
+                    if (raw.trim() === "")
+                      set("fontSize", "Tamanho")(undefined);
+                    const n = typedNumber(raw);
+                    if (n !== undefined && n > 0) set("fontSize", "Tamanho")(n);
+                  }}
+                  placeholder="auto"
+                  range={{
+                    max: 96,
+                    min: 8,
+                    onChange: set("fontSize", "Tamanho"),
+                    value: num(st.fontSize) || 16,
+                  }}
+                  value={st.fontSize ?? ""}
+                />
+                <PropField
+                  icon="letter-space"
+                  label="Espaçamento entre letras"
+                  onText={raw => {
+                    const n = typedNumber(raw);
+                    if (n !== undefined) setLetters(n);
+                  }}
+                  range={{
+                    max: LETTER_MAX,
+                    min: LETTER_MIN,
+                    onChange: setLetters,
+                    step: 10,
+                    value: spacing.letters,
+                  }}
+                  value={spacing.letters}
+                />
+                <PropField
+                  icon="line-space"
+                  label="Espaçamento entre linhas"
+                  onText={raw => {
+                    const n = typedNumber(raw);
+                    if (n !== undefined && n >= LINE_MIN) setLines(n);
+                  }}
+                  range={{
+                    max: LINE_MAX,
+                    min: LINE_MIN,
+                    onChange: setLines,
+                    step: 0.01,
+                    value: spacing.lines,
+                  }}
+                  value={spacing.lines}
+                />
+              </div>
+              <div className="sbe-field">
+                <span>Cor do texto</span>
+                <Swatches
+                  active={st.color as string | undefined}
+                  colors={TEXT_PALETTE}
+                  gradient
+                  onPick={textPick}
+                  resolve={resolve}
+                />
+                <input
+                  className="sbe-mono"
+                  onChange={e => set("color", "Cor do texto")(e.target.value)}
+                  placeholder="herdar do tema"
+                  type="text"
+                  value={st.color ?? ""}
+                />
+              </div>
+              <div className="sbe-line">
+                <span>Maiúsculas</span>
+                <button
+                  className={
+                    st.textTransform === "uppercase"
+                      ? "sbe-toggle on"
+                      : "sbe-toggle"
+                  }
+                  onClick={() =>
+                    set(
+                      "textTransform",
+                      "Maiúsculas"
+                    )(
+                      st.textTransform === "uppercase" ? undefined : "uppercase"
+                    )
+                  }
+                  type="button"
+                >
+                  <span />
+                </button>
+              </div>
+            </Section>
+          )}
 
           <Section scope={elPath ? "el" : "block"} tab="style" title="Cores">
             <ColorRow
@@ -2659,170 +3091,6 @@ export function Inspector({
               placeholder="herdar do tema"
               resolve={resolve}
             />
-          </Section>
-
-          <Section
-            scope={elPath ? "el" : "block"}
-            tab="advanced"
-            title="Tamanho"
-          >
-            {(
-              [
-                ["width", "Largura", 1600],
-                ["height", "Altura", 800],
-              ] as const
-            ).map(([field, label, max]) => {
-              // Altura pelas alças do canvas é mínima (`minHeight`: o texto nunca fica cortado). O painel mostra e
-              // troca a altura que estiver gravada, então arrastar a alça aparece aqui e o número daqui vale na alça.
-              const key =
-                field === "height" &&
-                (st.height === undefined || st.height === "auto") &&
-                st.minHeight !== undefined
-                  ? "minHeight"
-                  : field;
-              const v = st[key];
-              const px =
-                typeof v === "number" ? v : Number.parseFloat(String(v));
-              return (
-                <div className="sbe-line" key={field}>
-                  <span>{label}</span>
-                  <input
-                    max={max}
-                    min={0}
-                    onChange={e =>
-                      onStyle({ [key]: Number(e.target.value) }, label)
-                    }
-                    type="range"
-                    value={Number.isFinite(px) ? px : 0}
-                  />
-                  <input
-                    className="sbe-num"
-                    onChange={e => strSetter(key, label)(e.target.value)}
-                    placeholder="auto"
-                    type="text"
-                    value={v ?? ""}
-                  />
-                  <button
-                    className="sbe-ibtn"
-                    disabled={v === undefined}
-                    onClick={() =>
-                      onStyle(
-                        field === "height"
-                          ? { height: "", minHeight: "" }
-                          : { [key]: "" },
-                        label
-                      )
-                    }
-                    title="Automático"
-                    type="button"
-                  >
-                    <Icon name="x" size={12} />
-                  </button>
-                </div>
-              );
-            })}
-            {elPath ? (
-              <div className="sbe-line">
-                <span>Escala</span>
-                <input
-                  max={300}
-                  min={20}
-                  onChange={e => {
-                    const z = Number(e.target.value) / 100;
-                    onStyle({ zoom: z === 1 ? "" : z }, "Escala");
-                  }}
-                  type="range"
-                  value={Math.round((Number(st.zoom) || 1) * 100)}
-                />
-                <span className="sbe-num">
-                  {Math.round((Number(st.zoom) || 1) * 100)}%
-                </span>
-                <button
-                  className="sbe-ibtn"
-                  disabled={st.zoom === undefined}
-                  onClick={() => onStyle({ zoom: "" }, "Escala")}
-                  title="Tamanho do template (100%)"
-                  type="button"
-                >
-                  <Icon name="x" size={12} />
-                </button>
-              </div>
-            ) : null}
-            <Tip
-              items={[
-                "Número = pixels; também aceita %, rem…",
-                "Deixe um dos dois em auto para não deformar a imagem.",
-                "No canvas: lados mudam a largura (o texto quebra em mais linhas), em cima e embaixo a altura, e os cantos a escala.",
-                "Escala: o item inteiro (letra, espaçamento, ícones) fica menor ou maior no mesmo formato, em proporção ao tamanho de cada aparelho.",
-              ]}
-            />
-          </Section>
-
-          <Section
-            scope={elPath ? "el" : "block"}
-            tab="advanced"
-            title="Posição"
-          >
-            {(["x", "y"] as const).map(axis => {
-              const pos = parseTranslate(st.translate);
-              return (
-                <div className="sbe-line" key={axis}>
-                  <span>
-                    {axis === "x" ? "Mover na horizontal" : "Mover na vertical"}
-                  </span>
-                  <input
-                    className="sbe-num"
-                    onChange={e => {
-                      const n = Number(e.target.value.replace(",", "."));
-                      if (!Number.isFinite(n)) return;
-                      const next = { ...pos, [axis]: n };
-                      set(
-                        "translate",
-                        "Posição"
-                      )(
-                        next.x === 0 && next.y === 0
-                          ? undefined
-                          : formatTranslate(next)
-                      );
-                    }}
-                    type="text"
-                    value={pos[axis]}
-                  />
-                </div>
-              );
-            })}
-            {elPath && onLayer ? (
-              <div className="sbe-field">
-                <span>Camada (o que fica na frente de quê)</span>
-                <div className="sbe-tabs2">
-                  {LAYER_OPS.map(o => (
-                    <button
-                      key={o.op}
-                      onClick={() => onLayer(o.op)}
-                      type="button"
-                    >
-                      {o.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <Tip
-              items={[
-                "Arraste o item no canvas (Shift = um eixo só, Alt = sem encaixe).",
-                "Setas do teclado empurram 1 px (Shift = 10 px).",
-                "Só vale em tela larga; no celular e no tablet o item volta ao lugar.",
-              ]}
-            />
-            {st.translate ? (
-              <button
-                className="sbe-btn"
-                onClick={() => set("translate", "Posição")(undefined)}
-                type="button"
-              >
-                Voltar ao lugar original
-              </button>
-            ) : null}
           </Section>
 
           {elPath && elLabel === "imagem" ? (
@@ -2886,126 +3154,6 @@ export function Inspector({
               })()}
             </Section>
           ) : null}
-          {elLabel === "imagem" || elLabel === "vídeo" ? null : (
-            <Section
-              scope={elPath ? "el" : "block"}
-              tab="style"
-              title="Tipografia"
-            >
-              <FontPicker
-                custom={customFonts(site.theme)}
-                onPick={v => set("fontFamily", "Fonte")(v)}
-                onTheme={onTheme}
-                onUploadFont={onUploadFont}
-                value={st.fontFamily as string | undefined}
-              />
-              <div className="sbe-line">
-                <span>Tamanho</span>
-                <input
-                  max={96}
-                  min={8}
-                  onChange={e =>
-                    set("fontSize", "Tamanho")(Number(e.target.value))
-                  }
-                  type="range"
-                  value={num(st.fontSize) || 16}
-                />
-                <input
-                  className="sbe-num"
-                  onChange={e =>
-                    set(
-                      "fontSize",
-
-                      "Tamanho"
-                    )(
-                      e.target.value === "" ? undefined : Number(e.target.value)
-                    )
-                  }
-                  placeholder="auto"
-                  type="text"
-                  value={st.fontSize ?? ""}
-                />
-              </div>
-              <div className="sbe-field">
-                <span>Peso</span>
-                <Seg
-                  onPick={v => set("fontWeight", "Peso")(v)}
-                  options={[
-                    { label: "Fino", value: 300 },
-                    { label: "Normal", value: 400 },
-                    { label: "Médio", value: 500 },
-                    { label: "Negrito", value: 700 },
-                    { label: "Black", value: 900 },
-                  ]}
-                  value={num(st.fontWeight) || undefined}
-                />
-              </div>
-              <div className="sbe-field">
-                <span>Cor do texto</span>
-                <Swatches
-                  active={st.color as string | undefined}
-                  colors={TEXT_PALETTE}
-                  gradient
-                  onPick={textPick}
-                  resolve={resolve}
-                />
-                <input
-                  className="sbe-mono"
-                  onChange={e => set("color", "Cor do texto")(e.target.value)}
-                  placeholder="herdar do tema"
-                  type="text"
-                  value={st.color ?? ""}
-                />
-              </div>
-              <div className="sbe-line">
-                <span>Alinhamento</span>
-                <div style={{ width: 144 }}>
-                  <Seg
-                    onPick={v => set("textAlign", "Alinhamento")(v)}
-                    options={[
-                      { icon: "align-left", value: "left" },
-                      { icon: "align-center", value: "center" },
-                      { icon: "align-right", value: "right" },
-                      { icon: "align-justify", value: "justify" },
-                    ]}
-                    value={(st.textAlign as string | undefined) ?? "left"}
-                  />
-                </div>
-              </div>
-              <TextSpacingControls
-                {...spacingOf(
-                  st,
-                  selected && getLiveSpacing
-                    ? getLiveSpacing(selected.id, elPath ?? "")
-                    : undefined,
-                  num(st.fontSize) || 16
-                )}
-                onStyle={onStyle}
-              />
-              <div className="sbe-line">
-                <span>Maiúsculas</span>
-                <button
-                  className={
-                    st.textTransform === "uppercase"
-                      ? "sbe-toggle on"
-                      : "sbe-toggle"
-                  }
-                  onClick={() =>
-                    set(
-                      "textTransform",
-                      "Maiúsculas"
-                    )(
-                      st.textTransform === "uppercase" ? undefined : "uppercase"
-                    )
-                  }
-                  type="button"
-                >
-                  <span />
-                </button>
-              </div>
-            </Section>
-          )}
-
           <Section
             scope={elPath ? "el" : "block"}
             tab="advanced"
@@ -3325,36 +3473,6 @@ export function Inspector({
                 />
               </div>
             ))}
-            <Slider
-              label="Arredondamento"
-              max={64}
-              onChange={set("borderRadius", "Arredondamento")}
-              value={num(st.borderRadius)}
-            />
-            <div className="sbe-line">
-              <span>Espaçamento interno</span>
-              <input
-                className="sbe-sm"
-                onChange={e =>
-                  strSetter("padding", "Espaçamento")(e.target.value)
-                }
-                placeholder="ex: 16 ou 8px 24px"
-                style={{ width: 120 }}
-                type="text"
-                value={st.padding ?? ""}
-              />
-            </div>
-            <div className="sbe-line">
-              <span>Margem externa</span>
-              <input
-                className="sbe-sm"
-                onChange={e => strSetter("margin", "Margem")(e.target.value)}
-                placeholder="ex: 0 0 24px"
-                style={{ width: 120 }}
-                type="text"
-                value={st.margin ?? ""}
-              />
-            </div>
             <div className="sbe-line">
               <span>Borda</span>
               <input

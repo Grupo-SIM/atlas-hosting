@@ -572,9 +572,17 @@ número de itens; (3) o link próprio do item, `Block.links` (caminho `nth-child
 
 ## Cores do item no painel
 
-As seções do `Inspector` começam fechadas e só uma abre por vez (`editor/section-state.ts`: `toggleSection`, `useOpenSection`,
-e `closeSections` quando a seleção muda). O foco no campo do item clicado (`focusHint`) roda de novo ao abrir uma seção,
-porque seção fechada não desenha os campos.
+Várias seções do `Inspector` podem ficar abertas (`editor/section-state.ts`: `setSection`, `usePickedSections`, e
+`resetSections` quando a seleção muda). Quem começa aberta leva `defaultOpen` (Conteúdo, Link, Tamanho e posição,
+Tipografia); o estado guarda só o que a pessoa mudou. O foco no campo do item clicado (`focusHint`) roda de novo ao abrir
+uma seção e vale só na que a pessoa abriu (`data-picked`): numa que já começa aberta, puxar o foco tiraria o Delete, as
+setas e o Ctrl+C do canvas. Número ou medida na aba Estilo usa `PropField` (`editor/prop-field.tsx`: nome ou ícone dentro do
+campo, régua embaixo, × para voltar ao automático), em grade `.sbe-props`. "Alinhar" usa os `ALIGNS` da `QuickBar`
+(`onAlign`, espaço do item).
+
+O painel esquerdo é a coluna de ícones (`.sbe-rail`, `RAIL_W` = 72 px, some no celular) + `.sbe-leftmain`; a largura guardada
+em `sbe:panels` é só a do `.sbe-leftmain`. No `ElementsPanel`, as abas são Prontos e Meus elementos (a lixeira do master fica
+no fim desta) e cada categoria é um `Category` que abre e fecha (`OPEN_AT_FIRST` nos prontos; buscando, todas abertas).
 
 Seção **Cores** para qualquer bloco/item selecionado: mostra de cara o fundo e a cor do texto
 que o canvas está **realmente** mostrando, inclusive a cor vinda do CSS do template (antes o painel só mostrava o que o usuário

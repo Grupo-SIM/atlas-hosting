@@ -532,6 +532,49 @@ export const ELEMENT_DRAG_TYPE = "application/x-sb-element";
 /** O que está sendo arrastado do painel: um bloco novo ou um dos "Meus elementos". */
 export type DraggedElement = { saved: SavedElement } | { type: string };
 
+/** Quantas categorias dos prontos começam abertas (as outras, só o título, para achar sem rolar tudo). */
+const OPEN_AT_FIRST = 3;
+
+/** Categorias que a pessoa abriu ou fechou: vale enquanto o editor está aberto, mesmo trocando de aba. */
+const pickedCategories = new Map<string, boolean>();
+
+/** Categoria que abre e fecha pelo título. Buscando, todas mostram o que foi achado. */
+function Category({
+  children,
+  defaultOpen = true,
+  name,
+  searching,
+  title,
+}: {
+  children: ReactNode;
+  defaultOpen?: boolean;
+  /** Chave da categoria (o que a pessoa abriu fica guardado por ela). */
+  name: string;
+  searching: boolean;
+  title: string;
+}) {
+  const [picked, setPicked] = useState(() => pickedCategories.get(name));
+  const open = searching || (picked ?? defaultOpen);
+  return (
+    <section className={open ? "sbe-sec open" : "sbe-sec closed"}>
+      <button
+        aria-expanded={open}
+        className="sbe-sec-head"
+        disabled={searching}
+        onClick={() => {
+          pickedCategories.set(name, !open);
+          setPicked(!open);
+        }}
+        type="button"
+      >
+        <h4 className="sbe-sectitle">{title}</h4>
+        <Icon name="chevron-down" size={14} />
+      </button>
+      {open ? <div className="sbe-sec-body">{children}</div> : null}
+    </section>
+  );
+}
+
 /**
  * Biblioteca de elementos (como a do Canva): busca, categorias e uma grade de miniaturas. Um clique coloca o
  * elemento na página, abaixo do bloco selecionado (ou do ponto clicado na página); arrastar até a página encaixa
@@ -564,11 +607,8 @@ export function ElementsPanel({
   const [query, setQuery] = useState("");
   /** Modelo aberto na galeria da página de links (`null` = fechada). */
   const [linktreePick, setLinktreePick] = useState<string | null>(null);
-  /**
-   * Aba aberta: "all", "mine", "std" (elementos padrão sem categoria), "trash" (Excluídos, só do master), o id de uma
-   * categoria pronta ou `c:<nome>` de uma criada.
-   */
-  const [group, setGroup] = useState("all");
+  /** Aba aberta: "ready" (os prontos, por categoria) ou "mine" (os salvos da pessoa e, para o master, os excluídos). */
+  const [tab, setTab] = useState<"mine" | "ready">("ready");
   /** Props de arrasto de um item do painel até a página. */
   const dragProps = (item: DraggedElement) => ({
     draggable: true,
@@ -623,18 +663,6 @@ export function ElementsPanel({
 
   /** Categorias criadas (aparecem como abas, depois de "Meus elementos"): as da pessoa e as dos padrão. */
   const customs = useMemo(() => customCategories(mine ?? []), [mine]);
-  const hasStandard = (mine ?? []).some(m => isGlobal(m) && !m.category);
-  // A categoria aberta deixou de existir (o último elemento dela saiu ou mudou de categoria): volta para os seus.
-  useEffect(() => {
-    if (!mine) return;
-    if (
-      (group.startsWith("c:") && !customs.includes(group.slice(2))) ||
-      (group === "std" && !hasStandard) ||
-      (group === "trash" && !canShare)
-    )
-      setGroup("mine");
-  }, [canShare, customs, group, hasStandard, mine]);
-
   const fail = (e: unknown, fallback: string) =>
     setMineError(e instanceof Error ? e.message : fallback);
   const mineShown = (mine ?? []).filter(m => !q || plain(m.name).includes(q));
@@ -813,8 +841,7 @@ export function ElementsPanel({
     </div>
   );
 
-  const onlyMine = group === "mine";
-  const inTrash = group === "trash";
+  const onlyMine = tab === "mine";
   /** Os salvos que entram nas categorias: na aba "Meus elementos", só os da conta. */
   const pool = onlyMine ? ownShown : mineShown;
   // Redes sociais e botões flutuantes: os prontos no lugar do bloco; a busca acha pelo nome da rede.
@@ -837,20 +864,17 @@ export function ElementsPanel({
     presets: presetsIn(g.id),
     saved: library ? elementsIn(pool, g.id) : [],
   })).filter(
-    s =>
-      (s.items.length > 0 || s.saved.length > 0 || s.presets.length > 0) &&
-      (group === "all" || onlyMine || group === s.id)
+    s => s.items.length > 0 || s.saved.length > 0 || s.presets.length > 0
   );
   const loose = elementsIn(ownShown, undefined);
+  // Nos prontos, os seus sem categoria só entram quando a busca acha algum.
   const showLoose =
     library &&
-    (group === "all" || onlyMine) &&
-    (mine === null ||
-      Boolean(mineError) ||
-      loose.length > 0 ||
-      ownShown.length === 0);
+    (onlyMine
+      ? mine === null || loose.length > 0 || ownShown.length === 0
+      : Boolean(q) && loose.length > 0);
   const standard =
-    library && (group === "all" || group === "std")
+    library && !onlyMine
       ? elementsIn(
           mineShown.filter(m => isGlobal(m)),
           undefined
@@ -858,60 +882,48 @@ export function ElementsPanel({
       : [];
   const customShown = library
     ? customs
-        .filter(c => group === "all" || onlyMine || group === `c:${c}`)
         .map(c => ({ items: elementsIn(pool, c), name: c }))
         .filter(c => c.items.length > 0)
     : [];
-  const trashShown = inTrash
-    ? trash.filter(m => !q || plain(m.name).includes(q))
-    : [];
+  const trashShown = trash.filter(m => !q || plain(m.name).includes(q));
 
   return (
     <div className="sbe-scroll">
-      <div className="sbe-pad sbl">
-        <label className="sbl-search">
-          <Icon name="search" size={14} />
-          <input
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Buscar elementos (ex.: preços, rodapé)"
-            type="text"
-            value={query}
-          />
-        </label>
-        <div className="sbl-chips">
-          {[
-            { id: "all", label: "Tudo" },
-            ...(library ? [{ id: "mine", label: MINE_LABEL }] : []),
-            ...(library && hasStandard
-              ? [{ id: "std", label: STANDARD_LABEL }]
-              : []),
-            ...(library ? customs.map(c => ({ id: `c:${c}`, label: c })) : []),
-            ...(library && canShare
-              ? [
-                  {
-                    id: "trash",
-                    label: trash.length
-                      ? `Excluídos (${trash.length})`
-                      : "Excluídos",
-                  },
-                ]
-              : []),
-            ...ELEMENT_GROUPS,
-          ].map(g => (
-            <button
-              className={group === g.id ? "on" : ""}
-              key={g.id}
-              onClick={() => setGroup(g.id)}
-              type="button"
-            >
-              {g.label}
-            </button>
-          ))}
+      <div className="sbl">
+        <div className="sbl-top">
+          <label className="sbl-search">
+            <Icon name="search" size={14} />
+            <input
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Buscar elementos (ex.: preços, rodapé)"
+              type="text"
+              value={query}
+            />
+          </label>
+          {library ? (
+            <div className="sbe-seg">
+              {(
+                [
+                  ["ready", "Prontos"],
+                  ["mine", MINE_LABEL],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  aria-pressed={tab === id}
+                  className={tab === id ? "on" : ""}
+                  key={id}
+                  onClick={() => setTab(id)}
+                  type="button"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {mineError ? <p className="sbe-fielderr">{mineError}</p> : null}
         </div>
         {showLoose ? (
-          <section>
-            <h4 className="sbe-h">{MINE_LABEL}</h4>
-            {mineError ? <p className="sbe-fielderr">{mineError}</p> : null}
+          <Category name="mine" searching={Boolean(q)} title={MINE_LABEL}>
             {mine === null ? (
               <p className="sbe-hint">Carregando…</p>
             ) : loose.length > 0 ? (
@@ -930,32 +942,22 @@ export function ElementsPanel({
                 />
               )
             ) : null}
-          </section>
-        ) : null}
-        {inTrash ? (
-          <section>
-            <h4 className="sbe-h">Excluídos</h4>
-            {mineError ? <p className="sbe-fielderr">{mineError}</p> : null}
-            {trashShown.length > 0 ? (
-              <div className="sbl-grid">{trashShown.map(trashCard)}</div>
-            ) : (
-              <p className="sbl-empty">
-                {q ? "Nenhum excluído com esse nome." : "Nada em Excluídos."}
-              </p>
-            )}
-          </section>
+          </Category>
         ) : null}
         {standard.length > 0 ? (
-          <section>
-            <h4 className="sbe-h">{STANDARD_LABEL}</h4>
+          <Category name="std" searching={Boolean(q)} title={STANDARD_LABEL}>
             <div className="sbl-grid">{standard.map(el => mineCard(el))}</div>
-          </section>
+          </Category>
         ) : null}
         {customShown.map(c => (
-          <section key={`c:${c.name}`}>
-            <h4 className="sbe-h">{c.name}</h4>
+          <Category
+            key={`c:${c.name}`}
+            name={`c:${c.name}`}
+            searching={Boolean(q)}
+            title={c.name}
+          >
             <div className="sbl-grid">{c.items.map(el => mineCard(el))}</div>
-          </section>
+          </Category>
         ))}
         {renaming && library?.rename ? (
           <SaveElementModal
@@ -987,9 +989,14 @@ export function ElementsPanel({
             scope={renaming.scope}
           />
         ) : null}
-        {sections.map(s => (
-          <section key={s.id}>
-            <h4 className="sbe-h">{s.label}</h4>
+        {sections.map((s, i) => (
+          <Category
+            defaultOpen={onlyMine || i < OPEN_AT_FIRST}
+            key={s.id}
+            name={s.id}
+            searching={Boolean(q)}
+            title={s.label}
+          >
             <div className="sbl-grid">
               {s.saved.map(el => mineCard(el, "Seu elemento"))}
               {s.items.map(d => (
@@ -1034,8 +1041,24 @@ export function ElementsPanel({
                 );
               })}
             </div>
-          </section>
+          </Category>
         ))}
+        {onlyMine && library && canShare ? (
+          <Category
+            defaultOpen={false}
+            name="trash"
+            searching={Boolean(q)}
+            title={trash.length ? `Excluídos (${trash.length})` : "Excluídos"}
+          >
+            {trashShown.length > 0 ? (
+              <div className="sbl-grid">{trashShown.map(trashCard)}</div>
+            ) : (
+              <p className="sbl-empty">
+                {q ? "Nenhum excluído com esse nome." : "Nada em Excluídos."}
+              </p>
+            )}
+          </Category>
+        ) : null}
         {linktreePick ? (
           <LinktreeGallery
             initial={linktreePick}
@@ -1052,9 +1075,8 @@ export function ElementsPanel({
         customShown.length === 0 &&
         standard.length === 0 &&
         !onlyMine &&
-        !inTrash &&
-        mineShown.length === 0 ? (
-          <p className="sbe-hint">Nenhum elemento com esse nome.</p>
+        !showLoose ? (
+          <p className="sbe-hint sbl-none">Nenhum elemento com esse nome.</p>
         ) : null}
       </div>
     </div>

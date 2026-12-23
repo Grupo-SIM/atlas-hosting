@@ -1,24 +1,24 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Seção aberta do painel da direita (`escopo:título`). Uma por vez: abrir uma fecha a que estava aberta; todas começam
- * fechadas e voltam a fechar quando a seleção muda (`closeSections`, chamada pelo Inspector).
+ * Seções do painel da direita (`escopo:título`). Várias podem ficar abertas; cada uma começa como o Inspector manda
+ * (`defaultOpen`) e volta a isso quando a seleção muda (`resetSections`). Aqui fica só o que a pessoa mudou.
  */
-let open: string | null = null;
+let picked: ReadonlyMap<string, boolean> = new Map();
 const listeners = new Set<() => void>();
 
 const emit = () => {
   for (const fn of listeners) fn();
 };
 
-export function toggleSection(id: string) {
-  open = open === id ? null : id;
+export function setSection(id: string, open: boolean) {
+  picked = new Map(picked).set(id, open);
   emit();
 }
 
-export function closeSections() {
-  if (open === null) return;
-  open = null;
+export function resetSections() {
+  if (picked.size === 0) return;
+  picked = new Map();
   emit();
 }
 
@@ -28,12 +28,13 @@ const subscribe = (fn: () => void) => {
     listeners.delete(fn);
   };
 };
+const none: ReadonlyMap<string, boolean> = new Map();
 
-/** Qual seção está aberta (`null` = todas fechadas). */
-export function useOpenSection(): string | null {
+/** O que a pessoa abriu (`true`) ou fechou (`false`) desde que a seleção mudou. */
+export function usePickedSections(): ReadonlyMap<string, boolean> {
   return useSyncExternalStore(
     subscribe,
-    () => open,
-    () => null
+    () => picked,
+    () => none
   );
 }

@@ -965,7 +965,8 @@ function StyleClipButtons({
   );
 }
 
-const ALIGNS: {
+/** Alinhar o item: os seis botões da barra (Posição) e do painel da direita. */
+export const ALIGNS: {
   icon: Parameters<typeof Icon>[0]["name"];
   label: string;
   to: AlignTo;
