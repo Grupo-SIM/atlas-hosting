@@ -784,6 +784,49 @@ function clearGroup(el: HTMLElement, block: HTMLElement): boolean {
 }
 
 /**
+ * Caixa invisível (`clearGroup`, a "área" que junta título, texto e botão) na tela: ela e tudo o que carrega, como um
+ * grupo no Canva. Mover só o botão para fora dela deixava a moldura da área parada no lugar antigo, longe do que ela
+ * leva (arrastar a área leva tudo junto). `null`: não é caixa invisível, ou o que ela leva já está dentro dela.
+ */
+function groupRect(el: HTMLElement): DOMRect | null {
+  const block = el.closest<HTMLElement>("[data-block-id]");
+  if (!(block && clearGroup(el, block))) return null;
+  const own = el.getBoundingClientRect();
+  let left = own.left;
+  let top = own.top;
+  let right = own.right;
+  let bottom = own.bottom;
+  const add = (box: HTMLElement, depth: number) => {
+    for (const k of visualKids(box)) {
+      const cs = getComputedStyle(k);
+      if (cs.display === "none" || cs.visibility === "hidden") continue;
+      // Caixa invisível dentro de outra: vale o que ela carrega.
+      if (depth < 4 && clearGroup(k, block)) {
+        add(k, depth + 1);
+        continue;
+      }
+      const r = k.getBoundingClientRect();
+      if (r.width < 1 && r.height < 1) continue;
+      left = Math.min(left, r.left);
+      top = Math.min(top, r.top);
+      right = Math.max(right, r.right);
+      bottom = Math.max(bottom, r.bottom);
+    }
+  };
+  add(el, 0);
+  const grew =
+    left < own.left - 0.5 ||
+    top < own.top - 0.5 ||
+    right > own.right + 0.5 ||
+    bottom > own.bottom + 0.5;
+  return grew ? new DOMRect(left, top, right - left, bottom - top) : null;
+}
+
+/** Retângulo do item na tela; a caixa invisível envolve o que ela carrega (`groupRect`). */
+const itemRect = (el: HTMLElement): DOMRect =>
+  groupRect(el) ?? el.getBoundingClientRect();
+
+/**
  * O ponteiro está no espaço vazio de uma caixa invisível (`clearGroup`)? Então é fundo, como no Canva: o clique e o
  * passar do mouse pegam o que está em volta e se vê (o cartão, ou a seção), não a caixa invisível. O que está dentro
  * dela continua sendo pego sozinho; ela mesma ainda se seleciona pelas Camadas.
@@ -2901,14 +2944,16 @@ export function SiteEditor({
     paintMembers(block);
     // Vários itens: a caixa tracejada envolve todos (cada um ganha o próprio contorno fino em paintMembers).
     const many = block && multiPaths ? memberRect(block, multiPaths) : null;
-    paintSelSize(target ?? block, many);
+    // Área invisível com algo dela fora da caixa (o botão arrastado): a seleção envolve tudo o que ela leva.
+    const group = !many && target ? groupRect(target) : null;
+    paintSelSize(target ?? block, many ?? group);
     paintSelGap(many ? null : target, block);
     if (!box) return;
     if (!target) {
       box.style.display = "none";
       return;
     }
-    const r = many ?? target.getBoundingClientRect();
+    const r = many ?? group ?? target.getBoundingClientRect();
     box.classList.toggle("multi", Boolean(many));
     box.style.display = "block";
     box.style.left = `${r.left}px`;
@@ -3122,7 +3167,7 @@ export function SiteEditor({
     const anyItem =
       !(media || generic) && block && picked && !isShape ? picked : null;
     if (anyItem) {
-      const r = anyItem.getBoundingClientRect();
+      const r = itemRect(anyItem);
       box.dataset.kind = "box";
       box.dataset.crop = "no";
       box.dataset.align = anchorOf(anyItem);
@@ -8677,7 +8722,7 @@ export function SiteEditor({
       box.style.display = "none";
       return;
     }
-    const r = el.getBoundingClientRect();
+    const r = itemRect(el);
     box.style.display = "block";
     box.style.left = `${r.left}px`;
     box.style.top = `${r.top}px`;
