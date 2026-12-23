@@ -3272,6 +3272,27 @@ export function SiteEditor({
     };
   };
 
+  /**
+   * Quanto (px na tela) a borda que devia ficar parada (`fixed`) saiu do lugar depois de mudar a largura: a medida
+   * real corrige o palpite de `anchorOf` (item preso à direita por `margin-left:auto`, `justify-content`, flex
+   * convertido pelas setinhas, deslocamento antigo…). Sem isso, numa área assim a alça direita encolhia pelo lado
+   * esquerdo. `want` = onde a borda (ou o centro) tem que estar.
+   */
+  const edgeDrift = (
+    el: HTMLElement,
+    fixed: "center" | "left" | "right",
+    want: number
+  ) => {
+    const r = el.getBoundingClientRect();
+    const got =
+      fixed === "left"
+        ? r.left
+        : fixed === "right"
+          ? r.right
+          : r.left + r.width / 2;
+    return want - got;
+  };
+
   /** Põe a barra de edição junto do elemento selecionado: em cima, ou embaixo quando não cabe. */
   const paintQuick = () => {
     const root = canvasRef.current;
@@ -3767,11 +3788,22 @@ export function SiteEditor({
     /** Deslocamento para a borda parada ficar no lugar: em cima (alça de cima) e do lado preso (alça desse lado). */
     const fromTop =
       mode === "top" || (mode === "corner" && corner.startsWith("n"));
+    // Correção medida da borda parada (ver `edgeDrift`), em px do site.
+    let fix = 0;
+    const want =
+      fixed === "left"
+        ? r0.left
+        : fixed === "right"
+          ? r0.right
+          : r0.left + r0.width / 2;
     const shift = () => ({
-      x: Math.round(base.x - (shifts && !vertical ? side * -1 * (w - w0) : 0)),
+      x: Math.round(
+        base.x - (shifts && !vertical ? side * -1 * (w - w0) : 0) + fix
+      ),
       y: Math.round(base.y - (fromTop ? h - h0 : 0)),
     });
-    const moves = fromTop || (shifts && !vertical);
+    const guessMoves = fromTop || (shifts && !vertical);
+    const moves = () => guessMoves || Math.abs(fix) >= 0.5;
     const move = (ev: globalThis.PointerEvent) => {
       moved = true;
       const dx = (ev.clientX - start.x) / zoom;
@@ -3811,12 +3843,23 @@ export function SiteEditor({
         el.style.setProperty("min-height", "0", "important");
         el.style.setProperty("object-fit", "cover", "important");
       }
-      if (moves)
+      if (moves())
         el.style.setProperty(
           "translate",
           formatTranslate(shift()),
           "important"
         );
+      if (!vertical) {
+        const drift = edgeDrift(el, fixed, want) / zoom;
+        if (Math.abs(drift) >= 0.5) {
+          fix += drift;
+          el.style.setProperty(
+            "translate",
+            formatTranslate(shift()),
+            "important"
+          );
+        }
+      }
       paintMedia();
       paintSelectionBox();
     };
@@ -3850,7 +3893,7 @@ export function SiteEditor({
             height: iframe ? undefined : "auto",
             width: widthOf(w),
           };
-      if (moves) {
+      if (moves()) {
         const t = shift();
         patch.translate =
           t.x === 0 && t.y === 0 ? undefined : formatTranslate(t);
@@ -4115,20 +4158,24 @@ export function SiteEditor({
         ? `${resizeWidth(wv, pctBase, pctCap)}%`
         : `${Math.round(wv / zz)}px`;
     /** Deslocamento gravado (px do item, multiplicados pelo zoom dele) para a base ficar no lugar. */
+    // Correção medida da borda parada (ver `edgeDrift`), em px do site. Só nos lados: na quina tudo escala junto.
+    let fix = 0;
     const shift = (zz: number) => ({
       x: Math.round(
         (base.x * z0 -
           (shifts && horizontal ? side * -1 * (w - w0) : 0) +
-          (horizontal ? push(w) : 0)) /
+          (horizontal ? push(w) : 0) +
+          fix) /
           zz
       ),
       y: Math.round((base.y * z0 - (fromTop ? h - h0 : 0)) / zz),
     });
-    const moves =
+    const guessMoves =
       fromTop ||
       (shifts && horizontal) ||
       (scale && (base.x || base.y)) ||
       (horizontal && fixed === "center" && Boolean(page));
+    const moves = () => guessMoves || Math.abs(fix) >= 0.5;
     el.dataset.liveSize = "1";
     shapeDrag.current = true;
     const move = (ev: globalThis.PointerEvent) => {
@@ -4174,12 +4221,29 @@ export function SiteEditor({
         // A altura escrita no painel (ou pelo template) não segura a alça: diminuir também funciona.
         el.style.setProperty("height", "auto", "important");
       }
-      if (moves)
+      if (moves())
         el.style.setProperty(
           "translate",
           formatTranslate(shift(z)),
           "important"
         );
+      if (horizontal && !scale) {
+        const want =
+          fixed === "left"
+            ? r0.left
+            : fixed === "right"
+              ? r0.right
+              : mid + push(w) * zoom;
+        const drift = edgeDrift(el, fixed, want) / zoom;
+        if (Math.abs(drift) >= 0.5) {
+          fix += drift;
+          el.style.setProperty(
+            "translate",
+            formatTranslate(shift(z)),
+            "important"
+          );
+        }
+      }
       showGuides(gx, gy);
       paintMedia();
       paintSelectionBox();
@@ -4233,7 +4297,7 @@ export function SiteEditor({
         if (saved?.height !== undefined || listFixed)
           patch.height = getStyleScope() || listFixed ? "auto" : undefined;
       }
-      if (moves) {
+      if (moves()) {
         const t = shift(z);
         patch.translate =
           t.x === 0 && t.y === 0 ? undefined : formatTranslate(t);
