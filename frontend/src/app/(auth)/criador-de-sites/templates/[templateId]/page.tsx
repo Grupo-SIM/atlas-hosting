@@ -35,7 +35,6 @@ export default async function TemplateEditorPage({
       hasPublished={state.published}
       initialRev={state.rev}
       initialSite={state.site ?? template.site}
-      originalSite={template.site}
       templateId={template.id}
       templateName={template.name}
       wordpress={isWordpressTemplate(template.id)}

@@ -1,6 +1,7 @@
 import {
   canEditSite,
   editsEverything,
+  getTemplate,
   isPostsOnly,
   maintenanceDefaultText,
   permissionLabel,
@@ -26,7 +27,6 @@ import {
 import { listPublishTargets } from "@/lib/site-builder/eligibility";
 import type { MemberAccess } from "@/lib/site-builder/members";
 import { siteMetrics } from "@/lib/site-builder/metrics";
-import { getEffectiveTemplate } from "@/lib/site-builder/templates";
 import { templateName } from "@/lib/template-exclusivity/names";
 import { Frame } from "../components/Frame";
 import ReviewBanner from "./components/ReviewBanner";
@@ -127,19 +127,16 @@ export default async function SiteEditorPage({
     // Só VPS contratadas no Atlas e com assinatura em dia podem receber o site.
     listPublishTargets(actor.owner.id),
   ]);
-  // O template original (comparar e restaurar) só vale para quem edita o site inteiro: para os outros usuários da
-  // equipe ele nem é lido — ia inteiro para o navegador sem uso, pesando a abertura do editor no celular.
-  const usesOriginal =
-    !actor.member || editsEverything(actor.member.permissions);
-  const [original, metrics] = await Promise.all([
-    site.templateId && usesOriginal
-      ? getEffectiveTemplate(site.templateId)
-      : undefined,
-    // Ranking real (mais lidos…) só existe para site no ar.
+  // O template original ("Restaurar original") só vale para quem edita o site inteiro, e não vai junto: o editor o busca
+  // no clique (`loadSiteOriginal`). Chegava a mais de 1 MB a cada abertura, e era o que mais pesava para abrir.
+  const hasOriginal =
+    Boolean(site.templateId && getTemplate(site.templateId)) &&
+    (!actor.member || editsEverything(actor.member.permissions));
+  // Ranking real (mais lidos…) só existe para site no ar.
+  const metrics =
     publication?.status === "published"
-      ? siteMetrics(site.id)
-      : Promise.resolve(undefined),
-  ]);
+      ? await siteMetrics(site.id)
+      : undefined;
 
   return (
     <>
@@ -180,11 +177,11 @@ export default async function SiteEditorPage({
           ) : undefined
         }
         domain={publication?.domain ?? null}
+        hasOriginal={hasOriginal}
         initialSite={review?.content ?? site.content}
         maintenanceText={maintenanceDefaultText(site.templateId)}
         member={actor.member}
         metrics={metrics}
-        originalSite={original?.site}
         publishSetup={{
           atlasVmMonthlyBrl: targets.atlasVm.enabled
             ? targets.atlasVm.monthlyBrl

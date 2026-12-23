@@ -35,6 +35,7 @@ import {
   uploadSiteMedia,
 } from "../../components/upload-media";
 import { useSiteLive } from "../../components/useSiteLive";
+import { loadSiteOriginal } from "../../original-actions";
 import { setSiteMaintenance } from "../../publish-actions";
 import PublishSetupModal, {
   type PublishSetup,
@@ -99,8 +100,8 @@ export default function SiteEditorClient({
   initialSite,
   maintenanceText,
   metrics,
+  hasOriginal = false,
   member,
-  originalSite,
   publishSetup,
   publishWithPassword,
   siteId,
@@ -119,7 +120,8 @@ export default function SiteEditorClient({
    * Publicar e as partes do site conforme as funções. Só "Posts" (e "Publicar") = a tela própria dos posts.
    */
   member?: { permissions: SitePermission[]; role: AccessRole };
-  originalSite?: Site;
+  /** O site veio de um template: mostra "Restaurar original", que só busca o template no clique (`loadSiteOriginal`). */
+  hasOriginal?: boolean;
   /** Dados do modal de endereço e servidor (aberto ao publicar pela primeira vez). */
   publishSetup: PublishSetup;
   /** A última publicação foi numa VPS do usuário, que pode exigir a senha SSH. */
@@ -151,6 +153,11 @@ export default function SiteEditorClient({
         exitHref="/criador-de-sites"
         initialSite={initialSite}
         library={library}
+        loadOriginal={
+          hasOriginal && !(member && !editsEverything(member.permissions))
+            ? async () => (await loadSiteOriginal(siteId)) ?? undefined
+            : undefined
+        }
         maintenance={
           member
             ? undefined
@@ -207,11 +214,6 @@ export default function SiteEditorClient({
         onUploadFont={uploadSiteFontFile}
         onUploadImage={file => uploadSiteMedia(file, siteId)}
         onVideoInfo={loadVideoInfo}
-        originalSite={
-          member && !editsEverything(member.permissions)
-            ? undefined
-            : originalSite
-        }
         postsOnly={postsOnly}
         presence={presence}
         publish={{

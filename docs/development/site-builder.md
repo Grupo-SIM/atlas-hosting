@@ -704,7 +704,13 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    (stylesheet no corpo bloqueia a renderização) e as fontes enviadas; (4) 3 blocos por cartão (`THUMB_BLOCKS`). Para não baixar o que ninguém vê, as
    telas passam o site por `thumbnailSite()` (`renderer/thumbnail.ts`): só a página inicial, com o cabeçalho e os 4
    primeiros blocos, sem rodapé. Com `thumbnail`, vídeos de fundo (`atlas`, `ads`, `universo`) não têm `src` nem
-   autoplay, e iframes ficam sem `src` (`frameProps`). Os links dos cartões usam `prefetch={false}`. `startSiteFx`
+   autoplay, e iframes ficam sem `src` (`frameProps`). Os links que abrem o editor (cartão, "Editar site", "Editar template",
+   "Abrir no editor") são `EditorLink` (`criador-de-sites/components/EditorLink.tsx`): `prefetch={false}` ao aparecer na tela,
+   `router.prefetch` quando o mouse passa, o dedo toca ou o teclado foca (traz o `loading.tsx` "Carregando o site…", então o
+   clique troca de tela na hora) e spinner no lugar do ícone enquanto a navegação está pendente (`useLinkStatus`). O site
+   original do "Restaurar original" (até 1,25 MB nos templates de marketing) não vai junto ao abrir o editor: o `SiteEditor`
+   recebe `loadOriginal` e busca no clique (`original-actions.ts`: `loadSiteOriginal`, com as regras de acesso da página, e
+   `loadTemplateOriginal` no modo Dev). `startSiteFx`
    (`@repo/site-builder/fx`) continua exportado, mas a galeria não o usa.
    **Editar templates à mão (modo Dev `</>`; dois lados, Clientes e WordPress — ver "Cópias para sites importados do WordPress"):** quem pode é o **admin master** (`contatosimintermediacoes@gmail.com`, desde que
    também seja `isAdmin`; `lib/permissions/master.ts`) e **quem ele liberar**, pessoa por pessoa, pela permissão **"Editar templates

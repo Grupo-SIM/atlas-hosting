@@ -37,6 +37,7 @@ import {
   uploadSiteFontFile,
   uploadSiteMedia,
 } from "../../../components/upload-media";
+import { loadTemplateOriginal } from "../../../original-actions";
 import type { TemplateDraftSave } from "../../../template-actions";
 
 /** Hora (e o dia, se não for hoje) de um salvamento, para a faixa do modo Dev. */
@@ -62,7 +63,6 @@ export default function TemplateEditorClient({
   hasPublished: initialPublished,
   initialRev,
   initialSite,
-  originalSite,
   templateId,
   templateName,
   wordpress = false,
@@ -74,8 +74,6 @@ export default function TemplateEditorClient({
   /** Versão do rascunho de `initialSite` (várias pessoas editam o mesmo template: o editor junta o que cada uma salva). */
   initialRev?: string;
   initialSite: Site;
-  /** Template do código, para "Restaurar original". */
-  originalSite: Site;
   templateId: string;
   templateName: string;
   /** Lado do modo Dev: template do WordPress (cópia `wp-…`, só o admin master) ou template dos clientes. */
@@ -293,6 +291,9 @@ export default function TemplateEditorClient({
         initialRev={initialRev}
         initialSite={initialSite}
         library={library}
+        loadOriginal={async () =>
+          (await loadTemplateOriginal(templateId)) ?? undefined
+        }
         onExit={onExit}
         onLoadShorts={loadShorts}
         onLoadVideos={loadChannelVideos}
@@ -356,7 +357,6 @@ export default function TemplateEditorClient({
         onUploadFont={uploadSiteFontFile}
         onUploadImage={file => uploadSiteMedia(file)}
         onVideoInfo={loadVideoInfo}
-        originalSite={originalSite}
         presence={presence}
         storageKey={`template:${templateId}`}
       />

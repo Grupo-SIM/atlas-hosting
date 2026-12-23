@@ -434,8 +434,13 @@ export interface SiteEditorProps {
   onVideoInfo?: LoadVideoInfo;
   /** Envia um arquivo de fonte e devolve nome + URL pública. Sem isso, só as fontes da lista. */
   onUploadFont?: (file: File) => Promise<{ name: string; url: string }>;
-  /** Site de origem (template) para "Restaurar original". Sem isso o botão some. */
+  /** Site de origem (template) para "Restaurar original". Sem isso (e sem `loadOriginal`) o botão some. */
   originalSite?: Site;
+  /**
+   * Busca o site de origem só no clique em "Restaurar original": o template chega a ter mais de 1 MB, e mandá-lo junto
+   * a cada abertura deixava o editor lento para abrir. `undefined`: o site não tem original (o botão avisa).
+   */
+  loadOriginal?: () => Promise<Site | undefined>;
   /** Onde e como publicar; sem isso o botão de publicar não aparece. */
   publish?: PublishConfig;
   /** Identifica o site para guardar a lista de alterações pendentes no navegador. */
@@ -1499,6 +1504,7 @@ export function SiteEditor({
   onVideoInfo,
   onUploadFont,
   originalSite,
+  loadOriginal,
   publish,
   storageKey,
   banner,
@@ -8919,13 +8925,31 @@ export function SiteEditor({
     });
   };
 
-  const restoreOriginal = () => {
-    if (!originalSite) return;
+  const [loadingOriginal, setLoadingOriginal] = useState(false);
+  const restoreOriginal = async () => {
+    if (loadingOriginal) return;
+    let source = originalSite;
+    if (!source && loadOriginal) {
+      setLoadingOriginal(true);
+      try {
+        source = await loadOriginal();
+      } catch {
+        source = undefined;
+      } finally {
+        setLoadingOriginal(false);
+      }
+      if (!source) {
+        flash("Não deu para carregar o site original. Tente de novo.");
+        return;
+      }
+    }
+    if (!source) return;
+    const original = source;
     setConfirm({
       confirmLabel: "Restaurar",
       message: "Suas alterações serão desfeitas (dá para voltar com Ctrl+Z).",
       onConfirm: () => {
-        edit(structuredClone(originalSite), {
+        edit(structuredClone(original), {
           kind: "Removido",
           label: "Restaurou o site original",
         });
@@ -11854,13 +11878,17 @@ export function SiteEditor({
                 : "Abra um post na lista · Duplo clique no título ou no texto edita · Clique na capa troca a imagem · Ctrl+Z desfaz"}
             </span>
           ) : null}
-          {originalSite ? (
+          {originalSite || loadOriginal ? (
             <button
+              aria-busy={loadingOriginal}
               className="sbe-link"
-              onClick={restoreOriginal}
+              disabled={loadingOriginal}
+              onClick={() => void restoreOriginal()}
               type="button"
             >
-              Restaurar original
+              {loadingOriginal
+                ? "Carregando o original…"
+                : "Restaurar original"}
             </button>
           ) : null}
         </div>
