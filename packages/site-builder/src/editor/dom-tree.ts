@@ -100,9 +100,22 @@ export function elementLabel(el: Element): string {
  * aparecem na árvore de blocos. O caminho é o mesmo `nth-child` usado em `elStyles`.
  */
 export function elementTree(block: HTMLElement): ElementNode[] {
+  // Na ordem que aparece: a troca de lugar (setinhas, arrasto) grava o CSS `order`, e a lista tem de seguir a tela.
+  const shown = (parent: Element) =>
+    Array.from(parent.children)
+      .map((el, i) => ({
+        el,
+        i,
+        o:
+          Number.parseInt(
+            parent.ownerDocument.defaultView?.getComputedStyle(el).order ?? "0",
+            10
+          ) || 0,
+      }))
+      .sort((a, b) => a.o - b.o || a.i - b.i);
   const walk = (parent: Element, prefix: number[]): ElementNode[] => {
     const out: ElementNode[] = [];
-    Array.from(parent.children).forEach((el, i) => {
+    shown(parent).forEach(({ el, i }) => {
       const tag = el.tagName.toUpperCase();
       if (tag === "STYLE" || tag === "SCRIPT" || tag === "LINK") return;
       if (el.hasAttribute("data-block-id")) return;

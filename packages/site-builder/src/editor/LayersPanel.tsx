@@ -10,7 +10,6 @@ import type { BlockGroup } from "../blocks/types.js";
 import type { Block } from "../model/index.js";
 import type { ElementNode } from "./dom-tree.js";
 import { Icon } from "./icons.js";
-import type { LayerOp } from "./layer-order.js";
 import type { DropPlace, DropTarget } from "./tree.js";
 
 const GROUP_LABEL: Record<BlockGroup, string> = {
@@ -49,8 +48,11 @@ interface Props {
   getElements: (blockId: string) => ElementNode[];
   onAdd: (type: string) => void;
   onInsert: (type: string, target: DropTarget) => void;
-  /** Muda a camada (z-index) do elemento selecionado. */
-  onLayer?: (op: LayerOp) => void;
+  /**
+   * Setinhas da camada do item selecionado: troca ele de lugar com o vizinho na montagem (−1 = antes, 1 = depois),
+   * como na lista. A camada da frente/de trás fica em Estilo → Camada.
+   */
+  onStep?: (dir: -1 | 1) => void;
   onMove: (id: string, target: DropTarget) => void;
   onSelect: (id: string) => void;
   onSelectElement: (blockId: string, path: string, label: string) => void;
@@ -67,7 +69,7 @@ export function LayersPanel({
   getElements,
   onAdd,
   onInsert,
-  onLayer,
+  onStep,
   onMove,
   onSelect,
   onSelectElement,
@@ -151,14 +153,14 @@ export function LayersPanel({
                 <Icon name="eye-off" size={13} />
               </button>
             ) : null}
-            {onLayer && selectedId === blockId && elPath === n.path ? (
+            {onStep && selectedId === blockId && elPath === n.path ? (
               <span className="lay">
                 <button
                   onClick={e => {
                     e.stopPropagation();
-                    onLayer("forward");
+                    onStep(-1);
                   }}
-                  title="Subir uma camada (para a frente)"
+                  title="Mover para cima (antes do item de cima)"
                   type="button"
                 >
                   <Icon name="arrow-up" size={11} />
@@ -166,9 +168,9 @@ export function LayersPanel({
                 <button
                   onClick={e => {
                     e.stopPropagation();
-                    onLayer("backward");
+                    onStep(1);
                   }}
-                  title="Descer uma camada (para trás)"
+                  title="Mover para baixo (depois do item de baixo)"
                   type="button"
                 >
                   <Icon name="arrow-down" size={11} />

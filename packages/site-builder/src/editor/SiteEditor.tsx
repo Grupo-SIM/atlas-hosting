@@ -3467,6 +3467,71 @@ export function SiteEditor({
     );
   };
 
+  /**
+   * Setinhas da camada (painel Camadas): troca o item selecionado de lugar com o vizinho de dentro da mesma caixa
+   * (título, texto, botão, vídeo), em qualquer tamanho — o layout muda na hora, como no arrasto. Caixa de um item só
+   * (o embrulho do vídeo): troca a caixa. Na ponta, avisa em vez de sair da caixa.
+   */
+  const stepItemInLayers = (dir: -1 | 1) => {
+    if (!(selected && elPath) || multiPaths) return;
+    const node = blockEl(selected.id);
+    let el = node ? elementAt(node, elPath) : null;
+    if (!(node && el)) return;
+    const siblingsOf = (x: HTMLElement) =>
+      Array.from(x.parentElement?.children ?? []).filter(
+        c => !["LINK", "SCRIPT", "STYLE"].includes(c.tagName)
+      ) as HTMLElement[];
+    while (
+      el !== node &&
+      siblingsOf(el).filter(neighbor).length < 2 &&
+      el.parentElement
+    )
+      el = el.parentElement;
+    const parent = el.parentElement;
+    if (el === node || !parent) {
+      flash("Este item não tem vizinho para trocar de lugar.");
+      return;
+    }
+    const orderOf = (x: HTMLElement) =>
+      Number.parseInt(getComputedStyle(x).order, 10) || 0;
+    const items = siblingsOf(el)
+      .map((x, i) => ({ i, o: orderOf(x), x }))
+      .sort((a, b) => a.o - b.o || a.i - b.i)
+      .map(v => v.x);
+    const order = stepOrder(items, el, dir, neighbor);
+    if (!order) {
+      flash(
+        dir < 0 ? "Já é o primeiro aqui dentro." : "Já é o último aqui dentro."
+      );
+      return;
+    }
+    // A ordem (CSS `order`) só vale em flex ou grid: num pai comum, ele vira uma coluna flex (como no arrasto).
+    const convert = !/flex|grid/.test(getComputedStyle(parent).display);
+    const keep = convert ? keepInColumn(parent, items.filter(inFlow)) : null;
+    edit(
+      setElementOrders(
+        site,
+        selected.id,
+        order.map((x, k) => ({
+          order: k,
+          patch: keep?.get(x),
+          path: pathWithin(x, node),
+        })),
+        convert
+          ? {
+              patch: { display: "flex", flexDirection: "column" },
+              path: pathWithin(parent, node),
+            }
+          : undefined
+      ),
+      {
+        id: selected.id,
+        label: `${dir < 0 ? "Moveu para antes" : "Moveu para depois"} · ${elName || labelOf(selected.type)}`,
+      }
+    );
+    setTimeout(paintSelectionBox, 60);
+  };
+
   /** Desenha as setinhas na lateral direita do que está selecionado (no meio da parte que aparece na tela). */
   const paintMoveBar = () => {
     const bar = moveBarRef.current;
@@ -11456,7 +11521,6 @@ export function SiteEditor({
               getElements={getElements}
               onAdd={type => addBlock(type)}
               onInsert={insertAt}
-              onLayer={changeLayer}
               onMove={moveTo}
               onSelect={id => {
                 select(id);
@@ -11469,6 +11533,7 @@ export function SiteEditor({
                 revealInCanvas(id, elementPath);
               }}
               onShowElement={showElement}
+              onStep={stepItemInLayers}
               onToggleHidden={toggleHidden}
               sections={layerSections}
               selectedId={selectedId}
