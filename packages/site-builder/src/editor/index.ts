@@ -7,6 +7,11 @@ export {
   SITE_PERMISSIONS,
   type SitePermission,
 } from "../model/access.js";
+export {
+  ChatEditor,
+  type ChatEditorControl,
+  type ChatEditorProps,
+} from "./ChatEditor.js";
 export type { MediaSyncResult } from "./media-sync.js";
 export type { PublishConfig } from "./ReviewDialog.js";
 export {

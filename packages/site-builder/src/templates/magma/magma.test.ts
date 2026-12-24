@@ -67,6 +67,12 @@ describe("template magma", () => {
     expect(meta?.pageCount).toBe(site.pages.length);
   });
 
+  test("o modo Dev abre em conversa, também na cópia do WordPress", () => {
+    expect(template.editor).toBe("chat");
+    expect(getTemplate("wp-magma")?.editor).toBe("chat");
+    expect(getTemplate("margem")?.editor).toBeUndefined();
+  });
+
   test("passa no siteSchema", () => {
     const parsed = siteSchema.safeParse(site);
     if (!parsed.success) console.error(parsed.error.issues.slice(0, 5));

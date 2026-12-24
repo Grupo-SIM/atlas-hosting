@@ -53,11 +53,24 @@ export default async function TemplatePreviewPage({
   // Só o rascunho deste template (não os de todos).
   const draft = canEdit ? await getTemplateDraft(template.id) : null;
   const showDraft = Boolean(draft) && raw.v !== "publicada";
+  // `?embed=1`: o site sozinho, sem as barras, para o iframe do modo conversa do editor (`v` só força recarregar).
+  const embed = raw.embed === "1";
   const query = Object.fromEntries(
     Object.entries(raw).flatMap(([k, v]) =>
-      typeof v === "string" ? [[k, v]] : []
+      typeof v === "string" && k !== "embed" && k !== "v" ? [[k, v]] : []
     )
   );
+
+  if (embed) {
+    return (
+      <SiteRenderer
+        basePath={`/criador-de-sites/preview/${template.id}`}
+        path={`/${path.join("/")}`}
+        query={query}
+        site={showDraft && draft ? draft : template.site}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col">

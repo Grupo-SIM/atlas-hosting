@@ -13,11 +13,15 @@ export const metadata: Metadata = {
 /**
  * Editor do template em si (modo Dev; só quem pode editar templates). Abre no rascunho, se houver; senão na versão
  * publicada; senão no template do código. Só "Publicar no template" muda o que os clientes recebem.
+ * Template com `editor: "chat"` (ex.: Magma) abre em conversa com o site funcionando ao lado; `?blocos=1` abre o
+ * editor de blocos.
  */
 export default async function TemplateEditorPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ templateId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireTemplateEditor();
   const { templateId } = await params;
@@ -28,13 +32,18 @@ export default async function TemplateEditorPage({
   // erro (com "tentar de novo"): abrir no template do código, sem versão, fazia o primeiro salvamento automático gravar
   // o original por cima do rascunho — o trabalho de horas sumia.
   const state = await readTemplateDraftState(templateId);
+  const chatAvailable = template.editor === "chat";
+  const mode =
+    chatAvailable && (await searchParams).blocos !== "1" ? "chat" : "blocks";
 
   return (
     <TemplateEditorClient
+      chatAvailable={chatAvailable}
       hasDraft={state.draft}
       hasPublished={state.published}
       initialRev={state.rev}
       initialSite={state.site ?? template.site}
+      mode={mode}
       templateId={template.id}
       templateName={template.name}
       wordpress={isWordpressTemplate(template.id)}

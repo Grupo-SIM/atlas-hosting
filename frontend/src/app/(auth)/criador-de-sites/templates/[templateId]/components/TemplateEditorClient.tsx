@@ -2,6 +2,8 @@
 
 import type { Site } from "@repo/site-builder";
 import {
+  ChatEditor,
+  type ChatEditorControl,
   type EditorControl,
   type MediaSyncResult,
   SiteEditor,
@@ -40,6 +42,13 @@ import {
 import { loadTemplateOriginal } from "../../../original-actions";
 import type { TemplateDraftSave } from "../../../template-actions";
 
+/** Pedidos de exemplo da conversa vazia, no modo conversa. */
+const CHAT_SUGGESTIONS = [
+  "Troque o nome e o título do site para os meus",
+  "Mude a cor principal para azul",
+  "Troque o e-mail de contato e os links das redes",
+];
+
 /** Hora (e o dia, se não for hoje) de um salvamento, para a faixa do modo Dev. */
 function savedLabel(at: number): string {
   const d = new Date(at);
@@ -59,14 +68,18 @@ function savedLabel(at: number): string {
  * customizar. Toda vez que se entra, um aviso pede confirmação.
  */
 export default function TemplateEditorClient({
+  chatAvailable = false,
   hasDraft: initialDraft,
   hasPublished: initialPublished,
   initialRev,
   initialSite,
+  mode = "blocks",
   templateId,
   templateName,
   wordpress = false,
 }: {
+  /** O template também se edita por conversa (`SiteTemplate.editor === "chat"`): mostra o atalho para trocar de modo. */
+  chatAvailable?: boolean;
   /** Já existe rascunho salvo (o editor abre nele). */
   hasDraft: boolean;
   /** Já existe uma versão publicada (diferente do template do código). */
@@ -76,6 +89,8 @@ export default function TemplateEditorClient({
   initialSite: Site;
   templateId: string;
   templateName: string;
+  /** `chat`: conversa com a Atlas IA ao lado do site funcionando; `blocks`: o editor de blocos. */
+  mode?: "blocks" | "chat";
   /** Lado do modo Dev: template do WordPress (cópia `wp-…`, só o admin master) ou template dos clientes. */
   wordpress?: boolean;
 }) {
@@ -106,8 +121,43 @@ export default function TemplateEditorClient({
   // Alteração ainda não salva no rascunho (salvamento automático desligado, ou no instante antes de salvar).
   const [unsaved, setUnsaved] = useState(false);
   const editor = useRef<EditorControl | null>(null);
+  const chat = useRef<ChatEditorControl | null>(null);
+  /** Versão do rascunho que a conversa conhece (o editor de blocos guarda a dele). */
+  const chatRev = useRef(initialRev);
   /** Publicar e a prévia leem o rascunho do servidor: o que ainda não foi salvo vai antes. */
-  const saveFirst = async () => (editor.current ? editor.current.save() : true);
+  const saveFirst = async () =>
+    mode === "chat"
+      ? chat.current
+        ? chat.current.save()
+        : true
+      : editor.current
+        ? editor.current.save()
+        : true;
+  const previewHref = `/criador-de-sites/preview/${templateId}`;
+  const editorHref = `/criador-de-sites/templates/${templateId}`;
+
+  /** Grava o rascunho (as duas formas de editar usam a mesma rota). */
+  const saveDraft = async (site: Site, rev: string | undefined) => {
+    // Rota de endereço fixo: continua salvando mesmo com o editor aberto desde antes de um deploy.
+    setSaving(true);
+    try {
+      const result = await postEditorJson<TemplateDraftSave>(
+        `/api/site-builder/templates/${templateId}/draft`,
+        { content: site, rev }
+      );
+      if (result.ok) {
+        setHasDraft(true);
+        hasDraftRef.current = true;
+        setSavedAt(Number(result.rev) > 0 ? Number(result.rev) : Date.now());
+        setSaveErr(null);
+      } else if (!("conflito" in result && result.conflito)) {
+        setSaveErr(result.error);
+      }
+      return result;
+    } finally {
+      setSaving(false);
+    }
+  };
   const [hasPublished, setHasPublished] = useState(initialPublished);
   const [confirm, setConfirm] = useState<"discard" | "exit" | "publish" | null>(
     null
@@ -206,160 +256,200 @@ export default function TemplateEditorClient({
   const about =
     "As alterações ficam em rascunho (só quem edita vê). Publicar no template as torna fixas: quem usar o template recebe esta versão. Sites já criados não mudam.";
 
+  const devbar = (
+    <div className="sbe-devbar">
+      <div className="sbe-devtext" title={about}>
+        <code>{"</>"}</code>
+        <b>MODO DEV</b>
+        <span
+          className="sbe-devside"
+          data-side={wordpress ? "wp" : "clientes"}
+          title={
+            wordpress
+              ? "Template do WordPress (sites importados): só os admins master dos templates editam"
+              : "Template dos clientes: o que aparece na galeria para todos"
+          }
+        >
+          {wordpress ? "WordPress" : "Clientes"}
+        </span>
+        <span className="sbe-devname">“{templateName}”</span>
+        <span
+          aria-live="polite"
+          className="sbe-devstatus"
+          data-state={statusState}
+          title={statusFull}
+        >
+          {status}
+        </span>
+      </div>
+      <div className="sbe-devactions">
+        {mode === "chat" ? (
+          <a
+            className="sbe-btn"
+            href={`${editorHref}?blocos=1`}
+            title="Abre o mesmo rascunho no editor de blocos (a cena 3D aparece parada)"
+          >
+            Editor de blocos
+          </a>
+        ) : chatAvailable ? (
+          <a
+            className="sbe-btn"
+            href={editorHref}
+            title="Conversa com a Atlas IA ao lado do site funcionando"
+          >
+            Editar por conversa
+          </a>
+        ) : null}
+        <a
+          className="sbe-btn"
+          href={`/criador-de-sites/preview/${templateId}`}
+          onClick={e => {
+            if (!unsaved) return;
+            // Salva antes: a prévia mostra o rascunho do servidor. A aba abre já (no clique), senão o
+            // navegador a bloqueia como pop-up; o endereço vai depois de salvar.
+            e.preventDefault();
+            const tab = window.open("", "_blank");
+            void saveFirst().then(ok => {
+              if (!tab) return;
+              if (!ok) {
+                tab.close();
+                toast.error("Não foi possível salvar antes da prévia.");
+                return;
+              }
+              tab.opener = null;
+              tab.location.href = `/criador-de-sites/preview/${templateId}`;
+            });
+          }}
+          rel="noreferrer"
+          target="_blank"
+          title="Abre a prévia do rascunho em outra aba"
+        >
+          Pré-visualizar rascunho
+        </a>
+        <button
+          className="sbe-lime"
+          disabled={!(hasDraft || unsaved) || pending}
+          onClick={() => setConfirm("publish")}
+          title="O rascunho passa a ser a versão que os clientes recebem"
+          type="button"
+        >
+          Publicar no template
+        </button>
+        <button
+          className="sbe-btn"
+          disabled={!hasDraft || pending}
+          onClick={() => setConfirm("discard")}
+          type="button"
+        >
+          Descartar rascunho
+        </button>
+        {mode === "chat" ? (
+          <button
+            className="sbe-btn"
+            disabled={pending}
+            onClick={() => {
+              // Grava o último pedido antes de sair; com rascunho, o aviso de publicar aparece como no editor.
+              void saveFirst().then(() => onExit("/criador-de-sites/novo"));
+            }}
+            type="button"
+          >
+            Sair
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+
   return (
     <>
-      <SiteEditor
-        ai={aiConfig}
-        banner={
-          <div className="sbe-devbar">
-            <div className="sbe-devtext" title={about}>
-              <code>{"</>"}</code>
-              <b>MODO DEV</b>
-              <span
-                className="sbe-devside"
-                data-side={wordpress ? "wp" : "clientes"}
-                title={
-                  wordpress
-                    ? "Template do WordPress (sites importados): só os admins master dos templates editam"
-                    : "Template dos clientes: o que aparece na galeria para todos"
-                }
-              >
-                {wordpress ? "WordPress" : "Clientes"}
-              </span>
-              <span className="sbe-devname">“{templateName}”</span>
-              <span
-                aria-live="polite"
-                className="sbe-devstatus"
-                data-state={statusState}
-                title={statusFull}
-              >
-                {status}
-              </span>
-            </div>
-            <div className="sbe-devactions">
-              <a
-                className="sbe-btn"
-                href={`/criador-de-sites/preview/${templateId}`}
-                onClick={e => {
-                  if (!unsaved) return;
-                  // Salva antes: a prévia mostra o rascunho do servidor. A aba abre já (no clique), senão o
-                  // navegador a bloqueia como pop-up; o endereço vai depois de salvar.
-                  e.preventDefault();
-                  const tab = window.open("", "_blank");
-                  void saveFirst().then(ok => {
-                    if (!tab) return;
-                    if (!ok) {
-                      tab.close();
-                      toast.error("Não foi possível salvar antes da prévia.");
-                      return;
-                    }
-                    tab.opener = null;
-                    tab.location.href = `/criador-de-sites/preview/${templateId}`;
-                  });
-                }}
-                rel="noreferrer"
-                target="_blank"
-                title="Abre a prévia do rascunho em outra aba"
-              >
-                Pré-visualizar rascunho
-              </a>
-              <button
-                className="sbe-lime"
-                disabled={!(hasDraft || unsaved) || pending}
-                onClick={() => setConfirm("publish")}
-                title="O rascunho passa a ser a versão que os clientes recebem"
-                type="button"
-              >
-                Publicar no template
-              </button>
-              <button
-                className="sbe-btn"
-                disabled={!hasDraft || pending}
-                onClick={() => setConfirm("discard")}
-                type="button"
-              >
-                Descartar rascunho
-              </button>
-            </div>
-          </div>
-        }
-        basePath={`/criador-de-sites/templates/${templateId}`}
-        controlRef={editor}
-        elementLibrary={elements}
-        exitHref="/criador-de-sites/novo"
-        forceAutoSave
-        initialRev={initialRev}
-        initialSite={initialSite}
-        library={library}
-        loadOriginal={async () =>
-          (await loadTemplateOriginal(templateId)) ?? undefined
-        }
-        onExit={onExit}
-        onLoadShorts={loadShorts}
-        onLoadVideos={loadChannelVideos}
-        onLoadWidgets={loadWidgetsData}
-        onPreviewImage={previewEditorImage}
-        onPull={async rev => {
-          const result = await postEditorJson<{
-            ok: true;
-            rev: string;
-            site?: Site;
-          }>(`/api/site-builder/templates/${templateId}/latest`, { rev });
-          if (!result.ok) return null;
-          // Outra pessoa salvou (rascunho novo) ou publicou/descartou (sem rascunho).
-          if (result.site) {
-            setHasDraft(result.rev !== "");
-            if (Number(result.rev) > 0) setSavedAt(Number(result.rev));
-          }
-          return result;
-        }}
-        onResolveChannel={async input => {
-          try {
-            const result = await resolveYoutubeChannel(input);
-            if (!result.ok) throw new Error(result.error);
-            return { id: result.id, name: result.name };
-          } catch (error) {
-            throw new Error(friendlyError(error));
-          }
-        }}
-        onSave={async (site, _sync, rev) => {
-          // Rota de endereço fixo: continua salvando mesmo com o editor aberto desde antes de um deploy.
-          setSaving(true);
-          try {
-            const result = await postEditorJson<TemplateDraftSave>(
-              `/api/site-builder/templates/${templateId}/draft`,
-              { content: site, rev }
-            );
+      {mode === "chat" ? (
+        <ChatEditor
+          ai={aiConfig}
+          banner={devbar}
+          controlRef={chat}
+          initialSite={initialSite}
+          onSave={async site => {
+            const result = await saveDraft(site, chatRev.current);
             if (result.ok) {
-              setHasDraft(true);
-              hasDraftRef.current = true;
-              setSavedAt(
-                Number(result.rev) > 0 ? Number(result.rev) : Date.now()
-              );
-              setSaveErr(null);
-            } else if (!("conflito" in result && result.conflito)) {
-              setSaveErr(result.error);
+              chatRev.current = result.rev;
+              return { ok: true };
+            }
+            return {
+              error:
+                "conflito" in result && result.conflito
+                  ? "outra pessoa salvou o rascunho enquanto isso. Recarregue a página para ver a versão dela."
+                  : result.error,
+              ok: false,
+            };
+          }}
+          onUnsavedChange={setUnsaved}
+          onUploadImage={file => uploadSiteMedia(file)}
+          previewUrl={previewHref}
+          storageKey={`template:${templateId}`}
+          suggestions={CHAT_SUGGESTIONS}
+        />
+      ) : (
+        <SiteEditor
+          ai={aiConfig}
+          banner={devbar}
+          basePath={`/criador-de-sites/templates/${templateId}`}
+          controlRef={editor}
+          elementLibrary={elements}
+          exitHref="/criador-de-sites/novo"
+          forceAutoSave
+          initialRev={initialRev}
+          initialSite={initialSite}
+          library={library}
+          loadOriginal={async () =>
+            (await loadTemplateOriginal(templateId)) ?? undefined
+          }
+          onExit={onExit}
+          onLoadShorts={loadShorts}
+          onLoadVideos={loadChannelVideos}
+          onLoadWidgets={loadWidgetsData}
+          onPreviewImage={previewEditorImage}
+          onPull={async rev => {
+            const result = await postEditorJson<{
+              ok: true;
+              rev: string;
+              site?: Site;
+            }>(`/api/site-builder/templates/${templateId}/latest`, { rev });
+            if (!result.ok) return null;
+            // Outra pessoa salvou (rascunho novo) ou publicou/descartou (sem rascunho).
+            if (result.site) {
+              setHasDraft(result.rev !== "");
+              if (Number(result.rev) > 0) setSavedAt(Number(result.rev));
             }
             return result;
-          } finally {
-            setSaving(false);
-          }
-        }}
-        onSyncMedia={async urls => {
-          const result = await postEditorJson<{
-            ok: true;
-            results: MediaSyncResult[];
-          }>(`/api/site-builder/templates/${templateId}/sync-media`, { urls });
-          if (!result.ok) throw new Error(result.error);
-          return result.results;
-        }}
-        onUnsavedChange={setUnsaved}
-        onUploadFont={uploadSiteFontFile}
-        onUploadImage={file => uploadSiteMedia(file)}
-        onVideoInfo={loadVideoInfo}
-        presence={presence}
-        storageKey={`template:${templateId}`}
-      />
+          }}
+          onResolveChannel={async input => {
+            try {
+              const result = await resolveYoutubeChannel(input);
+              if (!result.ok) throw new Error(result.error);
+              return { id: result.id, name: result.name };
+            } catch (error) {
+              throw new Error(friendlyError(error));
+            }
+          }}
+          onSave={(site, _sync, rev) => saveDraft(site, rev)}
+          onSyncMedia={async urls => {
+            const result = await postEditorJson<{
+              ok: true;
+              results: MediaSyncResult[];
+            }>(`/api/site-builder/templates/${templateId}/sync-media`, {
+              urls,
+            });
+            if (!result.ok) throw new Error(result.error);
+            return result.results;
+          }}
+          onUnsavedChange={setUnsaved}
+          onUploadFont={uploadSiteFontFile}
+          onUploadImage={file => uploadSiteMedia(file)}
+          onVideoInfo={loadVideoInfo}
+          presence={presence}
+          storageKey={`template:${templateId}`}
+        />
+      )}
 
       {/* Aviso de entrada: aparece toda vez e não fecha sem uma escolha. */}
       <AlertDialog onOpenChange={() => undefined} open={!entered}>

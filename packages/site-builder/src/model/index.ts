@@ -271,6 +271,11 @@ export interface TemplateMeta {
 }
 
 export interface SiteTemplate extends Omit<TemplateMeta, "pageCount"> {
+  /**
+   * Como o template é editado no modo Dev. `chat`: conversa com a Atlas IA ao lado do site funcionando (para templates
+   * em que o editor de blocos não mostra o site como ele é, como a cena 3D do Magma). Sem isso, o editor de blocos.
+   */
+  editor?: "chat";
   site: Site;
 }
 
