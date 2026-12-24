@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { FX_RUNTIME, FX_VERSION } from "./fx-runtime.js";
+import { MAGMA_RUNTIME_FILE } from "./magma-runtime.js";
 import { MARGEM_RUNTIME, MG_VERSION } from "./margem-runtime.js";
 import { NAV_RUNTIME } from "./nav-runtime.js";
 import { UNIVERSO_RUNTIME, UV_VERSION } from "./universo-runtime.js";
@@ -50,6 +51,17 @@ export function FxRuntime() {
     if (document.querySelector("[data-mg]")) {
       ensureMargem();
       offMg = window.sbMargem?.();
+    }
+    // Cena 3D do template Magma: o mesmo arquivo do site publicado, pedido ao próprio Atlas (`frontend/public/magma/`).
+    // Uma vez por página: o runtime não se desliga (como o túnel do Margem, o contexto WebGL fica).
+    if (
+      document.querySelector('[data-mm="portfolio"] .palco') &&
+      !document.querySelector("script[data-mm-runtime]")
+    ) {
+      const script = document.createElement("script");
+      script.src = `/magma/${MAGMA_RUNTIME_FILE}`;
+      script.setAttribute("data-mm-runtime", "");
+      document.body.appendChild(script);
     }
     // Cartas do template Universo: idem, só com um bloco `data-uv`.
     let offUv: (() => void) | undefined;

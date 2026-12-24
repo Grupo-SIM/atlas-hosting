@@ -199,6 +199,14 @@ export const VARIANT_TOKENS: Record<string, VariantToken[]> = {
     t("footerBg", "Fundo do rodapé", "#1b2430"),
     t("linksBg", "Imagem da faixa de links", "", "image"),
   ],
+  // A brasa é a "Cor principal", o grafite é o "Fundo" e o texto é a "Cor do texto" do tema; a cena 3D segue a brasa.
+  magma: [
+    t("deep", "Escuro em volta do poço aceso", "#120a07"),
+    t("warm", "Brasa clara (hover dos links)", "#ffb15c"),
+    t("ink", "Texto da pílula de brasa", "#1d0b03"),
+    t("panel", "Fundo das janelas", "#140c09"),
+    t("bar", "Barra do navegador no celular (luz acesa)", "#1a0b06"),
+  ],
   margem: [t("green", "Verde", "#2f4a3a"), t("line", "Linhas", "#dcd8cf")],
   marketplace: [
     t("active", "Laranja (item ativo)", "#ff7c03"),
