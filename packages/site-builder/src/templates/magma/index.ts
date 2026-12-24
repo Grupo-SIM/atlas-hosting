@@ -120,6 +120,8 @@ const site: Site = {
 export const magma: SiteTemplate = {
   description:
     "Portfólio de web designer numa cena 3D só: 30 capas de sites formam um poço visto de cima, que vira três anéis em volta do título; ao rolar, a câmera mergulha girando até o designer, em pé numa pedra no meio de um chão de lava. Cada card abre a página do projeto, com a capa saindo de cima do card. Lista de projetos, menu e contato em telas cheias.",
+  // O editor de blocos só mostra a cena parada: o modo Dev abre em conversa, com o site funcionando ao lado.
+  editor: "chat",
   id: "magma",
   name: "Magma",
   preview: ASSET("poster.webp"),

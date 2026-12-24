@@ -42,6 +42,8 @@ interface Props {
   onUploadImage?: (file: File) => Promise<string>;
   /** Guarda a conversa no navegador, por site. */
   storageKey?: string;
+  /** Pedidos de exemplo da conversa vazia (padrão: os do editor). */
+  suggestions?: string[];
 }
 
 const MAX_IMAGES = 4;
@@ -116,6 +118,7 @@ export function AiPanel({
   onBusy,
   onUploadImage,
   storageKey,
+  suggestions = SUGGESTIONS,
 }: Props) {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [messages, setMessages] = useState<ChatEntry[]>([]);
@@ -549,7 +552,7 @@ export function AiPanel({
         {messages.length === 0 ? (
           <div className="sbe-ai-hello">
             <p>Peça uma mudança no site ou pergunte como usar o editor.</p>
-            {SUGGESTIONS.map(s => (
+            {suggestions.map(s => (
               <button
                 className="sbe-btn"
                 key={s}
