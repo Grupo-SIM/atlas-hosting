@@ -63,7 +63,7 @@ import {
 
 import { themeVars } from "../renderer/styles.js";
 import { VARIANT_TOKENS } from "../renderer/variant-tokens.js";
-import { UPLOAD_LIMIT_MB, uploadSizeError } from "../upload-limits.js";
+import { UPLOAD_LIMIT_MB } from "../upload-limits.js";
 import { ColorPickerButton } from "./ColorPicker.js";
 import {
   AnimationControl,
@@ -72,6 +72,7 @@ import {
   VisibilityControls,
 } from "./EffectsControls.js";
 import { FieldInput, type ResolveChannel, Tip } from "./fields.js";
+import { useFontUpload } from "./font-upload.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
 import type { AlignTo } from "./groups.js";
 import { Icon, type IconName } from "./icons.js";
@@ -295,37 +296,17 @@ function FontPicker({
   onUploadFont?: (file: File) => Promise<{ name: string; url: string }>;
   value: string | undefined;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, upload } = useFontUpload({
+    custom,
+    onDone: name => onPick(fontStack(name)),
+    onTheme,
+    onUploadFont,
+  });
   const known = value
     ? [...SITE_FONTS, ...custom.map(c => c.name)].some(
         f => fontLabel(value) === f
       )
     : true;
-
-  const upload = async (file: File | undefined) => {
-    if (!(file && onUploadFont)) return;
-    const tooBig = uploadSizeError(file, "font");
-    if (tooBig) {
-      setError(tooBig);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const { name, url } = await onUploadFont(file);
-      const next = [
-        ...custom.filter(c => c.name !== name),
-        { name, url },
-      ].slice(-20);
-      onTheme({ fontFiles: JSON.stringify(next) }, `Fonte ${name}`);
-      onPick(fontStack(name));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível enviar.");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="sbe-field">

@@ -39,6 +39,24 @@ export const editorCss = `
 .sbl-search{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border:1px solid var(--field);border-radius:10px;background:#fff;color:var(--mute)}
 .sbe .sbl-search input{flex:1;min-width:0;width:auto;height:32px;padding:0;border:0;border-radius:0;background:transparent}
 .sbl-none{padding:14px 16px}
+.sbt-sec{display:flex;flex-direction:column;gap:8px;padding:14px 16px 0}
+.sbt-sec:last-child{padding-bottom:18px}
+.sbt-sec h4{margin:0;font-size:12.5px;font-weight:600;color:var(--ink)}
+.sbe .sbt-main,.sbe .sbt-ai{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:38px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer}
+.sbe .sbt-main{border:0;background:var(--violet);color:#fff}
+.sbe .sbt-main:hover{background:#5747c9}
+.sbe .sbt-ai{border:1px solid var(--field);background:#fff;color:var(--ink)}
+.sbe .sbt-ai:hover,.sbe .sbt-row:hover,.sbe .sbt-card:hover{border-color:var(--violet)}
+.sbe .sbt-brand{display:flex;align-items:center;gap:6px;padding:0;border:0;background:transparent;color:var(--ink);font-size:12.5px;font-weight:600}
+.sbt-brand[aria-expanded=false] svg{transform:rotate(-90deg)}
+.sbe .sbt-row{display:block;width:100%;padding:11px 14px;border:1px solid var(--field);border-radius:10px;background:#fff;color:var(--ink);line-height:1.3;text-align:left;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.sbe .sbt-upload{font-size:12.5px;font-weight:600;text-align:center}
+.sbt-none{margin:14px 16px 0}
+.sbt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.sbe .sbt-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;height:92px;padding:8px;border:1px solid var(--field);border-radius:10px;background:#fff;color:var(--ink);overflow:hidden;cursor:pointer}
+.sbe .sbt-card>span{max-width:100%;text-align:center}
+.sbe .sbt-card.fx-neon,.sbe .sbt-card.fx-glow,.sbe .sbt-card.fx-3d{background:#14131a}
+.sbt-card.fx-marker>span{padding:2px 7px}
 .sbl .sbe-sec-head:disabled{opacity:1}
 .sbl-top{display:flex;flex-direction:column;gap:10px;padding:0 16px 14px;border-bottom:1px solid var(--line2)}
 .sbl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:12px 10px}

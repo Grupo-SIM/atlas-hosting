@@ -120,6 +120,7 @@ import { simBlocks } from "./sim.js";
 import { simPageBlocks } from "./sim-pages.js";
 import { kitSocialIcons } from "./social-icons.js";
 import { sorveteriaBlocks } from "./sorveteria.js";
+import { textBox } from "./text-box.js";
 import type { BlockDefinition, FieldDef, RenderContext } from "./types.js";
 import { universoBlocks } from "./universo.js";
 import { viralpackBlocks } from "./viralpack.js";
@@ -3684,6 +3685,7 @@ export const blockDefinitions: BlockDefinition[] = [
   // Catálogo de elementos prontos (painel "Elementos").
   ...kitBlocks,
   kitSocialIcons,
+  textBox,
   kitWhatsapp,
   kitLinktree,
   ...scrollTopBlocks,

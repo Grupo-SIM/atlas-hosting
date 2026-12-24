@@ -355,6 +355,17 @@ saem, e o `<b style="font-weight:normal">` que o Google Docs põe em volta de tu
 A aba Páginas → **Modelos** lista cada uma com o alcance e abre no canvas (`openPart` no `SiteEditor`); o `Inspector` mostra o
 aviso "Faz parte do …" quando o bloco selecionado está numa delas.
 
+**Aba Texto** (`editor/TextPanel.tsx`, modelos em `editor/text-presets.ts`): o bloco `textBox` (`blocks/text-box.tsx`, CSS
+`.sb-tb` em `renderer/styles.ts`) entra solto (`Block.place`) por `placeText`: no bloco selecionado, se está à vista, senão no
+do meio da tela; página vazia, como bloco no fluxo. A letra vem toda do estilo do bloco (os filhos herdam com `!important`,
+então os títulos do template não mudam a cara dela); nas combinações, o segundo texto (`text2`) tem tamanho em em (`ratio`)
+e a fonte em `elStyles["1.2"]`, e assim a quina (`startPlaceResize`) só muda o `fontSize` do bloco. Em tela estreita a letra
+não passa de 11% da largura. Sem cor no modelo, vale a do bloco se tiver contraste (≥ 3) com o fundo **do bloco**; senão
+a do primeiro texto dele, ou preto/branco. Não olha a foto embaixo do ponteiro: no celular o texto sai de cima dela.
+Se nem assim ela aparece no fundo que ele tem no celular (destaque com o fundo numa camada de dentro), `props.narrow`
+guarda outra para a tela estreita; escolher uma cor (`updateBlockStyle`) tira essa. `writeNext` abre a escrita assim que ele aparece no canvas. Fonte nova num modelo precisa estar em
+`SITE_FONTS`. O envio de fonte é o mesmo do painel da direita (`editor/font-upload.ts`).
+
 **Onde entra um elemento novo**: `insertTarget` (`SiteEditor`) decide para clique (Elementos, Meus elementos, Ctrl+V):
 depois do bloco selecionado; sem seleção, o `clickTarget` (gravado no `pointerdown` do canvas); senão, o fim da página.
 Arrastar do painel (`ELEMENT_DRAG_TYPE`; o elemento vai por `onDrag`, porque o `dataTransfer` só se lê no `drop`) usa

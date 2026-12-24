@@ -40,6 +40,7 @@ import {
 } from "../blocks/short-sources.js";
 import { SOCIAL_DEFAULT_ITEMS } from "../blocks/social-icons.js";
 import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
+import { TEXT_BOX } from "../blocks/text-box.js";
 import type { RenderContext } from "../blocks/types.js";
 import { isVideoFile, isYouTubeChannelId } from "../blocks/youtube.js";
 import {
@@ -72,6 +73,7 @@ import {
   shareWith,
 } from "../model/site-merge.js";
 import {
+  contrastText,
   FRAME_ZOOM_MAX,
   FRAME_ZOOM_MIN,
   type Frame,
@@ -189,7 +191,11 @@ import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { LinkTargetsContext } from "./LinkInput.js";
 import { LiveCursors, type PeerInfo } from "./LiveCursors.js";
 import type { LayerCheck, LayerOp } from "./layer-order.js";
-import { type LiveColors, readLiveColors } from "./live-colors.js";
+import {
+  type LiveColors,
+  parseCssColor,
+  readLiveColors,
+} from "./live-colors.js";
 import { useLottieStill } from "./lottie-still.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
 import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
@@ -280,7 +286,9 @@ import {
   type StyleClip,
 } from "./style-clip.js";
 import { editorCss } from "./styles.js";
+import { TextPanel } from "./TextPanel.js";
 import { socialItemAt, swapNetworkUrl } from "./template-social.js";
+import { textWidth } from "./text-presets.js";
 import { probeTarget, probeText } from "./text-probe.js";
 import { readLiveSpacing } from "./text-spacing.js";
 import {
@@ -501,7 +509,14 @@ const OVERLAY_MAX_W = 1000;
 const layoutFor = (w: number): EditorLayout =>
   w < PHONE_MAX_W ? "phone" : w < OVERLAY_MAX_W ? "overlay" : "dock";
 const PANEL_MAX = 560;
-type LeftTab = "camadas" | "chat" | "elementos" | "midia" | "paginas" | "telas";
+type LeftTab =
+  | "camadas"
+  | "chat"
+  | "elementos"
+  | "midia"
+  | "paginas"
+  | "telas"
+  | "texto";
 /** Título no topo do painel esquerdo, ao lado da coluna de ícones. */
 const LEFT_TITLES: Record<LeftTab, string> = {
   camadas: "Camadas",
@@ -510,6 +525,7 @@ const LEFT_TITLES: Record<LeftTab, string> = {
   midia: "Mídia",
   paginas: "Páginas",
   telas: "Telas",
+  texto: "Texto",
 };
 /** Largura da coluna de ícones (`.sbe-rail`): a largura guardada do painel esquerdo é sem ela. */
 const RAIL_W = 72;
@@ -2114,7 +2130,36 @@ const stripBase = (raw: string, basePath: string) =>
 const isRepeated = (el: Element) => !!el.closest("[data-repeat-list] > *");
 
 /** Elemento do painel que entra solto dentro de um bloco (ícones de redes sociais), e não como seção da página. */
-const isLooseElement = (el: SavedElement) => el.block.type === "kitSocialIcons";
+const isLooseElement = (el: SavedElement) =>
+  el.block.type === "kitSocialIcons" || el.block.type === TEXT_BOX;
+
+/** Caixa de texto com um texto só: ela e o texto são a mesma coisa (clique, barra, alças, escrever). */
+const isPlainText = (block: Block | undefined | null): boolean =>
+  block?.type === TEXT_BOX && !block.props.text2;
+
+/** Cor atrás do conteúdo do bloco, sem contar o que está dentro dele; `undefined` = foto ou degradê do próprio bloco. */
+function flowBackground(host: HTMLElement): string | undefined {
+  for (let el: HTMLElement | null = host; el; el = el.parentElement) {
+    const cs = getComputedStyle(el);
+    if (cs.backgroundImage !== "none") return undefined;
+    const c = parseCssColor(cs.backgroundColor);
+    if (c && c.alpha > 0.5) return c.hex;
+  }
+  return "#ffffff";
+}
+
+/** Contraste entre duas cores em hex (1 a 21, como no WCAG). */
+function contrastOf(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r = 0, g = 0, bl = 0] = [1, 3, 5].map(i => {
+      const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi = 0, lo = 0] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
 
 /**
  * Botão flutuante (WhatsApp): fica no canto da tela em qualquer página, então entra no fim do rodapé do site (todas
@@ -6203,11 +6248,122 @@ export function SiteEditor({
     };
   };
 
+  /** Texto que acabou de entrar: assim que ele aparece no canvas, fica pronto para escrever, todo selecionado. */
+  const writeNext = useRef<string | null>(null);
+
+  /**
+   * Texto da aba Texto (como no Canva): entra solto no ponto onde foi solto ou, no clique, no meio da parte do site que
+   * está na tela. A cor é a do lugar, se dá para ler; senão, preto ou branco. Página vazia: entra como um bloco dela.
+   */
+  const placeText = (el: SavedElement, point?: { x: number; y: number }) => {
+    const canvas = canvasRef.current;
+    const c = canvas?.getBoundingClientRect();
+    const at = point ?? {
+      x: (c?.left ?? 0) + (c?.width ?? 0) / 2,
+      y: (c?.top ?? 0) + (c?.height ?? 0) / 2,
+    };
+    const picked = selected ? looseHost() : null;
+    const pr = picked?.host.getBoundingClientRect();
+    // O bloco selecionado, se está à vista; senão o do meio da tela.
+    const inView =
+      !point && picked && pr && c
+        ? pr.bottom > c.top + 40 && pr.top < c.bottom - 40
+        : false;
+    const host = inView && picked ? picked.host : hostAt(at.x, at.y);
+    const spot = inView && picked ? picked.point : at;
+    const hostId = host?.dataset.blockId;
+    if (!(canvas && host && hostId)) {
+      const id = addCopy(
+        { ...el.block, place: undefined },
+        `Adicionou · ${el.name}`
+      );
+      if (id) writeNext.current = id;
+      return;
+    }
+    const r = host.getBoundingClientRect();
+    const style = { ...el.block.style };
+    let narrow: string | undefined;
+    if (style.color === undefined) {
+      // Pelo fundo do bloco, não pelo que está embaixo do ponteiro: branco por causa de uma foto sumiria no celular,
+      // onde o texto sai de cima dela e entra no fluxo do bloco (e ao arrastar para fora dela).
+      const base = readLiveColors(host, canvas);
+      const lead = firstTextElement(host);
+      const tone = lead ? readLiveColors(lead, canvas).color : undefined;
+      if (base.backgroundImage && !base.backgroundCss) {
+        // Bloco com foto de fundo: a cor que o template usa em cima dela.
+        if (tone && tone !== base.color) style.color = tone;
+      } else {
+        const bg = base.background ?? "#ffffff";
+        const reads = (c?: string) =>
+          Boolean(c) && contrastOf(c ?? "", bg) >= 3;
+        // A do bloco serve? Então o texto não ganha cor própria e segue o modo claro/escuro do site.
+        if (!reads(base.color))
+          style.color = tone && reads(tone) ? tone : contrastText(bg);
+      }
+      // No celular ele fica no fundo do próprio bloco, sem a camada de dentro (o destaque colorido, a foto).
+      const flow = flowBackground(host);
+      const shown = String(style.color ?? base.color ?? "");
+      if (flow && shown && contrastOf(shown, flow) < 3)
+        narrow =
+          base.color && contrastOf(base.color, flow) >= 3
+            ? base.color
+            : contrastText(flow);
+    }
+    // Na visualização de tablet/celular o bloco é estreito, mas a largura do item solto vale no computador.
+    const scale = device === "desktop" ? Math.max(1, r.width) / zoom : 1280;
+    // Colado ou salvo: a largura que ele já tinha.
+    const w =
+      el.block.place?.w ??
+      Math.min(
+        100,
+        Math.max(2, Math.round((textWidth(el.key) / scale) * 1000) / 10)
+      );
+    const size = Number(style.fontSize) || 24;
+    const tall = size * (el.block.props.text2 ? 2.1 : 1.3);
+    let place = dropPlace(spot, r, w, tall / ((w / 100) * scale));
+    // Outro item já está bem ali (dois cliques seguidos): o novo entra logo embaixo, para os dois aparecerem.
+    const others = findBlock(siteRef.current, hostId)?.children ?? [];
+    for (let i = 0; i < 12; i++) {
+      const same = others.some(
+        o =>
+          o.place &&
+          Math.abs(o.place.y - place.y) < 1 &&
+          Math.abs(o.place.x + o.place.w / 2 - place.x - place.w / 2) < 8
+      );
+      if (point || !same) break;
+      place = movePlace(place, 0, (tall + 12) * zoom, r);
+    }
+    const res = addFreeBlock(
+      siteRef.current,
+      hostId,
+      {
+        ...el.block,
+        props: narrow ? { ...el.block.props, narrow } : el.block.props,
+        style,
+      },
+      place
+    );
+    if (!res.id) return;
+    edit(res.site, {
+      id: res.id,
+      kind: "Novo",
+      label: `${el.name} em · ${labelOf(findBlock(siteRef.current, hostId)?.type ?? "")}`,
+    });
+    setSelectedId(res.id);
+    setElPath("");
+    setMulti(null);
+    writeNext.current = res.id;
+  };
+
   /**
    * Ícones de redes sociais: entram soltos dentro do bloco (como os do rodapé), no ponto onde foram soltos, e não como
    * uma seção nova da página. A largura cabe os ícones; as alças mudam, e arrastar move.
    */
   const placeLoose = (el: SavedElement, point?: { x: number; y: number }) => {
+    if (el.block.type === TEXT_BOX) {
+      placeText(el, point);
+      return;
+    }
     const at = point
       ? (() => {
           const host = hostAt(point.x, point.y);
@@ -6830,6 +6986,13 @@ export function SiteEditor({
     const west = corner.includes("w");
     let next: Place = place;
     const r0 = wrap.getBoundingClientRect();
+    // Caixa de texto pela quina: a letra cresce junto com a caixa (os lados só quebram o texto), como no Canva.
+    const block0 = findBlock(siteRef.current, id);
+    const letter0 =
+      block0?.type === TEXT_BOX && corner.length === 2 && node
+        ? Number.parseFloat(getComputedStyle(node).fontSize) || 0
+        : 0;
+    let letter = letter0;
     const lines = resizeLines(host, wrap);
     const hr0 = host.getBoundingClientRect();
     // Largura em % do bloco: cada 1% anda hr0.width/100 px na tela.
@@ -6854,6 +7017,16 @@ export function SiteEditor({
       };
       wrap.style.setProperty("--sb-fw", `${next.w}%`);
       wrap.style.setProperty("--sb-fx", `${next.x}%`);
+      if (letter0 && node) {
+        letter = Math.round(((letter0 * next.w) / place.w) * 10) / 10;
+        node.style.fontSize = `${letter}px`;
+        // Puxando por cima, é a base que fica parada.
+        if (corner.includes("n") && hr.height > 0) {
+          const grew = wrap.getBoundingClientRect().height - r0.height;
+          next.y = Math.round((place.y - (grew / hr.height) * 100) * 10) / 10;
+          wrap.style.setProperty("--sb-fy", `${next.y}%`);
+        }
+      }
       paintMedia();
       paintSelectionBox();
     };
@@ -6871,10 +7044,16 @@ export function SiteEditor({
       setTimeout(() => {
         justDragged.current = false;
       }, 0);
-      edit(setBlockPlace(siteRef.current, id, next), {
+      const sized = letter0
+        ? updateBlockStyle(siteRef.current, id, { fontSize: letter })
+        : siteRef.current;
+      edit(setBlockPlace(sized, id, next), {
         id,
         key: `place-size:${id}`,
-        label: "Redimensionou · Mídia solta",
+        label:
+          block0?.type === TEXT_BOX
+            ? "Redimensionou · Caixa de texto"
+            : "Redimensionou · Mídia solta",
       });
     };
     window.addEventListener("pointermove", move);
@@ -7162,6 +7341,16 @@ export function SiteEditor({
     }
     if (!getBlockDefinition(clip.block.type)) {
       flash("O que foi copiado não existe neste editor.");
+      return;
+    }
+    // Texto solto cola solto, no meio da tela, como no Canva.
+    if (clip.block.type === TEXT_BOX) {
+      placeText({
+        at: "",
+        block: clip.block,
+        key: "",
+        name: clip.name,
+      });
       return;
     }
     if (addCopy(clip.block, `Colou · ${clip.name}`))
@@ -7900,7 +8089,8 @@ export function SiteEditor({
       const enter =
         blockId === selectedId &&
         free?.type !== "image" &&
-        free?.type !== "kitSocialIcons";
+        free?.type !== "kitSocialIcons" &&
+        !isPlainText(free);
       if (!enter) {
         select(blockId);
         return;
@@ -9346,6 +9536,10 @@ export function SiteEditor({
       el.removeAttribute("contenteditable");
       el.removeAttribute("data-sbe-editing");
       inlineEdit.current = null;
+      // O texto não fica marcado: com ele marcado, o Ctrl+C copiava as letras em vez do item.
+      const marked = doc.defaultView?.getSelection();
+      if (marked?.anchorNode && el.contains(marked.anchorNode))
+        marked.removeAllRanges();
       setEditEnded(n => n + 1);
       // O React ainda guarda os nós de antes: o canvas volta a eles (texto e partes formatadas) para ele atualizar do
       // jeito dele. Se não der, o jeito seguro é refazer o canvas.
@@ -9457,6 +9651,25 @@ export function SiteEditor({
     el.addEventListener("keydown", onKey);
     inlineEdit.current = { el, finish };
   };
+
+  useEffect(() => {
+    const id = writeNext.current;
+    const block = id ? blockEl(id) : null;
+    const el = block?.querySelector<HTMLElement>(".sb-tb > *");
+    if (!(block && el)) return;
+    writeNext.current = null;
+    const r = el.getBoundingClientRect();
+    startInlineEdit(
+      {
+        clientX: r.left + r.width / 2,
+        clientY: r.top + r.height / 2,
+        preventDefault: () => undefined,
+        target: el,
+      } as unknown as MouseEvent<HTMLDivElement>,
+      block,
+      { caret: false, notify: false }
+    );
+  });
 
   const onCanvasDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
     if (lockedForPosts(e.target)) {
@@ -12146,7 +12359,7 @@ export function SiteEditor({
         : mediaEl instanceof HTMLVideoElement ||
             mediaEl instanceof HTMLIFrameElement
           ? "video"
-          : elPath && own
+          : (elPath && own) || (!elPath && isPlainText(selected))
             ? "text"
             : "box";
     const cs = getComputedStyle(el);
@@ -12875,6 +13088,16 @@ export function SiteEditor({
             Elementos
           </button>
           <button
+            aria-pressed={leftOpen && leftTab === "texto"}
+            className={leftOpen && leftTab === "texto" ? "on" : ""}
+            hidden={!can("layout")}
+            onClick={() => pickLeftTab("texto")}
+            type="button"
+          >
+            <Icon name="type" size={18} />
+            Texto
+          </button>
+          <button
             aria-pressed={leftOpen && leftTab === "midia"}
             className={leftOpen && leftTab === "midia" ? "on" : ""}
             onClick={() => pickLeftTab("midia")}
@@ -12959,6 +13182,43 @@ export function SiteEditor({
                 revealCanvas();
               }}
               version={elementsVersion}
+            />
+          )}
+
+          {leftTab === "texto" && (
+            <TextPanel
+              custom={customFonts(site.theme)}
+              onAi={
+                ai && can("ai")
+                  ? () => {
+                      setLeftTab("chat");
+                      setAiOpened(true);
+                    }
+                  : undefined
+              }
+              onDrag={item => {
+                draggingElement.current = item;
+                if (!item) {
+                  paintDropLine(null);
+                  clearHover();
+                }
+              }}
+              onInsert={el => {
+                placeText(el);
+                revealCanvas();
+              }}
+              onTheme={(patch, what) =>
+                edit(setTheme(site, patch), {
+                  key: `theme-${Object.keys(patch).join()}`,
+                  kind: "Tema",
+                  label: `Tema · ${what}`,
+                })
+              }
+              onUploadFont={can("theme") ? onUploadFont : undefined}
+              theme={{
+                body: String(themeVars(site.theme)["--sb-font-body"]),
+                heading: String(themeVars(site.theme)["--sb-font-heading"]),
+              }}
             />
           )}
 
@@ -14484,6 +14744,7 @@ export function SiteEditor({
                 : []),
               ["camadas", "layers", "Camadas"],
               ["elementos", "layout-template", "Elementos"],
+              ["texto", "type", "Texto"],
               ["midia", "image", "Mídia"],
               ["paginas", "file-text", "Páginas"],
               ["chat", "sparkles", "IA"],
@@ -14492,7 +14753,7 @@ export function SiteEditor({
             .filter(([tab]) => !postsOnly || tab === "paginas")
             .filter(
               ([tab]) =>
-                (tab !== "elementos" || can("layout")) &&
+                ((tab !== "elementos" && tab !== "texto") || can("layout")) &&
                 (tab !== "chat" || can("ai"))
             )
             .map(([tab, icon, label]) => {

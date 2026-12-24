@@ -1,4 +1,5 @@
 import { createBlock, getBlockDefinition } from "../blocks/registry.js";
+import { TEXT_BOX } from "../blocks/text-box.js";
 import { type DeviceId, patchDeviceStyle } from "../model/device.js";
 import { cleanFx } from "../model/fx.js";
 import {
@@ -446,6 +447,8 @@ export function updateBlockStyle(
   const next = clone(site);
   const block = findBlock(next, id);
   if (!block) return site;
+  // Caixa de texto: a cor escolhida vale em todas as telas (sai a que o editor pôs só para a tela estreita).
+  if (block.type === TEXT_BOX && "color" in patch) delete block.props.narrow;
   if (styleScope) {
     block.byDevice = patchDeviceStyle(
       block.byDevice,
