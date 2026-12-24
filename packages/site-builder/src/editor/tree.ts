@@ -639,9 +639,13 @@ export function releaseReserve(site: Site, id: string, height: number): Site {
   const item = findBlock(next, id);
   const host = parentOf(next, id);
   if (!(item?.reserve && host)) return site;
-  const { add } = item.reserve;
+  const { add, path, px } = item.reserve;
   delete item.reserve;
-  if (height > add) keepFreeInPlace(host, height, height - add);
+  // Outra cópia do mesmo original segura um espaço maior: a margem continua, o bloco não muda de altura.
+  const held = host.children?.some(
+    c => c.reserve?.path === path && c.reserve.px >= px
+  );
+  if (!held && height > add) keepFreeInPlace(host, height, height - add);
   return next;
 }
 

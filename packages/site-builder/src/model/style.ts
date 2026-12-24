@@ -127,14 +127,14 @@ export const isValidStyle = (style: Record<string, string | number>) =>
   Object.entries(style).every(([k, v]) => isStyleEntry(k, v));
 
 /** Caminho de um elemento dentro do bloco: posições `nth-child` separadas por ponto (ex.: "1.2.1"). */
-export const ELEMENT_PATH = /^\d{1,3}(\.\d{1,3}){0,11}$/;
+export const ELEMENT_PATH = /^\d{1,3}(\.\d{1,3}){0,19}$/;
 
 /**
  * Caminho de estilo (`elStyles`): o `ELEMENT_PATH` ou com `*` no lugar do item de uma lista repetida (ex.:
  * "1.1.*.2" = o 2º elemento de cada card do feed). O estilo vale para todos os itens da lista, inclusive os que entrarem
  * depois (post novo). Só os estilos aceitam `*`; grupos, efeitos e links usam caminhos exatos.
  */
-export const STYLE_PATH = /^(\d{1,3}|\*)(\.(\d{1,3}|\*)){0,11}$/;
+export const STYLE_PATH = /^(\d{1,3}|\*)(\.(\d{1,3}|\*)){0,19}$/;
 
 const UNITLESS = new Set([
   "aspectRatio",
@@ -413,6 +413,9 @@ export function elementStylesCss(
       })
       .join(";");
     if (decls) css += `[data-block-id="${id}"]${selector}{${decls}}`;
+    // Caixa em volta de uma cópia solta: sem caixa, os enfeites dela (sombra, faixa) cairiam em cima da cópia.
+    if (style.display === "contents")
+      css += `[data-block-id="${id}"]${selector}::before,[data-block-id="${id}"]${selector}::after{display:none!important}`;
     css += gradientPaintCss(`[data-block-id="${id}"]${selector}`, style);
     css += hoverCss(`[data-block-id="${id}"]${selector}`, style, style);
     css += translateCss(

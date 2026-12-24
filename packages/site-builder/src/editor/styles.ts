@@ -691,6 +691,8 @@ export const editorCss = `
 .sbe-actions button.danger{color:var(--danger)}
 
 .sbe-layers{padding:8px 6px 16px}
+.sbe-layer.gone .name,.sbe-layer.gone .ico{opacity:.5}
+.sbe-layer .tag{flex:none;margin-left:auto;padding:1px 6px;border-radius:999px;background:var(--chip);color:var(--mute);font-size:10px;line-height:15px;white-space:nowrap}
 .sbe-layer{display:flex;align-items:center;gap:6px;height:28px;padding-right:6px;border-radius:7px;font-size:12.5px;cursor:pointer;color:var(--ink)}
 .sbe-layer:hover{background:#f3f1ec}
 .sbe-layer.on{background:var(--violet-bg);color:#3f33a3}

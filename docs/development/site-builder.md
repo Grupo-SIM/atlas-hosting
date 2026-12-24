@@ -1372,9 +1372,18 @@ Chrome headless em 390/820/1280/1440 px.
   selecionam; clicar no espaço entre os cartões também (`pastClearGroupAt`). Vale para `data-sb-nav` e para a caixa que
   corta os lados com dois cartões ou mais na mesma linha passando da borda; é sempre o carrossel com as setas e as
   bolinhas (o `data-sb-nav`, ou a caixa que embrulha a fileira e as setas). O que ocupa o bloco inteiro (`fillsBlock`, o
-  destaque de tela cheia) seleciona o bloco. A moldura de caixa que corta é a parte visível (`groupRect`). `openRoomBelow` pula irmãos
-  `absolute`/`fixed` e a coluna ao lado: não descem com a margem, e a cópia caía em cima do original. O contorno do mouse acompanha transições quadro a
+  destaque de tela cheia) seleciona o bloco. A moldura de caixa que corta é a parte visível (`groupRect`). O lugar da cópia é decidido por
+  `findCopyRoom` (`editor/copy-room.ts`), que aplica cada tentativa, mede a tela e desfaz: (1) margem no item ou na caixa que
+  termina junto com ele; (2) lugar vazio encostado; (3) embaixo da caixa em volta; (4) o vazio mais perto no bloco. Só vale o
+  lugar em que a parte visível da cópia não toca nenhum texto, foto ou botão. Item solto: abre espaço no fim do
+  bloco e desce até o primeiro lugar livre. A medida é feita com o item em repouso (`calmHover`: sem o `:hover` que cresce) e
+  segue o topo do bloco, porque a página pode rolar sozinha no meio da conta. Os `::before`/`::after` das caixas em volta
+  (`display: contents`) não pintam. Trecho em linha copia o texto inteiro
+  (`textAround`). O contorno do mouse acompanha transições quadro a
   quadro (`transitionrun` + `paintFollow`), some ao arrastar e é repintado a cada mudança do site.
+- Camadas ↔ canvas: o mouse numa linha acende a área (`hoverLayer`); clicar num cartão de carrossel fora da janela anda o
+  carrossel até ele (`bringSlideIn`); item sem área na tela aberta ganha a etiqueta "fora da tela" (`elementGone`). Caminho de
+  item (`ELEMENT_PATH`): até 20 níveis.
 - Mover livre (`editor/free-move.ts`): no canvas, segurar e arrastar qualquer item muda `translate: Xpx Ypx` no estilo do bloco (`style`) ou do elemento (`elStyles`), sem mexer no fluxo. Encaixa nas bordas/centros vizinhos (guias rosa; Alt desliga), Shift trava o eixo, setas empurram 1 px (Shift 10 px); o painel "Posição" tem X/Y e "Voltar ao lugar original". Só vale em tela larga (`translateCss`: `@media (min-width:861px)`; `.sb-narrow` zera). Texto em linha ganha `display:inline-block` junto, senão o `translate` não vale. Desktop apenas: o arrasto fica desligado no preview de tablet/celular.
 - Coluna lateral do `newsFeed` (portal, anúncios ligados): desenha até `SIDE_FIT_MAX` (12) laterais
   (`sideAdKeys`: `side`, `side2`, `side3`, depois espaços `side4`…) dentro de `.sb-news-sideads`, que ocupa só a altura que

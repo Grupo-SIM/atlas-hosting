@@ -5,6 +5,7 @@ import { createBlock } from "../blocks/registry.js";
 import type { Block, MenuItem, Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { getTemplate } from "../templates/index.js";
+import { isHoverLift, overlaps, shifted } from "./copy-room.js";
 import {
   cutoutBlock,
   DUP_OFFSET,
@@ -62,7 +63,11 @@ describe("cópia solta de uma parte do bloco", () => {
 
   test("da seção só ficam letra e cor; sem âncora, grupos, itens soltos do original nem posição", () => {
     const copy = cutoutBlock(block(), "1.1.1", all);
-    expect(copy.style).toEqual({ color: "#fff", fontFamily: "Inter" });
+    expect(copy.style).toEqual({
+      color: "#fff",
+      fontFamily: "Inter",
+      padding: 0,
+    });
     expect(copy.anchor).toBeUndefined();
     expect(copy.groups).toBeUndefined();
     expect(copy.place).toBeUndefined();
@@ -74,6 +79,15 @@ describe("cópia solta de uma parte do bloco", () => {
     const b = block();
     cutoutBlock(b, "1.1.1", all);
     expect(b).toEqual(block());
+  });
+
+  test("foto ao lado de texto solto: o texto em volta some com a letra em zero", () => {
+    const s = cutoutBlock(block(), "1.1.1", all, {}, true).elStyles ?? {};
+    expect(s["1.1"]).toEqual({
+      display: "contents",
+      fontSize: "0px",
+      lineHeight: "0",
+    });
   });
 
   test("parte de primeiro nível: nada vira contents", () => {
@@ -185,6 +199,10 @@ describe("cópia solta no site", () => {
     expect(html).toContain(
       `[data-block-id="${res.id}"]>:nth-child(1){display:contents!important}`
     );
+    // A sombra ou a faixa das caixas em volta não cai em cima da cópia.
+    expect(html).toContain(
+      `[data-block-id="${res.id}"]>:nth-child(1)::after{display:none!important}`
+    );
   });
 });
 
@@ -258,5 +276,43 @@ describe("cópia que entra embaixo do original", () => {
     expect(placeOf(closed, id)?.place?.y).toBeCloseTo(90, 0);
     // Sem espaço aberto, nada muda.
     expect(releaseReserve(closed, id, 200)).toBe(closed);
+  });
+
+  test("outra cópia segura um espaço maior do mesmo original: o bloco não muda de altura", () => {
+    const { hostId, id: a, site } = withCopy();
+    const second = addFreeBlock(
+      site,
+      hostId,
+      { id: "y", props: {}, type: "text" },
+      { w: 20, x: 5, y: 80 }
+    );
+    const b = second.id ?? "";
+    let s = reserveFreeSpace(
+      second.site,
+      a,
+      { add: 50, path: "1", px: 50 },
+      200
+    );
+    s = reserveFreeSpace(s, b, { add: 50, path: "1", px: 100 }, 250);
+    const before = placeOf(s, b)?.place;
+    expect(placeOf(releaseReserve(s, a, 300), b)?.place).toEqual(before);
+  });
+});
+
+describe("lugar da cópia", () => {
+  const box = { bottom: 100, left: 0, right: 100, top: 0 };
+
+  test("encostar não é cobrir: até 2 px de arredondamento", () => {
+    expect(overlaps(box, shifted(box, 0, 98))).toBe(false);
+    expect(overlaps(box, shifted(box, 0, 90))).toBe(true);
+    expect(overlaps(box, shifted(box, 110, 0))).toBe(false);
+  });
+
+  test("efeito de passar o mouse não conta na medida; giro e deslocamento do modelo contam", () => {
+    expect(isHoverLift("matrix(1.05, 0, 0, 1.05, 0, 0)")).toBe(true);
+    expect(isHoverLift("matrix(1, 0, 0, 1, 0, -6)")).toBe(true);
+    expect(isHoverLift("matrix(0.98, -0.17, 0.17, 0.98, 0, 0)")).toBe(false);
+    expect(isHoverLift("matrix(1, 0, 0, 1, -200, -50)")).toBe(false);
+    expect(isHoverLift("none")).toBe(false);
   });
 });

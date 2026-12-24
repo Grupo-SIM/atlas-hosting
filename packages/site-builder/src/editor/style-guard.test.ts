@@ -31,7 +31,7 @@ describe("o editor não deixa entrar o que o servidor recusaria", () => {
       padding: "{x}",
     });
     expect(next.footer[0]?.elStyles).toEqual({ "1.2": { color: "red" } });
-    const deep = Array.from({ length: 14 }, () => "1").join(".");
+    const deep = Array.from({ length: 21 }, () => "1").join(".");
     expect(updateElementStyle(site, id, deep, { color: "red" })).toBe(site);
     expect(updateBlockFx(site, id, deep, { hover: "grow" })).toBe(site);
     expect(siteSchema.safeParse(next).success).toBe(true);

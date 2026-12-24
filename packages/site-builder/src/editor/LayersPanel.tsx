@@ -54,6 +54,10 @@ interface Props {
    */
   onStep?: (dir: -1 | 1) => void;
   onMove: (id: string, target: DropTarget) => void;
+  /** O item não tem área na tela aberta (só do celular, dentro de um menu fechado): a linha avisa. */
+  elementGone?: (blockId: string, path: string) => boolean;
+  /** Mouse em cima de uma linha: a área dela acende no canvas (`null` ao sair). */
+  onHover?: (at: { blockId: string; path: string } | null) => void;
   onSelect: (id: string) => void;
   onSelectElement: (blockId: string, path: string, label: string) => void;
   onToggleHidden: (id: string) => void;
@@ -81,6 +85,8 @@ export function LayersPanel({
   onInsert,
   onStep,
   onMove,
+  elementGone,
+  onHover,
   onSelect,
   onSelectElement,
   onToggleHidden,
@@ -157,6 +163,7 @@ export function LayersPanel({
       const key = `${blockId}:${n.path}`;
       const closed = collapsed[key];
       const off = elementHidden?.(blockId, n.path) ?? false;
+      const gone = !off && (elementGone?.(blockId, n.path) ?? false);
       return (
         <div key={n.path}>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: linha clicável da árvore */}
@@ -165,8 +172,11 @@ export function LayersPanel({
               "sbe-layer el",
               selectedId === blockId && elPath === n.path ? "on" : "",
               off ? "off" : "",
+              gone ? "gone" : "",
             ].join(" ")}
             onClick={() => onSelectElement(blockId, n.path, n.label)}
+            onMouseEnter={() => onHover?.({ blockId, path: n.path })}
+            onMouseLeave={() => onHover?.(null)}
             style={{ paddingLeft: 6 + depth * 14 }}
           >
             {n.children.length ? (
@@ -191,6 +201,14 @@ export function LayersPanel({
               <Icon name="box" size={11} />
             </span>
             <span className="name">{n.label}</span>
+            {gone ? (
+              <span
+                className="tag"
+                title="Não aparece agora: é de outro aparelho (veja no Celular) ou está dentro de algo que abre, como um menu."
+              >
+                fora da tela
+              </span>
+            ) : null}
             {off && onShowElement ? (
               <button
                 className="eye off"
@@ -281,6 +299,8 @@ export function LayersPanel({
               if (over?.key === b.id) drop({ id: b.id, place: over.place });
               else endDrag();
             }}
+            onMouseEnter={() => onHover?.({ blockId: b.id, path: "" })}
+            onMouseLeave={() => onHover?.(null)}
             style={{ paddingLeft: 6 + depth * 14 }}
           >
             {kids ? (

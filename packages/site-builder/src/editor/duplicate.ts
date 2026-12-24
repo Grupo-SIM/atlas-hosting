@@ -39,13 +39,15 @@ const INHERITED = [
  * (seção, colunas, cartão) deixam de existir na tela (`display: contents`), então a parte ocupa a caixa do item
  * solto sem herdar o espaçamento nem a grade de onde estava. Classes e herança (fonte, cor) continuam, então ela
  * fica com a cara do original. `all` são os caminhos de todos os elementos do bloco na tela; `look` são ajustes
- * medidos na tela (proporção de uma foto, altura de um quadro, posição).
+ * medidos na tela (proporção de uma foto, altura de um quadro, posição). `mute`: há texto solto em volta dela
+ * (`besideText`), que não é elemento e só some com a letra em zero.
  */
 export function cutoutBlock(
   block: Block,
   keep: string,
   all: string[],
-  look: BlockStyle = {}
+  look: BlockStyle = {},
+  mute = false
 ): Block {
   const copy = cropBlock(block, cropPaths(all, [keep]));
   // Os itens soltos do original ficam com ele; grupos e posição de item solto não valem para a cópia.
@@ -60,7 +62,11 @@ export function cutoutBlock(
   for (let i = 1; i < parts.length; i++) {
     const p = parts.slice(0, i).join(".");
     around.add(p);
-    styles[p] = { ...(styles[p] ?? {}), display: "contents" };
+    styles[p] = {
+      ...(styles[p] ?? {}),
+      display: "contents",
+      ...(mute ? { fontSize: "0px", lineHeight: "0" } : {}),
+    };
   }
   // As caixas em volta deixam de existir em todo aparelho: ajuste delas por aparelho não vale mais.
   copy.byDevice = mapDevicePaths(copy.byDevice, p =>
@@ -74,12 +80,13 @@ export function cutoutBlock(
     string | number
   >;
   copy.elStyles = styles;
-  const style: BlockStyle = {};
+  // O espaço interno da seção (do tema) não vem: a caixa da cópia é do tamanho dela.
+  const style: BlockStyle = { padding: 0 };
   for (const k of INHERITED) {
     const v = copy.style?.[k];
     if (v !== undefined) style[k] = v;
   }
-  copy.style = Object.keys(style).length ? style : undefined;
+  copy.style = style;
   return copy;
 }
 
@@ -91,6 +98,41 @@ const MEDIA_TAGS = new Set([
   "SVG",
   "VIDEO",
 ]);
+
+/** Foto ou ícone ao lado de um texto solto na mesma caixa (a foto do depoimento e o nome): a cópia é só da foto. */
+export function besideText(el: Element, top: Element): boolean {
+  if (!MEDIA_TAGS.has(el.tagName.toUpperCase())) return false;
+  for (let a = el.parentElement; a && a !== top; a = a.parentElement)
+    for (const n of Array.from(a.childNodes))
+      if (n.nodeType === 3 && n.textContent?.trim()) return true;
+  return false;
+}
+
+const flat = (e: Element) => (e.textContent ?? "").replace(/\s+/g, " ").trim();
+
+/**
+ * O que copiar quando o item é um trecho em linha de um texto (a palavra em destaque, o link que é o título todo): o
+ * texto inteiro, como no Canva. Sozinho, o trecho traria as palavras em volta dele, que não são elementos e não dá
+ * para esconder. `top`: o bloco, de onde não sai.
+ */
+export function textAround(el: HTMLElement, top: HTMLElement): HTMLElement {
+  let cur = el;
+  while (
+    !MEDIA_TAGS.has(cur.tagName.toUpperCase()) &&
+    cur.parentElement &&
+    cur.parentElement !== top &&
+    cur.parentElement.parentElement !== top
+  ) {
+    const up: HTMLElement = cur.parentElement;
+    const amid = Array.from(up.childNodes).some(
+      n => n.nodeType === 3 && n.textContent?.trim()
+    );
+    const inline = getComputedStyle(cur).display === "inline";
+    if (!(amid || (inline && flat(cur) && flat(cur) === flat(up)))) break;
+    cur = up;
+  }
+  return cur;
+}
 
 /**
  * Ajustes medidos na tela para a cópia solta ficar igual ao original fora da caixa dele: a foto guarda a proporção
@@ -117,6 +159,11 @@ export function looseLook(el: Element): BlockStyle {
   } else if (el.children.length > 0 && el instanceof view.HTMLElement) {
     // Altura em px do CSS (o canvas pode estar com zoom): só mínima, para o texto editado poder crescer.
     if (el.offsetHeight > 0) look.minHeight = el.offsetHeight;
+  }
+  // Largura em % da caixa de onde saiu ("70%") encolheria de novo dentro da cópia, que já tem a largura medida.
+  if (!MEDIA_TAGS.has(el.tagName.toUpperCase())) {
+    look.width = "100%";
+    look.maxWidth = "none";
   }
   return look;
 }

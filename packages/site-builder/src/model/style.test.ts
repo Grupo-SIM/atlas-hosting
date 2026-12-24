@@ -162,6 +162,9 @@ describe("estilo de item de lista repetida (cards de posts) com `*`", () => {
     expect(STYLE_PATH.test("1.2")).toBe(true);
     expect(STYLE_PATH.test("1.**")).toBe(false);
     expect(ELEMENT_PATH.test("1.1.*.2")).toBe(false);
+    // Item fundo (a foto do depoimento num carrossel) também se edita: até 20 níveis.
+    expect(ELEMENT_PATH.test(Array(20).fill(1).join("."))).toBe(true);
+    expect(ELEMENT_PATH.test(Array(21).fill(1).join("."))).toBe(false);
   });
 });
 

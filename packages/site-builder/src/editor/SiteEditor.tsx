@@ -58,7 +58,12 @@ import {
   withoutDeviceStyle,
 } from "../model/device.js";
 import type { Block, PostSource, Site } from "../model/index.js";
-import { dropPlace, movePlace, type Place } from "../model/place.js";
+import {
+  cleanPlace,
+  dropPlace,
+  movePlace,
+  type Place,
+} from "../model/place.js";
 import {
   type PostsSync,
   postIdsDiff,
@@ -111,6 +116,7 @@ import {
   wheelZoom,
 } from "./canvas-zoom.js";
 import { readClip, writeClip } from "./clipboard.js";
+import { calmHover, findCopyRoom } from "./copy-room.js";
 import { deleteTargetFor, duplicateItemsPatch } from "./delete-target.js";
 import {
   CONTENT_TAGS,
@@ -127,12 +133,13 @@ import {
   saveDraft,
 } from "./draft-backup.js";
 import {
+  besideText,
   cutoutBlock,
-  DUP_GAP,
   duplicateMenuItem,
   looseLook,
   loosePlace,
   shiftPlace,
+  textAround,
 } from "./duplicate.js";
 import {
   type DraggedElement,
@@ -1417,6 +1424,15 @@ function groupRect(el: HTMLElement): DOMRect | null {
     right > own.right + 0.5 ||
     bottom > own.bottom + 0.5;
   return grew ? new DOMRect(left, top, right - left, bottom - top) : null;
+}
+
+/** Ocupa algum lugar na tela, ele ou algo dentro dele (`display: contents` não tem caixa própria). */
+function hasArea(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  if (r.width > 0 && r.height > 0) return true;
+  // Foto que ainda não carregou: tem lugar, só não tem tamanho.
+  if (el.matches("img,video,iframe")) return el.checkVisibility();
+  return visualKids(el).some(hasArea);
 }
 
 /** Retângulo do item na tela; a caixa invisível envolve o que ela carrega (`groupRect`). */
@@ -3593,7 +3609,8 @@ export function SiteEditor({
     paintSelSize(target ?? block, many ?? group);
     paintSelGap(many ? null : target, block);
     if (!box) return;
-    if (!target) {
+    // Sem área nesta tela: nada de caixinha perdida no canto do editor.
+    if (!target || !(many || hasArea(target))) {
       box.style.display = "none";
       return;
     }
@@ -3618,7 +3635,7 @@ export function SiteEditor({
     const tag = selSizeRef.current;
     const view = canvasRef.current?.getBoundingClientRect();
     if (!tag) return;
-    if (!(el && view) || !el.isConnected) {
+    if (!(el && view) || !el.isConnected || !(many || hasArea(el))) {
       tag.style.display = "none";
       return;
     }
@@ -5956,11 +5973,62 @@ export function SiteEditor({
   };
 
   /** Rola o canvas, com animação, até o bloco (ou elemento) clicado nas camadas. */
+  /**
+   * Cartão de carrossel fora da janela dele: a fileira rola, ou o carrossel anda (`__sbNav`), até ele aparecer. Sem
+   * isso, clicar no cartão pelas Camadas selecionava algo que não se via no canvas.
+   */
+  const slideRun = useRef(0);
+  const bringSlideIn = (target: HTMLElement, block: HTMLElement) => {
+    // Outra camada escolhida no meio do caminho: este carrossel para de andar.
+    const run = ++slideRun.current;
+    const hidden = (view: Element) => {
+      const v = view.getBoundingClientRect();
+      const r = target.getBoundingClientRect();
+      const mid = (r.left + r.right) / 2;
+      return mid < v.left ? -1 : mid > v.right ? 1 : 0;
+    };
+    for (
+      let a = target.parentElement;
+      a && a !== block.parentElement;
+      a = a.parentElement
+    ) {
+      if (!/^(auto|scroll)$/.test(getComputedStyle(a).overflowX)) continue;
+      if (a.scrollWidth <= a.clientWidth || !hidden(a)) continue;
+      const v = a.getBoundingClientRect();
+      const r = target.getBoundingClientRect();
+      const zoomNow = v.width / (a.offsetWidth || 1);
+      a.scrollBy({
+        behavior: "instant",
+        left: (r.left + r.right - v.left - v.right) / 2 / (zoomNow || 1),
+      });
+    }
+    const nav = target.closest<CarBox>("[data-sb-nav]");
+    if (!(nav?.__sbNav && block.contains(nav))) return;
+    // Toda caixa que corta, da mais de dentro até o carrossel (o cartão também corta o que é dele).
+    const cuts: Element[] = [];
+    for (
+      let a = target.parentElement;
+      a && nav.contains(a);
+      a = a.parentElement
+    )
+      if (clipsSides(a)) cuts.push(a);
+    let left = nav.__sbAt?.()?.[1] ?? 12;
+    const step = () => {
+      const side = cuts.map(hidden).find(Boolean);
+      if (!side || left-- <= 0 || run !== slideRun.current) return;
+      nav.__sbNav?.(side);
+      // Espera a transição do slide para medir de novo.
+      setTimeout(step, 480);
+    };
+    step();
+  };
+
   const revealInCanvas = (id: string, path = "") => {
     requestAnimationFrame(() => {
       const canvas = canvasRef.current;
       const block = blockEl(id);
       const target = block && path ? elementAt(block, path) : block;
+      if (block && target && target !== block) bringSlideIn(target, block);
       // Botão flutuante já está à vista (preso embaixo do canvas): não rola.
       if (!(canvas && target) || (!path && floatingButton(block))) return;
       const c = canvas.getBoundingClientRect();
@@ -7539,6 +7607,25 @@ export function SiteEditor({
   /** Item que o Delete ocultou: aparece apagado nas camadas, e o olho mostra de novo. */
   const elementHidden = (blockId: string, path: string) =>
     scopedStyle(findBlock(site, blockId), path).display === "none";
+  /** Sem área nenhuma na tela aberta: escondido pelo próprio modelo neste aparelho, ou dentro de um menu fechado. */
+  const elementGone = (blockId: string, path: string) => {
+    const block = blockEl(blockId);
+    const el = block && elementAt(block, path);
+    if (!el) return false;
+    if (!hasArea(el)) return true;
+    // Gaveta do celular guardada ao lado da página, cópia do letreiro: tem tamanho, mas fora da página.
+    const page = el.closest(".sbe-frame")?.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (!page || (r.left < page.right && r.right > page.left)) return false;
+    for (let a = el.parentElement; a && a !== block; a = a.parentElement) {
+      const moves =
+        a.hasAttribute("data-sb-nav") ||
+        /^(auto|scroll)$/.test(getComputedStyle(a).overflowX);
+      const v = a.getBoundingClientRect();
+      if (moves && v.left < page.right && v.right > page.left) return false;
+    }
+    return true;
+  };
   const showElement = (blockId: string, path: string) => {
     const block = findBlock(site, blockId);
     if (!block) return;
@@ -9935,72 +10022,20 @@ export function SiteEditor({
     window.addEventListener("pointercancel", up);
   };
 
-  /**
-   * Espaço para a cópia de `paths` (partes do bloco `node`) entrar logo embaixo deles: mede no canvas quanto de margem
-   * embaixo do último (o mais de baixo) faz o que vem depois descer a altura deles + `DUP_GAP`. Margem que se junta
-   * com a de cima do vizinho (margin collapse) é compensada medindo de novo. `null` quando nada desce (item preso por
-   * cima de outro, sem nada depois): aí a cópia entra deslocada, como antes. Medidas em px da tela, menos `px`/`add`.
-   */
-  const openRoomBelow = (node: HTMLElement, paths: string[]) => {
-    const els = paths.flatMap(p => {
-      const el = elementAt(node, p);
-      return el ? [{ el, p, r: el.getBoundingClientRect() }] : [];
-    });
-    if (!els.length) return null;
-    const top = Math.min(...els.map(e => e.r.top));
-    const bottom = Math.max(...els.map(e => e.r.bottom));
-    const last = els.reduce((a, b) => (b.r.bottom > a.r.bottom ? b : a));
-    const el = last.el;
-    // O que vem depois no fluxo (o vizinho dele ou de uma caixa em volta); sem nada, a base do bloco.
-    let below: Element | null = null;
-    const base = last.r.top + last.r.height / 2;
-    for (let a: Element | null = el; a && a !== node && !below; ) {
-      let n = a.nextElementSibling;
-      while (
-        n &&
-        (["LINK", "SCRIPT", "STYLE"].includes(n.tagName) ||
-          n.classList.contains("sb-free") ||
-          // Seta do carrossel, selo: flutua por cima e não desce com a margem (a cópia caía em cima do original).
-          ["absolute", "fixed"].includes(getComputedStyle(n).position) ||
-          // Coluna ao lado: não vem depois, e não desce com a margem.
-          n.getBoundingClientRect().top < base)
-      )
-        n = n.nextElementSibling;
-      below = n;
-      a = a.parentElement;
-    }
-    const at = () =>
-      (below ?? node).getBoundingClientRect()[below ? "top" : "bottom"];
-    const want = ((bottom - top) / zoom + DUP_GAP) * zoom;
-    const prop = "margin-bottom";
-    const prev = {
-      prio: el.style.getPropertyPriority(prop),
-      value: el.style.getPropertyValue(prop),
-    };
-    const h0 = node.getBoundingClientRect().height;
-    const y0 = at();
-    let px =
-      (Number.parseFloat(getComputedStyle(el).marginBottom) || 0) + want / zoom;
-    el.style.setProperty(prop, `${px}px`, "important");
-    const first = at() - y0;
-    if (first > 0.5 && first < want - 0.5) {
-      px += (want - first) / zoom;
-      el.style.setProperty(prop, `${px}px`, "important");
-    }
-    const moved = at() - y0;
-    const hostAfter = node.getBoundingClientRect().height;
-    if (prev.value) el.style.setProperty(prop, prev.value, prev.prio);
-    else el.style.removeProperty(prop);
-    if (moved < 0.5 || hostAfter <= h0) return null;
-    return {
-      add: (hostAfter - h0) / zoom,
-      hostAfter,
-      path: last.p,
-      px,
-      /** Quanto a cópia fica abaixo do original (px da tela). */
-      shift: bottom - top + DUP_GAP * zoom,
-    };
-  };
+  /** Lugar livre para a cópia de `els` (partes do bloco `node`, ou um item solto dele): ver `findCopyRoom`. */
+  const roomFor = (
+    node: HTMLElement,
+    els: HTMLElement[],
+    opened?: HTMLElement | null
+  ) =>
+    // Celular e tablet: o item solto fica no fluxo do bloco, não por cima.
+    device === "desktop"
+      ? findCopyRoom(node, els, {
+          opened,
+          pathOf: el => pathWithin(el, node),
+          zoom,
+        })
+      : null;
 
   /** Bloco inteiro: a cópia entra logo abaixo; a de um item solto, logo embaixo dele, com um espacinho. */
   const duplicateWhole = () => {
@@ -10012,21 +10047,30 @@ export function SiteEditor({
     const host = wrap?.parentElement;
     if (selected.place && wrap && host) {
       const hr = host.getBoundingClientRect();
-      const down =
-        hr.height > 0
-          ? ((wrap.getBoundingClientRect().height + DUP_GAP * zoom) /
-              hr.height) *
-            100
-          : 0;
-      next = setBlockPlace(
-        next,
-        res.id,
-        device === "desktop" && down > 0
-          ? { ...selected.place, y: selected.place.y + down }
-          : shiftPlace(selected.place, hr)
+      const r = wrap.getBoundingClientRect();
+      const kept = selected.reserve;
+      const room = roomFor(
+        host,
+        [wrap],
+        kept ? elementAt(host, kept.path) : null
       );
-      // A cópia de uma cópia recém-duplicada não abre outro espaço.
+      const at = room
+        ? cleanPlace({
+            ...selected.place,
+            x: selected.place.x + (room.dx / hr.width) * 100,
+            y: ((r.top - hr.top + room.dy) / room.hostAfter) * 100,
+          })
+        : undefined;
+      next = setBlockPlace(next, res.id, at ?? shiftPlace(selected.place, hr));
+      // A cópia não herda o espaço aberto para o original: abre o dela, se precisou.
       next = releaseReserve(next, res.id, 0);
+      if (room?.margin)
+        next = reserveFreeSpace(
+          next,
+          res.id,
+          { add: room.add, ...room.margin },
+          hr.height / zoom
+        );
     }
     edit(next, {
       id: res.id,
@@ -10138,7 +10182,8 @@ export function SiteEditor({
           continue;
         }
       }
-      loose.push(path);
+      const whole = pathWithin(textAround(el, node), node);
+      if (!loose.includes(whole)) loose.push(whole);
     }
 
     let next = site;
@@ -10175,7 +10220,9 @@ export function SiteEditor({
       );
     const hostBox = node.getBoundingClientRect();
     // No computador a cópia entra logo embaixo do original, e o que vem depois desce (`Block.reserve`).
-    const room = device === "desktop" ? openRoomBelow(node, loose) : null;
+    const looseEls = loose.flatMap(p => elementAt(node, p) ?? []);
+    const wake = calmHover(looseEls, node);
+    const room = roomFor(node, looseEls);
     const looseIds: string[] = [];
     for (const path of loose) {
       const el = elementAt(node, path);
@@ -10185,9 +10232,10 @@ export function SiteEditor({
           ? loosePlace(
               {
                 height: r.height,
-                left: r.left,
-                top: r.top + room.shift,
-                width: r.width,
+                left: r.left + room.dx,
+                top: r.top + room.dy,
+                // Folga do arredondamento (uma casa da %): sem ela a última palavra do título caía para outra linha.
+                width: r.width + 1.5 * zoom,
               },
               {
                 height: room.hostAfter,
@@ -10203,19 +10251,20 @@ export function SiteEditor({
       const res = addFreeBlock(
         next,
         selected.id,
-        cutoutBlock(selected, path, all, looseLook(el)),
+        cutoutBlock(selected, path, all, looseLook(el), besideText(el, node)),
         place
       );
       if (!res.id) continue;
       next = res.site;
       looseIds.push(res.id);
     }
+    wake();
     const [firstLoose] = looseIds;
-    if (room && firstLoose)
+    if (room?.margin && firstLoose)
       next = reserveFreeSpace(
         next,
         firstLoose,
-        { add: room.add, path: room.path, px: room.px },
+        { add: room.add, ...room.margin },
         hostBox.height / zoom,
         looseIds
       );
@@ -10240,9 +10289,11 @@ export function SiteEditor({
     if (paths.length === 1 && onlyLoose) {
       select(onlyLoose);
       flash(
-        room
+        room?.margin
           ? "Cópia criada logo abaixo do original. Arraste para onde quiser: o espaço aberto fecha sozinho."
-          : "Cópia criada: arraste para onde quiser. Clique nela de novo para editar o texto."
+          : room
+            ? "Cópia criada ao lado do original. Arraste para onde quiser."
+            : "Cópia criada: arraste para onde quiser. Clique nela de novo para editar o texto."
       );
     } else if (paths.length === 1 && onlyItem) {
       const cut = onlyItem.lastIndexOf(".");
@@ -10451,7 +10502,7 @@ export function SiteEditor({
     const el = hoverRef.current;
     paintArea();
     if (!box) return;
-    if (!el?.isConnected) {
+    if (!(el?.isConnected && hasArea(el))) {
       hoverRef.current = null;
       box.style.display = "none";
       return;
@@ -10471,6 +10522,13 @@ export function SiteEditor({
         el.dataset.blockId && type
           ? labelOf(type)
           : `${type ?? ""} › ${itemName(el)}`;
+  };
+  /** Mouse numa linha das Camadas: a área daquele item acende no canvas, inclusive a caixa invisível. */
+  const hoverLayer = (at: { blockId: string; path: string } | null) => {
+    const block = at ? blockEl(at.blockId) : null;
+    hoverRef.current =
+      block && at ? (at.path ? elementAt(block, at.path) : block) : null;
+    paintHover();
   };
   const hoverPick = (start: HTMLElement, x: number, y: number) => {
     const picked = pickElement(start, selectedItemEl());
@@ -13243,10 +13301,12 @@ export function SiteEditor({
 
           {leftTab === "camadas" && (
             <LayersPanel
+              elementGone={elementGone}
               elementHidden={elementHidden}
               elPath={elPath}
               getElements={getElements}
               onAdd={type => addBlock(type)}
+              onHover={hoverLayer}
               onInsert={insertAt}
               onMove={moveTo}
               onSelect={id => {
