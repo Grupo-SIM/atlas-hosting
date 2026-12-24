@@ -584,10 +584,12 @@ número de itens; (3) o link próprio do item, `Block.links` (caminho `nth-child
 ## Cores do item no painel
 
 Várias seções do `Inspector` podem ficar abertas (`editor/section-state.ts`: `setSection`, `usePickedSections`, e
-`resetSections` quando a seleção muda). Quem começa aberta leva `defaultOpen` (Conteúdo, Link, a seção de Estilo com o nome do item e
-Layout); o estado guarda só o que a pessoa mudou. O foco no campo do item clicado (`focusHint`) roda de novo ao abrir
-uma seção e vale só na que a pessoa abriu (`data-picked`): numa que já começa aberta, puxar o foco tiraria o Delete, as
-setas e o Ctrl+C do canvas. Número ou medida na aba Estilo usa `PropField` (`editor/prop-field.tsx`: nome ou ícone dentro do
+`resetSections` quando a seleção muda). **Todas começam recolhidas**, nas três abas e nos quadros lilás do topo (`Section` com
+`pinned`); o estado guarda só o que a pessoa mudou. Dentro de "Conteúdo do item" e de "Conteúdo", cada campo é uma linha
+recolhida com o resumo do valor (`editor/fold.tsx`: `Fold`, `FieldFold` e `fieldPreview`; liga/desliga e botão de modal ficam
+soltos). Selecionar um item não tira o foco do canvas (Delete, setas e Ctrl+C valem para ele); abrir a linha de um campo de
+texto é que leva o cursor para ele (`focus`; no toque não, para não abrir o teclado). Campo novo solto numa dessas seções:
+embrulhe em `FieldFold`/`Fold`. Número ou medida na aba Estilo usa `PropField` (`editor/prop-field.tsx`: nome ou ícone dentro do
 campo, régua embaixo, × para voltar ao automático), em grade `.sbe-props`. "Alinhar" usa os `ALIGNS` da `QuickBar`
 (`onAlign`, espaço do item).
 

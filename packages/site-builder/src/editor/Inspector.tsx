@@ -7,7 +7,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import {
@@ -72,6 +71,7 @@ import {
   VisibilityControls,
 } from "./EffectsControls.js";
 import { FieldInput, type ResolveChannel, Tip } from "./fields.js";
+import { FieldFold, Fold, fieldPreview, fileName } from "./fold.js";
 import { useFontUpload } from "./font-upload.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
 import type { AlignTo } from "./groups.js";
@@ -525,30 +525,31 @@ const INSPECTOR_TABS: { id: InspectorTab; label: string }[] = [
 /** Aba aberta agora; `null` = painel sem abas (o tema, sem nada selecionado): toda seção aparece. */
 const TabContext = createContext<InspectorTab | null>(null);
 
+/** Seção do painel: começa sempre recolhida; só abre (e fecha) no clique da pessoa. */
 function Section({
   children,
-  defaultOpen = false,
+  pinned,
   scope = "block",
   tab,
   title,
 }: {
   children: ReactNode;
-  /** Começa aberta quando algo é selecionado. */
-  defaultOpen?: boolean;
+  /** Quadro lilás do topo do painel (de onde vêm os posts, ordem dos itens). */
+  pinned?: boolean;
   scope?: string;
   /** Em que aba a seção fica (no painel do item selecionado). */
   tab?: InspectorTab;
   title: string;
 }) {
   const id = `${scope}:${title}`;
-  const picked = usePickedSections().get(id);
-  const open = picked ?? defaultOpen;
+  const open = usePickedSections().get(id) ?? false;
   const current = useContext(TabContext);
   if (tab && current && tab !== current) return null;
   return (
     <div
-      className={open ? "sbe-sec open" : "sbe-sec closed"}
-      data-picked={picked ? "" : undefined}
+      className={["sbe-sec", open ? "open" : "closed", pinned && "sbe-pinned"]
+        .filter(Boolean)
+        .join(" ")}
     >
       <button
         aria-expanded={open}
@@ -560,35 +561,6 @@ function Section({
         <Icon name="chevron-down" size={14} />
       </button>
       {open ? <div className="sbe-sec-body">{children}</div> : null}
-    </div>
-  );
-}
-
-/** Linha que abre e fecha: mostra o nome do campo e, recolhida, um resumo do valor. */
-function Fold({
-  children,
-  defaultOpen = false,
-  label,
-  preview,
-}: {
-  children: ReactNode;
-  defaultOpen?: boolean;
-  label: string;
-  preview?: string;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className={open ? "sbe-fold open" : "sbe-fold"}>
-      <button
-        aria-expanded={open}
-        onClick={() => setOpen(o => !o)}
-        type="button"
-      >
-        <b>{label}</b>
-        {open ? null : <span>{preview}</span>}
-        <Icon name={open ? "chevron-down" : "chevron-right"} size={13} />
-      </button>
-      {open ? <div className="sbe-fold-body">{children}</div> : null}
     </div>
   );
 }
@@ -979,19 +951,22 @@ function ItemFields({
       {(list.itemFields ?? [])
         .filter(f => fieldVisible(f, item))
         .map(f => (
-          <FieldInput
-            field={f}
-            ideal={f.kind === "image" ? ideal : undefined}
-            key={f.key}
-            onChange={v =>
-              onChange(
-                items.map((it, i) => (i === index ? { ...it, [f.key]: v } : it))
-              )
-            }
-            onResolveChannel={onResolveChannel}
-            onUpload={onUpload}
-            value={item[f.key]}
-          />
+          <FieldFold field={f} key={f.key} value={item[f.key]}>
+            <FieldInput
+              field={f}
+              ideal={f.kind === "image" ? ideal : undefined}
+              onChange={v =>
+                onChange(
+                  items.map((it, i) =>
+                    i === index ? { ...it, [f.key]: v } : it
+                  )
+                )
+              }
+              onResolveChannel={onResolveChannel}
+              onUpload={onUpload}
+              value={item[f.key]}
+            />
+          </FieldFold>
         ))}
       <div className="sbe-row">
         <button
@@ -1035,10 +1010,7 @@ function RepeatCount({
   value: number;
 }) {
   return (
-    <div className="sbe-list-item">
-      <p className="sbe-hint">
-        {field.label}: <b>{value}</b>
-      </p>
+    <Fold label={field.label} preview={String(value)}>
       <div className="sbe-row">
         <button onClick={onAdd} type="button">
           {post ? "+ Duplicar este item" : "+ Adicionar mais um"}
@@ -1056,7 +1028,7 @@ function RepeatCount({
           ? `Cria uma cópia de “${post.title}” logo abaixo. A cópia é um post novo: edite título, imagem e resumo aqui no painel e o texto completo no próprio post.`
           : "O novo item mostra o próximo conteúdo do site. Se não aparecer, não há mais."}
       </Tip>
-    </div>
+    </Fold>
   );
 }
 
@@ -1265,7 +1237,6 @@ function AnchorInput({
  */
 function SiteItemFields({
   category,
-  focus,
   onCategory,
   onOpenPath,
   onPost,
@@ -1274,8 +1245,6 @@ function SiteItemFields({
   site,
 }: {
   category?: Category;
-  /** Texto ou endereço do item clicado: abre a linha do campo que o guarda. */
-  focus?: string;
   onCategory: (id: string, name: string) => void;
   onOpenPath: (path: string) => void;
   onPost: (id: string, patch: Partial<Post>, what: string) => void;
@@ -1283,12 +1252,8 @@ function SiteItemFields({
   post?: Post;
   site: Site;
 }) {
-  const hit = (v: string | null | undefined) =>
-    Boolean(focus && v && norm(v) === norm(focus));
   const bare = (key: string, kind: "select" | "text" | "textarea" | "image") =>
     ({ key, kind, label: "" }) as const;
-  const tail = (url: string | null | undefined) =>
-    url ? (url.split("/").pop() ?? url) : "sem imagem";
   return (
     <>
       {post ? (
@@ -1297,19 +1262,7 @@ function SiteItemFields({
             O texto e a imagem deste item vêm do post. Editar aqui muda em todos
             os lugares do site que mostram ele.
           </Tip>
-          <Fold
-            defaultOpen={
-              hit(post.title) ||
-              !(
-                hit(post.coverImage) ||
-                hit(post.excerpt) ||
-                hit(post.title) ||
-                hit(post.subtitle)
-              )
-            }
-            label="Título"
-            preview={post.title}
-          >
+          <Fold focus label="Título" preview={post.title}>
             <FieldInput
               field={bare("title", "text")}
               onChange={v => onPost(post.id, { title: String(v) }, "Título")}
@@ -1317,7 +1270,7 @@ function SiteItemFields({
             />
           </Fold>
           <Fold
-            defaultOpen={hit(post.subtitle)}
+            focus
             label="Subtítulo (embaixo do título)"
             preview={post.subtitle ?? ""}
           >
@@ -1338,11 +1291,7 @@ function SiteItemFields({
               value={post.subtitle ?? ""}
             />
           </Fold>
-          <Fold
-            defaultOpen={hit(post.coverImage)}
-            label="Imagem de capa"
-            preview={tail(post.coverImage)}
-          >
+          <Fold label="Imagem de capa" preview={fileName(post.coverImage)}>
             <FieldInput
               field={bare("coverImage", "image")}
               onChange={v =>
@@ -1352,11 +1301,7 @@ function SiteItemFields({
               value={post.coverImage ?? ""}
             />
           </Fold>
-          <Fold
-            defaultOpen={hit(post.excerpt)}
-            label="Resumo"
-            preview={post.excerpt}
-          >
+          <Fold focus label="Resumo" preview={post.excerpt}>
             <FieldInput
               field={bare("excerpt", "textarea")}
               onChange={v => onPost(post.id, { excerpt: String(v) }, "Resumo")}
@@ -1413,11 +1358,13 @@ function SiteItemFields({
           <Tip label="Como funciona">
             O nome vale para o menu, os cards e a página da categoria.
           </Tip>
-          <FieldInput
-            field={{ key: "name", kind: "text", label: "Nome da categoria" }}
-            onChange={v => onCategory(category.id, String(v))}
-            value={category.name}
-          />
+          <Fold focus label="Nome da categoria" preview={category.name}>
+            <FieldInput
+              field={{ key: "name", kind: "text", label: "Nome da categoria" }}
+              onChange={v => onCategory(category.id, String(v))}
+              value={category.name}
+            />
+          </Fold>
         </div>
       ) : null}
     </>
@@ -1492,6 +1439,10 @@ function SideCountField({
     </>
   );
 }
+
+const sideCountLabel = (site: Site) =>
+  SIDE_COUNT_OPTIONS.find(o => o.value === String(sideAdCount(site.theme, 1)))
+    ?.label;
 
 /** Nome de cada anúncio de um bloco no painel (a faixa e os da coluna lateral, na ordem). */
 const BLOCK_AD_LABELS: Record<AdKey, string> = {
@@ -1649,7 +1600,6 @@ export function Inspector({
   selected,
   site,
 }: Props) {
-  const root = useRef<HTMLDivElement>(null);
   // Cores que o item selecionado mostra no canvas. Lê depois de o canvas redesenhar (uma edição acabou de mudar o estilo).
   const [live, setLive] = useState<LiveColors | undefined>();
   useEffect(() => {
@@ -1663,7 +1613,6 @@ export function Inspector({
     });
     return () => cancelAnimationFrame(frame);
   }, [selected, elPath, site.theme, getLiveColors]);
-  const pickedSections = usePickedSections();
   // Abas Normal / Ao passar o mouse das cores do item (Estilo) e a biblioteca de ícones (Conteúdo).
   const [colorState, setColorState] = useState<"hover" | "normal">("normal");
   const [iconLib, setIconLib] = useState(false);
@@ -1678,31 +1627,6 @@ export function Inspector({
   useEffect(() => {
     resetSections();
   }, [selected?.id, elPath]);
-
-  // Clique num item do site: leva o foco ao campo que guarda aquele texto/imagem/link.
-  useEffect(() => {
-    if (!focusHint?.value) return;
-    // Escrevendo direto no texto do canvas: o foco fica lá, não vai para o campo do painel.
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && active.isContentEditable) return;
-    const fields = root.current?.querySelectorAll<
-      HTMLInputElement | HTMLTextAreaElement
-    >(".sbe-field input[type=text], .sbe-field textarea");
-    const norm = (v: string) => v.replace(/\s+/g, " ").trim();
-    const want = norm(focusHint.value);
-    // Seção que já começa aberta não puxa o foco: ele fica no canvas (Delete, setas e Ctrl+C valem para o item).
-    const hit = Array.from(fields ?? []).find(f => {
-      const section = f.closest<HTMLElement>(".sbe-sec");
-      return (
-        norm(f.value) === want && (!section || "picked" in section.dataset)
-      );
-    });
-    if (!hit) return;
-    hit.scrollIntoView({ block: "center" });
-    hit.focus();
-    hit.select();
-    // Ao abrir a seção do conteúdo, o campo do item clicado recebe o foco.
-  }, [focusHint?.n, pickedSections]);
 
   // Campos que pertencem ao item clicado: decididos no clique (o texto muda enquanto se digita).
   const itemDef = selected ? getBlockDefinition(selected.type) : undefined;
@@ -2215,7 +2139,7 @@ export function Inspector({
 
   const renderMenuItem = (item: MenuItem, i: number) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: itens do menu não têm id
-    <div className="sbe-list-item" key={i}>
+    <Fold key={i} label={item.label || `Link ${i + 1}`} preview={item.href}>
       <label className="sbe-field">
         <span>Nome do link</span>
         <input
@@ -2252,7 +2176,7 @@ export function Inspector({
           Remover
         </button>
       </div>
-    </div>
+    </Fold>
   );
 
   // Sem nada para a aba Conteúdo (bloco só de enfeite): abre direto no Estilo.
@@ -2272,7 +2196,7 @@ export function Inspector({
   };
 
   return (
-    <div ref={root} style={{ display: "contents" }}>
+    <div style={{ display: "contents" }}>
       <div className="sbe-selhead">
         <div className="row">
           <Icon name="box" size={15} style={{ color: "#6a5ad8" }} />
@@ -2428,8 +2352,7 @@ export function Inspector({
           ) : null}
 
           {tab === "content" && onResetOrder && hasElementOrders(selected) ? (
-            <div className="sbe-pinned">
-              <small className="sbe-pinned-h">Ordem dos itens</small>
+            <Section pinned title="Ordem dos itens">
               <p className="sbe-hint">Itens deste bloco mudaram de lugar.</p>
               <Tip
                 items={[
@@ -2440,15 +2363,14 @@ export function Inspector({
               <button className="sbe-btn" onClick={onResetOrder} type="button">
                 Voltar à ordem original
               </button>
-            </div>
+            </Section>
           ) : null}
 
           {tab === "content" && postSource ? (
-            <div className="sbe-pinned">
-              <small className="sbe-pinned-h">
-                De onde vêm os posts
-                {postSource.item ? ` · coluna “${postSource.item}”` : ""}
-              </small>
+            <Section
+              pinned
+              title={`De onde vêm os posts${postSource.item ? ` · coluna “${postSource.item}”` : ""}`}
+            >
               <PostSourceControls
                 item={postSource.item}
                 onChange={postSource.onChange}
@@ -2458,12 +2380,11 @@ export function Inspector({
                 site={site}
                 value={postSource.value}
               />
-            </div>
+            </Section>
           ) : null}
 
           {tab === "content" && pinned.length ? (
-            <div className="sbe-pinned">
-              <small className="sbe-pinned-h">{label}</small>
+            <Section pinned title={label}>
               {pinned.map(field => (
                 <FieldInput
                   field={field}
@@ -2476,16 +2397,11 @@ export function Inspector({
                   values={blockValues}
                 />
               ))}
-            </div>
+            </Section>
           ) : null}
 
           {elPath ? (
-            <Section
-              defaultOpen
-              scope="el"
-              tab="content"
-              title="Conteúdo do item"
-            >
+            <Section scope="el" tab="content" title="Conteúdo do item">
               {itemMedia &&
               !(() => {
                 // O primeiro do item clicado já é essa imagem: não repete.
@@ -2509,23 +2425,32 @@ export function Inspector({
                     )
                 );
               })() ? (
-                <div className="sbe-list-item">
-                  <FieldInput
-                    field={{
-                      ...itemMedia.field,
-                      label: itemMedia.card
+                <>
+                  <Fold
+                    label={
+                      itemMedia.card
                         ? "Imagem deste item"
-                        : itemMedia.field.label,
-                    }}
-                    ideal={itemMedia.ideal}
-                    onChange={v => itemMedia.onChange(String(v ?? ""))}
-                    onUpload={itemMedia.onUpload}
-                    value={itemMedia.value}
-                  />
+                        : itemMedia.field.label
+                    }
+                    preview={fieldPreview(itemMedia.field, itemMedia.value)}
+                  >
+                    <FieldInput
+                      field={itemMedia.field}
+                      ideal={itemMedia.ideal}
+                      onChange={v => itemMedia.onChange(String(v ?? ""))}
+                      onUpload={itemMedia.onUpload}
+                      value={itemMedia.value}
+                    />
+                  </Fold>
                   {itemMedia.frame && itemMedia.value ? (
-                    <FrameControls frame={itemMedia.frame} />
+                    <Fold
+                      label="Enquadramento"
+                      preview={itemMedia.frame.value ? "ajustado" : "padrão"}
+                    >
+                      <FrameControls frame={itemMedia.frame} />
+                    </Fold>
                   ) : null}
-                </div>
+                </>
               ) : null}
               {repeatCount ? (
                 <RepeatCount
@@ -2549,26 +2474,32 @@ export function Inspector({
                   <Tip label="Como funciona">
                     Este trecho faz parte do conteúdo do post aberto.
                   </Tip>
-                  {postBlockHit.matches.map(m =>
-                    m.kind === "field" ? (
-                      <FieldInput
+                  {postBlockHit.matches.map(m => {
+                    if (m.kind !== "field") return null;
+                    const value =
+                      postBlockHit.block.props[m.field.key] ??
+                      getBlockDefinition(postBlockHit.block.type)?.defaults[
+                        m.field.key
+                      ];
+                    return (
+                      <FieldFold
                         field={m.field}
-                        hideLabel={m.field.kind === "textarea"}
                         key={m.field.key}
-                        onChange={v =>
-                          onBlockProp(postBlockHit.block.id, m.field.key, v)
-                        }
-                        onResolveChannel={onResolveChannel}
-                        onUpload={onUploadImage}
-                        value={
-                          postBlockHit.block.props[m.field.key] ??
-                          getBlockDefinition(postBlockHit.block.type)?.defaults[
-                            m.field.key
-                          ]
-                        }
-                      />
-                    ) : null
-                  )}
+                        value={value}
+                      >
+                        <FieldInput
+                          field={m.field}
+                          hideLabel={m.field.kind === "textarea"}
+                          onChange={v =>
+                            onBlockProp(postBlockHit.block.id, m.field.key, v)
+                          }
+                          onResolveChannel={onResolveChannel}
+                          onUpload={onUploadImage}
+                          value={value}
+                        />
+                      </FieldFold>
+                    );
+                  })}
                 </div>
               ) : null}
               {itemMatches.length > 0 && def && !postBlockHit ? (
@@ -2592,23 +2523,30 @@ export function Inspector({
                       </div>
                     ) : null}
                     {m.kind === "field" ? (
-                      <FieldInput
-                        adSpec={adSpecFor(m.field)}
+                      <FieldFold
                         field={m.field}
-                        ideal={
-                          m.field.kind === "image" && !m.other
-                            ? mediaIdeal
-                            : undefined
-                        }
-                        key={m.field.key}
-                        onChange={v => onProp(m.field.key, v)}
-                        onResolveChannel={onResolveChannel}
-                        onUpload={onUploadImage}
                         value={
                           selected.props[m.field.key] ??
                           def.defaults[m.field.key]
                         }
-                      />
+                      >
+                        <FieldInput
+                          adSpec={adSpecFor(m.field)}
+                          field={m.field}
+                          ideal={
+                            m.field.kind === "image" && !m.other
+                              ? mediaIdeal
+                              : undefined
+                          }
+                          onChange={v => onProp(m.field.key, v)}
+                          onResolveChannel={onResolveChannel}
+                          onUpload={onUploadImage}
+                          value={
+                            selected.props[m.field.key] ??
+                            def.defaults[m.field.key]
+                          }
+                        />
+                      </FieldFold>
                     ) : (
                       <ItemFields
                         ideal={m.other ? undefined : mediaIdeal}
@@ -2658,8 +2596,7 @@ export function Inspector({
               {siteItem.post || siteItem.category ? (
                 <SiteItemFields
                   category={siteItem.category}
-                  focus={focusHint?.value}
-                  key={`${siteItem.post?.id ?? siteItem.category?.id}-${focusHint?.n}`}
+                  key={siteItem.post?.id ?? siteItem.category?.id}
                   onCategory={onCategory}
                   onOpenPath={onOpenPath}
                   onPost={onPost}
@@ -2671,7 +2608,12 @@ export function Inspector({
               {focusHint?.ad &&
               selected.type === "newsFeed" &&
               focusHint.adKind !== "banner" ? (
-                <SideCountField onTheme={onTheme} site={site} />
+                <Fold
+                  label="Anúncios da lateral direita"
+                  preview={sideCountLabel(site)}
+                >
+                  <SideCountField onTheme={onTheme} site={site} />
+                </Fold>
               ) : null}
               {focusHint?.ad && focusHint.adKind && itemMatches.length === 0 ? (
                 <AdButton
@@ -2689,115 +2631,131 @@ export function Inspector({
                     ? m.field.kind === "url"
                     : m.field.itemFields?.some(f => f.kind === "url"))
               ) ? (
-                <div className="sbe-itemlink">
-                  <LinkField link={itemLink} />
-                </div>
+                <Fold
+                  label={
+                    itemLink.video ? "Link do vídeo" : "Ao clicar, vai para"
+                  }
+                  preview={itemLink.value || "sem link"}
+                >
+                  <div className="sbe-itemlink">
+                    <LinkField link={itemLink} />
+                  </div>
+                </Fold>
               ) : null}
               {iconable ? (
-                <div className="sbe-iconset">
-                  <div className="sbe-cf">
-                    <span className="sbe-cf-l">
-                      Ícone
-                      {libName ? <LibIcon name={libName} size={14} /> : null}
-                    </span>
-                    <div className="sbe-cf-tools">
-                      <button
-                        aria-label="Sem ícone"
-                        className={iconValue ? "sbe-iconbtn" : "sbe-iconbtn on"}
-                        onClick={() => onStyle({ icon: undefined }, "Ícone")}
-                        title="Sem ícone"
-                        type="button"
-                      >
-                        <Icon name="ban" size={13} />
-                      </button>
-                      {onUploadImage ? (
-                        <label
-                          aria-label="Enviar ícone"
+                <Fold
+                  label="Ícone"
+                  preview={libName || (iconValue ? "enviado" : "sem ícone")}
+                >
+                  <div className="sbe-iconset">
+                    <div className="sbe-cf">
+                      <span className="sbe-cf-l">
+                        Ícone
+                        {libName ? <LibIcon name={libName} size={14} /> : null}
+                      </span>
+                      <div className="sbe-cf-tools">
+                        <button
+                          aria-label="Sem ícone"
                           className={
-                            iconValue && !libName
-                              ? "sbe-iconbtn on"
-                              : "sbe-iconbtn"
+                            iconValue ? "sbe-iconbtn" : "sbe-iconbtn on"
                           }
-                          title="Enviar um ícone (SVG, PNG ou WebP)"
+                          onClick={() => onStyle({ icon: undefined }, "Ícone")}
+                          title="Sem ícone"
+                          type="button"
                         >
-                          <Icon name="upload" size={13} />
-                          <input
-                            accept="image/svg+xml,image/png,image/webp"
-                            hidden
-                            onChange={async e => {
-                              const file = e.target.files?.[0];
-                              e.target.value = "";
-                              if (!file) return;
-                              setIconError("");
-                              try {
-                                const url = await onUploadImage(file);
-                                onStyle({ icon: url }, "Ícone");
-                              } catch (err) {
-                                setIconError(
-                                  err instanceof Error
-                                    ? err.message
-                                    : "Não deu para enviar o ícone."
-                                );
-                              }
-                            }}
-                            type="file"
-                          />
-                        </label>
-                      ) : null}
-                      <button
-                        aria-label="Biblioteca de ícones"
-                        className={libName ? "sbe-iconbtn on" : "sbe-iconbtn"}
-                        onClick={() => setIconLib(true)}
-                        title="Biblioteca de ícones"
-                        type="button"
-                      >
-                        <Icon name="library-big" size={13} />
-                      </button>
-                    </div>
-                  </div>
-                  {iconError ? <p className="sbe-hint">{iconError}</p> : null}
-                  {iconValue ? (
-                    <>
-                      <div className="sbe-cf">
-                        <span className="sbe-cf-l">Posição do ícone</span>
-                        <Seg
-                          onPick={v =>
-                            onStyle(
-                              { iconPos: v === "after" ? "after" : undefined },
-                              "Posição do ícone"
-                            )
-                          }
-                          options={[
-                            {
-                              label: "Antes",
-                              title: "Antes do texto",
-                              value: "before",
-                            },
-                            {
-                              label: "Depois",
-                              title: "Depois do texto",
-                              value: "after",
-                            },
-                          ]}
-                          value={st.iconPos === "after" ? "after" : "before"}
-                        />
+                          <Icon name="ban" size={13} />
+                        </button>
+                        {onUploadImage ? (
+                          <label
+                            aria-label="Enviar ícone"
+                            className={
+                              iconValue && !libName
+                                ? "sbe-iconbtn on"
+                                : "sbe-iconbtn"
+                            }
+                            title="Enviar um ícone (SVG, PNG ou WebP)"
+                          >
+                            <Icon name="upload" size={13} />
+                            <input
+                              accept="image/svg+xml,image/png,image/webp"
+                              hidden
+                              onChange={async e => {
+                                const file = e.target.files?.[0];
+                                e.target.value = "";
+                                if (!file) return;
+                                setIconError("");
+                                try {
+                                  const url = await onUploadImage(file);
+                                  onStyle({ icon: url }, "Ícone");
+                                } catch (err) {
+                                  setIconError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : "Não deu para enviar o ícone."
+                                  );
+                                }
+                              }}
+                              type="file"
+                            />
+                          </label>
+                        ) : null}
+                        <button
+                          aria-label="Biblioteca de ícones"
+                          className={libName ? "sbe-iconbtn on" : "sbe-iconbtn"}
+                          onClick={() => setIconLib(true)}
+                          title="Biblioteca de ícones"
+                          type="button"
+                        >
+                          <Icon name="library-big" size={13} />
+                        </button>
                       </div>
-                      <Slider
-                        label="Espaçamento do ícone"
-                        max={60}
-                        onChange={v =>
-                          onStyle({ iconGap: v }, "Espaçamento do ícone")
-                        }
-                        suffix="px"
-                        value={
-                          st.iconGap !== undefined && st.iconGap !== ""
-                            ? num(st.iconGap)
-                            : 8
-                        }
-                      />
-                    </>
-                  ) : null}
-                </div>
+                    </div>
+                    {iconError ? <p className="sbe-hint">{iconError}</p> : null}
+                    {iconValue ? (
+                      <>
+                        <div className="sbe-cf">
+                          <span className="sbe-cf-l">Posição do ícone</span>
+                          <Seg
+                            onPick={v =>
+                              onStyle(
+                                {
+                                  iconPos: v === "after" ? "after" : undefined,
+                                },
+                                "Posição do ícone"
+                              )
+                            }
+                            options={[
+                              {
+                                label: "Antes",
+                                title: "Antes do texto",
+                                value: "before",
+                              },
+                              {
+                                label: "Depois",
+                                title: "Depois do texto",
+                                value: "after",
+                              },
+                            ]}
+                            value={st.iconPos === "after" ? "after" : "before"}
+                          />
+                        </div>
+                        <Slider
+                          label="Espaçamento do ícone"
+                          max={60}
+                          onChange={v =>
+                            onStyle({ iconGap: v }, "Espaçamento do ícone")
+                          }
+                          suffix="px"
+                          value={
+                            st.iconGap !== undefined && st.iconGap !== ""
+                              ? num(st.iconGap)
+                              : 8
+                          }
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                </Fold>
               ) : null}
               {iconLib ? (
                 <IconLibrary
@@ -2807,18 +2765,24 @@ export function Inspector({
                 />
               ) : null}
               {isButton ? (
-                <IdInput
-                  key={`id-${selKey}`}
+                <Fold
+                  focus
                   label="ID do botão"
-                  onCommit={v =>
-                    onStyle({ elId: v || undefined }, "ID do botão")
-                  }
-                  value={String(st.elId ?? "")}
-                />
+                  preview={String(st.elId ?? "") || "sem ID"}
+                >
+                  <IdInput
+                    key={`id-${selKey}`}
+                    label="ID do botão"
+                    onCommit={v =>
+                      onStyle({ elId: v || undefined }, "ID do botão")
+                    }
+                    value={String(st.elId ?? "")}
+                  />
+                </Fold>
               ) : null}
             </Section>
           ) : def && def.fields.length > 0 ? (
-            <Section defaultOpen tab="content" title="Conteúdo">
+            <Section tab="content" title="Conteúdo">
               {def.fields
                 .filter(f => !f.pin)
                 .filter(
@@ -2828,20 +2792,32 @@ export function Inspector({
                   fieldVisible(f, { ...def.defaults, ...selected.props })
                 )
                 .map(field => (
-                  <FieldInput
-                    adSpec={adSpecFor(field)}
+                  <FieldFold
                     field={field}
                     key={field.key}
-                    onChange={v => onProp(field.key, v)}
-                    onProp={onProp}
-                    onResolveChannel={onResolveChannel}
-                    onUpload={onUploadImage}
                     value={selected.props[field.key] ?? def.defaults[field.key]}
-                    values={{ ...def.defaults, ...selected.props }}
-                  />
+                  >
+                    <FieldInput
+                      adSpec={adSpecFor(field)}
+                      field={field}
+                      onChange={v => onProp(field.key, v)}
+                      onProp={onProp}
+                      onResolveChannel={onResolveChannel}
+                      onUpload={onUploadImage}
+                      value={
+                        selected.props[field.key] ?? def.defaults[field.key]
+                      }
+                      values={{ ...def.defaults, ...selected.props }}
+                    />
+                  </FieldFold>
                 ))}
               {numberedAds && selected.type === "newsFeed" ? (
-                <SideCountField onTheme={onTheme} site={site} />
+                <Fold
+                  label="Anúncios da lateral direita"
+                  preview={sideCountLabel(site)}
+                >
+                  <SideCountField onTheme={onTheme} site={site} />
+                </Fold>
               ) : null}
               {numberedAds
                 ? blockAdKeys(
@@ -2923,7 +2899,7 @@ export function Inspector({
           ) : null}
 
           {itemLink && !elPath ? (
-            <Section defaultOpen scope="block" tab="content" title="Link">
+            <Section scope="block" tab="content" title="Link">
               {/* O mesmo link do botão "Link" da barra: os dois lugares mostram e trocam o mesmo endereço. */}
               <div className="sbe-itemlink">
                 <LinkField link={itemLink} />
@@ -2932,7 +2908,6 @@ export function Inspector({
           ) : null}
 
           <Section
-            defaultOpen
             scope={elPath ? "el" : "block"}
             tab="style"
             title={kindTitle}
@@ -3442,7 +3417,6 @@ export function Inspector({
           ) : null}
 
           <Section
-            defaultOpen
             scope={elPath ? "el" : "block"}
             tab="advanced"
             title="Layout"

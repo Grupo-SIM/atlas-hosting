@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Seções do painel da direita (`escopo:título`). Várias podem ficar abertas; cada uma começa como o Inspector manda
- * (`defaultOpen`) e volta a isso quando a seleção muda (`resetSections`). Aqui fica só o que a pessoa mudou.
+ * Seções do painel da direita (`escopo:título`). Todas começam recolhidas e várias podem ficar abertas; quando a
+ * seleção muda (`resetSections`), voltam a ficar recolhidas. Aqui fica só o que a pessoa mudou.
  */
 let picked: ReadonlyMap<string, boolean> = new Map();
 const listeners = new Set<() => void>();

@@ -582,6 +582,11 @@ export const editorCss = `
 .sbe-fold>button svg{margin-left:auto;color:var(--soft)}
 .sbe-fold>button span+svg{margin-left:0}
 .sbe-fold-body{display:flex;flex-direction:column;gap:6px;padding:0 0 8px}
+/* Linhas recolhidas soltas na seção: encostadas umas nas outras, como uma lista. */
+.sbe-sec-body>.sbe-fold+.sbe-fold{margin-top:-12px}
+/* O nome já está na linha: dentro dela o título do campo fica só para leitores de tela. */
+.sbe-fold-body>.sbe-field>span:first-child,.sbe-fold-body>.sbe-checklist>legend,.sbe-fold-body>.sbe-itemlink>b,.sbe-fold-body>.sbfx>b:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sbe-fold-body>.sbe-field{position:relative}
 .sbe-field>span:empty{display:none}
 .sbe-spec{display:block;margin-top:2px;font-size:11px;line-height:1.45;color:var(--mute)}
 .sbe-spec b{color:var(--ink);font-weight:500}
@@ -629,7 +634,9 @@ export const editorCss = `
 .sbq-net-grid span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--soc-brand);color:var(--soc-on)}
 .sbq-net-grid small{font-size:10.5px;line-height:1.2;text-align:center;overflow-wrap:normal;word-break:normal;hyphens:none}
 .sbq-posts{width:270px;display:flex;flex-direction:column;gap:8px}
-.sbe-pinned-h{color:var(--violet);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.sbe-pinned.sbe-sec{border-bottom:1px solid var(--violet-bg)}
+.sbe-pinned.closed{gap:0;padding-block:10px}
+.sbe .sbe-pinned>.sbe-sec-head>.sbe-sectitle{color:var(--violet);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .sbe-switch .sbe-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .sbe-switch .sbe-line span{font-weight:600}
 .sbe-switch small{color:var(--mute);font-size:11.5px;line-height:1.4}
