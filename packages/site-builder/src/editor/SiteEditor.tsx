@@ -7043,6 +7043,14 @@ export function SiteEditor({
       startPlaceMove(e, freeWrap);
       return;
     }
+    // Vários itens selecionados (seleção por área, Shift+clique): apertar em qualquer um deles — ou no que está
+    // dentro dele, ou no espaço entre eles, dentro da moldura da seleção — arrasta todos juntos, como no Canva. Clicar
+    // sem arrastar continua escolhendo só o item clicado.
+    const groupHit = multiGrab(target, e.clientX, e.clientY);
+    if (groupHit) {
+      startGroupMove(e, groupHit.node, groupHit.paths, groupHit.primary);
+      return;
+    }
     // Na moldura do selecionado, mas no fundo atrás dele (o canto da moldura de uma seta girada): leva o selecionado.
     const framed = inSelectedFrame(target, e.clientX, e.clientY);
     const start = frameAt(target, e.clientX, e.clientY) ?? target;
@@ -8317,6 +8325,27 @@ export function SiteEditor({
    * uma seção ou de um card transparente). Texto, imagem, link, botão, forma, caixa pintada (`paintedShape`) e item
    * solto não são fundo: arrastar neles move. O que já está selecionado (e a moldura dele) também move.
    */
+  /**
+   * Seleção múltipla agarrada: o item da seleção que contém `target` (o texto de dentro de um card selecionado conta
+   * como o card) ou, entre os itens, o ponto dentro da moldura que envolve todos. `null` = fora da seleção.
+   */
+  const multiGrab = (target: HTMLElement, x: number, y: number) => {
+    if (!(multiPaths && selectedId)) return null;
+    const node = blockEl(selectedId);
+    if (!node?.contains(target)) return null;
+    const primary = multiPaths.find(p => elementAt(node, p)?.contains(target));
+    const r = primary ? null : memberRect(node, multiPaths);
+    const inside =
+      r &&
+      x >= r.left &&
+      x <= r.left + r.width &&
+      y >= r.top &&
+      y <= r.top + r.height;
+    return primary || inside
+      ? { node, paths: multiPaths, primary: primary ?? multiPaths[0] }
+      : null;
+  };
+
   const pressOnBackground = (
     target: HTMLElement,
     x: number,
@@ -8333,13 +8362,21 @@ export function SiteEditor({
       return false;
     const block = selectedId ? blockEl(selectedId) : null;
     const sel = block && elPath ? elementAt(block, elPath) : block;
-    if (sel?.contains(target) || inSelectedFrame(target, x, y)) return false;
-    if (
-      multiPaths &&
+    // Área invisível selecionada que cobre quase o bloco todo: o vazio dela é o fundo da seção (dali o arrasto marca
+    // uma área, como no Canva) — antes arrastar ali levava a área inteira, com tudo dentro, para longe.
+    const wideClear =
+      sel &&
       block &&
-      memberEls(block, multiPaths).some(m => m.contains(target))
-    )
+      sel !== block &&
+      !showsOwnBox(getComputedStyle(sel)) &&
+      (() => {
+        const a = sel.getBoundingClientRect();
+        const b = block.getBoundingClientRect();
+        return a.width * a.height >= 0.8 * b.width * b.height;
+      })();
+    if (!wideClear && (sel?.contains(target) || inSelectedFrame(target, x, y)))
       return false;
+    if (multiGrab(target, x, y)) return false;
     if (pickElement(target, null, false) !== target) return false;
     if (paintedShape(target)) return false;
     if (
@@ -12453,7 +12490,7 @@ export function SiteEditor({
           </button>
         </div>
 
-        {quick && quickOn ? (
+        {quick && (quickOn || arrange.count > 1) ? (
           <QuickBar
             arrange={arrange}
             barRef={el => {
