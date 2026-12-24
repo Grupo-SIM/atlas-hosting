@@ -32,6 +32,21 @@ const nextConfig = {
         headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
         source: "/seguidores-em-alta/:path*",
       },
+      // Template Magma: o site publicado (outro domínio) carrega daqui as capas como textura WebGL e o avatar .glb
+      // (fetch), então a pasta precisa de CORS. O runtime leva o hash no nome e nunca muda.
+      {
+        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+        source: "/magma/:path*",
+      },
+      {
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+        source: "/magma/:file(runtime-[0-9a-f]+\\.js)",
+      },
     ];
   },
   images: {

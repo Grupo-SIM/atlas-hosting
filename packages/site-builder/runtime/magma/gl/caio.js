@@ -1,0 +1,97 @@
+// O personagem em pé na pedra, respirando: o .glb de src/config.js (na demo, o Caio: um avatar do Microsoft Rocketbox,
+// MIT) com os clipes de respiração se revezando. Qualquer modelo serve: ele é escalado para a altura da config, posto
+// com os pés na pedra e centrado nela. Luz própria: a brasa vem de baixo e de trás, e uma luz neutra fraca de frente
+// para o rosto não sumir.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { AVATAR } from '../dados.js';
+
+export function criaCaio({ cena, brasa, celular, topoPedra }) {
+  const grupo = new THREE.Group();
+  grupo.position.y = topoPedra;
+  // de frente para a câmera da sala (que olha para -z)
+  grupo.rotation.y = THREE.MathUtils.degToRad(AVATAR.giro || 0);
+  cena.add(grupo);
+
+  // luzes do personagem (o resto da cena é emissivo e não liga para elas)
+  const deBaixo = new THREE.PointLight(brasa.clone(), 0, 6, 1.6);
+  deBaixo.position.set(0, topoPedra + 0.15, 0.7);
+  const recorte = new THREE.DirectionalLight(brasa.clone(), 0);
+  recorte.position.set(-1.5, 3.2, -3.5);
+  recorte.target = grupo;
+  const recorte2 = new THREE.DirectionalLight(brasa.clone(), 0);
+  recorte2.position.set(2.2, 2.0, -2.8);
+  recorte2.target = grupo;
+  const frente = new THREE.DirectionalLight(0xffe9dc, 0);
+  frente.position.set(0.6, 2.6, 4);
+  frente.target = grupo;
+  const ceu = new THREE.HemisphereLight(0x6a5a52, brasa.clone().multiplyScalar(0.6), 0);
+  cena.add(deBaixo, recorte, recorte2, frente, ceu);
+
+  const estado = { mixer: null, pronto: false, acoes: [], vez: 0 };
+  const arquivo = celular ? AVATAR.celular || AVATAR.arquivo : AVATAR.arquivo;
+
+  const promessa = !arquivo ? Promise.resolve() : new Promise(resolve => {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(arquivo, gltf => {
+      const modelo = gltf.scene;
+      modelo.traverse(o => {
+        if (o.isMesh) {
+          o.frustumCulled = false; // a pele mexe os vértices para fora da caixa original
+          if (o.material) o.material.envMapIntensity = 0;
+        }
+      });
+      encaixa(modelo, AVATAR.altura || 1.78);
+      grupo.add(modelo);
+
+      // os clipes da config que existem no arquivo; sem nenhum, todos os do arquivo
+      const nomeados = (AVATAR.clipes || []).map(n => THREE.AnimationClip.findByName(gltf.animations, n)).filter(Boolean);
+      const clipes = nomeados.length ? nomeados : gltf.animations;
+      if (clipes.length) {
+        estado.mixer = new THREE.AnimationMixer(modelo);
+        estado.acoes = clipes.map(c => estado.mixer.clipAction(c));
+        estado.acoes[0].play();
+      }
+      estado.pronto = true;
+      resolve();
+    }, undefined, () => resolve());
+  });
+
+  // os clipes se revezam: cada um toca uma volta inteira e passa para o outro com uma fusão de 1,2 s
+  function passo(dt, luz) {
+    deBaixo.intensity = 5.5 * luz;
+    recorte.intensity = 2.6 * luz;
+    recorte2.intensity = 1.6 * luz;
+    frente.intensity = 0.45 + 1.0 * luz;
+    ceu.intensity = 0.3 + 0.75 * luz;
+    if (!estado.mixer) return;
+    estado.mixer.update(dt);
+    const atual = estado.acoes[estado.vez];
+    if (estado.acoes.length > 1 && atual && atual.time > atual.getClip().duration - 1.3) {
+      const prox = estado.acoes[(estado.vez + 1) % estado.acoes.length];
+      prox.reset().play();
+      atual.crossFadeTo(prox, 1.2, false);
+      estado.vez = (estado.vez + 1) % estado.acoes.length;
+    }
+  }
+
+  return { grupo, promessa, passo, estado };
+}
+
+// escala o modelo para a altura pedida, com a sola em y = 0 e o meio dos pés na origem. Mede na pose em que o arquivo
+// chega (a de descanso da pele), que é a que o modelo tem em pé.
+function encaixa(modelo, altura) {
+  modelo.updateMatrixWorld(true);
+  const caixa = new THREE.Box3().setFromObject(modelo);
+  const alto = caixa.max.y - caixa.min.y;
+  if (!(alto > 0)) return;
+  modelo.scale.multiplyScalar(altura / alto);
+  modelo.updateMatrixWorld(true);
+  caixa.setFromObject(modelo);
+  const meio = caixa.getCenter(new THREE.Vector3());
+  modelo.position.x -= meio.x;
+  modelo.position.z -= meio.z;
+  modelo.position.y -= caixa.min.y;
+}

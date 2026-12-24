@@ -78,6 +78,7 @@ import { igrejaPageBlocks } from "./igreja-pages.js";
 import { instafanBlocks } from "./instafan.js";
 import { kitBlocks } from "./kit.js";
 import { kitLinktree } from "./linktree.js";
+import { magmaBlocks } from "./magma.js";
 import { margemBlocks } from "./margem.js";
 import { marketplaceBlocks } from "./marketplace.js";
 import {
@@ -3640,6 +3641,7 @@ export const blockDefinitions: BlockDefinition[] = [
   ...centralBlocks,
   ...marketplaceBlocks,
   ...margemBlocks,
+  ...magmaBlocks,
   ...universoBlocks,
   ...patrimonialBlocks,
   ...motoristaBlocks,

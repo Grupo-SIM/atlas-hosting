@@ -13,6 +13,8 @@ import { FX_RUNTIME } from "../renderer/fx-runtime.js";
 import { IDS_RUNTIME } from "../renderer/ids-runtime.js";
 import { KIT_RUNTIME } from "../renderer/kit-runtime.js";
 import { LINKS_RUNTIME } from "../renderer/links-runtime.js";
+import { MAGMA_ASSETS } from "../renderer/magma.js";
+import { MAGMA_RUNTIME_FILE } from "../renderer/magma-runtime.js";
 import { MARGEM_RUNTIME } from "../renderer/margem-runtime.js";
 import type { MetricsLive, SiteMetrics } from "../renderer/metrics.js";
 import { metricsScript } from "../renderer/metrics-runtime.js";
@@ -248,6 +250,11 @@ async function document(
     // Movimento dos blocos do template Margem: só nas páginas que têm um deles.
     body.includes(" data-mg=")
       ? `<script>${MARGEM_RUNTIME};window.sbMargem()</script>`
+      : "",
+    // Cena 3D do template Magma (Three.js + Lenis, ~180 KB com gzip): arquivo versionado servido pelo Atlas, só nas
+    // páginas com o bloco do poço. Sobe sozinho ao carregar.
+    body.includes(' data-mm="portfolio"')
+      ? `<script src="${MAGMA_ASSETS}${MAGMA_RUNTIME_FILE}" defer></script>`
       : "",
     // Brilho que segue o mouse dos cards do bento (elementos prontos): só nas páginas que têm um.
     body.includes(" data-kit-glow=") ? `<script>${KIT_RUNTIME}</script>` : "",

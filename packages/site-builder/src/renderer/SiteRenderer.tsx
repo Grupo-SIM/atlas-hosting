@@ -55,6 +55,7 @@ import { elementIds } from "./ids-runtime.js";
 import { igrejaCss, igrejaVars, isIgreja } from "./igreja.js";
 import { instafanCss, instafanVars, isInstafan } from "./instafan.js";
 import { isJournal, journalCss, journalVars } from "./journal.js";
+import { isMagma, magmaCss, magmaVars } from "./magma.js";
 import { isMargem, margemCss, margemVars } from "./margem.js";
 import {
   isMarketplace,
@@ -227,6 +228,7 @@ export function lookOf(theme: Record<string, string>): {
   const central = isCentral(theme);
   const market = isMarketplace(theme);
   const margem = isMargem(theme);
+  const magma = isMagma(theme);
   const patrimonial = isPatrimonial(theme);
   const motorista = isMotorista(theme);
   const areaflix = isAreaflix(theme);
@@ -289,6 +291,7 @@ export function lookOf(theme: Record<string, string>): {
     [central, centralCss],
     [market, marketplaceCss],
     [margem, margemCss],
+    [magma, magmaCss],
     [seguidores, seguidoresCss + seguidoresOwnCss],
     [areaflix, areaflixCss],
     [patrimonial, patrimonialCss],
@@ -303,6 +306,7 @@ export function lookOf(theme: Record<string, string>): {
     central ? "sb-ct" : "",
     market ? "sb-mk" : "",
     margem ? "sb-mg" : "",
+    magma ? "sb-mm" : "",
     patrimonial ? "sb-cp" : "",
     motorista ? "sb-cm" : "",
     areaflix ? "sb-af" : "",
@@ -340,6 +344,7 @@ export function lookOf(theme: Record<string, string>): {
     ...(central ? centralVars(theme) : {}),
     ...(market ? marketplaceVars(theme) : {}),
     ...(margem ? margemVars(theme) : {}),
+    ...(magma ? magmaVars(theme) : {}),
     ...(patrimonial ? patrimonialVars(theme) : {}),
     ...(motorista ? motoristaVars(theme) : {}),
     ...(areaflix ? areaflixVars(theme) : {}),
