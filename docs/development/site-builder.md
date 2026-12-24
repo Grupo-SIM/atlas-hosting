@@ -1317,11 +1317,19 @@ Chrome headless em 390/820/1280/1440 px.
   os cantos do item centralizado escalam a partir do centro. **Itens** (`startBoxResize`: texto, botão, card): lados = largura (o texto quebra em
   mais linhas e cresce para baixo); em cima/embaixo = `minHeight` (a de cima cresce para cima); **cantos = escala** (`zoom`
   no `elStyles`): o mesmo formato, com letra, espaçamento e ícones juntos, e, como é proporção, vale sobre o tamanho que o
-  template usa em cada aparelho (Tamanho → Escala no painel, com voltar a 100%). **Imagens e vídeos** (`startElementResize`):
+  template usa em cada aparelho (Tamanho → Escala no painel, com voltar a 100%). Exceção: a **caixa com itens dentro**
+  (`holdsItems`: sem texto próprio, não é link/botão/mídia, e algum filho o clique pega sozinho — a área com imagem de
+  fundo e o título dela) não escala: o canto grava `width` + `minHeight` na proporção (`boxCorner`) e o que está dentro
+  fica do tamanho que tem, como no Canva (itens só crescem juntos agrupados). **Imagens e vídeos** (`startElementResize`):
   cantos = tamanho sem cortar, mantendo a proporção que ela mostra (grava `height: auto`, senão a altura fixa do template —
   o logo do cabeçalho — voltava e achatava); lados, embaixo e em cima = corte (`aspect-ratio` de 0,1 a 10 + `cover`).
   Largura em % de `percentBase` (medida pondo 25% e 75%: a célula da grade, não a grade); quando a caixa em volta
-  acompanha o item (absoluta, como o logo do Portal), o % seria circular e a largura vai em px. Nos itens, os lados
+  acompanha o item (absoluta, como o logo do Portal), o % seria circular e a largura vai em px. A coluna `fr` de grade
+  que só cresce com o item em px (o mínimo do conteúdo), mas não encolhe com ele (1px) nem cresce com ele em 175%, não
+  conta como acompanhar: vai em %, e a foto passa por cima da coluna sem espremer a do lado (Resultados reais do
+  Resolvit). A imagem e o vídeo também passam da coluna (cantos e lados) até a borda da página, como os itens; mais
+  largos que ela gravam `maxWidth: none` e `flexShrink: 0` (a fileira flex espremia de volta); em px (sem base de %),
+  `wideWidthCss` também devolve `max-width:100%` no celular quando o `maxWidth` é `none`. Nos itens, os lados
   **passam da coluna** até a borda da página do lado para onde crescem (`150%`, com `maxWidth: none` para o `max-width`
   do template não segurar; centralizado vai até a largura da página e, ao bater numa borda, o `translate` o traz para dentro — `push`;
   voltando a ~100% a largura e esse `none` saem); no celular e no tablet estreito o item volta a caber na tela

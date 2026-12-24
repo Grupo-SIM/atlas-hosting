@@ -26,6 +26,8 @@ export const BLOCK_STYLE_KEYS = [
   // Desfoque do próprio item (`blur(4px)`): texto, imagem, botão, caixa.
   "filter",
   "flexDirection",
+  // "0" no item que as alças deixaram mais largo que o espaço: numa fileira flex ele não é espremido de volta.
+  "flexShrink",
   "fontFamily",
   "fontSize",
   "fontStyle",
@@ -408,7 +410,8 @@ export function elementStylesCss(
     css += wideWidthCss(
       `[data-block-id="${id}"]${selector}`,
       style.width,
-      inDevice
+      inDevice,
+      style.maxWidth
     );
     css += frameCss(
       `[data-block-id="${id}"]${selector}`,
@@ -693,12 +696,18 @@ const TRANSLATE_VALUE = /^-?\d+(\.\d+)?px -?\d+(\.\d+)?px$/;
 export function wideWidthCss(
   selector: string,
   value: string | number | undefined,
-  inDevice = false
+  inDevice = false,
+  /** `none` com largura em px: a foto que a alça deixou passar da coluna (a coluna acompanhava a foto, sem base de %). */
+  maxWidth?: string | number
 ): string {
   if (inDevice) return "";
   const pct =
     typeof value === "string" ? /^(\d+(?:\.\d+)?)%$/.exec(value) : null;
-  if (!(pct && Number(pct[1]) > 100)) return "";
+  const px =
+    maxWidth === "none" &&
+    (typeof value === "number" ||
+      (typeof value === "string" && /^\d+(?:\.\d+)?px$/.test(value)));
+  if (!((pct && Number(pct[1]) > 100) || px)) return "";
   return `@media (max-width:860px){${selector}{max-width:100%!important}}.sb-narrow ${selector}{max-width:100%!important}`;
 }
 
