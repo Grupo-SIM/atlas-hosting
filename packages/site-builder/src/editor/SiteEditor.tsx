@@ -4674,7 +4674,8 @@ export function SiteEditor({
   };
   const getElements = (id: string) => {
     const el = blockEl(id);
-    return el ? elementTree(el) : [];
+    // O item selecionado sempre aparece nas Camadas (mesmo uma caixa que a árvore pularia).
+    return el ? elementTree(el, id === selectedId ? (elPath ?? "") : "") : [];
   };
   /** Nome do item no painel: o tipo e o começo do texto. */
   const elementLabel = (el: HTMLElement, path: string) => {

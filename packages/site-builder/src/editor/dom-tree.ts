@@ -1,3 +1,5 @@
+import { showsOwnBox } from "./free-move.js";
+
 export interface ElementNode {
   children: ElementNode[];
   label: string;
@@ -98,8 +100,14 @@ export function elementLabel(el: Element): string {
  * Árvore de itens editáveis dentro de um bloco renderizado. Contêineres sem significado próprio
  * (um `div` com um filho só, por exemplo) são pulados; blocos filhos ficam de fora, pois já
  * aparecem na árvore de blocos. O caminho é o mesmo `nth-child` usado em `elStyles`.
+ *
+ * `keep`: o caminho do item selecionado, que **sempre** ganha a própria linha — o canvas seleciona caixas que a
+ * árvore pularia (a moldura de um filho só em volta da foto, o texto de dentro de um card que é link no 2º clique),
+ * e sem isso nada ficava marcado nas Camadas.
  */
-export function elementTree(block: HTMLElement): ElementNode[] {
+export function elementTree(block: HTMLElement, keep = ""): ElementNode[] {
+  /** `keep` está dentro de `path` (mais fundo)? */
+  const holds = (path: string) => Boolean(keep) && keep.startsWith(`${path}.`);
   // Na ordem que aparece: a troca de lugar (setinhas, arrasto) grava o CSS `order`, e a lista tem de seguir a tela.
   const shown = (parent: Element) =>
     Array.from(parent.children)
@@ -125,11 +133,40 @@ export function elementTree(block: HTMLElement): ElementNode[] {
         ATOMIC.has(tag) ||
         el.hasAttribute("data-sb-lottie") ||
         (el.children.length === 0 && (el.textContent ?? "").trim() !== "");
-      if (atomic) {
+      if (atomic && !holds(path)) {
         out.push({ children: [], label: elementLabel(el), path });
         return;
       }
       const kids = walk(el, at);
+      // Caixa que se vê (fundo, borda ou sombra) é um item na tela — o canvas a seleciona sozinha — mesmo com um
+      // filho só (a moldura azul em volta da foto) ou vazia (uma forma): linha própria.
+      const box = el as HTMLElement;
+      const visible =
+        kids.length <= 1 &&
+        !el.classList.contains("sb-free") &&
+        !wrappedVideo(el) &&
+        box.getBoundingClientRect().width > 1 &&
+        box.getBoundingClientRect().height > 1 &&
+        showsOwnBox(
+          (el.ownerDocument.defaultView ?? window).getComputedStyle(box)
+        );
+      if (visible) {
+        out.push({
+          children: kids,
+          label: kids.length ? elementName(el) : "forma",
+          path,
+        });
+        return;
+      }
+      // O item selecionado, ou um item que tem o selecionado dentro dele (link que é card): linha própria.
+      if (keep === path || atomic) {
+        out.push({
+          children: kids,
+          label: atomic ? elementLabel(el) : elementName(el),
+          path,
+        });
+        return;
+      }
       // Caixa que só embrulha um vídeo (a moldura, a coluna): no canvas o clique pega a caixa de fora (o vídeo e ela
       // são um item só), então a camada aponta para ela.
       const only = kids.length === 1 ? kids[0] : undefined;
@@ -139,6 +176,7 @@ export function elementTree(block: HTMLElement): ElementNode[] {
         visualKids(el).length === 1 &&
         isBox(el) &&
         !el.classList.contains("sb-free") &&
+        !holds(path) &&
         wrappedVideo(el)
       ) {
         out.push({ ...only, path });

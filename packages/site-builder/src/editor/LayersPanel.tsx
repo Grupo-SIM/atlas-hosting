@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AI_SECTION } from "../blocks/ai-section.js";
 import {
   getBlockDefinition,
@@ -61,6 +61,16 @@ interface Props {
   selectedId: string | null;
 }
 
+/** Blocos que levam `id` dentro deles (do de fora para o de dentro), sem o próprio; `null` se ele não está em `blocks`. */
+function blockChain(blocks: Block[], id: string): string[] | null {
+  for (const b of blocks) {
+    if (b.id === id) return [];
+    const inner = b.children ? blockChain(b.children, id) : null;
+    if (inner) return [b.id, ...inner];
+  }
+  return null;
+}
+
 /** Árvore de blocos da página aberta (cabeçalho, conteúdo e rodapé), como as camadas do protótipo. */
 export function LayersPanel({
   elPath,
@@ -96,6 +106,47 @@ export function LayersPanel({
   };
 
   const toggle = (id: string) => setCollapsed(c => ({ ...c, [id]: !c[id] }));
+
+  // O item selecionado sempre aparece: abre o caminho até ele (o bloco de colunas em volta de um bloco, a caixa em volta
+  // do item) e rola a lista até a linha dele, como nas camadas do Canva.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!selectedId) return;
+    const chain = sections
+      .map(sec => blockChain(sec.blocks, selectedId))
+      .find(Boolean);
+    const parts = elPath ? elPath.split(".") : [];
+    const keys = [
+      ...(chain ?? []),
+      selectedId,
+      ...parts
+        .slice(0, -1)
+        .map((_, i) => `${selectedId}:${parts.slice(0, i + 1).join(".")}`),
+    ];
+    setCollapsed(c => {
+      const shut = keys.filter(k =>
+        k === selectedId || k.includes(":") ? c[k] === true : c[k] !== false
+      );
+      if (!shut.length) return c;
+      const next = { ...c };
+      for (const k of shut) next[k] = false;
+      return next;
+    });
+    const frame = requestAnimationFrame(() => {
+      const root = rootRef.current;
+      const row =
+        root?.querySelector<HTMLElement>(".sbe-layer.el.on") ??
+        root?.querySelector<HTMLElement>(`[data-layer-id="${selectedId}"]`);
+      if (!(root && row)) return;
+      // Só a lista rola (o `scrollIntoView` rolaria também o editor em volta).
+      const box = root.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      if (r.top < box.top) root.scrollTop -= box.top - r.top + 8;
+      else if (r.bottom > box.bottom)
+        root.scrollTop += r.bottom - box.bottom + 8;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selectedId, elPath]);
 
   const elementRows = (
     blockId: string,
@@ -279,7 +330,7 @@ export function LayersPanel({
     });
 
   return (
-    <div className="sbe-scroll">
+    <div className="sbe-scroll" ref={rootRef}>
       <div className="sbe-layers">
         {sections.map(section => (
           <div key={section.key}>
