@@ -410,6 +410,9 @@ export const editorCss = `
 
 .sbe-tabs2{display:flex;gap:4px;flex-wrap:wrap}
 .sbe-tabs2 button{border:1px solid var(--field);background:#fff;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--mute)}
+.sbe-layerops{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.sbe .sbe-layerops button{height:30px;padding:0 6px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sbe .sbe-layerops button:hover{border-color:#b9b4a8;background:var(--chip)}
 .sbe-tabs2 button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 
 .sbe-pad{padding:12px;display:flex;flex-direction:column;gap:10px}
@@ -487,6 +490,11 @@ export const editorCss = `
 .sbe-cf-tools .sbp-square{width:26px;height:26px}
 .sbe-cf .sbe-seg.mini button{width:auto;padding:0 8px;font-size:11.5px}
 .sbe-cf-select{max-width:150px;font-size:12px}
+/* Posição (Estilo): grupo de ícones colados, como no Elementor — não os botões altos da barra. */
+.sbe .sbe-cf .sbe-aligns{flex:none;gap:0;border:1px solid var(--field);border-radius:8px;overflow:hidden;background:#fff}
+.sbe .sbe-cf .sbe-aligns button{flex:none;width:27px;height:26px;border:0;border-left:1px solid var(--line2);border-radius:0;background:transparent;color:var(--mute)}
+.sbe .sbe-cf .sbe-aligns button:first-child{border-left:0}
+.sbe .sbe-cf .sbe-aligns button:hover{background:var(--chip);color:var(--ink);border-color:var(--line2)}
 .sbe-iconbtn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid var(--field);border-radius:6px;background:#fff;color:var(--mute);cursor:pointer}
 .sbe-iconbtn:hover{border-color:#b9b4a8;color:var(--ink)}
 .sbe-iconbtn.on{border-color:var(--violet);color:var(--violet);background:#f3f1fd}
@@ -516,6 +524,7 @@ export const editorCss = `
 .sbe-sides-row label{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px}
 .sbe-sides-row input{width:100%;min-width:0;height:28px;padding:0 4px;text-align:center;font-size:12px}
 .sbe-sides-row small{font-size:10px;color:var(--soft);white-space:nowrap}
+.sbe-sides-row input.live{color:var(--mute)}
 .sbe-sides-row .sbe-iconbtn{height:28px;flex:none}
 .sbe-libicon{display:inline-flex;flex:none}
 .sbe-libicon svg{width:100%;height:100%}

@@ -454,10 +454,7 @@ function Slider({
 
 /** Seção recolhível (dropdown) do painel. Só o conteúdo começa aberto. */
 const sameColors = (a?: LiveColors, b?: LiveColors) =>
-  a?.background === b?.background &&
-  a?.backgroundFrom === b?.backgroundFrom &&
-  a?.backgroundImage === b?.backgroundImage &&
-  a?.color === b?.color;
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
  * Uma cor do item (fundo ou texto): mostra de cara a cor que está no canvas (`live`, a do modelo) e deixa trocar.
@@ -2228,6 +2225,12 @@ export function Inspector({
     live?.backgroundFrom === "self" && !live.backgroundImage
       ? live.background
       : undefined;
+  // Tipo da borda que o item já mostra (do template), quando não há um escolhido aqui.
+  const liveBorder = BORDER_TYPES.some(
+    b => b.value && b.value === live?.borderStyle
+  )
+    ? live?.borderStyle
+    : undefined;
 
   const renderMenuItem = (item: MenuItem, i: number) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: itens do menu não têm id
@@ -3153,12 +3156,13 @@ export function Inspector({
                   gradient
                   label="Cor de fundo"
                   live={live?.background}
+                  liveRaw={live?.backgroundCss}
                   none
                   onChange={set("background", "Fundo")}
                   resolve={resolve}
                   value={st.background as string | undefined}
                 />
-                {live?.backgroundImage ? (
+                {live?.backgroundImage && !live.backgroundCss ? (
                   <Tip
                     items={[
                       "Este item tem imagem de fundo: a cor aparece por trás dela.",
@@ -3311,14 +3315,15 @@ export function Inspector({
                       : v === "none"
                         ? { borderStyle: "none" }
                         : {
-                            borderColor: st.borderColor ?? "#1d1c1a",
+                            borderColor:
+                              st.borderColor ?? live?.borderColor ?? "#1d1c1a",
                             borderStyle: v,
                             borderWidth: st.borderWidth || 1,
                           },
                     "Tipo de borda"
                   );
                 }}
-                value={String(st.borderStyle ?? "")}
+                value={String(st.borderStyle ?? liveBorder ?? "")}
               >
                 {BORDER_TYPES.map(b => (
                   <option key={b.value} value={b.value}>
@@ -3327,10 +3332,12 @@ export function Inspector({
                 ))}
               </select>
             </div>
-            {st.borderStyle && st.borderStyle !== "none" ? (
+            {(st.borderStyle ?? liveBorder) &&
+            (st.borderStyle ?? liveBorder) !== "none" ? (
               <>
                 <SidesField
                   label="Largura da borda"
+                  live={live?.borderWidth}
                   onChange={v =>
                     onStyle({ borderWidth: v }, "Largura da borda")
                   }
@@ -3340,6 +3347,7 @@ export function Inspector({
                 <ColorField
                   gradient
                   label="Cor da borda"
+                  live={live?.borderColor}
                   onChange={c =>
                     onStyle(
                       c
@@ -3356,12 +3364,14 @@ export function Inspector({
             <SidesField
               corners
               label="Raio da borda"
+              live={live?.borderRadius}
               onChange={v => onStyle({ borderRadius: v }, "Raio da borda")}
               units={["px", "%"]}
               value={st.borderRadius}
             />
             <SidesField
               label="Preenchimento"
+              live={live?.padding}
               onChange={v => onStyle({ padding: v }, "Preenchimento")}
               units={["px", "em", "%"]}
               value={st.padding}
@@ -3481,6 +3491,8 @@ export function Inspector({
                 const v = st[key];
                 const px =
                   typeof v === "number" ? v : Number.parseFloat(String(v));
+                // Sem medida gravada: o tamanho que o item tem agora no canvas (como no Elementor).
+                const now = live?.[field];
                 return (
                   <PropField
                     key={field}
@@ -3497,13 +3509,13 @@ export function Inspector({
                             )
                     }
                     onText={strSetter(key, label)}
-                    placeholder="auto"
+                    placeholder={now ? `auto · ${now}px` : "auto"}
                     prefix={prefix}
                     range={{
                       max,
                       min: 0,
                       onChange: n => onStyle({ [key]: n }, label),
-                      value: Number.isFinite(px) ? px : 0,
+                      value: Number.isFinite(px) ? px : (now ?? 0),
                     }}
                     value={v ?? ""}
                   />
@@ -3571,7 +3583,7 @@ export function Inspector({
             {elPath && onLayer ? (
               <div className="sbe-field">
                 <span>Camada (o que fica na frente de quê)</span>
-                <div className="sbe-tabs2">
+                <div className="sbe-layerops">
                   {LAYER_OPS.map(o => (
                     <button
                       key={o.op}
@@ -3701,11 +3713,18 @@ export function Inspector({
               </div>
             ) : null}
             <Slider
-              label="Seguir o mouse (negativo = ao contrário)"
+              label="Seguir o mouse"
               max={10}
               min={-10}
               onChange={v => onFx({ mouse: v || undefined }, "Seguir o mouse")}
               value={fx.mouse ?? 0}
+            />
+            <Tip
+              items={[
+                "Número positivo: o item acompanha o mouse.",
+                "Número negativo: ele anda ao contrário.",
+              ]}
+              label="Como seguir o mouse"
             />
             {fx.enter === "pulse" ? (
               <div className="sbe-line">

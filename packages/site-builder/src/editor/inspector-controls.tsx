@@ -195,6 +195,7 @@ export function ColorField({
   gradient = false,
   label,
   live,
+  liveRaw,
   none = false,
   onChange,
   resolve,
@@ -204,6 +205,8 @@ export function ColorField({
   label: string;
   /** Cor que o item mostra no canvas (a do modelo), quando não há uma definida aqui. */
   live?: string;
+  /** Degradê que o item mostra no canvas (pinta o quadradinho quando não há cor definida aqui). */
+  liveRaw?: string;
   /** Oferece "Sem cor" (fundo transparente). */
   none?: boolean;
   /** `""` = volta à cor do modelo. */
@@ -291,7 +294,13 @@ export function ColorField({
         <ColorPickerButton
           gradient={gradient}
           onPick={onChange}
-          raw={value && value !== "transparent" ? value : undefined}
+          raw={
+            value && value !== "transparent"
+              ? value
+              : value
+                ? undefined
+                : liveRaw
+          }
           value={picker}
         />
       </div>
@@ -392,6 +401,7 @@ const CORNER_LABELS = ["Sup. esq.", "Sup. dir.", "Inf. dir.", "Inf. esq."];
 export function SidesField({
   corners = false,
   label,
+  live,
   negative = false,
   onChange,
   units = ["px", "%", "em"],
@@ -399,6 +409,8 @@ export function SidesField({
 }: {
   corners?: boolean;
   label: string;
+  /** O que o item mostra no canvas (template), em 4 lados: aparece nos campos enquanto não há valor gravado. */
+  live?: string;
   /** Aceita valor negativo (margem). */
   negative?: boolean;
   onChange: (value: string | number | undefined) => void;
@@ -406,12 +418,21 @@ export function SidesField({
   value: string | number | undefined;
 }) {
   const parsed = parseSides(value);
+  const unset = value === undefined || value === "";
+  // Sem valor gravado, os campos mostram o que o item já tem no canvas (o do template), em cinza.
+  const fromLive = unset && live ? parseSides(live) : null;
   const [draft, setDraft] = useState<string[] | null>(null);
-  const sides = draft ?? parsed?.sides ?? ["", "", "", ""];
-  const unit = parsed?.unit ?? "px";
+  const sides = draft ?? fromLive?.sides ?? parsed?.sides ?? ["", "", "", ""];
+  const unit = fromLive?.unit ?? parsed?.unit ?? "px";
   const equal = sides.every(s => s === sides[0]);
   const [linked, setLinked] = useState(equal);
   useEffect(() => setDraft(null), [value]);
+  // O valor do canvas chega depois de montar: o cadeado acompanha (lados diferentes = separados).
+  const shownKey = sides.join(" ");
+  useEffect(() => {
+    if (draft === null)
+      setLinked(shownKey.split(" ").every((s, _i, a) => s === a[0]));
+  }, [shownKey]);
 
   if (!parsed && value !== undefined && value !== "")
     return (
@@ -459,6 +480,7 @@ export function SidesField({
         {sides.map((s, i) => (
           <label key={SIDE_LABELS[i]}>
             <input
+              className={draft === null && fromLive ? "live" : undefined}
               inputMode="decimal"
               onChange={e => {
                 const v = e.target.value;
@@ -466,6 +488,11 @@ export function SidesField({
                   linked ? [v, v, v, v] : sides.map((x, j) => (j === i ? v : x))
                 );
               }}
+              title={
+                draft === null && fromLive
+                  ? "Valor do modelo (o que o item mostra agora)"
+                  : undefined
+              }
               type="text"
               value={s}
             />
