@@ -1312,15 +1312,33 @@ Chrome headless em 390/820/1280/1440 px.
 - Alças de redimensionar (`.sbe-mediabox`, `startMediaResize` no `SiteEditor.tsx`): qualquer item selecionado tem alças nos
   4 lados e nos 4 cantos, e todas funcionam — a borda arrastada segue o ponteiro e a oposta fica (`resizeSide`: o lado em
   que o item está preso é medido com metade da largura, `anchorOf(el, true)`; alça desse lado anda o item junto com
-  `translate`, que vale em tela larga). Nas alças dos **lados** isso vale também no item centralizado, como no Canva: só a
-  borda puxada anda, o conteúdo se ajeita dentro (`k` = 0,5 no palpite do `translate`, `edgeDrift` corrige o resto); só
-  os cantos do item centralizado escalam a partir do centro. **Itens** (`startBoxResize`: texto, botão, card): lados = largura (o texto quebra em
+  `translate`, que vale em tela larga). Nos **lados e nos cantos** isso vale também no item centralizado, como no Canva: só a
+  borda puxada anda, o conteúdo se ajeita dentro (`k` = 0,5 no palpite do `translate`, `edgeDrift` corrige o resto), e
+  no canto a quina oposta fica parada nos dois eixos (`fix`/`fixY`). **Itens** (`startBoxResize`: texto, botão, card): lados = largura (o texto quebra em
   mais linhas e cresce para baixo); em cima/embaixo = `minHeight` (a de cima cresce para cima); **cantos = escala** (`zoom`
   no `elStyles`): o mesmo formato, com letra, espaçamento e ícones juntos, e, como é proporção, vale sobre o tamanho que o
   template usa em cada aparelho (Tamanho → Escala no painel, com voltar a 100%). Exceção: a **caixa com itens dentro**
   (`holdsItems`: sem texto próprio, não é link/botão/mídia, e algum filho o clique pega sozinho — a área com imagem de
   fundo e o título dela) não escala: o canto grava `width` + `minHeight` na proporção (`boxCorner`) e o que está dentro
-  fica do tamanho que tem, como no Canva (itens só crescem juntos agrupados). **Imagens e vídeos** (`startElementResize`):
+  fica do tamanho que tem, como no Canva (itens só crescem juntos agrupados); a caixa pintada que é link com bloco
+  dentro (a caixa azul do Resolvit) conta como caixa, e diminuída abaixo do conteúdo grava `clipHeight`
+  (engole o que passa; só em tela larga, no celular a caixa cabe tudo). Em **qualquer canto** (texto e botão também) e em
+  toda alça de foto, vídeo e caixa, `keepPlace` faz o item mudar sem mexer em nada em volta: tira o `stretch` da linha
+  (`alignSelf: flex-start`, senão a altura era a da linha e o canto só mudava a largura) e devolve a diferença de
+  tamanho na margem (`footprint: "Bpx Rpx Tpx"` — baixo, direita, cima —, `footprintCss`: só em tela larga e fora do
+  `.sb-narrow`, como o `translate`; no aparelho vai para o `byDevice` pelo `splitMove`). Fora de grade e fileira a margem
+  pode colapsar com a de fora (a foto da faixa do Resolvit): ela é corrigida medindo o topo de layout do que vem depois
+  (`nextInFlow`, `offsetTop`). Em mosaico de colunas (`columnsAround`) a conta é conferida pelos outros cartões, porque
+  um centésimo de pixel já troca um cartão de coluna. Os lados do texto e do botão seguem o fluxo. Trechos em linha:
+  `h3 > a`, e o destaque que começa no meio de uma linha e continua na de baixo, escalam o título; célula escala a
+  tabela (`wholeText`); a linha de título com `<br>` dentro vira `block`, não `inline-block`. Enquanto
+  a alça arrasta, `stopTransition` desliga transição, ponteiro na página e o `transform` do hover simulado
+  (`HOVER_CLASS`), que entravam na medida; `outerScale` converte px da tela em px do item dentro de algo escalado ou
+  inclinado; link clicado no canvas não fica com foco (o `:focus` do template). Foto que
+  preenche uma moldura que corta (`clipFrame`): as alças mudam a moldura. `min-height`/`max-height` do template na foto
+  saem quando a alça grava a proporção (o `min-width` também). **Grupo ou vários itens** (`startGroupResize`,
+  `data-kind="group"`): só as quinas; cada item escala em torno da quina parada da moldura (foto e vídeo na largura e
+  proporção, o resto com `zoom`) e grava tudo numa edição só. **Imagens e vídeos** (`startElementResize`):
   cantos = tamanho sem cortar, mantendo a proporção que ela mostra (grava `height: auto`, senão a altura fixa do template —
   o logo do cabeçalho — voltava e achatava); lados, embaixo e em cima = corte (`aspect-ratio` de 0,1 a 10 + `cover`).
   Largura em % de `percentBase` (medida pondo 25% e 75%: a célula da grade, não a grade); quando a caixa em volta

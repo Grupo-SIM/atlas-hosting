@@ -16,6 +16,9 @@ export const BLOCK_STYLE_KEYS = [
   "borderStyle",
   "borderWidth",
   "boxShadow",
+  // Caixa diminuída pela quina abaixo do que tem dentro: altura que corta o resto (`"420px"`), como no Canva. Só em tela
+  // larga (`footprintCss`): no celular o texto ocupa mais altura e a caixa volta a caber tudo.
+  "clipHeight",
   // Máscara (Avançado → Máscara): recorta o item numa forma (`circle(50%)`, `polygon(…)`).
   "clipPath",
   "color",
@@ -25,13 +28,20 @@ export const BLOCK_STYLE_KEYS = [
   "elId",
   // Desfoque do próprio item (`blur(4px)`): texto, imagem, botão, caixa.
   "filter",
+  // "auto" e "0" no item de fileira flex que as alças redimensionaram (a caixa de 50% do zyrion): sem isso o
+  // `flex-basis`/`flex-grow` do template mandava na largura e a alça não mudava nada. Só em tela larga (`footprintCss`).
+  "flexBasis",
   "flexDirection",
+  "flexGrow",
   // "0" no item que as alças deixaram mais largo que o espaço: numa fileira flex ele não é espremido de volta.
   "flexShrink",
   "fontFamily",
   "fontSize",
   "fontStyle",
   "fontWeight",
+  // Lugar do item no layout depois das alças (`"Bpx"`, `"Bpx Rpx"` ou `"Bpx Rpx Tpx"`: margens de baixo, da direita e de cima), para ele crescer ou
+  // encolher sem mexer nos vizinhos, como no Canva. Só em tela larga, como o `translate` (ver `footprintCss`).
+  "footprint",
   "frame",
   "gap",
   "height",
@@ -54,7 +64,10 @@ export const BLOCK_STYLE_KEYS = [
   "lineHeight",
   "margin",
   "maxWidth",
+  "maxHeight",
   "minHeight",
+  // "0" quando a alça diminui um item que tem largura mínima no template.
+  "minWidth",
   "objectFit",
   "opacity",
   "order",
@@ -407,6 +420,12 @@ export function elementStylesCss(
       style.translate,
       inDevice
     );
+    css += footprintCss(
+      `[data-block-id="${id}"]${selector}`,
+      style.footprint,
+      inDevice,
+      style
+    );
     css += wideWidthCss(
       `[data-block-id="${id}"]${selector}`,
       style.width,
@@ -630,7 +649,11 @@ export function inheritedCss(
 
 /** Chaves que não viram declaração CSS direta: cada uma tem a própria regra (`translateCss`, `frameCss`, `iconCss`…). */
 const SPECIAL_KEYS = new Set([
+  "clipHeight",
   "elId",
+  "flexBasis",
+  "flexGrow",
+  "footprint",
   "frame",
   "hideOn",
   "icon",
@@ -709,6 +732,43 @@ export function wideWidthCss(
       (typeof value === "string" && /^\d+(?:\.\d+)?px$/.test(value)));
   if (!((pct && Number(pct[1]) > 100) || px)) return "";
   return `@media (max-width:860px){${selector}{max-width:100%!important}}.sb-narrow ${selector}{max-width:100%!important}`;
+}
+
+const FOOTPRINT_VALUE =
+  /^-?\d{1,5}(\.\d{1,2})?px( -?\d{1,5}(\.\d{1,2})?px){0,2}$/;
+
+/**
+ * Lugar que o item ocupa no layout (`footprint`: `"Bpx"`, `"Bpx Rpx"` ou `"Bpx Rpx Tpx"`): as alças de foto, vídeo e caixa mudam o
+ * tamanho dele e devolvem a diferença na margem de baixo (e na da direita, numa fileira), então a linha da grade, o
+ * vizinho esticado e o que vem embaixo ficam onde estavam — o item cresce por cima, como no Canva. Como o `translate`,
+ * o geral só vale em tela larga (no celular e no tablet o item volta ao fluxo) e fora do preview estreito do editor.
+ */
+export function footprintCss(
+  selector: string,
+  value: string | number | undefined,
+  inDevice = false,
+  /** `flexBasis`/`flexGrow` das alças: soltam a largura do item na fileira flex, também só em tela larga. */
+  flex: { clipHeight?: unknown; flexBasis?: unknown; flexGrow?: unknown } = {}
+): string {
+  const parts: string[] = [];
+  if (typeof value === "string" && FOOTPRINT_VALUE.test(value)) {
+    const [bottom, right, top] = value.split(" ");
+    parts.push(`margin-bottom:${bottom}!important`);
+    if (right) parts.push(`margin-right:${right}!important`);
+    if (top) parts.push(`margin-top:${top}!important`);
+  }
+  if (flex.flexBasis === "auto") parts.push("flex-basis:auto!important");
+  if (flex.flexGrow === "0" || flex.flexGrow === 0)
+    parts.push("flex-grow:0!important");
+  if (
+    typeof flex.clipHeight === "string" &&
+    /^\d{1,5}px$/.test(flex.clipHeight)
+  )
+    parts.push(`height:${flex.clipHeight}!important;overflow:hidden!important`);
+  if (!parts.length) return "";
+  const decls = parts.join(";");
+  if (inDevice) return `${selector},.sb-narrow ${selector}{${decls}}`;
+  return `@media (min-width:861px){.sb:not(.sb-narrow) ${selector}{${decls}}}`;
 }
 
 /**

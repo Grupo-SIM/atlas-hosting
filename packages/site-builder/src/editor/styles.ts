@@ -33,6 +33,7 @@ export const editorCss = `
 .sbe-right[hidden]{display:none}
 .sbe-center{flex:1;min-width:0;background:var(--panel);border:0;border-radius:0;display:flex;flex-direction:column;overflow:hidden;position:relative}
 .sbe-scroll{flex:1;overflow:auto;min-height:0}
+.sbe-frame *{scroll-snap-type:none!important}
 
 .sbl{display:flex;flex-direction:column}
 .sbl-search{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border:1px solid var(--field);border-radius:10px;background:#fff;color:var(--mute)}
@@ -181,6 +182,8 @@ export const editorCss = `
 .sbe-mediabox .n{left:50%;top:-7px;width:clamp(8px,calc(100% - 26px),30px);height:10px;translate:-50% 0;cursor:ns-resize}
 .sbe-mediabox:not([data-kind=box]):not([data-kind=el][data-crop=yes]) .n{display:none}
 .sbe-mediabox[data-kind=box]{border:0}
+.sbe-mediabox[data-kind=group]{border:0}
+.sbe-mediabox[data-kind=group] :is(.n,.s,.e,.w){display:none}
 .sbe-mediabox[data-kind=block][data-align=left] .w,.sbe-mediabox[data-kind=block][data-align=right] .e{display:none}
 .sbe-mediabox[data-crop=no]:not([data-kind=box]) .s{display:none}
 .sbe-mediabox .s{left:50%;bottom:-7px;width:clamp(8px,calc(100% - 26px),30px);height:10px;translate:-50% 0;cursor:ns-resize}

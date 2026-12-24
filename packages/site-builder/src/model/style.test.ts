@@ -307,6 +307,61 @@ describe("texto mais largo que a coluna (alças dos lados)", () => {
       "@media"
     );
   });
+
+  test("foto em px que a alça passou da coluna (maxWidth none) volta a caber no celular", () => {
+    const css = elementStylesCss("b1", {
+      "1": { maxWidth: "none", width: "700px" },
+    });
+    expect(css).toContain(
+      `@media (max-width:860px){${sel}{max-width:100%!important}}`
+    );
+  });
+});
+
+describe("lugar do item depois das alças (footprint)", () => {
+  const sel = '[data-block-id="b1"]>:nth-child(1)';
+
+  test("só em tela larga e fora do preview estreito: margem de baixo e da direita", () => {
+    const css = elementStylesCss("b1", { "1": { footprint: "-40px 12px" } });
+    expect(css).toBe(
+      `@media (min-width:861px){.sb:not(.sb-narrow) ${sel}{margin-bottom:-40px!important;margin-right:12px!important}}`
+    );
+    expect(
+      elementStylesCss("b1", {
+        "1": { alignSelf: "flex-start", footprint: "8px" },
+      })
+    ).toContain("{margin-bottom:8px!important}}");
+  });
+
+  test("item em linha: margem de cima, com casas decimais", () => {
+    expect(
+      elementStylesCss("b1", {
+        "1": { footprint: "-4.29px -50.67px 16.59px" },
+      })
+    ).toBe(
+      `@media (min-width:861px){.sb:not(.sb-narrow) ${sel}{margin-bottom:-4.29px!important;margin-right:-50.67px!important;margin-top:16.59px!important}}`
+    );
+  });
+
+  test("corte da caixa e largura solta na fileira flex só valem em tela larga", () => {
+    expect(
+      elementStylesCss("b1", {
+        "1": { clipHeight: "184px", flexBasis: "auto", flexGrow: "0" },
+      })
+    ).toBe(
+      `@media (min-width:861px){.sb:not(.sb-narrow) ${sel}{flex-basis:auto!important;flex-grow:0!important;height:184px!important;overflow:hidden!important}}`
+    );
+    expect(
+      elementStylesCss("b1", { "1": { clipHeight: "1px;color:red" } })
+    ).toBe("");
+  });
+
+  test("valor fora do formato não vira CSS", () => {
+    expect(
+      elementStylesCss("b1", { "1": { footprint: "10px; color:red" } })
+    ).toBe("");
+    expect(elementStylesCss("b1", { "1": { footprint: "auto" } })).toBe("");
+  });
 });
 
 describe("opacidade e desfoque de qualquer item", () => {

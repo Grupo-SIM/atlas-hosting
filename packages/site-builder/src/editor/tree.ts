@@ -378,6 +378,8 @@ function splitMove(
   if (styleScope || moveDevice === "desktop") return null;
   const keys: string[] = [];
   if ("translate" in patch) keys.push("translate", "display");
+  // O lugar guardado pelas alças (`footprint`) foi medido no layout deste aparelho.
+  if ("footprint" in patch) keys.push("footprint");
   if (
     layer &&
     "width" in patch &&
