@@ -23,6 +23,10 @@ export const editorCss = `
 @media (prefers-reduced-motion:reduce){.sbe-panel-card{transition:none}}
 .sbe-left{flex-direction:row;width:calc(clamp(228px,20vw,288px) + 72px);border-right:1px solid var(--line)}
 .sbe-right{width:clamp(240px,22vw,290px);border-left:1px solid var(--line)}
+.sbe-left.with-rail.collapsed{width:72px!important;opacity:1;border-color:var(--line);pointer-events:auto}
+.sbe-left.with-rail .sbe-leftmain{transition:opacity .2s ease}
+.sbe-left.with-rail.collapsed .sbe-leftmain{opacity:0}
+.sbe-left.with-rail.collapsed .sbe-rail{border-right-color:transparent}
 .sbe-resizer{flex:none;width:9px;margin:0 -4px;position:relative;z-index:12;cursor:col-resize;touch-action:none}
 .sbe-resizer::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:transparent;transition:background-color .15s}
 .sbe-resizer:hover::after,.sbe-resizer:active::after{background:var(--violet)}

@@ -1667,13 +1667,15 @@ export function SiteEditor({
   // A IA edita o site por conta própria: enquanto trabalha, o usuário não edita junto (as edições se perderiam).
   const [aiBusy, setAiBusy] = useState(false);
   const [aiOpened, setAiOpened] = useState(false);
-  const [leftOpen, setLeftOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<EditorLayout>("dock");
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const docked = layout === "dock";
+  /** A coluna de ícones fica à vista com o painel da esquerda recolhido (só no layout com painéis ao lado). */
+  const railShown = docked && !postsOnly;
   /** Fecha as gavetas (tablet/celular) para mostrar o site; no layout com painéis ao lado, não faz nada. */
   const revealCanvas = () => {
     if (layoutRef.current === "dock") return;
@@ -1698,6 +1700,19 @@ export function SiteEditor({
     } catch {
       // Sem armazenamento (aba anônima etc.): só não lembra.
     }
+  };
+  /**
+   * Botão da coluna de ícones (como no Canva): abre o painel na aba; na aba que já está aberta, recolhe. A coluna
+   * fica sempre à vista no layout com painéis ao lado; só o painel da aba recolhe.
+   */
+  const pickLeftTab = (tab: LeftTab) => {
+    if (leftOpen && leftTab === tab) {
+      setLeftOpen(false);
+      return;
+    }
+    setLeftTab(tab);
+    if (!docked) setRightOpen(false);
+    setLeftOpen(true);
   };
   const [newPost, setNewPost] = useState(false);
   const [videos, setVideos] = useState(false);
@@ -2065,12 +2080,12 @@ export function SiteEditor({
         saved === "10" ||
         saved === "11"
       ) {
-        setLeftOpen(saved[0] === "1");
         setRightOpen(saved[1] === "1");
       } else {
-        setLeftOpen(window.innerWidth >= 1200);
         setRightOpen(true);
       }
+      // O painel da esquerda começa recolhido: só a coluna de ícones aparece, e um clique nela abre a aba.
+      setLeftOpen(false);
     };
     apply();
     if (!window.ResizeObserver) return;
@@ -11439,13 +11454,15 @@ export function SiteEditor({
 
       {/* Os painéis ficam montados: recolher e expandir é uma animação da largura (`.collapsed`). */}
       <aside
-        aria-hidden={!leftOpen}
-        className={
-          leftOpen
-            ? "sbe-panel-card sbe-left"
-            : "sbe-panel-card sbe-left collapsed"
-        }
-        inert={!leftOpen}
+        aria-hidden={!(leftOpen || railShown)}
+        className={[
+          "sbe-panel-card sbe-left",
+          leftOpen ? "" : "collapsed",
+          railShown ? "with-rail" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        inert={!(leftOpen || railShown)}
         style={
           panelW.left && docked
             ? ({
@@ -11463,9 +11480,9 @@ export function SiteEditor({
         >
           {universo ? (
             <button
-              aria-pressed={leftTab === "telas"}
-              className={leftTab === "telas" ? "on" : ""}
-              onClick={() => setLeftTab("telas")}
+              aria-pressed={leftOpen && leftTab === "telas"}
+              className={leftOpen && leftTab === "telas" ? "on" : ""}
+              onClick={() => pickLeftTab("telas")}
               type="button"
             >
               <Icon name="layout-template" size={18} />
@@ -11473,48 +11490,48 @@ export function SiteEditor({
             </button>
           ) : null}
           <button
-            aria-pressed={leftTab === "camadas"}
-            className={leftTab === "camadas" ? "on" : ""}
-            onClick={() => setLeftTab("camadas")}
+            aria-pressed={leftOpen && leftTab === "camadas"}
+            className={leftOpen && leftTab === "camadas" ? "on" : ""}
+            onClick={() => pickLeftTab("camadas")}
             type="button"
           >
             <Icon name="layers" size={18} />
             Camadas
           </button>
           <button
-            aria-pressed={leftTab === "elementos"}
-            className={leftTab === "elementos" ? "on" : ""}
+            aria-pressed={leftOpen && leftTab === "elementos"}
+            className={leftOpen && leftTab === "elementos" ? "on" : ""}
             hidden={!can("layout")}
-            onClick={() => setLeftTab("elementos")}
+            onClick={() => pickLeftTab("elementos")}
             type="button"
           >
             <Icon name="layout-template" size={18} />
             Elementos
           </button>
           <button
-            aria-pressed={leftTab === "midia"}
-            className={leftTab === "midia" ? "on" : ""}
-            onClick={() => setLeftTab("midia")}
+            aria-pressed={leftOpen && leftTab === "midia"}
+            className={leftOpen && leftTab === "midia" ? "on" : ""}
+            onClick={() => pickLeftTab("midia")}
             type="button"
           >
             <Icon name="image" size={18} />
             Mídia
           </button>
           <button
-            aria-pressed={leftTab === "paginas"}
-            className={leftTab === "paginas" ? "on" : ""}
-            onClick={() => setLeftTab("paginas")}
+            aria-pressed={leftOpen && leftTab === "paginas"}
+            className={leftOpen && leftTab === "paginas" ? "on" : ""}
+            onClick={() => pickLeftTab("paginas")}
             type="button"
           >
             <Icon name="file-text" size={18} />
             Páginas
           </button>
           <button
-            aria-pressed={leftTab === "chat"}
-            className={leftTab === "chat" ? "on" : ""}
+            aria-pressed={leftOpen && leftTab === "chat"}
+            className={leftOpen && leftTab === "chat" ? "on" : ""}
             hidden={!can("ai")}
             onClick={() => {
-              setLeftTab("chat");
+              pickLeftTab("chat");
               setAiOpened(true);
             }}
             type="button"
@@ -11533,7 +11550,7 @@ export function SiteEditor({
             Vídeos
           </button>
         </nav>
-        <div className="sbe-leftmain">
+        <div aria-hidden={!leftOpen} className="sbe-leftmain" inert={!leftOpen}>
           {postsOnly ? (
             <p className="sbe-postsonly-head">
               <Icon name="file-text" size={16} />

@@ -580,8 +580,10 @@ setas e o Ctrl+C do canvas. Número ou medida na aba Estilo usa `PropField` (`ed
 campo, régua embaixo, × para voltar ao automático), em grade `.sbe-props`. "Alinhar" usa os `ALIGNS` da `QuickBar`
 (`onAlign`, espaço do item).
 
-O painel esquerdo é a coluna de ícones (`.sbe-rail`, `RAIL_W` = 72 px, some no celular) + `.sbe-leftmain`; a largura guardada
-em `sbe:panels` é só a do `.sbe-leftmain`. No `ElementsPanel`, as abas são Prontos e Meus elementos (a lixeira do master fica
+O painel esquerdo é a coluna de ícones (`.sbe-rail`, `RAIL_W` = 72 px, some no celular) + `.sbe-leftmain`. No layout com
+painéis ao lado (`railShown`) só o `.sbe-leftmain` recolhe (`.sbe-left.with-rail.collapsed` = 72 px, com animação da
+largura); ele começa recolhido em toda abertura e `pickLeftTab` abre a aba ou, na aba já aberta, recolhe (como no Canva).
+A largura guardada em `sbe:panels` é só a do `.sbe-leftmain`. No `ElementsPanel`, as abas são Prontos e Meus elementos (a lixeira do master fica
 no fim desta) e cada categoria é um `Category` que abre e fecha (`OPEN_AT_FIRST` nos prontos; buscando, todas abertas).
 
 Seção **Cores** para qualquer bloco/item selecionado: mostra de cara o fundo e a cor do texto
