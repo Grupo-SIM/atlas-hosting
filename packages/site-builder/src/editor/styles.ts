@@ -124,7 +124,7 @@ export const editorCss = `
    dos templates deixava uma fresta de 16px por onde a página aparecia ao rolar (no site publicado ele cola no topo). */
 .sbe-canvas::before{content:"";display:block;height:16px}
 /* Zoom com pinça em andamento: as barras flutuantes (posicionadas pelo zoom antigo) somem até terminar. */
-.sbe-zooming .sbq-bar,.sbe-zooming .sbe-carnav,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
+.sbe-zooming .sbq-bar,.sbe-zooming .sbe-carnav,.sbe-zooming .sbe-areabox,.sbe-zooming .sbe-areatag,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
 .sbe-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;border-radius:10px;overflow:clip;box-shadow:0 0 0 1px var(--field),0 10px 30px rgba(30,28,24,.08)}
 /* Janela das cores do outro modo de cor (ColorModeEditor): prévia própria, fora do canvas do editor. */
 .sbe-cmode{width:min(1440px,96vw)!important;height:min(920px,92vh);max-height:92vh!important}
@@ -625,6 +625,10 @@ export const editorCss = `
 
 .sbe-selbox{display:none;position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border:2px solid var(--violet)}
 .sbe-selbox.multi{border-style:dashed}
+.sbe-areabox{display:none;position:fixed;z-index:4;pointer-events:none;box-sizing:border-box;border:2px dashed #8b7ff0;border-radius:4px}
+.sbe .sbe-areatag{display:none;position:fixed;z-index:6;align-items:center;gap:5px;height:24px;padding:0 9px;border:0;border-radius:6px;background:#8b7ff0;color:#fff;font-size:11.5px;font-weight:600;line-height:24px;cursor:pointer;box-shadow:0 2px 8px rgba(30,28,24,.22)}
+.sbe .sbe-areatag:hover{background:var(--violet)}
+.sbe-areatag svg{width:13px;height:13px}
 .sbe-selgap{display:none;position:fixed;z-index:51;pointer-events:none;width:0;border-left:1px dashed var(--violet)}
 .sbe-selgap span{position:absolute;top:50%;left:6px;translate:0 -50%;background:var(--violet);color:#fff;font-size:10px;font-weight:600;line-height:16px;padding:0 6px;border-radius:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .sbe-selsize{display:none;position:fixed;z-index:6;pointer-events:none;background:var(--violet);color:#fff;font-size:11px;font-weight:600;line-height:18px;padding:0 7px;border-radius:5px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 1px 3px rgba(0,0,0,.18)}
@@ -797,7 +801,7 @@ export const editorCss = `
 .sbe-fake-input span{width:28px;height:28px;border-radius:50%;background:#dcd9d1;color:#fff;display:flex;align-items:center;justify-content:center}
 
 /* Gaveta aberta: as barras flutuantes do canvas (fixas na tela) não ficam por cima dela. */
-.sbe-drawer-open .sbq-bar,.sbe-drawer-open .sbe-carnav,.sbe-drawer-open .sbe-movebar,.sbe-drawer-open .sbe-mediabox,.sbe-drawer-open .sbe-framebar{visibility:hidden!important}
+.sbe-drawer-open .sbq-bar,.sbe-drawer-open .sbe-carnav,.sbe-drawer-open .sbe-areabox,.sbe-drawer-open .sbe-areatag,.sbe-drawer-open .sbe-movebar,.sbe-drawer-open .sbe-mediabox,.sbe-drawer-open .sbe-framebar{visibility:hidden!important}
 .sbe-overlay .sbe .sbe-edge,.sbe.sbe-overlay .sbe-edge{width:24px;height:72px;margin-top:-36px;opacity:1}
 .sbe-scrim{position:absolute;inset:0;background:rgba(29,28,26,.28);display:flex;align-items:flex-start;justify-content:flex-end;padding:52px 12px 12px;z-index:50}
 .sbe-banner{flex-shrink:0;padding:8px 14px;background:#fdf1e0;border-bottom:1px solid #f1d3a6;color:#92550c;font-size:12px;line-height:1.45}

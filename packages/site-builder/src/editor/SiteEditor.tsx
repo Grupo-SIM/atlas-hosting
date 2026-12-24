@@ -1299,6 +1299,69 @@ function clearGroup(el: HTMLElement, block: HTMLElement): boolean {
   return !showsOwnBox(getComputedStyle(el));
 }
 
+/** Ocupa o bloco inteiro (o destaque de tela cheia que é um carrossel). */
+const fillsBlock = (el: HTMLElement, block: HTMLElement): boolean => {
+  const a = el.getBoundingClientRect();
+  const b = block.getBoundingClientRect();
+  return a.width > b.width - 8 && a.height > b.height - 8;
+};
+
+/** Corta o que passa dos lados (a fileira que rola, o carrossel). */
+const clipsSides = (el: HTMLElement): boolean =>
+  getComputedStyle(el).overflowX !== "visible";
+
+/**
+ * Carrossel em volta de `from` (sem sair do bloco): fileira que rola para o lado, ou janela com os cartões passando da
+ * borda, ou o que o script do site liga (`data-sb-nav`). Os cartões cobrem ele inteiro, então no canvas só se pegava um
+ * cartão de cada vez, e a área dele aparecia só nas Camadas. As setas que flutuam por cima entram junto: vale a caixa
+ * que embrulha a fileira e elas.
+ */
+function carouselOf(from: HTMLElement, block: HTMLElement): HTMLElement | null {
+  const isCarousel = (x: HTMLElement): boolean => {
+    const w = x.getBoundingClientRect();
+    if (w.width < 160 || w.height < 40) return false;
+    if (x.hasAttribute("data-sb-nav")) return true;
+    if (!clipsSides(x)) return false;
+    // Janela com a trilha dentro (e, no letreiro, o grupo dentro da trilha): os cartões estão mais abaixo.
+    let kids = visualKids(x);
+    for (let depth = 0; kids.length === 1 && depth < 3; depth++)
+      kids = visualKids(kids[0]);
+    const cards = kids
+      .filter(k => getComputedStyle(k).position !== "absolute")
+      .map(k => k.getBoundingClientRect())
+      .filter(k => k.width >= 40 && k.height >= 40);
+    if (cards.length < 2) return false;
+    const sameRow = cards.every(
+      k => k.top < cards[0].bottom && k.bottom > cards[0].top
+    );
+    return (
+      sameRow && cards.some(k => k.right > w.right + 8 || k.left < w.left - 8)
+    );
+  };
+  for (
+    let x: HTMLElement | null = from;
+    x && x !== block && block.contains(x);
+    x = x.parentElement
+  ) {
+    if (!isCarousel(x)) continue;
+    // A janela dos cartões, sem as setas e as bolinhas: vale o carrossel que o script liga, com elas.
+    const nav = x.closest<HTMLElement>("[data-sb-nav]");
+    if (nav && nav !== x && nav !== block && block.contains(nav)) x = nav;
+    const p = x.parentElement;
+    if (!p || p === block || p.hasAttribute("data-block-id")) return x;
+    const others = visualKids(p).filter(k => k !== x);
+    const a = x.getBoundingClientRect();
+    const b = p.getBoundingClientRect();
+    return others.length > 0 &&
+      others.every(k => getComputedStyle(k).position === "absolute") &&
+      Math.abs(a.width - b.width) < 8 &&
+      Math.abs(a.height - b.height) < 8
+      ? p
+      : x;
+  }
+  return null;
+}
+
 /**
  * Caixa invisível (`clearGroup`, a "área" que junta título, texto e botão) na tela: ela e tudo o que carrega, como um
  * grupo no Canva. Mover só o botão para fora dela deixava a moldura da área parada no lugar antigo, longe do que ela
@@ -1306,7 +1369,9 @@ function clearGroup(el: HTMLElement, block: HTMLElement): boolean {
  */
 function groupRect(el: HTMLElement): DOMRect | null {
   const block = el.closest<HTMLElement>("[data-block-id]");
-  if (!(block && clearGroup(el, block))) return null;
+  // A fileira do carrossel corta os cartões que passam dela: a moldura é a parte que se vê, não a fila inteira (que
+  // passava da página e invadia o painel).
+  if (!(block && clearGroup(el, block)) || clipsSides(el)) return null;
   const own = el.getBoundingClientRect();
   let left = own.left;
   let top = own.top;
@@ -1317,7 +1382,7 @@ function groupRect(el: HTMLElement): DOMRect | null {
       const cs = getComputedStyle(k);
       if (cs.display === "none" || cs.visibility === "hidden") continue;
       // Caixa invisível dentro de outra: vale o que ela carrega.
-      if (depth < 4 && clearGroup(k, block)) {
+      if (depth < 4 && clearGroup(k, block) && !clipsSides(k)) {
         add(k, depth + 1);
         continue;
       }
@@ -1390,6 +1455,9 @@ function pastClearGroupAt(
 ): HTMLElement {
   const el = pastClearGroup(picked, start, block);
   if (el === picked) return el;
+  // O espaço entre os cartões do carrossel é o carrossel, não a seção.
+  const carousel = carouselOf(start, block);
+  if (carousel && el !== carousel && el.contains(carousel)) return carousel;
   let top = picked;
   while (
     top.parentElement &&
@@ -9672,12 +9740,17 @@ export function SiteEditor({
     const el = last.el;
     // O que vem depois no fluxo (o vizinho dele ou de uma caixa em volta); sem nada, a base do bloco.
     let below: Element | null = null;
+    const base = last.r.top + last.r.height / 2;
     for (let a: Element | null = el; a && a !== node && !below; ) {
       let n = a.nextElementSibling;
       while (
         n &&
         (["LINK", "SCRIPT", "STYLE"].includes(n.tagName) ||
-          n.classList.contains("sb-free"))
+          n.classList.contains("sb-free") ||
+          // Seta do carrossel, selo: flutua por cima e não desce com a margem (a cópia caía em cima do original).
+          ["absolute", "fixed"].includes(getComputedStyle(n).position) ||
+          // Coluna ao lado: não vem depois, e não desce com a margem.
+          n.getBoundingClientRect().top < base)
       )
         n = n.nextElementSibling;
       below = n;
@@ -10084,11 +10157,89 @@ export function SiteEditor({
     return r.endsWith("%") ? r : `${(Number.parseFloat(r) || 0) * zoom}px`;
   };
 
+  /**
+   * Área do carrossel sob o mouse: contorno tracejado em volta dele e o botão que seleciona ele inteiro (os cartões
+   * cobrem tudo, então não sobrava onde clicar).
+   */
+  const areaRef = useRef<HTMLElement | null>(null);
+  const areaBoxRef = useRef<HTMLDivElement | null>(null);
+  const areaTagRef = useRef<HTMLButtonElement | null>(null);
+  const areaHide = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const paintArea = () => {
+    const box = areaBoxRef.current;
+    const tag = areaTagRef.current;
+    const view = canvasRef.current?.getBoundingClientRect();
+    if (!(box && tag)) return;
+    const el = areaRef.current;
+    const r = el?.isConnected ? el.getBoundingClientRect() : null;
+    const block = el?.closest<HTMLElement>("[data-block-id]");
+    if (
+      !(r && view) ||
+      el === selectedItemEl() ||
+      (el &&
+        block &&
+        block.dataset.blockId === selectedId &&
+        !elPath &&
+        fillsBlock(el, block)) ||
+      r.bottom < view.top + 24 ||
+      r.top > view.bottom - 24
+    ) {
+      box.style.display = "none";
+      tag.style.display = "none";
+      return;
+    }
+    const left = Math.max(r.left, view.left);
+    const right = Math.min(r.right, view.right);
+    const top = Math.max(r.top, view.top);
+    const bottom = Math.min(r.bottom, view.bottom);
+    box.style.display = "block";
+    box.style.left = `${left}px`;
+    box.style.top = `${top}px`;
+    box.style.width = `${right - left}px`;
+    box.style.height = `${bottom - top}px`;
+    // Em cima da borda de baixo: não cobre o nome do cartão (em cima) nem as setas (no meio).
+    tag.style.display = "flex";
+    tag.style.left = `${left + 8}px`;
+    tag.style.top = `${bottom - tag.offsetHeight / 2 - (r.bottom > view.bottom ? tag.offsetHeight / 2 + 4 : 0)}px`;
+  };
+  const showArea = (el: HTMLElement | null) => {
+    clearTimeout(areaHide.current);
+    if (el === areaRef.current) return;
+    if (!el) {
+      // Some um instante depois: dá tempo de chegar ao botão, que fica na borda.
+      areaHide.current = setTimeout(() => {
+        areaRef.current = null;
+        paintArea();
+      }, 350);
+      return;
+    }
+    areaRef.current = el;
+    paintArea();
+  };
+  const selectArea = () => {
+    const el = areaRef.current;
+    const block = el?.closest<HTMLElement>("[data-block-id]");
+    const id = block?.dataset.blockId;
+    if (!(el && block && id)) return;
+    areaRef.current = null;
+    hoverRef.current = null;
+    if (fillsBlock(el, block)) {
+      // Destaque de tela cheia: o carrossel é o bloco (duplicar é duplicar o bloco).
+      select(id);
+    } else {
+      const at = pathWithin(el, block);
+      selectElement(id, at, elementLabel(el, at));
+    }
+    paintHover();
+  };
+
   const paintHover = () => {
     const box = hoverBoxRef.current;
     const el = hoverRef.current;
+    paintArea();
     if (!box) return;
-    if (!el) {
+    if (!el?.isConnected) {
+      hoverRef.current = null;
       box.style.display = "none";
       return;
     }
@@ -10117,7 +10268,15 @@ export function SiteEditor({
   };
   const onCanvasOver = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement;
+    // Botão apertado: é um arrasto, o contorno do que passa por baixo só atrapalha.
+    if (e.buttons & 1) return;
     showCarNav(handActive ? null : t.closest<CarBox>("[data-sb-nav]"));
+    const inBlock = t.closest<HTMLElement>("[data-block-id]");
+    showArea(
+      handActive || inlineEdit.current || postsOnly || !inBlock
+        ? null
+        : carouselOf(t, inBlock)
+    );
     const el =
       handActive ||
       inlineEdit.current ||
@@ -10136,6 +10295,11 @@ export function SiteEditor({
     hoverRef.current = null;
     paintHover();
   };
+  // O site mudou (arrastou, desfez, duplicou): o contorno do mouse vai para onde o item está agora, em vez de ficar
+  // no lugar antigo.
+  useLayoutEffect(() => {
+    paintHover();
+  }, [canvasSite, path, device, frameKey]);
 
   // Carrosséis, galerias e abas do site funcionam no canvas (setas, bolinhas, miniaturas), parados: o script do site
   // roda no modo do editor e é religado a cada mudança no site — cada carrossel volta ao slide em que estava.
@@ -10199,6 +10363,15 @@ export function SiteEditor({
     paintSelection();
     paintCarNav();
   };
+  const paintFollow = useRef(() => {});
+  paintFollow.current = () => {
+    paintHover();
+    if (shapeDrag.current) return;
+    paintSelectionBox();
+    paintMedia();
+  };
+  const selectedRef = useRef(selectedItemEl);
+  selectedRef.current = selectedItemEl;
   useEffect(() => {
     const root = canvasRef.current;
     if (!root) return;
@@ -10210,9 +10383,30 @@ export function SiteEditor({
           paintMoving.current();
         });
     };
+    // O cartão que cresce com o mouse em cima (e volta): o contorno acompanha quadro a quadro. Antes ele só acertava
+    // no fim da transição, e ficavam dois contornos desencontrados.
+    let until = 0;
+    let follow = 0;
+    const step = () => {
+      follow = 0;
+      paintFollow.current();
+      if (performance.now() < until) follow = requestAnimationFrame(step);
+    };
+    const onRun = (e: TransitionEvent) => {
+      const hover = hoverRef.current;
+      const t = e.target as HTMLElement;
+      const sel = selectedRef.current();
+      if (!(hover && t.contains?.(hover)) && !(sel && t.contains?.(sel)))
+        return;
+      until = performance.now() + 700;
+      if (!follow) follow = requestAnimationFrame(step);
+    };
+    root.addEventListener("transitionrun", onRun, true);
     root.addEventListener("transitionend", later, true);
     root.addEventListener("scroll", later, { capture: true, passive: true });
     return () => {
+      root.removeEventListener("transitionrun", onRun, true);
+      if (follow) cancelAnimationFrame(follow);
       root.removeEventListener("transitionend", later, true);
       root.removeEventListener("scroll", later, true);
       if (raf) cancelAnimationFrame(raf);
@@ -13449,8 +13643,19 @@ export function SiteEditor({
           }}
           onPointerLeave={e => {
             clearHover();
+            if (!areaTagRef.current?.contains(e.relatedTarget as Node))
+              showArea(null);
             if (!carNavRef.current?.contains(e.relatedTarget as Node))
               showCarNav(null);
+          }}
+          // Começou a arrastar: some o contorno do que estava sob o mouse (ele ficava parado no lugar antigo).
+          onPointerMove={e => {
+            if (!(e.buttons & 1) || (!hoverRef.current && !areaRef.current))
+              return;
+            if (Math.abs(e.movementX) + Math.abs(e.movementY) < 1) return;
+            clearTimeout(areaHide.current);
+            areaRef.current = null;
+            clearHover();
           }}
           onPointerOver={onCanvasOver}
           onScroll={() => {
@@ -13557,6 +13762,19 @@ export function SiteEditor({
             />
           </div>
         </div>
+        <div className="sbe-areabox" ref={areaBoxRef} />
+        <button
+          className="sbe-areatag"
+          onClick={selectArea}
+          onPointerEnter={() => clearTimeout(areaHide.current)}
+          onPointerLeave={() => showArea(null)}
+          ref={areaTagRef}
+          title="Selecionar o carrossel inteiro"
+          type="button"
+        >
+          <Icon name="group" />
+          Carrossel
+        </button>
         <div
           className="sbe-carnav"
           onPointerEnter={() => clearTimeout(carNavHide.current)}

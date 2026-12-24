@@ -1354,6 +1354,14 @@ Chrome headless em 390/820/1280/1440 px.
   voltando a ~100% a largura e esse `none` saem); no celular e no tablet estreito o item volta a caber na tela
   (`wideWidthCss`: `max-width:100%` até 860 px e no `.sb-narrow`). Em item pequeno as alças
   dos lados encolhem e as quinas ficam por cima.
+- Área do carrossel no canvas (`carouselOf` no `SiteEditor`): os cartões cobrem a fileira inteira, então ela só dava para
+  pegar pelas Camadas. Com o mouse em cima, `.sbe-areabox` (tracejado) e o botão `.sbe-areatag` ("Carrossel") a mostram e
+  selecionam; clicar no espaço entre os cartões também (`pastClearGroupAt`). Vale para `data-sb-nav` e para a caixa que
+  corta os lados com dois cartões ou mais na mesma linha passando da borda; é sempre o carrossel com as setas e as
+  bolinhas (o `data-sb-nav`, ou a caixa que embrulha a fileira e as setas). O que ocupa o bloco inteiro (`fillsBlock`, o
+  destaque de tela cheia) seleciona o bloco. A moldura de caixa que corta é a parte visível (`groupRect`). `openRoomBelow` pula irmãos
+  `absolute`/`fixed` e a coluna ao lado: não descem com a margem, e a cópia caía em cima do original. O contorno do mouse acompanha transições quadro a
+  quadro (`transitionrun` + `paintFollow`), some ao arrastar e é repintado a cada mudança do site.
 - Mover livre (`editor/free-move.ts`): no canvas, segurar e arrastar qualquer item muda `translate: Xpx Ypx` no estilo do bloco (`style`) ou do elemento (`elStyles`), sem mexer no fluxo. Encaixa nas bordas/centros vizinhos (guias rosa; Alt desliga), Shift trava o eixo, setas empurram 1 px (Shift 10 px); o painel "Posição" tem X/Y e "Voltar ao lugar original". Só vale em tela larga (`translateCss`: `@media (min-width:861px)`; `.sb-narrow` zera). Texto em linha ganha `display:inline-block` junto, senão o `translate` não vale. Desktop apenas: o arrasto fica desligado no preview de tablet/celular.
 - Coluna lateral do `newsFeed` (portal, anúncios ligados): desenha até `SIDE_FIT_MAX` (12) laterais
   (`sideAdKeys`: `side`, `side2`, `side3`, depois espaços `side4`…) dentro de `.sb-news-sideads`, que ocupa só a altura que
