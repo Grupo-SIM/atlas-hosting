@@ -8,6 +8,7 @@ import {
   Server,
   Shield,
   ShoppingCart,
+  Sparkles,
   Ticket,
   UserPlus,
   Users,
@@ -31,13 +32,23 @@ export interface NavigationItem {
   adminModeSwitch?: "enter" | "exit";
   /** Prefixo que mantém o item ativo em rotas internas (ex.: o editor), além do `href`. */
   match?: string;
-  /** Prefixo dentro do `match` que pertence a outro item da sidebar (não marca este como ativo). */
-  matchExcept?: string;
+  /** Prefixos dentro do `match` que pertencem a outros itens da sidebar (não marcam este como ativo). */
+  matchExcept?: readonly string[];
+  /** Item só existe para o admin master: a tela que o usuário comum abre em "Criador de Sites". */
+  aiBuilderPreviewOnly?: boolean;
   /** Item só existe para quem gerencia usuários do Criador de Sites (a conta principal ou quem ela liberou). */
   subaccountsOnly?: boolean;
   /** Área do painel do cliente que libera o item para contas com acesso de equipe (sem área, todo mundo vê). */
   area?: string;
+  /** O clique pergunta antes qual criador abrir (IA ou nativo); o `href` só vale para abrir em outra aba. */
+  asksBuilder?: boolean;
 }
+
+/** Conversa da Atlas IA (estilo Lovable): para onde "Criador de Sites" leva quem não é o admin master. */
+export const AI_BUILDER_HREF = "/criador-de-sites/novo/ia";
+
+/** Criador nativo: a lista de sites (sem nenhum site, ela leva à galeria de templates). */
+export const NATIVE_BUILDER_HREF = "/criador-de-sites";
 
 /** Sidebar padrão — o que todo cliente vê. */
 export const clientNavigation: NavigationItem[] = [
@@ -77,11 +88,18 @@ export const clientNavigation: NavigationItem[] = [
   },
   {
     builderOnly: true,
-    href: "/criador-de-sites",
+    href: NATIVE_BUILDER_HREF,
     icon: LayoutTemplate,
     match: "/criador-de-sites",
-    matchExcept: "/criador-de-sites/subcontas",
+    matchExcept: ["/criador-de-sites/subcontas", AI_BUILDER_HREF],
     name: "Criador de Sites",
+  },
+  {
+    aiBuilderPreviewOnly: true,
+    href: AI_BUILDER_HREF,
+    icon: Sparkles,
+    match: AI_BUILDER_HREF,
+    name: "Criador com IA",
   },
   {
     href: "/criador-de-sites/subcontas",
@@ -118,12 +136,18 @@ export const clientNavigation: NavigationItem[] = [
 ];
 
 export function getClientNavigation({
+  aiBuilderHome = false,
+  aiBuilderPreview = false,
   canAccessSiteBuilder,
   clientAreas = null,
   emailPro = false,
   isAdmin,
   manageSubaccounts = false,
 }: {
+  /** "Criador de Sites" abre a conversa da Atlas IA em vez da lista de sites (todos menos o admin master). */
+  aiBuilderHome?: boolean;
+  /** Admin master: mostra "Criador com IA", a tela que o usuário comum abre em "Criador de Sites". */
+  aiBuilderPreview?: boolean;
   canAccessSiteBuilder: boolean;
   /** E-mail profissional configurado (`PURELYMAIL_API_TOKEN` e `PURELYMAIL_PROFIT_FEE`). */
   emailPro?: boolean;
@@ -133,15 +157,26 @@ export function getClientNavigation({
   /** Conta principal do Criador de Sites (não é subconta): mostra "Usuários e acessos". */
   manageSubaccounts?: boolean;
 }): NavigationItem[] {
-  return clientNavigation.filter(item => {
-    if (item.adminOnly) return isAdmin;
-    if (item.subaccountsOnly) return manageSubaccounts;
-    if (item.builderOnly) return canAccessSiteBuilder || isAdmin;
-    if (item.emailProOnly && !emailPro) return false;
-    if (item.area && clientAreas && !clientAreas.includes(item.area))
-      return false;
-    return !isAdmin || item.showForAdmin;
-  });
+  return clientNavigation
+    .filter(item => {
+      if (item.aiBuilderPreviewOnly) return aiBuilderPreview;
+      if (item.adminOnly) return isAdmin;
+      if (item.subaccountsOnly) return manageSubaccounts;
+      if (item.builderOnly) return canAccessSiteBuilder || isAdmin;
+      if (item.emailProOnly && !emailPro) return false;
+      if (item.area && clientAreas && !clientAreas.includes(item.area))
+        return false;
+      return !isAdmin || item.showForAdmin;
+    })
+    .map(item =>
+      item.builderOnly && (aiBuilderHome || aiBuilderPreview)
+        ? {
+            ...item,
+            asksBuilder: true,
+            href: aiBuilderHome ? AI_BUILDER_HREF : item.href,
+          }
+        : item
+    );
 }
 
 /** Porta de entrada do modo admin — substitui os antigos itens soltos de admin. */

@@ -1,5 +1,5 @@
-import { Roboto } from "next/font/google";
-import { Suspense, type ReactNode } from "react";
+import { Geist, Roboto } from "next/font/google";
+import { type ReactNode, Suspense } from "react";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 import type { Metadata } from "next";
@@ -14,6 +14,14 @@ const roboto = Roboto({
   subsets: ["latin"],
   variable: "--font-roboto",
   weight: ["100", "300", "400", "500", "700", "900"],
+});
+
+/** Só o Criador com IA usa (`globals.css`), então não é pré-carregada nas outras telas. */
+const geist = Geist({
+  display: "swap",
+  preload: false,
+  subsets: ["latin"],
+  variable: "--font-geist",
 });
 
 export const metadata: Metadata = {
@@ -36,7 +44,7 @@ export default async function RootLayout({
   return (
     <html lang="pt-BR" suppressHydrationWarning={true}>
       <body
-        className={`${roboto.className} ${roboto.variable} antialiased`}
+        className={`${roboto.className} ${roboto.variable} ${geist.variable} antialiased`}
         suppressHydrationWarning={true}
       >
         <ThemeProvider

@@ -5,6 +5,7 @@ import Skeleton from "react-loading-skeleton";
 import { DomainResult } from "@/components/domains/DomainResult";
 import { DomainSuggestions } from "@/components/domains/DomainSuggestions";
 import { PaginatedTldTable } from "@/components/domains/PaginatedTldTable";
+import { AtlasLoader } from "@/components/ui/atlas-loader";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -158,11 +159,12 @@ export default async function DomainsPage({
               <TabsContent value="results">
                 <Suspense
                   fallback={
-                    <Skeleton
-                      containerClassName="space-y-3"
-                      count={3}
-                      height={30}
-                    />
+                    <div className="flex justify-center py-10">
+                      <AtlasLoader
+                        className="w-20"
+                        label="Carregando os resultados"
+                      />
+                    </div>
                   }
                 >
                   <DomainResult searchParams={resolvedSearchParams} />
@@ -171,11 +173,12 @@ export default async function DomainsPage({
               <TabsContent value="suggestions">
                 <Suspense
                   fallback={
-                    <Skeleton
-                      containerClassName="space-y-4"
-                      count={5}
-                      height={50}
-                    />
+                    <div className="flex justify-center py-10">
+                      <AtlasLoader
+                        className="w-20"
+                        label="Carregando as sugestões"
+                      />
+                    </div>
                   }
                 >
                   {!!resolvedSearchParams.error && (

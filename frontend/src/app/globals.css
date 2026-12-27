@@ -77,6 +77,206 @@
   }
 }
 
+/* Criador com IA (`[data-ai-chat]` na tela do chat): paleta neutra (branco/cinza no claro, preto no escuro) que segue
+   o toggle de tema. Fica fora de @layer para vencer `:root`/`.dark`; no `html` para valer também nos menus em portal.
+   A sidebar e o topo (`data-app-chrome`) perdem fundo e bordas e se misturam com a tela, que ganha um brilho suave. */
+html:has([data-ai-chat]) {
+  --background: 250, 250, 250;
+  --foreground: 0 0% 9%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 9%;
+  --primary: 0 0% 9%;
+  --primary-foreground: 0 0% 98%;
+  --secondary: 0 0% 95%;
+  --secondary-foreground: 0 0% 9%;
+  --muted: 0 0% 95%;
+  --muted-foreground: 0 0% 42%;
+  --accent: 0 0% 93%;
+  --accent-foreground: 0 0% 9%;
+  --border: 0 0% 89%;
+  --input: 0 0% 89%;
+  --ring: 0 0% 60%;
+  /* Azul da marca: ação principal e o que a IA está fazendo. `-ink` é o texto sobre ele; `-mark`, ícone sobre o fundo. */
+  --ai-accent: #00a3ff;
+  --ai-accent-ink: #04121c;
+  --ai-accent-mark: #0077bd;
+  /* Força do brilho de fundo: no claro, o da lateral viraria uma mancha cinza. */
+  --ai-glow: 0.05;
+  --ai-modal: hsl(var(--card));
+  --ai-glow-side: 0;
+}
+
+html:has([data-ai-chat]) body {
+  font-family: var(--font-geist), var(--font-roboto), sans-serif;
+}
+
+html.dark:has([data-ai-chat]) {
+  --background: 5, 6, 7;
+  --foreground: 0 0% 95%;
+  --card: 210 9% 8%;
+  --card-foreground: 0 0% 95%;
+  --popover: 210 9% 9%;
+  --popover-foreground: 0 0% 95%;
+  --primary: 0 0% 95%;
+  --primary-foreground: 210 9% 4%;
+  --secondary: 210 6% 14%;
+  --secondary-foreground: 0 0% 95%;
+  --muted: 210 6% 12%;
+  --muted-foreground: 220 5% 66%;
+  --accent: 210 6% 15%;
+  --accent-foreground: 0 0% 95%;
+  --border: 210 5% 17%;
+  --input: 210 5% 17%;
+  --ring: 0 0% 40%;
+  --ai-accent-mark: #00a3ff;
+  --ai-glow: 0.13;
+  --ai-modal: rgb(var(--background));
+  --ai-glow-side: 0.08;
+}
+
+html:has([data-ai-chat]) [data-app-shell] {
+  background-image:
+    radial-gradient(
+      38% 46% at 100% 0%,
+      hsl(var(--foreground) / var(--ai-glow)),
+      transparent 72%
+    ),
+    radial-gradient(
+      24% 22% at 0% 20%,
+      hsl(var(--foreground) / var(--ai-glow-side)),
+      transparent 72%
+    );
+}
+
+html:has([data-ai-chat]) [data-app-chrome],
+html:has([data-ai-chat]) [data-app-main] {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+/* No celular, o balão de suporte ficaria em cima do botão de enviar da conversa. */
+@media (max-width: 1023px) {
+  html:has([data-ai-chat]) #n8n-chat-bubble {
+    display: none;
+  }
+}
+
+/* Menus e listas de opções no Criador com IA: cantos e respiro do chat, inclusive nos que abrem em portal. */
+html:has([data-ai-chat]) :is([role="menu"], [role="listbox"]) {
+  border-color: hsl(var(--border));
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.28);
+}
+
+html:has([data-ai-chat]) [role="menu"] {
+  padding: 5px;
+}
+
+html:has([data-ai-chat])
+  :is([role="menu"], [role="listbox"])
+  :is([role="menuitem"], [role="option"]) {
+  min-height: 36px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+html:has([data-ai-chat]) [role="menu"] [role="menuitem"] {
+  gap: 9px;
+  padding-inline: 10px;
+}
+
+html:has([data-ai-chat]) [role="menu"] [role="menuitem"] > svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+}
+
+/* Modais desta tela: o fundo da conversa (preto no escuro) com o mesmo brilho no canto. Os do editor (publicar) também
+   trocam as cores `--sbx-*` pelas do chat. O menu do celular (sheet) fica de fora. */
+html:has([data-ai-chat]) [data-slot="dialog-content"] {
+  --sbx-bg: var(--ai-modal);
+  --sbx-card: hsl(var(--foreground) / 0.03);
+  --sbx-fill: hsl(var(--muted));
+  --sbx-fill-d: hsl(var(--muted));
+  --sbx-ink: hsl(var(--foreground));
+  --sbx-mute: hsl(var(--muted-foreground));
+  --sbx-faint: hsl(var(--muted-foreground));
+  --sbx-line: hsl(var(--border));
+  --sbx-line-soft: hsl(var(--border));
+  --sbx-line-y: hsl(var(--ring));
+  --sbx-cta: var(--ai-accent);
+  --sbx-cta-ink: var(--ai-accent-ink);
+  --sbx-btn-radius: 10px;
+  background-color: var(--ai-modal);
+  background-image: radial-gradient(
+    75% 85% at 100% 0%,
+    hsl(var(--foreground) / var(--ai-glow)),
+    transparent 72%
+  );
+  border-radius: 16px;
+}
+
+html:has([data-ai-chat]) [data-slot="dialog-content"] .text-destructive {
+  color: var(--sbx-err-fg);
+}
+
+/* O foco automático ao abrir desenhava uma moldura no X; pelo teclado ela continua. */
+html:has([data-ai-chat])
+  [data-slot="dialog-content"]
+  > button:focus:not(:focus-visible) {
+  box-shadow: none;
+}
+
+html:has([data-ai-chat]) :is([data-app-shell], [role="dialog"]) * {
+  scrollbar-color: hsl(var(--foreground) / 0.2) transparent;
+  scrollbar-width: thin;
+}
+
+html:has([data-ai-chat]) [data-app-sidebar] {
+  border-color: hsl(var(--border));
+}
+
+html:has([data-ai-chat]) [data-app-chrome] nav {
+  box-shadow: none;
+}
+
+/* Loading do Atlas (`components/ui/atlas-loader.tsx`): só aparece se demorar, e a linha desenha e apaga a logo. */
+.atlas-loader {
+  animation: atlas-loader-in 0.2s 0.15s both;
+}
+
+.atlas-line {
+  animation: atlas-line 3.2s cubic-bezier(0.45, 0.05, 0.35, 1) 0.15s infinite
+    backwards;
+}
+
+@keyframes atlas-loader-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes atlas-line {
+  0% {
+    stroke-dashoffset: 1000;
+  }
+  46%,
+  62% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -1000;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-line {
+    animation: none;
+  }
+}
+
 /* A troca de tema é animada por clip-path no ::view-transition-new(root);
    o crossfade padrão atrapalharia o efeito de círculo. */
 ::view-transition-old(root),
@@ -413,6 +613,10 @@
     --sbx-err-fg2: #a3292f;
     --sbx-on-ink: #ffffff;
     --sbx-on-ink-soft: rgba(255, 255, 255, 0.7);
+    /* Botão principal dos modais de publicação; o Criador com IA troca pelo azul da marca. */
+    --sbx-cta: #d6f34a;
+    --sbx-cta-ink: #1d1c1a;
+    --sbx-btn-radius: 9999px;
   }
 
   .dark {

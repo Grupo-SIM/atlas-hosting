@@ -1,4 +1,5 @@
-import { LayoutTemplate, Loader2 } from "lucide-react";
+import { LayoutTemplate } from "lucide-react";
+import { AtlasLoader } from "@/components/ui/atlas-loader";
 import { Frame } from "../components/Frame";
 
 /**
@@ -16,14 +17,8 @@ export default function Loading() {
       ]}
       icon={<LayoutTemplate className="size-[15px]" />}
     >
-      <div
-        aria-busy="true"
-        aria-live="polite"
-        className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-16 text-[color:var(--sbx-mute)] text-sm"
-        role="status"
-      >
-        <Loader2 className="size-6 animate-spin" />
-        Carregando o site…
+      <div className="flex flex-1 items-center justify-center px-5 py-16">
+        <AtlasLoader label="Carregando o site" />
       </div>
     </Frame>
   );

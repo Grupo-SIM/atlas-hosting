@@ -35,7 +35,6 @@ function writeStack(stack: string[]) {
  */
 export function PageBackButton() {
   const pathname = usePathname();
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const query = searchParams.toString();
@@ -56,7 +55,8 @@ export function PageBackButton() {
     writeStack(stack);
   }, [fullPath, pathname]);
 
-  // O Criador de Sites tem navegação própria (migalhas e X) e ocupa a área inteira.
+  // O Criador de Sites tem navegação própria (migalhas e X) e ocupa a área inteira; as telas dele que têm o
+  // botão o mostram dentro da moldura (`back` do Frame).
   if (
     !pathname ||
     pathname === HOME ||
@@ -64,26 +64,43 @@ export function PageBackButton() {
   )
     return null;
 
+  return (
+    <div className="px-4 pt-4 md:px-6 md:pt-6">
+      <BackButton />
+    </div>
+  );
+}
+
+/** Para onde "Voltar" leva quando a página foi aberta direto, sem histórico. */
+function fallbackFor(pathname: string) {
+  if (pathname.startsWith("/admin")) return "/admin";
+  if (pathname.startsWith("/criador-de-sites/exclusividades"))
+    return "/criador-de-sites";
+  return HOME;
+}
+
+/** O botão em si; o histórico que ele usa é gravado pelo `PageBackButton` do layout. */
+export function BackButton() {
+  const pathname = usePathname();
+  const router = useRouter();
+
   const handleBack = () => {
     const stack = readStack();
     if (stack.at(-1)?.split("?")[0] === pathname) stack.pop();
-    const target =
-      stack.at(-1) ?? (pathname.startsWith("/admin") ? "/admin" : HOME);
+    const target = stack.at(-1) ?? fallbackFor(pathname);
     writeStack(stack);
     router.push(target === pathname ? HOME : target);
   };
 
   return (
-    <div className="px-4 pt-4 md:px-6 md:pt-6">
-      <Button
-        className="h-9 w-9 rounded-md border-border bg-muted/50 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
-        onClick={handleBack}
-        size="icon"
-        title="Voltar"
-        variant="outline"
-      >
-        <ArrowLeft className="h-4 w-4" />
-      </Button>
-    </div>
+    <Button
+      className="h-9 w-9 rounded-md border-border bg-muted/50 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
+      onClick={handleBack}
+      size="icon"
+      title="Voltar"
+      variant="outline"
+    >
+      <ArrowLeft className="h-4 w-4" />
+    </Button>
   );
 }

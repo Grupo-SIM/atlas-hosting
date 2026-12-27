@@ -10,6 +10,45 @@ describe("getClientNavigation", () => {
     ).toBe(true);
   });
 
+  test("Criador de Sites abre a conversa da Atlas IA quando aiBuilderHome (todos menos o master)", () => {
+    const builder = (aiBuilderHome: boolean) =>
+      getClientNavigation({
+        aiBuilderHome,
+        canAccessSiteBuilder: true,
+        isAdmin: false,
+      }).find(item => item.name === "Criador de Sites");
+    expect(builder(true)?.href).toBe("/criador-de-sites/novo/ia");
+    // continua marcado como ativo em qualquer tela do criador
+    expect(builder(true)?.match).toBe("/criador-de-sites");
+    expect(builder(false)?.href).toBe("/criador-de-sites");
+  });
+
+  test("Criador de Sites pergunta IA ou nativo a quem usa os dois; a subconta entra direto", () => {
+    const asks = (options: {
+      aiBuilderHome?: boolean;
+      aiBuilderPreview?: boolean;
+    }) =>
+      getClientNavigation({
+        ...options,
+        canAccessSiteBuilder: true,
+        isAdmin: false,
+      }).find(item => item.name === "Criador de Sites")?.asksBuilder;
+    expect(asks({ aiBuilderHome: true })).toBe(true);
+    expect(asks({ aiBuilderPreview: true })).toBe(true);
+    expect(asks({})).toBeUndefined();
+  });
+
+  test("Criador com IA (tela do usuário comum) só aparece com aiBuilderPreview (admin master)", () => {
+    const preview = (aiBuilderPreview: boolean) =>
+      getClientNavigation({
+        aiBuilderPreview,
+        canAccessSiteBuilder: true,
+        isAdmin: true,
+      }).find(item => item.name === "Criador com IA");
+    expect(preview(true)?.href).toBe("/criador-de-sites/novo/ia");
+    expect(preview(false)).toBeUndefined();
+  });
+
   test("oculta o Criador de Sites ao usuário não autorizado", () => {
     expect(
       getClientNavigation({ canAccessSiteBuilder: false, isAdmin: false }).some(

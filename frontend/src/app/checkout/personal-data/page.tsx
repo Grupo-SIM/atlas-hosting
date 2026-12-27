@@ -5,8 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { createVpsInvoice } from "@/app/actions";
-
 import { Footer } from "@/app/landing/components/Footer";
+import { AtlasLoader } from "@/components/ui/atlas-loader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -116,11 +116,15 @@ function PersonalDataForm() {
   if (isAuthed === null || isAuthed === true) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#000B12] font-sans">
-        <div className="flex animate-pulse flex-col items-center gap-6">
-          <div className="h-16 w-16 animate-spin rounded-full border-4 border-sky-500/20 border-t-sky-500 shadow-[0_0_15px_rgba(14,165,233,0.3)]" />
-          <p className="font-black text-slate-400 text-sm uppercase tracking-widest">
-            {isAuthed ? "Confirmando pedido..." : "Carregando checkout..."}
-          </p>
+        <div className="flex flex-col items-center gap-6">
+          <AtlasLoader
+            label={isAuthed ? "Confirmando pedido" : "Carregando checkout"}
+          />
+          {isAuthed && (
+            <p className="font-black text-slate-400 text-sm uppercase tracking-widest">
+              Confirmando pedido...
+            </p>
+          )}
         </div>
       </div>
     );
@@ -249,12 +253,7 @@ export default function PersonalDataPage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-[#000B12] font-sans">
-          <div className="flex animate-pulse flex-col items-center gap-6">
-            <div className="h-16 w-16 animate-spin rounded-full border-4 border-sky-500/20 border-t-sky-500 shadow-[0_0_15px_rgba(14,165,233,0.3)]" />
-            <p className="font-black text-slate-400 text-sm uppercase tracking-widest">
-              Carregando checkout...
-            </p>
-          </div>
+          <AtlasLoader label="Carregando checkout" />
         </div>
       }
     >

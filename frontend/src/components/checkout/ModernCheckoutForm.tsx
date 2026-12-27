@@ -49,6 +49,7 @@ import {
   syncCheckoutBoletoPayment,
   syncCheckoutPixPayment,
 } from "@/app/actions";
+import { AtlasLoader } from "@/components/ui/atlas-loader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -1200,14 +1201,8 @@ const ModernCheckoutForm = forwardRef<
     // Render simplified version for existing users with domId
     if (isLoadingBilling || isLoadingCards) {
       return (
-        <div
-          aria-busy="true"
-          aria-label="Carregando dados de cobrança e cartões"
-          className="space-y-4"
-          role="status"
-        >
-          <Skeleton className="h-52 w-full rounded-3xl" />
-          <Skeleton className="h-72 w-full rounded-3xl" />
+        <div className="flex justify-center py-24">
+          <AtlasLoader label="Carregando dados de cobrança e cartões" />
         </div>
       );
     }

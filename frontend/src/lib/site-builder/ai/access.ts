@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { isLockTimeout, limitTransaction } from "@/lib/db/limits";
 import { pgAiBuilderSubscription, pgInvoice } from "@/lib/db/schema";
 import { atlasCreditsConfig } from "./config";
 import {
@@ -50,22 +51,35 @@ export async function activeAiSubscription(userId: string) {
     // Cada dia de uso recebe ATLAS_CREDITS_FREE_DAILY, até ATLAS_CREDITS_FREE_MONTHLY_MAX no mês.
     const freeDays = Math.floor(config.freeMonthlyMax / config.freeDaily);
     const freeUnits = Math.round(config.freeDaily * CREDIT_SCALE);
-    await db.transaction(async tx => {
-      await tx.execute(
-        sql`select id from users where id = ${userId} for update`
+    const reference = `free:${userId}:${day}`;
+    const granted = async (source: Pick<typeof db, "execute">) => {
+      const result = await source.execute(
+        sql`select count(*)::int as count, coalesce(bool_or(source_reference = ${reference}), false) as today from ai_builder_credit_lots where user_id = ${userId} and source_reference like ${`free:${userId}:${day.slice(0, 7)}%`}`
       );
-      const result = await tx.execute(
-        sql`select count(*)::int as count from ai_builder_credit_lots where user_id = ${userId} and source_reference like ${`free:${userId}:${day.slice(0, 7)}%`}`
-      );
-      if (Number(result.rows[0]?.count ?? 0) < freeDays) {
-        // Inserção idempotente por dia; saldo gratuito expira à meia-noite local.
-        const end = new Date(`${day}T00:00:00-03:00`);
-        end.setUTCDate(end.getUTCDate() + 1);
-        await tx.execute(
-          sql`insert into ai_builder_credit_lots (credit_type, expires_at, granted_units, remaining_units, source_reference, user_id) values ('monthly', ${end}, ${freeUnits}, ${freeUnits}, ${`free:${userId}:${day}`}, ${userId}) on conflict (source_reference) do nothing`
-        );
+      const row = result.rows[0];
+      return row?.today === true || Number(row?.count ?? 0) >= freeDays;
+    };
+    // Trava o usuário só quando há crédito a lançar (uma vez por dia), e não a cada página aberta.
+    if (!(await granted(db)))
+      try {
+        await db.transaction(async tx => {
+          await limitTransaction(tx, 5);
+          await tx.execute(
+            sql`select id from users where id = ${userId} for update`
+          );
+          if (await granted(tx)) return;
+          // Inserção idempotente por dia; saldo gratuito expira à meia-noite local.
+          const end = new Date(`${day}T00:00:00-03:00`);
+          end.setUTCDate(end.getUTCDate() + 1);
+          await tx.execute(
+            sql`insert into ai_builder_credit_lots (credit_type, expires_at, granted_units, remaining_units, source_reference, user_id) values ('monthly', ${end}, ${freeUnits}, ${freeUnits}, ${reference}, ${userId}) on conflict (source_reference) do nothing`
+          );
+        });
+      } catch (error) {
+        // Outro pedido está com a trava (em geral, lançando estes mesmos créditos): a próxima página tenta de novo.
+        if (!isLockTimeout(error)) throw error;
+        console.warn("[AI] créditos do dia: usuário travado, tenta depois.");
       }
-    });
   }
   if (subscription.plan !== "free") {
     const invoice = await db.query.pgInvoice.findFirst({

@@ -8,14 +8,11 @@ import Sidebar from "@/components/layouts/components/Sidebar";
 import Topbar from "@/components/layouts/components/Topbar";
 import { getUser } from "@/lib/auth";
 import { isEmailProEnabled } from "@/lib/email-pro/service";
-import { hasAnyAdminArea, hasAreaAccess } from "@/lib/permissions/access";
+import { hasAnyAdminArea } from "@/lib/permissions/access";
 import { clientAreasFor } from "@/lib/permissions/client";
-import { isTemplateMaster } from "@/lib/permissions/master";
-import {
-  canAccessSiteBuilder,
-  getBuilderUser,
-} from "@/lib/site-builder/access";
-import { teamContexts } from "@/lib/site-builder/members";
+import { isMasterAdmin } from "@/lib/permissions/master";
+import { getBuilderUser, mayUseBuilder } from "@/lib/site-builder/access";
+import { isSubaccount, teamContexts } from "@/lib/site-builder/members";
 import { RenewalPendingBanner } from "./components";
 
 export const metadata: Metadata = {
@@ -35,12 +32,7 @@ export default async function AuthLayout({
   if (!user) redirect("/login");
   // Usuário de equipe com alguma área de administração (admin completo já tem o botão por `isAdmin`).
   const hasAdminAreas = !user.isAdmin && (await hasAnyAdminArea(user));
-  // Quem o master liberou para editar templates também vê o Criador de Sites no menu.
-  const showBuilder =
-    canAccessSiteBuilder(user) ||
-    isTemplateMaster(user) ||
-    (await hasAreaAccess(user, "admin_templates", "view")) ||
-    (await hasAreaAccess(user, "client_site_builder", "view"));
+  const showBuilder = await mayUseBuilder(user);
   // Conta com acesso de equipe só vê as áreas do painel do cliente que foram liberadas (`null` = vê tudo).
   const areas = await clientAreasFor(user);
   const clientAreas = areas ? [...areas] : null;
@@ -51,9 +43,20 @@ export default async function AuthLayout({
   const manageSubaccounts = Boolean(
     builderUser && (await teamContexts(builderUser)).length > 0
   );
+  // "Criador de Sites" abre a conversa da Atlas IA para todos, menos o admin master (que fica na lista de sites) e a
+  // subconta "só posts" (que só escreve nos sites que a conta principal liberou).
+  const aiBuilderHome =
+    Boolean(builderUser) &&
+    !isMasterAdmin(user) &&
+    !(builderUser && (await isSubaccount(builderUser.id)));
+  // O master fica na lista de sites, então ganha um item próprio para abrir a tela que o usuário comum vê.
+  const aiBuilderPreview = Boolean(builderUser) && isMasterAdmin(user);
 
   return (
-    <div className="flex max-h-screen min-h-screen overflow-hidden bg-background">
+    <div
+      className="flex max-h-screen min-h-screen overflow-hidden bg-background"
+      data-app-shell
+    >
       {/* Aplica a paleta de admin antes da primeira pintura — sem piscar tema claro. */}
       <script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: script inline anti-flash de tema
@@ -63,6 +66,8 @@ export default async function AuthLayout({
       />
       <AdminThemeSync />
       <Sidebar
+        aiBuilderHome={aiBuilderHome}
+        aiBuilderPreview={aiBuilderPreview}
         canAccessSiteBuilder={showBuilder}
         clientAreas={clientAreas}
         emailPro={emailPro}
@@ -73,6 +78,8 @@ export default async function AuthLayout({
       <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
         <ImpersonationBanner />
         <Topbar
+          aiBuilderHome={aiBuilderHome}
+          aiBuilderPreview={aiBuilderPreview}
           canAccessSiteBuilder={showBuilder}
           clientAreas={clientAreas}
           emailPro={emailPro}
@@ -81,12 +88,11 @@ export default async function AuthLayout({
           manageSubaccounts={manageSubaccounts}
         />
 
-        <main className="flex-1 overflow-y-auto border-border bg-background md:border-l">
-          <Suspense
-            fallback={
-              <div className="h-24 animate-pulse border border-border bg-muted" />
-            }
-          >
+        <main
+          className="flex-1 overflow-y-auto border-border bg-background md:border-l"
+          data-app-main
+        >
+          <Suspense fallback={null}>
             <RenewalPendingBanner />
           </Suspense>
           <Suspense fallback={null}>

@@ -89,6 +89,23 @@ export function parseMarginInput(raw: unknown): number | null {
 export const priceWithMargin = (cost: number, marginPercent: number) =>
   cost * (1 + marginPercent / 100);
 
+/**
+ * Preço que um produto terá ao trocar a margem em vigor (`current`) por `next`. Parte do preço cobrado hoje, como a
+ * cobrança de VPS faz (preço do catálogo × fator); sem preço hoje, parte do custo. A taxa fixa não leva margem.
+ */
+export function repriceWithMargin(
+  row: { atlasBrl: number | null; costBrl: number; fixedBrl: number },
+  current: number | null,
+  next: number
+): number {
+  if (row.atlasBrl === null || current === null)
+    return priceWithMargin(row.costBrl, next) + row.fixedBrl;
+  return (
+    ((row.atlasBrl - row.fixedBrl) * (1 + next / 100)) / (1 + current / 100) +
+    row.fixedBrl
+  );
+}
+
 /** Margem efetiva (%) de um preço sobre o custo; `null` sem custo. */
 export const effectiveMargin = (cost: number, price: number) =>
   cost > 0 ? (price / cost - 1) * 100 : null;

@@ -14,7 +14,7 @@ import { db } from "@/lib/db";
 import { pgInvoice, pgUser } from "@/lib/db/schema";
 import { BillingFilters } from "./_/filters";
 import InvoiceCard, { type InvoiceCustomer } from "./_/invoice";
-import { BillingListSkeleton } from "./loading";
+import { BillingListLoading } from "./loading";
 
 interface InvoiceUser {
   name: string | null;
@@ -257,7 +257,7 @@ export default async function BillingPage({
         />
 
         <Suspense
-          fallback={<BillingListSkeleton />}
+          fallback={<BillingListLoading />}
           key={`${statusFilter}-${typeFilter}-${dateFilter}-${fromFilter}-${toFilter}-${currentPage}`}
         >
           {paginatedInvoices.length === 0 ? (

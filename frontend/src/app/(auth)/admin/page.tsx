@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AdminQuickActions } from "@/components/dashboard/AdminQuickActions";
 import { getRealUser, getUser } from "@/lib/auth";
-import { hasAnyAdminArea, viewableAdminAreas } from "@/lib/permissions/access";
+import {
+  hasAnyAdminArea,
+  levelFor,
+  viewableAdminAreas,
+} from "@/lib/permissions/access";
 import { isMasterAdmin } from "@/lib/permissions/master";
 
 export const metadata: Metadata = { title: "Administração — Atlas Hosting" };
@@ -32,6 +36,7 @@ export default async function AdminDashboardPage() {
 
       <AdminQuickActions
         allowed={allowed}
+        clientSites={await levelFor(user, "admin_templates")}
         master={isMasterAdmin(await getRealUser())}
       />
     </div>

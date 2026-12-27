@@ -370,7 +370,7 @@ guarda outra para a tela estreita; escolher uma cor (`updateBlockStyle`) tira es
 depois do bloco selecionado; sem seleção, o `clickTarget` (gravado no `pointerdown` do canvas); senão, o fim da página.
 Arrastar do painel (`ELEMENT_DRAG_TYPE`; o elemento vai por `onDrag`, porque o `dataTransfer` só se lê no `drop`) usa
 `insertTargetAt(x, y, "drop")` e mostra `.sbe-dropline`. A regra do ponto é pura, em `editor/insert-point.ts`
-(`pointTarget`); a cópia entra com `insertBlockCopyAt` (`tree.ts`).
+(`pointTarget`; ao soltar na divisa com o cabeçalho ou o rodapé, `keepOnPage` mantém o elemento na página); a cópia entra com `insertBlockCopyAt` (`tree.ts`).
 
 **Categorias de Meus elementos**: cada elemento salvo leva `category` no JSON do armazenamento
 (`site-builder/elements/<conta>/…`, rota `api/site-builder/elements`; sem tabela): o id de uma categoria pronta do painel
@@ -842,7 +842,7 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    **Cursores ao vivo** (como no Figma; sites e templates): quem edita o mesmo site ou template ao mesmo tempo vê o cursor dos
    outros, com cor sorteada (sem repetir na sala) e nome — admins do Atlas (`isAdmin`, o mesmo nível do master) aparecem como
    **"Anônimo"**; clientes e equipe, com o nome. Dois cursores a menos de 26 px fazem uma palma 👏 (de novo só depois de se
-   afastarem). **Só o admin master liga**: botão **Cursores ao vivo** em "Meus sites" (`LiveCursorsModal`,
+   afastarem). **Só o admin master liga**: card **Cursores ao vivo** em Administração (`/admin`, `LiveCursorsModal`,
    `live-cursors-actions.ts`, checagem `isMasterAdmin(getRealUser())`) com Desligado / Todos / Só alguns (busca de pessoas; no
    "Só alguns" o master participa sempre). A configuração fica na tabela `builder_live_cursors` (uma linha, `id = 'global'`;
    migration `0023_builder_live_cursors.sql`); sem a tabela ou com erro, fica desligado. Transporte: `GET
@@ -916,7 +916,7 @@ Telas em `frontend/src/app/(auth)/criador-de-sites/`:
    Começam iguais ao original (a miniatura reaproveita a dele) e passam a ter vida própria: o modo Dev grava em `builder_template_overrides`
    com o id `wp-…`, sem mexer no original. Nenhuma tabela nova.
 
-   **Sites de clientes (admins do master):** quem tem a permissão `admin_templates` vê, em "Meus sites", o botão **Sites de clientes**
+   **Sites de clientes (admins do master):** quem tem a permissão `admin_templates` vê, em Administração (`/admin`), o card **Sites de clientes**
    (`ClientSitesModal`): pesquisa qualquer cliente por nome ou e-mail e lista os sites dele — **No ar**, **Em edição** (no ar, mas
    editado depois da última publicação), **Não publicado** e **Falhou ao publicar** (`client-actions.ts`, `clientSiteStatus`). Nível
    *visualizar* só lista; nível *editar* também abre o site (`Abrir`) e age **como o dono, menos excluir**: `resolveSiteActor`

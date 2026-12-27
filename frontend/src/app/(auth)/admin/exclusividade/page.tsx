@@ -17,10 +17,7 @@ import { isMasterAdmin } from "@/lib/permissions/master";
 import { templateThumb } from "@/lib/site-builder/template-thumbs";
 import { getPremiumTemplateIds } from "@/lib/template-exclusivity/categories";
 import { formatBrl } from "@/lib/template-exclusivity/rules";
-import {
-  getStoredResaleConfig,
-  isAnyMinPriceEnabled,
-} from "@/lib/template-exclusivity/status";
+import { getStoredResaleConfig } from "@/lib/template-exclusivity/status";
 import {
   type AdminOwnerStatus,
   type AdminTemplateRow,
@@ -204,7 +201,6 @@ export default async function AdminExclusivityPage() {
       </div>
 
       <ResaleSettingsForm
-        anyMinPrice={isAnyMinPriceEnabled()}
         feePercent={resale.feePercent}
         minPriceBrl={resale.minPriceBrl}
       />

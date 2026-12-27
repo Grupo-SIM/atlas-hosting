@@ -2,12 +2,16 @@ import {
   Crown,
   Globe,
   History,
+  LayoutTemplate,
   Server,
   Sparkles,
   Ticket,
   Users,
   Wallet,
 } from "lucide-react";
+import ClientSitesModal from "@/app/(auth)/criador-de-sites/components/ClientSitesModal";
+import LiveCursorsModal from "@/app/(auth)/criador-de-sites/components/LiveCursorsModal";
+import type { Level } from "@/lib/permissions/catalog";
 import { MotionDiv } from "./MotionDiv";
 import {
   containerVariants,
@@ -21,11 +25,14 @@ import {
  */
 export function AdminQuickActions({
   allowed = "all",
+  clientSites = "none",
   master = false,
 }: {
   /** Áreas que aparecem como card; "all" = todas (admin completo). */
   allowed?: "all" | string[];
-  /** Admin master: vê também os créditos da Atlas IA. */
+  /** Nível em `admin_templates`: "view" lista os sites dos clientes, "edit" também abre. */
+  clientSites?: Level;
+  /** Admin master: vê também os créditos da Atlas IA e os cursores ao vivo. */
   master?: boolean;
 }) {
   const show = (area: string) => allowed === "all" || allowed.includes(area);
@@ -111,7 +118,7 @@ export function AdminQuickActions({
                 Icon={Crown}
                 pattern="waves"
                 subtitle="Templates com exclusividade, preços e revendas"
-                title="Exclusividade de templates"
+                title="Categorias de templates"
               />
             )}
 
@@ -183,6 +190,25 @@ export function AdminQuickActions({
                 title="Créditos da Atlas IA"
               />
             )}
+          </div>
+        </MotionDiv>
+      )}
+
+      {(master || clientSites !== "none") && (
+        <MotionDiv variants={itemVariants}>
+          <div className="mb-6 flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-stone-500 to-zinc-700 shadow-lg">
+              <LayoutTemplate className="h-4 w-4 text-white" />
+            </div>
+            <h2 className="bg-gradient-to-r from-foreground to-muted-foreground bg-clip-text font-bold text-2xl text-transparent">
+              Criador de Sites
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {clientSites !== "none" && (
+              <ClientSitesModal canEdit={clientSites === "edit"} />
+            )}
+            {master && <LiveCursorsModal />}
           </div>
         </MotionDiv>
       )}

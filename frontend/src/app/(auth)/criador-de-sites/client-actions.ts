@@ -23,8 +23,6 @@ import {
 } from "@/lib/site-builder/delegation";
 import { templateName } from "@/lib/template-exclusivity/names";
 
-export type { ClientSiteStatus };
-
 export interface ClientRow {
   email: string;
   id: string;

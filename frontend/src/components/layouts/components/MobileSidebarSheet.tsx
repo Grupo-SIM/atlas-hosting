@@ -14,8 +14,11 @@ import {
   getClientNavigation,
   type NavigationItem,
 } from "../navigation";
+import { BuilderChoiceDialog } from "./BuilderChoiceDialog";
 
 export function MobileSidebarSheet({
+  aiBuilderHome = false,
+  aiBuilderPreview = false,
   canAccessSiteBuilder = false,
   clientAreas = null,
   emailPro = false,
@@ -23,6 +26,10 @@ export function MobileSidebarSheet({
   isAdmin,
   manageSubaccounts = false,
 }: {
+  /** "Criador de Sites" abre a conversa da Atlas IA (todos menos o admin master). */
+  aiBuilderHome?: boolean;
+  /** Admin master: mostra "Criador com IA" (a tela do usuário comum). */
+  aiBuilderPreview?: boolean;
   canAccessSiteBuilder?: boolean;
   /** Áreas do painel do cliente liberadas; `null` = sem restrição. */
   clientAreas?: string[] | null;
@@ -35,12 +42,15 @@ export function MobileSidebarSheet({
   manageSubaccounts?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [choosingBuilder, setChoosingBuilder] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
   const inAdminMode = isAdminPath(pathname);
 
   const filteredNavigation: NavigationItem[] = [
     ...getClientNavigation({
+      aiBuilderHome,
+      aiBuilderPreview,
       canAccessSiteBuilder,
       clientAreas,
       emailPro,
@@ -91,6 +101,11 @@ export function MobileSidebarSheet({
                 onClick={e => {
                   if (item.disabled) return;
                   setOpen(false);
+                  if (item.asksBuilder) {
+                    e.preventDefault();
+                    setChoosingBuilder(true);
+                    return;
+                  }
                   const goesToAdmin = item.adminModeSwitch === "enter";
                   if (goesToAdmin === inAdminMode) return;
                   e.preventDefault();
@@ -117,6 +132,10 @@ export function MobileSidebarSheet({
           </nav>
         </SheetContent>
       </Sheet>
+      <BuilderChoiceDialog
+        onOpenChange={setChoosingBuilder}
+        open={choosingBuilder}
+      />
     </>
   );
 }

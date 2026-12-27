@@ -7,7 +7,7 @@ export const FORBIDDEN_MESSAGE =
 
 const SITE_BUILDER_ALLOWED_EMAIL = "brenohslima@gmail.com";
 
-import { hasAreaAccess } from "@/lib/permissions/access";
+import { hasAreaAccess, loadTeamAccess } from "@/lib/permissions/access";
 import { isMasterAdmin, isTemplateMaster } from "@/lib/permissions/master";
 
 export { isMasterAdmin };
@@ -30,11 +30,15 @@ export function hasComplimentaryAtlasHosting(): boolean {
   return process.env.SITE_BUILDER_HOSTING_FREE?.trim().toLowerCase() === "true";
 }
 
-/** Esta conta usa o Criador de Sites: autorizada pela lista, ou por permissão (templates, ou a área "Criador de Sites"). */
-async function mayUseBuilder(user: User): Promise<boolean> {
+/**
+ * Esta conta usa o Criador de Sites: todo cliente comum usa (a home leva ao Criador com IA); conta com acesso de equipe
+ * só com permissão (templates, ou a área "Criador de Sites").
+ */
+export async function mayUseBuilder(user: User): Promise<boolean> {
   if (canAccessSiteBuilder(user)) return true;
   // Admins master dos templates (lista em `TEMPLATE_MASTER_EMAILS`) entram para usar o modo Dev.
   if (isTemplateMaster(user)) return true;
+  if (!(await loadTeamAccess(user.id))) return true;
   // Quem o admin master liberou para editar templates entra no Criador de Sites (galeria e editor do template), e
   // quem recebeu a área "Criador de Sites" usa o Criador com a própria conta.
   if (await hasAreaAccess(user, "admin_templates", "view")) return true;
@@ -57,7 +61,7 @@ export async function pickBuilderUser(
 
 /**
  * Este é o único ponto que decide o acesso ao Criador de Sites.
- * Para abrir o recurso a todos, troque a regra aqui e o `builderOnly` em `navigation.ts`.
+ * A regra está em `mayUseBuilder`, que o layout do painel também usa para mostrar o item no menu.
  * Dentro da conta de um cliente (impersonação), vale a conta do cliente, não a do admin.
  */
 export async function getBuilderUser(): Promise<User | null> {

@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { limitTransaction } from "@/lib/db/limits";
 import { pgAiBuilderCreditLedger, pgAiBuilderCreditLot } from "@/lib/db/schema";
 import { atlasCreditsConfig } from "./config";
 import { billableInputTokens } from "./pricing";
@@ -133,6 +134,7 @@ export async function consumeCredits(input: {
 }) {
   const wanted = units(input.credits);
   return db.transaction(async tx => {
+    await limitTransaction(tx);
     const lots = await tx
       .select()
       .from(pgAiBuilderCreditLot)

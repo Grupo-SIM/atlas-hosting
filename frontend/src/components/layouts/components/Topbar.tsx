@@ -23,6 +23,8 @@ import { NotificationBell } from "./NotificationBell";
 import { ThemeToggleSlot } from "./ThemeToggleSlot";
 
 export default async function Topbar({
+  aiBuilderHome,
+  aiBuilderPreview,
   children,
   canAccessSiteBuilder,
   className,
@@ -34,6 +36,10 @@ export default async function Topbar({
   ...props
 }: PropsWithChildren<
   HTMLAttributes<HTMLHeadElement> & {
+    /** "Criador de Sites" abre a conversa da Atlas IA (todos menos o admin master). */
+    aiBuilderHome?: boolean;
+    /** Admin master: mostra "Criador com IA" (a tela do usuário comum). */
+    aiBuilderPreview?: boolean;
     canAccessSiteBuilder?: boolean;
     /** Áreas do painel do cliente liberadas; `null`/ausente = sem restrição. */
     clientAreas?: string[] | null;
@@ -52,9 +58,12 @@ export default async function Topbar({
         "sticky top-0 z-40 flex min-h-16 items-center justify-between border-border border-b bg-card px-4 md:px-6",
         className
       )}
+      data-app-chrome
       {...props}
     >
       <MobileSidebarSheet
+        aiBuilderHome={aiBuilderHome}
+        aiBuilderPreview={aiBuilderPreview}
         canAccessSiteBuilder={canAccessSiteBuilder}
         clientAreas={clientAreas}
         emailPro={emailPro}

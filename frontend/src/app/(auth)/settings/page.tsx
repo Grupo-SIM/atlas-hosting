@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { AtlasLoader } from "@/components/ui/atlas-loader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -81,10 +81,8 @@ export default async function SettingsPage({
           <TabsContent value="payment">
             <Suspense
               fallback={
-                <div className="space-y-4">
-                  <Skeleton className="h-12 w-72" />
-                  <Skeleton className="h-96 w-full" />
-                  <Skeleton className="h-40 w-full" />
+                <div className="flex justify-center py-24">
+                  <AtlasLoader label="Carregando os pagamentos" />
                 </div>
               }
             >

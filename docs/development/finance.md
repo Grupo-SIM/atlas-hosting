@@ -2,8 +2,12 @@
 
 Tela **Administração → Financeiro** (`/admin/financeiro`, área `admin_finance`, sensível): lista os fornecedores
 (Contabo, Namecheap, Purelymail), compara o **custo** de cada produto com o **preço do Atlas** e define a **margem (%
-sobre o custo)** por fornecedor e/ou categoria: preço = custo × (1 + margem/100). A coluna "Com a margem digitada" é só
-uma prévia; salvar muda a cobrança real.
+sobre o custo)** por fornecedor e/ou categoria: preço = custo × (1 + margem/100).
+
+A tela abre com uma linha por categoria (margem em vigor e faixa de lucro). Abrir a linha mostra o campo da margem e os
+produtos; digitar outra margem troca preço e lucro da lista por uma prévia (`repriceWithMargin`, com o preço de hoje
+embaixo), e só salvar muda a cobrança real. A margem do fornecedor (`*`) fica no botão "Margem geral", que só aparece em
+fornecedor com mais de uma categoria.
 
 ## Peças
 

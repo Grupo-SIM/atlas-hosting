@@ -4,7 +4,7 @@ import type { Globe, GlobeView, Region } from "./globe";
  * O roteiro do globo pela página (um `requestAnimationFrame` só): onde ele fica, para onde gira, o giro com a mão no
  * hero e o ponto que se solta e pousa no ponto do ".com" da busca de domínio.
  *
- * O globo segue "âncoras" no HTML (`[data-ga="hero"]`, `[data-ga="perf"]`): divs invisíveis com o lugar e o tamanho
+ * O globo segue "âncoras" no HTML (`[data-ga="hero"]`, `ia` e `perf`): divs invisíveis com o lugar e o tamanho
  * dele em cada seção. No computador ele viaja de uma à outra (sobe mais devagar que a página e gira até as Américas);
  * no celular cada seção tem o seu, preso à âncora, para nunca passar por cima do texto.
  */
@@ -51,6 +51,7 @@ export const REGIONS: (Region & { name: string; voa?: boolean })[] = [
 /** O que fica de frente em cada âncora. */
 const VIEW = {
   hero: { lat: 16, lon: 6 },
+  ia: { lat: 10, lon: -30 },
   perf: { lat: 6, lon: -66 },
 };
 
@@ -106,6 +107,7 @@ export interface SceneOptions {
 export function startScene({ globe, root, reduced }: SceneOptions) {
   const heroEl = root.querySelector<HTMLElement>("[data-al-hero]");
   const heroAnchor = root.querySelector('[data-ga="hero"]');
+  const iaAnchor = root.querySelector('[data-ga="ia"]');
   const perfAnchor = root.querySelector('[data-ga="perf"]');
   const flyer = root.querySelector<HTMLElement>(".al-voo");
   const target = root.querySelector<HTMLElement>("[data-al-alvo]");
@@ -147,29 +149,37 @@ export function startScene({ globe, root, reduced }: SceneOptions) {
     const vh = window.innerHeight;
     const small = mobile();
     const a0 = anchor(heroAnchor, scroll);
-    const b0 = anchor(perfAnchor, scroll);
-    // Um globo só, que desce do hero até a Performance (também no celular).
-    const A = a0 && small ? topAligned(a0) : a0;
-    const B = b0 && small ? topAligned(b0) : b0;
+    // Um globo só, que desce do hero até a Performance, com parada no Criador com IA (também no celular).
+    const place = (r: Rect | null) => (r && small ? topAligned(r) : r);
+    const A = place(a0);
+    const I = place(anchor(iaAnchor, scroll));
+    const B = place(anchor(perfAnchor, scroll));
     const out: GlobeView[] = [];
     const spinAfter = (s0: number) => ((scroll - s0) / vh) * 24;
 
     if (!A) return out;
     const end = B ? Math.max(1, B.cy - vh / 2) : vh;
-    const t = clamp(scroll / end);
-    const e = smooth(t);
+    // Trecho do caminho em que a página está: hero → Criador com IA → Performance.
+    const mid = I ? clamp(I.cy - vh / 2, 1, end - 1) : 0;
+    const second = I !== null && scroll > mid;
+    const from = second ? I : A;
+    const to = I && !second ? I : B;
+    const viewFrom = second ? VIEW.ia : VIEW.hero;
+    const viewTo = I && !second ? VIEW.ia : VIEW.perf;
+    const start = second ? mid : 0;
+    const stop = I && !second ? mid : end;
+    const e = smooth(clamp((scroll - start) / (stop - start)));
     let target: Pick<Rect, "cx" | "cy" | "d">;
-    if (!B) target = { ...A, cy: A.cy };
-    else if (scroll <= end)
+    if (to)
       target = {
-        cx: lerp(A.cx, B.cx, e),
-        cy: lerp(A.cy, B.cy, e),
-        d: lerp(A.d, B.d, e),
+        cx: lerp(from.cx, to.cx, e),
+        cy: lerp(from.cy, to.cy, e),
+        d: lerp(from.d, to.d, e),
       };
-    else target = B;
-    const lat = lerp(VIEW.hero.lat, VIEW.perf.lat, e) + drag.lat;
+    else target = from;
+    const lat = lerp(viewFrom.lat, viewTo.lat, e) + drag.lat;
     const lon =
-      lerp(VIEW.hero.lon, VIEW.perf.lon, e) +
+      lerp(viewFrom.lon, viewTo.lon, e) +
       drag.lon +
       Math.max(0, spinAfter(end));
     const ty = target.cy - scroll;
@@ -188,7 +198,7 @@ export function startScene({ globe, root, reduced }: SceneOptions) {
     // No celular, parado no hero, o pé do globo é cortado pela borda do hero; ao descer o corte se solta.
     const clip =
       small && a0
-        ? { bottom: a0.bottom - scroll + e * vh * 3, top: -1e5 }
+        ? { bottom: a0.bottom - scroll + (second ? 1 : e) * vh * 3, top: -1e5 }
         : undefined;
     out.push({ ...cur, clip });
     return out;

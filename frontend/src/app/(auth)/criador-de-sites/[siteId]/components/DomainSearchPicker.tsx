@@ -33,7 +33,8 @@ export default function DomainSearchPicker({
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<
     { available: boolean; domain: string; priceBrl: number }[] | null
-  >(null);
+    // Voltar de uma etapa seguinte mostra o domínio já escolhido.
+  >(selected ? [{ ...selected, available: true }] : null);
 
   const search = async () => {
     setPending(true);

@@ -1,8 +1,8 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect } from "react";
+import { AtlasSymbol } from "@/components/ui/atlas-loader";
 import { Button } from "@/components/ui/button";
 import { isStaleBuildError, reportClientError } from "@/lib/client-error";
 
@@ -50,30 +50,15 @@ export function RouteError({
     });
 
   return (
-    <div className="flex min-h-[60vh] items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-xl border border-border bg-card p-8 text-center shadow-sm">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10">
-          <AlertTriangle className="h-6 w-6 text-amber-500" />
-        </div>
-        <h2 className="mb-2 font-semibold text-lg">
-          Não foi possível carregar esta página
-        </h2>
-        <p className="mb-6 text-muted-foreground text-sm">
-          Pode ter sido uma instabilidade momentânea. Tente de novo; se
-          continuar, recarregue a página.
-        </p>
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <Button onClick={retry}>Tentar novamente</Button>
-          <Button onClick={() => window.location.reload()} variant="outline">
-            Recarregar página
-          </Button>
-        </div>
-        {error.digest && (
-          <p className="mt-4 text-muted-foreground text-xs">
-            Código: {error.digest}
-          </p>
-        )}
-      </div>
+    <div
+      className="flex min-h-[60vh] flex-col items-center justify-center gap-6 p-6 text-center"
+      role="alert"
+    >
+      <AtlasSymbol className="w-24" />
+      <p className="text-muted-foreground text-sm">
+        Pode ter sido uma instabilidade momentânea. Tente de novo.
+      </p>
+      <Button onClick={retry}>Tentar novamente</Button>
     </div>
   );
 }

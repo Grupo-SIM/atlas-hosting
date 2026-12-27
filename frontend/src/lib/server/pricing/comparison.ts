@@ -178,12 +178,13 @@ export async function loadFinanceData(): Promise<FinanceData> {
 
   // E-mail profissional: sem markup definido (nem aqui, nem no env) o produto não é vendido.
   const emailOverride = marginOf("purelymail", "email-pro");
+  const baseEmailMultiplier = parseProfitFee(process.env.PURELYMAIL_PROFIT_FEE);
   const emailMultiplier =
-    emailOverride === null
-      ? parseProfitFee(process.env.PURELYMAIL_PROFIT_FEE)
-      : 1 + emailOverride / 100;
+    emailOverride === null ? baseEmailMultiplier : 1 + emailOverride / 100;
   const email: CategoryComparison = {
-    baseMarginPercent: emailMultiplier ? (emailMultiplier - 1) * 100 : null,
+    baseMarginPercent: baseEmailMultiplier
+      ? (baseEmailMultiplier - 1) * 100
+      : null,
     key: "email-pro",
     label: "E-mail profissional",
     period: "por caixa, por mês, contrato de 1 mês",

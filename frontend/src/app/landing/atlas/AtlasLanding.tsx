@@ -20,6 +20,7 @@ import { useCartItems } from "@/lib/cart/store";
 import { OfferModal } from "../components/OfferModal";
 import { SmoothScroll } from "../components/SmoothScroll";
 import { cleanName, Dominio, PLACEHOLDER } from "./Dominio";
+import { Ideia } from "./Ideia";
 import { Linha } from "./Linha";
 import {
   startLayout,
@@ -249,8 +250,8 @@ function Nav({ authed }: { authed: boolean }) {
 }
 
 function Hero({ from }: { from: string }) {
-  const [query, setQuery] = useState("");
   const [offer, setOffer] = useState(false);
+  const [query, setQuery] = useState("");
   const search = (e: FormEvent) => {
     e.preventDefault();
     const q = query.trim();
@@ -326,6 +327,25 @@ function Hero({ from }: { from: string }) {
         </div>
       </div>
       <OfferModal onOpenChange={setOffer} open={offer} />
+    </section>
+  );
+}
+
+/** Convite do Criador com IA: o globo desce do hero e para ao lado (no celular, atrás do cartão). */
+function CriadorIa() {
+  return (
+    <section className="al-ia" id="criador-ia">
+      <div aria-hidden className="al-ia__globo" data-ga="ia" />
+      <div className="al-ia__conteudo" data-revela="">
+        <h2 className="al-titulo al-ia__titulo">
+          <Linha>Descreva sua ideia e veja</Linha>
+          <Linha>a IA criar sua ideia</Linha>
+        </h2>
+        <Ideia>
+          <Rotulo>Criar agora</Rotulo>
+          <Seta />
+        </Ideia>
+      </div>
     </section>
   );
 }
@@ -718,6 +738,7 @@ export function AtlasLanding() {
         <Nav authed={authed} />
         <main>
           <Hero from={from} />
+          <CriadorIa />
           <Performance />
           <Dominio name={name} onName={setName} onTld={setTld} tld={tld} />
           <Planos backup={backup} onBackup={setBackup} plans={plans} />

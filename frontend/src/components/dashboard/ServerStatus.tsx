@@ -16,6 +16,7 @@ import {
 import { Suspense } from "react";
 import { getWordPressSitesForSelectedDomain } from "@/app/(auth)/sites/wordpress-specific/actions";
 import { SslFixButton } from "@/components/dashboard/ServerStatusClient";
+import { AtlasLoader } from "@/components/ui/atlas-loader";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -1000,30 +1001,8 @@ export function ServerStatus({ user }: { user: User }) {
 function ServerStatusSkeleton() {
   return (
     <Card className="flex h-full flex-col border-0 bg-gradient-to-br from-background to-muted/30 shadow-lg">
-      <CardHeader className="border-border/40 border-b bg-gradient-to-r from-background to-muted/20 pb-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <Skeleton className="mb-1 h-6 w-48" />
-            <Skeleton className="h-4 w-64" />
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="text-right">
-              <Skeleton className="mb-1 h-8 w-16" />
-              <Skeleton className="h-3 w-20" />
-            </div>
-            <Skeleton className="h-12 w-12 rounded-full" />
-          </div>
-        </div>
-        <div className="mt-4">
-          <Skeleton className="mb-2 h-3 w-40" />
-          <Skeleton className="h-2 w-full" />
-        </div>
-      </CardHeader>
-      <CardContent className="grid gap-4 pt-6">
-        {[...Array(5)].map((_, i) => (
-          <ServiceBlockSkeleton key={i} />
-        ))}
-        <Skeleton className="mt-6 h-4 w-full" />
+      <CardContent className="flex flex-1 items-center justify-center py-24">
+        <AtlasLoader label="Carregando o estado do servidor" />
       </CardContent>
     </Card>
   );

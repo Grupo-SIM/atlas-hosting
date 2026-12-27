@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ExternalLink, Loader, Search, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { QuickActionCard } from "@/components/dashboard/QuickActions";
 import {
   Dialog,
   DialogContent,
@@ -10,13 +11,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type {
+  ClientSiteStatus,
   DelegatedAdmin,
   ValidationMode,
 } from "@/lib/site-builder/delegation";
 import {
   type ClientRow,
   type ClientSiteRow,
-  type ClientSiteStatus,
   getAdminValidation,
   listClientSites,
   searchClients,
@@ -48,7 +49,7 @@ const row =
 
 /**
  * Sites de todos os clientes, para o admin master e para quem ele liberou: pesquisa o cliente por nome ou e-mail e
- * lista os sites dele (no ar, em edição, não publicados). Quem só visualiza não vê o botão "Abrir".
+ * lista os sites dele (no ar, em edição, não publicados). Abre por um card do painel /admin. Quem só visualiza não vê o botão "Abrir".
  */
 export default function ClientSitesModal({
   canEdit,
@@ -117,14 +118,14 @@ export default function ClientSitesModal({
 
   return (
     <>
-      <button
-        className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
+      <QuickActionCard
+        gradient="from-zinc-500 to-zinc-700"
+        Icon={Users}
         onClick={() => setOpen(true)}
-        type="button"
-      >
-        <Users className="size-[15px]" />
-        Sites de clientes
-      </button>
+        pattern="dots"
+        subtitle="Pesquise um cliente e veja todos os sites dele"
+        title="Sites de clientes"
+      />
       <Dialog
         onOpenChange={next => {
           setOpen(next);

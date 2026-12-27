@@ -211,9 +211,7 @@ export default function TemplateGallery({
               aria-checked={devOn}
               aria-label="Modo Dev"
               className={`relative h-6 w-11 rounded-full transition-colors ${
-                devOn
-                  ? "bg-[color:var(--sbx-ink)]"
-                  : "bg-[color:var(--sbx-line-strong)]"
+                devOn ? "bg-sky-500" : "bg-[color:var(--sbx-line-strong)]"
               }`}
               onClick={() => changeDev(!devOn)}
               role="switch"
@@ -232,27 +230,6 @@ export default function TemplateGallery({
               side={devSide}
               wordpressCount={wordpressCount}
             />
-          ) : null}
-          {devOn ? (
-            <div
-              className="rounded-[14px] border border-[color:var(--sbx-warn-line)] bg-[color:var(--sbx-warn-bg)] px-4 py-3 text-[color:var(--sbx-warn-fg)] text-sm leading-[1.5]"
-              role="status"
-            >
-              <strong className="font-medium">
-                {"</>"} Modo Dev ligado ·{" "}
-                {showWp
-                  ? "editando os templates do WordPress."
-                  : "editando os templates dos clientes."}
-              </strong>{" "}
-              Estes são <strong>templates de demonstração</strong>. Em{" "}
-              <em>Editar template</em> o que você mexe fica em{" "}
-              <strong>rascunho</strong> e só vira a versão que os clientes
-              recebem quando você clica em <em>Publicar no template</em>, dentro
-              do editor. Sites que já foram criados não mudam. Use{" "}
-              <em>Descartar edições</em> para voltar ao original. Com o modo Dev
-              ligado, clicar no template <strong>abre a edição dele</strong> e
-              não cria um site; para criar um site, desligue o modo Dev.
-            </div>
           ) : null}
         </div>
       ) : null}

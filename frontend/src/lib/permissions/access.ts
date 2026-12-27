@@ -114,7 +114,10 @@ export async function hasAnyAdminArea(
   if (!user) return false;
   if (user.isAdmin === true) return true;
   const team = await loadTeamAccess(user.id);
-  return ADMIN_AREA_KEYS.some(k => (team?.levels[k] ?? "none") !== "none");
+  // "Editar templates" não tem página própria, mas mostra o card "Sites de clientes" no painel.
+  return [...ADMIN_AREA_KEYS, "admin_templates"].some(
+    k => (team?.levels[k] ?? "none") !== "none"
+  );
 }
 
 /** Áreas de administração que o usuário enxerga (para filtrar o painel /admin): "all" para admin completo. */

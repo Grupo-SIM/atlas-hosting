@@ -7,26 +7,19 @@ import {
   permissionLabel,
 } from "@repo/site-builder";
 import { format } from "date-fns";
-import { and, eq } from "drizzle-orm";
 import { Lock, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/db";
-import { pgBuilderPublication, pgOrganizationDomains } from "@/lib/db/schema";
-import {
-  hasComplimentaryAtlasHosting,
-  requireBuilderUser,
-} from "@/lib/site-builder/access";
-import { getAtlasHostingConfig } from "@/lib/site-builder/config";
+import { requireBuilderUser } from "@/lib/site-builder/access";
 import {
   getAdminMode,
   openRequestFor,
   resolveSiteActor,
 } from "@/lib/site-builder/delegation";
-import { listPublishTargets } from "@/lib/site-builder/eligibility";
 import type { MemberAccess } from "@/lib/site-builder/members";
 import { siteMetrics } from "@/lib/site-builder/metrics";
+import { loadPublishSetup } from "@/lib/site-builder/publish-setup";
 import { templateName } from "@/lib/template-exclusivity/names";
 import { Frame } from "../components/Frame";
 import ReviewBanner from "./components/ReviewBanner";
@@ -104,29 +97,7 @@ export default async function SiteEditorPage({
     );
   }
 
-  const config = getAtlasHostingConfig();
-  const [publication, domains, targets] = await Promise.all([
-    db.query.pgBuilderPublication.findFirst({
-      where: eq(pgBuilderPublication.siteId, site.id),
-    }),
-    actor.owner.organizationId
-      ? db
-          .select({ domain: pgOrganizationDomains.domain })
-          .from(pgOrganizationDomains)
-          .where(
-            and(
-              eq(
-                pgOrganizationDomains.organizationId,
-                actor.owner.organizationId
-              ),
-              eq(pgOrganizationDomains.active, true),
-              eq(pgOrganizationDomains.dnsMode, "cloudflare")
-            )
-          )
-      : Promise.resolve([]),
-    // Só VPS contratadas no Atlas e com assinatura em dia podem receber o site.
-    listPublishTargets(actor.owner.id),
-  ]);
+  const { publication, setup } = await loadPublishSetup(site.id, actor.owner);
   // O template original ("Restaurar original") só vale para quem edita o site inteiro, e não vai junto: o editor o busca
   // no clique (`loadSiteOriginal`). Chegava a mais de 1 MB a cada abertura, e era o que mais pesava para abrir.
   const hasOriginal =
@@ -182,15 +153,7 @@ export default async function SiteEditorPage({
         maintenanceText={maintenanceDefaultText(site.templateId)}
         member={actor.member}
         metrics={metrics}
-        publishSetup={{
-          atlasVmMonthlyBrl: targets.atlasVm.enabled
-            ? targets.atlasVm.monthlyBrl
-            : null,
-          baseDomain: config.subdomainEnabled ? config.baseDomain : null,
-          complimentaryAtlasHosting: hasComplimentaryAtlasHosting(),
-          domains: domains.map(d => d.domain),
-          servers: targets.vpsNodes,
-        }}
+        publishSetup={setup}
         publishWithPassword={publication?.target === "user_vps"}
         siteId={site.id}
       />

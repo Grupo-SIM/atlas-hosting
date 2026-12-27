@@ -339,7 +339,9 @@ interface QuickActionCardProps {
   Icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
   title: string;
   subtitle: string;
-  href: string;
+  href?: string;
+  /** Abre algo na própria tela (um modal, por exemplo) em vez de navegar; só em client components. */
+  onClick?: () => void;
   gradient: string;
   pattern: "dots" | "grid" | "waves";
   disabled?: boolean;
@@ -350,15 +352,89 @@ export function QuickActionCard({
   Icon,
   title,
   subtitle,
-  href,
+  href = "#",
   gradient,
   pattern,
   disabled = false,
   target,
+  onClick,
 }: QuickActionCardProps) {
+  const cardClass = cn(
+    "relative block h-full overflow-hidden rounded-2xl border border-border/40 transition-all duration-300",
+    "hover:-translate-y-1 hover:border-border/60 hover:shadow-xl"
+  );
+  const content = (
+    <>
+      {/* Background Pattern */}
+      <div
+        className={cn(
+          "absolute inset-0 opacity-10",
+          pattern === "dots" && "bg-dots-pattern",
+          pattern === "grid" && "bg-grid-pattern",
+          pattern === "waves" && "bg-waves-pattern"
+        )}
+      />
+
+      {/* Gradient Background */}
+      <div
+        className={cn(
+          "absolute inset-0 bg-gradient-to-br opacity-5 transition-opacity duration-300 group-hover:opacity-10",
+          gradient
+        )}
+      />
+
+      {/* Content */}
+      <div className="relative flex h-full flex-col p-6">
+        {/* Icon */}
+        <div
+          className={cn(
+            "mb-4 flex h-12 w-12 items-center justify-center rounded-xl transition-all duration-300",
+            "bg-gradient-to-br shadow-lg group-hover:scale-110 group-hover:shadow-xl",
+            gradient
+          )}
+        >
+          <Icon className="h-6 w-6 text-white" />
+        </div>
+
+        {/* Text Content */}
+        <div className="flex-1">
+          <h3 className="mb-2 font-semibold text-foreground text-lg transition-colors duration-200 group-hover:text-primary">
+            {title}
+          </h3>
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            {subtitle}
+          </p>
+        </div>
+
+        {/* Arrow Icon */}
+        <div className="mt-4 flex justify-end">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/50 transition-all duration-200 group-hover:bg-primary/10">
+            <ArrowRight className="h-4 w-4 text-muted-foreground transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
+          </div>
+        </div>
+
+        {/* Hover Glow Effect */}
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-0 rounded-2xl opacity-0 transition-opacity duration-300 group-hover:opacity-20",
+            "bg-gradient-to-br",
+            gradient
+          )}
+        />
+      </div>
+    </>
+  );
   return (
     <MotionDiv className="group" variants={itemVariants}>
-      {disabled ? (
+      {onClick ? (
+        <button
+          className={cn(cardClass, "w-full text-left")}
+          onClick={onClick}
+          type="button"
+        >
+          {content}
+        </button>
+      ) : disabled ? (
         <div
           className={cn(
             "relative block h-full overflow-hidden rounded-2xl border border-border/40 transition-all duration-300",
@@ -415,72 +491,8 @@ export function QuickActionCard({
           </div>
         </div>
       ) : (
-        <Link
-          className={cn(
-            "relative block h-full overflow-hidden rounded-2xl border border-border/40 transition-all duration-300",
-            "hover:-translate-y-1 hover:border-border/60 hover:shadow-xl"
-          )}
-          href={href}
-          prefetch
-          target={target}
-        >
-          {/* Background Pattern */}
-          <div
-            className={cn(
-              "absolute inset-0 opacity-10",
-              pattern === "dots" && "bg-dots-pattern",
-              pattern === "grid" && "bg-grid-pattern",
-              pattern === "waves" && "bg-waves-pattern"
-            )}
-          />
-
-          {/* Gradient Background */}
-          <div
-            className={cn(
-              "absolute inset-0 bg-gradient-to-br opacity-5 transition-opacity duration-300 group-hover:opacity-10",
-              gradient
-            )}
-          />
-
-          {/* Content */}
-          <div className="relative flex h-full flex-col p-6">
-            {/* Icon */}
-            <div
-              className={cn(
-                "mb-4 flex h-12 w-12 items-center justify-center rounded-xl transition-all duration-300",
-                "bg-gradient-to-br shadow-lg group-hover:scale-110 group-hover:shadow-xl",
-                gradient
-              )}
-            >
-              <Icon className="h-6 w-6 text-white" />
-            </div>
-
-            {/* Text Content */}
-            <div className="flex-1">
-              <h3 className="mb-2 font-semibold text-foreground text-lg transition-colors duration-200 group-hover:text-primary">
-                {title}
-              </h3>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                {subtitle}
-              </p>
-            </div>
-
-            {/* Arrow Icon */}
-            <div className="mt-4 flex justify-end">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/50 transition-all duration-200 group-hover:bg-primary/10">
-                <ArrowRight className="h-4 w-4 text-muted-foreground transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
-              </div>
-            </div>
-
-            {/* Hover Glow Effect */}
-            <div
-              className={cn(
-                "pointer-events-none absolute inset-0 rounded-2xl opacity-0 transition-opacity duration-300 group-hover:opacity-20",
-                "bg-gradient-to-br",
-                gradient
-              )}
-            />
-          </div>
+        <Link className={cardClass} href={href} prefetch target={target}>
+          {content}
         </Link>
       )}
     </MotionDiv>

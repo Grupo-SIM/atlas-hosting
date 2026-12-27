@@ -17,11 +17,8 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getRealUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pgBuilderPublication, pgBuilderSite } from "@/lib/db/schema";
-import { hasAreaAccess } from "@/lib/permissions/access";
-import { isMasterAdmin } from "@/lib/permissions/master";
 import { requireBuilderUser } from "@/lib/site-builder/access";
 import { activeAiSubscription } from "@/lib/site-builder/ai/access";
 import { canUseAiBuilder } from "@/lib/site-builder/ai/gate";
@@ -33,10 +30,8 @@ import {
   readMemberAccess,
 } from "@/lib/site-builder/members";
 import { loadThumbSites } from "@/lib/site-builder/thumb-sites";
-import ClientSitesModal from "./components/ClientSitesModal";
 import { EditorLink } from "./components/EditorLink";
 import { Frame } from "./components/Frame";
-import LiveCursorsModal from "./components/LiveCursorsModal";
 import PendingChanges from "./components/PendingChanges";
 import SiteCard, { type SiteStatus } from "./components/SiteCard";
 import SiteFilter, { parseSiteFilter } from "./components/SiteFilter";
@@ -56,14 +51,8 @@ export default async function SiteBuilderPage({
   // Subconta "só posts": vê só os sites que a conta principal liberou, para escrever posts.
   if (await isSubaccount(user.id)) return <SubaccountSites userId={user.id} />;
   const filter = parseSiteFilter((await searchParams).status);
-  // Admin master e quem ele liberou veem os sites de todos os clientes; as alterações que eles propõem nos MEUS sites
-  // esperam a minha aprovação.
-  const [canBrowse, canEditClients, pending, real] = await Promise.all([
-    hasAreaAccess(user, "admin_templates", "view"),
-    hasAreaAccess(user, "admin_templates", "edit"),
-    pendingForReviewer(user),
-    getRealUser(),
-  ]);
+  // As alterações que os admins propõem nos sites que eu reviso esperam a minha aprovação.
+  const pending = await pendingForReviewer(user);
   const allSites = await db
     .select({
       // Só a cor de fundo: o conteúdo inteiro de cada site não precisa vir para desenhar o cartão.
@@ -92,11 +81,11 @@ export default async function SiteBuilderPage({
     ? allSites.filter(s => s.templateId !== LANDING_TEMPLATE_ID)
     : allSites;
 
-  // Quem pode ver os sites dos clientes fica nesta tela mesmo sem site próprio (o botão "Sites de clientes" está aqui).
   // Conta vinculada como subconta de alguém: além dos próprios sites, os sites em que ela posta.
   const postSites = await memberSites(user.id);
   const postAccess = postSites.length ? await readMemberAccess(user.id) : null;
-  if (allSites.length === 0 && !canBrowse && postSites.length === 0)
+  // Quem tem alteração para revisar fica nesta tela mesmo sem site próprio.
+  if (allSites.length === 0 && pending.length === 0 && postSites.length === 0)
     redirect("/criador-de-sites/novo");
 
   const live = mySites.filter(s => s.publicationStatus === "published").length;
@@ -117,6 +106,7 @@ export default async function SiteBuilderPage({
 
   return (
     <Frame
+      back
       crumbs={[{ label: "Sites" }]}
       icon={<LayoutTemplate className="size-[15px]" />}
     >
@@ -134,8 +124,6 @@ export default async function SiteBuilderPage({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              {isMasterAdmin(real) ? <LiveCursorsModal /> : null}
-              {canBrowse ? <ClientSitesModal canEdit={canEditClients} /> : null}
               {mySites.length > 0 || user.isAdmin === true ? (
                 <Link
                   className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
@@ -275,6 +263,7 @@ async function SubaccountSites({ userId }: { userId: string }) {
   const access = await readMemberAccess(userId);
   return (
     <Frame
+      back
       crumbs={[{ label: "Sites" }]}
       icon={<LayoutTemplate className="size-[15px]" />}
     >

@@ -66,7 +66,8 @@ function PaymentBadge({
 }: {
   method: "credit_card" | "pix" | "boleto" | "voucher";
 }) {
-  if (method === "voucher") return <Badge variant="outline">Voucher integral</Badge>;
+  if (method === "voucher")
+    return <Badge variant="outline">Voucher integral</Badge>;
   if (method === "pix") {
     return (
       <Badge
@@ -162,14 +163,7 @@ export default async function MyVpsSubscriptionsPage() {
                     sub.status === "paused";
                   const remainingDays = daysUntil(sub.nextChargeDate);
                   return (
-                    <TableRow
-                      className={
-                        isExpiring
-                          ? "bg-amber-500/10 hover:bg-amber-500/15"
-                          : undefined
-                      }
-                      key={sub.id}
-                    >
+                    <TableRow key={sub.id}>
                       <TableCell>
                         <Badge variant="secondary">
                           {PLAN_TYPE_LABEL[sub.planType] ?? sub.planType}

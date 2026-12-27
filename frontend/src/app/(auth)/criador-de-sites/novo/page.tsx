@@ -118,6 +118,7 @@ export default async function NewSitePage() {
 
   return (
     <Frame
+      back
       closeHref="/criador-de-sites"
       crumbs={[
         { href: "/criador-de-sites", label: "Sites" },

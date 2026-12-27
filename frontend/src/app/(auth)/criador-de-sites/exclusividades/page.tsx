@@ -103,6 +103,7 @@ export default async function ExclusivitiesPage({
 
   return (
     <Frame
+      back
       closeHref="/criador-de-sites"
       crumbs={[
         { href: "/criador-de-sites", label: "Sites" },

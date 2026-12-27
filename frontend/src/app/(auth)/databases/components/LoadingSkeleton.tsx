@@ -1,65 +1,9 @@
-"use client";
-
-import { Skeleton } from "@/components/ui/skeleton";
+import { AtlasLoader } from "@/components/ui/atlas-loader";
 
 export function LoadingSkeleton() {
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-8 w-24" />
-      </div>
-      <div className="space-y-2">
-        {Array.from({ length: 8 }, (_, i) => (
-          <Skeleton className="h-10 w-full" key={`skeleton-row-${i}`} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function TableLoadingSkeleton() {
-  return (
-    <div className="space-y-4 p-4">
-      {/* Toolbar skeleton */}
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-10 w-80" />
-        <div className="flex space-x-2">
-          <Skeleton className="h-6 w-16" />
-          <Skeleton className="h-10 w-24" />
-        </div>
-      </div>
-
-      {/* Table skeleton */}
-      <div className="rounded-md border">
-        <div className="border-b">
-          <div className="flex items-center space-x-4 p-4">
-            {Array.from({ length: 5 }, (_, i) => (
-              <Skeleton className="h-6 w-24" key={`header-${i}`} />
-            ))}
-          </div>
-        </div>
-
-        {Array.from({ length: 10 }, (_, i) => (
-          <div className="border-b last:border-b-0" key={`row-${i}`}>
-            <div className="flex items-center space-x-4 p-4">
-              {Array.from({ length: 5 }, (_, j) => (
-                <Skeleton className="h-5 w-20" key={`cell-${i}-${j}`} />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Pagination skeleton */}
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-4 w-48" />
-        <div className="flex space-x-2">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton className="h-8 w-8" key={`pagination-${i}`} />
-          ))}
-        </div>
-      </div>
+    <div className="flex min-h-[320px] items-center justify-center p-4">
+      <AtlasLoader className="w-24" label="Carregando o banco de dados" />
     </div>
   );
 }

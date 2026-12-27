@@ -24,8 +24,8 @@ inclusive Usuários e cria outros). Tela: `frontend/src/app/(auth)/admin/users/T
 
 `admin_templates` ("Editar templates (modo Dev)") está em `MASTER_ONLY_AREAS` (`lib/permissions/catalog.ts`): só o admin master
 (`lib/permissions/master.ts`) concede, uma pessoa por vez; não entra em "Todas as áreas" nem no perfil Administrador; outro admin
-completo também não a tem. Não tem página em `/admin` (fica fora de `ADMIN_AREA_KEYS`): o acesso é a chave Modo Dev em Criador de
-Sites → Novo site. Detalhes em `docs/development/site-builder.md`.
+completo também não a tem. Não tem página própria em `/admin` (fica fora de `ADMIN_AREA_KEYS`), mas abre o painel `/admin` com o card
+**Sites de clientes** (`hasAnyAdminArea`); para editar templates, a chave Modo Dev em Criador de Sites → Novo site. Detalhes em `docs/development/site-builder.md`.
 
 ## Regras que não podem quebrar
 

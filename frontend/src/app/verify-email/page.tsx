@@ -28,7 +28,9 @@ export default async function VerifyEmailPage({
           ? `Digite o código de 5 dígitos enviado para ${email}`
           : "Digite seu email e o código de verificação que você recebeu"
       }
-      switchHref="/login"
+      switchHref={
+        redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : "/login"
+      }
       switchText="Fazer login"
       switchTitle="Já verificou seu email?"
       title="Verificar email"

@@ -7,6 +7,7 @@ import { requireBuilderUser } from "@/lib/site-builder/access";
 import { listAiChats, loadAiMessages } from "@/lib/site-builder/ai/chats";
 import { atlasCreditsConfigOrNull } from "@/lib/site-builder/ai/config";
 import { canUseAiBuilder } from "@/lib/site-builder/ai/gate";
+import { loadPublishSetup } from "@/lib/site-builder/publish-setup";
 import { getAiBuilderAccess } from "../../ai-actions";
 import AiSiteCreator from "../components/AiSiteCreator";
 import AiSubscriptionGate from "../components/AiSubscriptionGate";
@@ -19,7 +20,7 @@ export default async function CreateWithAiPage({
   searchParams: Promise<{ siteId?: string; planos?: string }>;
 }) {
   const user = await requireBuilderUser();
-  // Em teste: só o admin master; os demais veem 404, como se a rota não existisse.
+  // Hoje liberado a todos (ver `canUseAiBuilder`); se voltar a restringir, os demais veem 404.
   if (!canUseAiBuilder(user)) notFound();
   const { siteId, planos } = await searchParams;
   const config = atlasCreditsConfigOrNull();
@@ -33,6 +34,9 @@ export default async function CreateWithAiPage({
   const access = await getAiBuilderAccess();
   const gate = (
     <AiSubscriptionGate
+      backHref={
+        access.active ? "/criador-de-sites/novo/ia" : "/criador-de-sites/novo"
+      }
       current={access.paid}
       freeDaily={config.freeDaily}
       freeMonthlyMax={config.freeMonthlyMax}
@@ -57,14 +61,26 @@ export default async function CreateWithAiPage({
     where: and(eq(pgBuilderSite.id, siteId), eq(pgBuilderSite.userId, user.id)),
   });
   if (!site) notFound();
+  const [messages, { publication, setup }] = await Promise.all([
+    loadAiMessages(site.id),
+    loadPublishSetup(site.id, {
+      id: user.id,
+      organizationId: user.organization?.id,
+    }),
+  ]);
   return (
     <AiSiteCreator
       chats={chats}
       credits={access.credits}
-      initialMessages={await loadAiMessages(site.id)}
+      initialMessages={messages}
       initialSite={site.content}
       // O formulário do nome e o chat são o mesmo componente: sem a chave, o estado "sem site" sobrevive à troca de URL.
       key={site.id}
+      publish={{
+        askPassword: publication?.target === "user_vps",
+        domain: publication?.domain ?? null,
+        setup,
+      }}
       siteId={site.id}
       topups={config.topups}
     />

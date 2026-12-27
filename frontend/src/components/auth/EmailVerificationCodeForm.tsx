@@ -8,6 +8,10 @@ import { CgSpinner } from "react-icons/cg";
 import * as yup from "yup";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import {
+  AI_CREATOR_HREF,
+  readPendingPrompt,
+} from "@/lib/site-builder/ai/pending-prompt";
 
 const schema = yup
   .object({
@@ -169,8 +173,10 @@ export default function EmailVerificationCodeForm({
         setMessage("Email verificado com sucesso! Redirecionando...");
         setIsSuccess(true);
         setTimeout(() => {
+          // O link do e-mail não traz o `redirect`: com um pedido à espera, volta para o Criador com IA.
+          const fallback = readPendingPrompt() ? AI_CREATOR_HREF : "/home";
           window.location.href =
-            redirect && redirect !== "/" ? redirect : "/home";
+            redirect && redirect !== "/" ? redirect : fallback;
         }, 1500);
       } else {
         setMessage(result.error || "Código inválido ou expirado");

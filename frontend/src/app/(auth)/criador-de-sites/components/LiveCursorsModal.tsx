@@ -3,6 +3,7 @@
 import { Info, Loader, MousePointer2, Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { QuickActionCard } from "@/components/dashboard/QuickActions";
 import {
   Dialog,
   DialogContent,
@@ -39,7 +40,7 @@ const HELP = [
 const row =
   "flex w-full items-center justify-between gap-3 rounded-[10px] border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-3.5 py-2 text-left text-sm";
 
-/** Só o admin master: liga os cursores ao vivo do editor para todos, só para algumas pessoas, ou desliga. */
+/** Card do painel /admin, só para o admin master: liga os cursores ao vivo do editor para todos, só para algumas pessoas, ou desliga. */
 export default function LiveCursorsModal() {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<LiveCursorsMode>("off");
@@ -118,14 +119,14 @@ export default function LiveCursorsModal() {
 
   return (
     <>
-      <button
-        className="flex items-center gap-1.5 rounded-full border border-[color:var(--sbx-line)] bg-[color:var(--sbx-card)] px-[18px] py-2.5 text-[color:var(--sbx-ink)] text-sm"
+      <QuickActionCard
+        gradient="from-zinc-500 to-zinc-700"
+        Icon={MousePointer2}
         onClick={() => setOpen(true)}
-        type="button"
-      >
-        <MousePointer2 className="size-[15px]" />
-        Cursores ao vivo
-      </button>
+        pattern="grid"
+        subtitle="Escolha quem vê o cursor dos outros ao editar junto"
+        title="Cursores ao vivo"
+      />
       <Dialog onOpenChange={setOpen} open={open}>
         <DialogContent className="w-[calc(100vw-32px)] max-w-[480px] gap-4 rounded-2xl bg-[color:var(--sbx-bg)] p-6 text-[color:var(--sbx-ink)] [&>*]:min-w-0">
           <DialogHeader className="flex-row items-center gap-2 space-y-0 text-left">

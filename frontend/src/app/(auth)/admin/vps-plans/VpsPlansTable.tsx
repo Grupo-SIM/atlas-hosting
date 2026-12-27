@@ -48,7 +48,8 @@ function PaymentBadge({
 }: {
   method: "credit_card" | "pix" | "boleto" | "voucher";
 }) {
-  if (method === "voucher") return <Badge variant="outline">Voucher integral</Badge>;
+  if (method === "voucher")
+    return <Badge variant="outline">Voucher integral</Badge>;
   if (method === "pix") {
     return (
       <Badge
@@ -180,7 +181,9 @@ export function VpsPlansTable({ plans }: { plans: VpsPlanRow[] }) {
           ? "PIX"
           : plan.paymentMethod === "boleto"
             ? "Boleto"
-            : plan.paymentMethod === "voucher" ? "Voucher integral" : "Cartão",
+            : plan.paymentMethod === "voucher"
+              ? "Voucher integral"
+              : "Cartão",
         plan.paymentMethod === "credit_card" ? "Automático" : "Manual",
         format(plan.nextChargeDate, "dd/MM/yyyy", { locale: ptBR }),
         toBrl(plan.amountBrl),
@@ -269,14 +272,7 @@ export function VpsPlansTable({ plans }: { plans: VpsPlanRow[] }) {
                   plan.nextChargeDate.getTime() <= Date.now() + FIFTEEN_DAYS_MS;
                 const remainingDays = daysUntil(plan.nextChargeDate);
                 return (
-                  <TableRow
-                    className={
-                      isExpiring
-                        ? "bg-amber-500/10 hover:bg-amber-500/15"
-                        : undefined
-                    }
-                    key={plan.id}
-                  >
+                  <TableRow key={plan.id}>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="font-semibold">

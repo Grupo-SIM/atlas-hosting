@@ -14,13 +14,12 @@ export default async function FinanceiroPage() {
   ]);
 
   return (
-    <div className="flex-1 space-y-6 p-4 md:p-8">
-      <div>
+    <div className="mx-auto w-full max-w-5xl flex-1 space-y-8 p-4 md:p-8">
+      <div className="space-y-1">
         <h1 className="font-bold text-3xl">Financeiro</h1>
         <p className="text-muted-foreground">
-          Fornecedores, o custo de cada produto e o preço cobrado pelo Atlas. A
-          margem é um percentual sobre o custo e vale para a cobrança real:
-          preço = custo × (1 + margem).
+          Quanto você ganha em cada produto. Abra uma categoria para ver os
+          preços{canEdit ? " e mudar a margem" : ""}.
         </p>
       </div>
       <FinanceView canEdit={canEdit} data={data} />

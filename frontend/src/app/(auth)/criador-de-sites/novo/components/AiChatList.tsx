@@ -1,6 +1,13 @@
 "use client";
 
-import { MoreHorizontal, Plus } from "lucide-react";
+import {
+  Download,
+  MessageCircle,
+  MoreHorizontal,
+  Plus,
+  SquarePen,
+  Trash2,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -19,6 +26,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { AiChat } from "@/lib/site-builder/ai/chats";
@@ -71,7 +79,7 @@ export default function AiChatList({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="p-2.5">
         <Link
-          className="flex h-8 items-center gap-2 rounded-[7px] border border-[#2c2c30] px-2.5 text-[#ededed] text-[12.5px] hover:bg-[#222225]"
+          className="flex h-10 items-center justify-center gap-2 rounded-[9px] border border-border bg-foreground/5 px-2.5 font-medium text-foreground text-sm hover:bg-accent"
           href={NEW_HREF}
           onClick={guard}
         >
@@ -84,27 +92,28 @@ export default function AiChatList({
         className="min-h-0 flex-1 overflow-auto px-2.5 pb-3"
       >
         {chats.length === 0 && (
-          <p className="px-2.5 py-1 text-[#6c6c72] text-xs leading-normal">
+          <p className="px-2.5 py-1 text-muted-foreground/80 text-xs leading-normal">
             Suas conversas aparecem aqui.
           </p>
         )}
         {chats.map((chat, i) => (
           <div key={chat.id}>
             {chat.group !== chats[i - 1]?.group && (
-              <p className="px-2.5 pt-3 pb-1 text-[#6c6c72] text-[11px]">
+              <p className="px-2.5 pt-4 pb-1.5 text-[13px] text-muted-foreground">
                 {chat.group}
               </p>
             )}
             <div
-              className={`group flex items-center rounded-[7px] ${chat.id === activeId ? "bg-[#2a2a2e] text-[#ededed]" : "text-[#a1a1a7] hover:bg-[#222225] hover:text-[#ededed]"}`}
+              className={`group flex items-center rounded-lg text-foreground ${chat.id === activeId ? "bg-accent" : "hover:bg-accent/60"}`}
             >
               <Link
                 aria-current={chat.id === activeId ? "page" : undefined}
-                className="flex min-w-0 flex-1 items-center gap-2 py-[7px] pl-2.5 text-[13px]"
+                className="flex min-w-0 flex-1 items-center gap-2.5 py-2 pl-2.5 font-medium text-sm"
                 href={`${NEW_HREF}?siteId=${chat.id}`}
                 onClick={guard}
                 prefetch={false}
               >
+                <MessageCircle className="size-4 shrink-0" />
                 <span className="truncate">{chat.name}</span>
                 {chat.published && (
                   <span
@@ -118,16 +127,16 @@ export default function AiChatList({
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label={`Opções de ${chat.name}`}
-                  className="flex size-7 shrink-0 items-center justify-center rounded-md opacity-60 outline-none hover:bg-[#333338] hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 lg:opacity-0 lg:group-hover:opacity-60"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-md opacity-60 outline-none hover:bg-accent hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 lg:opacity-0 lg:group-hover:opacity-60"
                   disabled={pending || disabled}
                 >
                   <MoreHorizontal className="size-3.5" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
+                <DropdownMenuContent align="start" className="min-w-48">
                   <DropdownMenuItem asChild>
                     <EditorLink
                       href={`/criador-de-sites/${chat.id}`}
-                      icon={null}
+                      icon={<SquarePen />}
                       spinnerClassName="size-3.5"
                     >
                       Abrir no editor
@@ -138,13 +147,16 @@ export default function AiChatList({
                       download
                       href={`/api/site-builder/sites/${chat.id}/code`}
                     >
+                      <Download />
                       Baixar código
                     </a>
                   </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="text-destructive"
+                    className="text-red-600 focus:bg-red-500/10 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400"
                     onSelect={() => setRemoving(chat)}
                   >
+                    <Trash2 />
                     Excluir
                   </DropdownMenuItem>
                 </DropdownMenuContent>
