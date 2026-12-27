@@ -1539,7 +1539,7 @@ function ShowcaseRail({
 }: {
   cardFormat: string;
   catIndex: (category: string) => number;
-  items: ShowcaseItem[];
+  items: (ShowcaseItem & { field?: string })[];
   layout: string;
   showTitles: string;
 }) {
@@ -1568,6 +1568,7 @@ function ShowcaseRail({
                 .filter(Boolean)
                 .join(" ")}
               data-cat={catIndex(it.category) || undefined}
+              data-sb-field={it.field}
               href={link.href}
               // biome-ignore lint/suspicious/noArrayIndexKey: o mesmo vídeo pode estar duas vezes
               key={`${i}-${it.url}`}
@@ -1740,18 +1741,24 @@ const kitVideoShowcase = defineBlock(
     render: (p, ctx) => {
       const edit = ctx.mode === "edit";
       // No site, vídeo sem link e sem capa não aparece; no editor fica, para mostrar o que falta.
-      const all = p.items.filter(
-        it => edit || it.url.trim() || it.image.trim()
-      );
+      // Cada vídeo leva o campo do painel que ele é (`data-sb-field`): clicar no cartão abre aquele vídeo.
+      const shown = (items: ShowcaseItem[], field: (i: number) => string) =>
+        items
+          .map((it, i) => ({ ...it, field: field(i) }))
+          .filter(it => edit || it.url.trim() || it.image.trim());
+      const all = shown(p.items, i => `items.${i}`);
       const featured = p.hero === "yes" ? all[0] : undefined;
       const rest = featured ? all.slice(1) : all;
-      const shown = (items: ShowcaseItem[]) =>
-        items.filter(it => edit || it.url.trim() || it.image.trim());
       // A 1ª fileira (vídeos depois do destaque) e as de "Mais fileiras". No site, fileira sem vídeo não aparece; no
       // editor, aparece com o aviso (a 1ª só quando não há destaque nem outra fileira).
+      // Clicar na fileira (fora dos cartões) abre a lista de vídeos e "Mais fileiras" (na 1ª) ou aquela fileira.
       const rows = [
-        { items: rest, title: p.rowTitle },
-        ...p.rows.map(r => ({ items: shown(r.items), title: r.title })),
+        { field: "items rows", items: rest, title: p.rowTitle },
+        ...p.rows.map((r, ri) => ({
+          field: `rows.${ri}`,
+          items: shown(r.items, () => `rows.${ri}`),
+          title: r.title,
+        })),
       ].filter(
         (r, i) =>
           r.items.length > 0 ||
@@ -1830,8 +1837,11 @@ const kitVideoShowcase = defineBlock(
             ) : null}
             <div className="kit-vs-rows">
               {rows.map((row, r) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: fileiras não têm id estável
-                <div className="kit-vs-rowbox" key={r}>
+                <div
+                  className="kit-vs-rowbox"
+                  data-sb-field={row.field}
+                  key={row.field}
+                >
                   {row.title ? (
                     <h3 className="kit-vs-row-title">{row.title}</h3>
                   ) : null}

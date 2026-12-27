@@ -193,7 +193,7 @@ import {
   inlineTarget,
   textLines,
 } from "./inline-text.js";
-import { type BlockBox, pointTarget } from "./insert-point.js";
+import { type BlockBox, keepOnPage, pointTarget } from "./insert-point.js";
 import { type LayerSection, LayersPanel } from "./LayersPanel.js";
 import { LinkTargetsContext } from "./LinkInput.js";
 import { LiveCursors, type PeerInfo } from "./LiveCursors.js";
@@ -6051,7 +6051,7 @@ export function SiteEditor({
 
   /**
    * Onde entra um bloco novo a partir de um ponto da tela (px). `drop`: sobre um bloco, encaixa acima ou abaixo dele
-   * (pela metade); `click`: logo abaixo do bloco clicado. Num espaço entre blocos, entre eles; página vazia, no fim.
+   * (pela metade; na divisa com o cabeçalho ou o rodapé, fica na página); `click`: logo abaixo do bloco clicado. Num espaço entre blocos, entre eles; página vazia, no fim.
    */
   const insertTargetAt = (
     x: number,
@@ -6064,11 +6064,23 @@ export function SiteEditor({
     };
     const hostId = hostAt(x, y)?.dataset.blockId;
     const hit = hostId && rootOf(site, hostId) ? box(hostId) : undefined;
-    const blocks = (rootBlocks(site, mainRoot) ?? []).flatMap(b => {
-      const r = box(b.id);
-      return r ? [r] : [];
-    });
-    return pointTarget(blocks, y, mode, hit) ?? { end: true, root: mainRoot };
+    const boxes = (root: string) =>
+      (rootBlocks(site, root) ?? []).flatMap(b => {
+        const r = box(b.id);
+        return r ? [r] : [];
+      });
+    const page = boxes(mainRoot);
+    const target = pointTarget(page, y, mode, hit);
+    // Soltar entre a página e o cabeçalho/rodapé fica na página (dentro deles, apareceria em todas).
+    const kept =
+      target && mode === "drop"
+        ? keepOnPage(target, {
+            footer: boxes("footer"),
+            header: boxes("header"),
+            page,
+          })
+        : target;
+    return kept ?? { end: true, root: mainRoot };
   };
 
   /**

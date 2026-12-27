@@ -309,6 +309,10 @@ describe("Vitrine de vídeos (estilo streaming)", () => {
     // Os chips juntam as categorias de todas as fileiras.
     expect(out).toContain(">Cortes</label>");
     expect(out).toContain(">Podcast</label>");
+    // O editor acha o campo pelo que foi clicado: a 1ª fileira abre os vídeos e "Mais fileiras", cada cartão o seu vídeo.
+    expect(out).toContain('data-sb-field="items rows"');
+    expect(out).toContain('data-sb-field="items.0"');
+    expect(out).toContain('data-sb-field="rows.0"');
   });
 
   test("CSS tem uma regra de filtro por chip", () => {

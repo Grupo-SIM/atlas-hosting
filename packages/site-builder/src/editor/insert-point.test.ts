@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type BlockBox, pointTarget } from "./insert-point.js";
+import { type BlockBox, keepOnPage, pointTarget } from "./insert-point.js";
 
 const blocks: BlockBox[] = [
   { bottom: 100, id: "a", top: 0 },
@@ -52,5 +52,46 @@ describe("pointTarget", () => {
       id: "a",
       place: "before",
     });
+  });
+});
+
+describe("keepOnPage", () => {
+  const roots = {
+    footer: [
+      { bottom: 700, id: "f1", top: 500 },
+      { bottom: 750, id: "f2", top: 700 },
+    ],
+    header: [{ bottom: 0, id: "h1", top: -80 }],
+    page: blocks,
+  };
+
+  test("logo acima do rodapé: fim da página, e não dentro do rodapé", () => {
+    expect(keepOnPage({ id: "f1", place: "before" }, roots)).toEqual({
+      id: "c",
+      place: "after",
+    });
+  });
+
+  test("logo abaixo do cabeçalho: começo da página", () => {
+    expect(keepOnPage({ id: "h1", place: "after" }, roots)).toEqual({
+      id: "a",
+      place: "before",
+    });
+  });
+
+  test("outros pontos do cabeçalho, do rodapé e da página não mudam", () => {
+    for (const target of [
+      { id: "h1", place: "before" },
+      { id: "f1", place: "after" },
+      { id: "f2", place: "before" },
+      { id: "b", place: "before" },
+    ] as const)
+      expect(keepOnPage(target, roots)).toEqual(target);
+  });
+
+  test("página vazia: null (entra nela)", () => {
+    const empty = { ...roots, page: [] };
+    expect(keepOnPage({ id: "f1", place: "before" }, empty)).toBeNull();
+    expect(keepOnPage({ id: "h1", place: "after" }, empty)).toBeNull();
   });
 });
