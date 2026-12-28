@@ -268,7 +268,7 @@ export default function CheckoutClient({
                       <div className="flex items-center gap-2">
                         <FaMoneyBillTrendUp className="h-5 w-5 text-emerald-400" />
                         <span className="font-black text-white text-xs uppercase tracking-tight">
-                          100% de cashback garantido
+                          Cashback garantido
                         </span>
                       </div>
                       <p className="font-bold text-[10px] text-emerald-500/70 uppercase leading-relaxed tracking-widest">

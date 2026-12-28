@@ -211,7 +211,7 @@ export function PlanCarousel({
                       <div className="flex items-center justify-center gap-2 text-sky-500">
                         <Check className="h-3.5 w-3.5" strokeWidth={4} />
                         <span className="font-black text-[12px] uppercase tracking-widest">
-                          100% de cashback
+                          Cashback
                         </span>
                       </div>
                       <div className="flex items-center justify-center gap-2 text-sky-500">

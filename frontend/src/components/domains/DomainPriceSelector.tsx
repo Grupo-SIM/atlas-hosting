@@ -182,7 +182,7 @@ export function DomainPriceSelector({
               Proteção de Privacidade
             </li>
             <li className="flex items-center gap-1 rounded bg-green-100 px-2 py-1 text-green-700 text-xs dark:bg-green-800/30 dark:text-green-400">
-              100% de cashback
+              Cashback
               <TooltipProvider delayDuration={0}>
                 <Tooltip>
                   <TooltipTrigger asChild>

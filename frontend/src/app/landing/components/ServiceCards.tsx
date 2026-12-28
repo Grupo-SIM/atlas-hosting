@@ -67,9 +67,7 @@ function ServiceCard({
             </p>
           ) : null}
           <p className="mt-1 font-semibold text-base text-white">{cta}</p>
-          <p className="mt-2 font-semibold text-[#01FC8D] text-xs">
-            100% de cashback
-          </p>
+          <p className="mt-2 font-semibold text-[#01FC8D] text-xs">Cashback</p>
           <p className="mt-1 font-semibold text-[#38bdf8] text-xs">
             Suporte 24/7
           </p>

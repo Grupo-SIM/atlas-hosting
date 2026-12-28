@@ -269,7 +269,7 @@ export function VpsCloudPage() {
                     Começar agora →
                   </button>
                   <p className="mt-2 text-center font-semibold text-sky-400 text-sm uppercase tracking-wide">
-                    100% de cashback
+                    Cashback
                   </p>
                   <div className="mt-4 space-y-2 border-white/10 border-t pt-4">
                     {[
@@ -384,7 +384,7 @@ export function VpsCloudPage() {
                       Começar agora →
                     </button>
                     <p className="mt-2 text-center font-semibold text-sky-400 text-sm uppercase tracking-wide">
-                      100% de cashback
+                      Cashback
                     </p>
                     <p className="mt-1 text-center font-semibold text-sky-500 text-sm uppercase tracking-wide">
                       Suporte 24/7 Ativo

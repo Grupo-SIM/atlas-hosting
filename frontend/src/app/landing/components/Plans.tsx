@@ -309,7 +309,7 @@ export function Plans() {
                         <div className="flex items-center justify-center gap-2 text-sky-400">
                           <Check className="h-4 w-4" strokeWidth={4} />
                           <span className="font-black text-[15px] uppercase tracking-widest">
-                            100% de cashback
+                            Cashback
                           </span>
                         </div>
                         <div className="flex items-center justify-center gap-2 text-sky-500">
