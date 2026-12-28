@@ -40,8 +40,6 @@ export interface NavigationItem {
   subaccountsOnly?: boolean;
   /** Área do painel do cliente que libera o item para contas com acesso de equipe (sem área, todo mundo vê). */
   area?: string;
-  /** O clique pergunta antes qual criador abrir (IA ou nativo); o `href` só vale para abrir em outra aba. */
-  asksBuilder?: boolean;
 }
 
 /** Conversa da Atlas IA (estilo Lovable): para onde "Criador de Sites" leva quem não é o admin master. */
@@ -169,12 +167,8 @@ export function getClientNavigation({
       return !isAdmin || item.showForAdmin;
     })
     .map(item =>
-      item.builderOnly && (aiBuilderHome || aiBuilderPreview)
-        ? {
-            ...item,
-            asksBuilder: true,
-            href: aiBuilderHome ? AI_BUILDER_HREF : item.href,
-          }
+      item.builderOnly && aiBuilderHome
+        ? { ...item, href: AI_BUILDER_HREF }
         : item
     );
 }

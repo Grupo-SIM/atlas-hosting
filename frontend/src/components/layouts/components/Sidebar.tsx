@@ -18,7 +18,6 @@ import {
   getClientNavigation,
   type NavigationItem,
 } from "../navigation";
-import { BuilderChoiceDialog } from "./BuilderChoiceDialog";
 
 export default function Sidebar({
   aiBuilderHome = false,
@@ -46,7 +45,6 @@ export default function Sidebar({
   manageSubaccounts?: boolean;
 }) {
   const [isCompact, setIsCompact] = useState(true);
-  const [choosingBuilder, setChoosingBuilder] = useState(false);
 
   /** A sidebar é sempre a mesma; o admin só ganha a porta de entrada do painel. */
   const filteredNavigation: NavigationItem[] = [
@@ -95,19 +93,10 @@ export default function Sidebar({
       <motion.nav className="relative inset-shadow-[0_1px_0_0] inset-shadow-border z-90 m-0 box-border flex w-auto flex-1 flex-col space-y-1 overflow-y-auto px-2 py-4">
         <TooltipProvider delayDuration={0}>
           {filteredNavigation.map(item => (
-            <NavItem
-              isCompact={isCompact}
-              item={item}
-              key={item.name}
-              onAskBuilder={() => setChoosingBuilder(true)}
-            />
+            <NavItem isCompact={isCompact} item={item} key={item.name} />
           ))}
         </TooltipProvider>
       </motion.nav>
-      <BuilderChoiceDialog
-        onOpenChange={setChoosingBuilder}
-        open={choosingBuilder}
-      />
     </motion.div>
   );
 }
@@ -115,12 +104,9 @@ export default function Sidebar({
 function NavItem({
   item,
   isCompact,
-  onAskBuilder,
 }: {
   isCompact: boolean;
   item: NavigationItem;
-  /** Abre a pergunta "IA ou nativo" do Criador de Sites. */
-  onAskBuilder: () => void;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -173,11 +159,6 @@ function NavItem({
       onClick={e => {
         if (item.disabled) {
           e.preventDefault();
-          return;
-        }
-        if (item.asksBuilder && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
-          e.preventDefault();
-          onAskBuilder();
           return;
         }
         if (switchesAdminMode) handleAdminModeSwitch(e);

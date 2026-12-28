@@ -14,7 +14,6 @@ import {
   getClientNavigation,
   type NavigationItem,
 } from "../navigation";
-import { BuilderChoiceDialog } from "./BuilderChoiceDialog";
 
 export function MobileSidebarSheet({
   aiBuilderHome = false,
@@ -42,7 +41,6 @@ export function MobileSidebarSheet({
   manageSubaccounts?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [choosingBuilder, setChoosingBuilder] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
   const inAdminMode = isAdminPath(pathname);
@@ -101,11 +99,6 @@ export function MobileSidebarSheet({
                 onClick={e => {
                   if (item.disabled) return;
                   setOpen(false);
-                  if (item.asksBuilder) {
-                    e.preventDefault();
-                    setChoosingBuilder(true);
-                    return;
-                  }
                   const goesToAdmin = item.adminModeSwitch === "enter";
                   if (goesToAdmin === inAdminMode) return;
                   e.preventDefault();
@@ -132,10 +125,6 @@ export function MobileSidebarSheet({
           </nav>
         </SheetContent>
       </Sheet>
-      <BuilderChoiceDialog
-        onOpenChange={setChoosingBuilder}
-        open={choosingBuilder}
-      />
     </>
   );
 }

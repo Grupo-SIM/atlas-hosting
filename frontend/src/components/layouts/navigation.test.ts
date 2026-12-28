@@ -23,19 +23,14 @@ describe("getClientNavigation", () => {
     expect(builder(false)?.href).toBe("/criador-de-sites");
   });
 
-  test("Criador de Sites pergunta IA ou nativo a quem usa os dois; a subconta entra direto", () => {
-    const asks = (options: {
-      aiBuilderHome?: boolean;
-      aiBuilderPreview?: boolean;
-    }) =>
+  test("Criador de Sites abre a lista de sites para o master, mesmo com o item da IA", () => {
+    expect(
       getClientNavigation({
-        ...options,
+        aiBuilderPreview: true,
         canAccessSiteBuilder: true,
-        isAdmin: false,
-      }).find(item => item.name === "Criador de Sites")?.asksBuilder;
-    expect(asks({ aiBuilderHome: true })).toBe(true);
-    expect(asks({ aiBuilderPreview: true })).toBe(true);
-    expect(asks({})).toBeUndefined();
+        isAdmin: true,
+      }).find(item => item.name === "Criador de Sites")?.href
+    ).toBe("/criador-de-sites");
   });
 
   test("Criador com IA (tela do usuário comum) só aparece com aiBuilderPreview (admin master)", () => {
