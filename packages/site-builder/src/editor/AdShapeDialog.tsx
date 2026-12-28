@@ -8,6 +8,12 @@ import { Modal } from "./Modal.js";
 export interface AdShapeAsk {
   /** O espaço mostra um anúncio agora (a imagem dele foi pensada para a forma de agora). */
   hasAd: boolean;
+  /** O retângulo fica no lugar exato dos dois quadrados (não há altura para ele inteiro). */
+  snug?: boolean;
+  /** Espaço posto pelo admin master: não há uma coluna em volta. */
+  space?: boolean;
+  /** Espaço clicado, quando não é o que muda de forma (o 2º de dois quadrados juntos). */
+  keep?: string;
   /** A forma de agora. */
   shape: SpotShape;
   slotId: string;
@@ -45,7 +51,9 @@ export function AdShapeDialog({
   lead = "",
   notes,
   onClose,
-  scope = "Vale só para este espaço: os outros da coluna continuam como estão.",
+  scope = ask.space
+    ? "Vale só para este espaço."
+    : "Vale só para este espaço: os outros da coluna continuam como estão.",
   onKeep,
   onSwitch,
   theme,
@@ -97,9 +105,15 @@ export function AdShapeDialog({
             <Tip
               items={[
                 scope,
-                to === "retangulo"
-                  ? "Os espaços de baixo descem; os que não couberem ao lado das notícias não aparecem."
-                  : "Os espaços de baixo sobem, e cabe mais um anúncio na coluna.",
+                ask.space
+                  ? to === "retangulo"
+                    ? ask.snug
+                      ? "Ele fica no lugar dos dois quadrados, um pouco menor: aqui não há altura para o tamanho inteiro."
+                      : "Dois quadrados juntos viram um anúncio só."
+                    : "Onde havia dois quadrados, os dois voltam."
+                  : to === "retangulo"
+                    ? "Os espaços de baixo descem; os que não couberem ao lado das notícias não aparecem."
+                    : "Os espaços de baixo sobem, e cabe mais um anúncio na coluna.",
                 ...(notes ??
                   (ask.hasAd
                     ? [

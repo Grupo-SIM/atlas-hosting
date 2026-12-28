@@ -1,8 +1,10 @@
 "use server";
 
 import {
+  adBlocksOf,
   getTemplate,
   isWordpressTemplate,
+  keepAdSpaces,
   type Site,
   siteSchema,
 } from "@repo/site-builder";
@@ -17,6 +19,7 @@ import {
   FORBIDDEN_MESSAGE,
   getTemplateEditor,
 } from "@/lib/site-builder/access";
+import { adPlacingFor } from "@/lib/site-builder/ad-placing";
 import { checkSiteContent } from "@/lib/site-builder/site-content";
 import {
   DRAFT_COLUMNS,
@@ -69,6 +72,7 @@ export async function saveTemplateDraft(
   }
   const parsed = checkSiteContent(content);
   if (!parsed.ok) return { error: parsed.error, ok: false };
+  const placing = await adPlacingFor();
   try {
     return await db.transaction(async (tx): Promise<TemplateDraftSave> => {
       // A linha existe antes do FOR UPDATE: dois primeiros salvamentos ao mesmo tempo esperam um pelo outro.
@@ -82,8 +86,9 @@ export async function saveTemplateDraft(
         .where(eq(pgBuilderTemplateOverride.templateId, templateId))
         .for("update");
       const now = draftRev(row);
+      const latest = latestTemplateSite(templateId, row);
       if (typeof rev === "string" && rev !== now) {
-        const site = latestTemplateSite(templateId, row);
+        const site = latest;
         if (site)
           return {
             conflito: { rev: now, site },
@@ -91,19 +96,26 @@ export async function saveTemplateDraft(
             ok: false,
           };
       }
+      // Espaço de anúncio novo só entra pelo admin master ("Restaurar original" traz os do template do código).
+      const code = getTemplate(templateId)?.site;
+      const draft =
+        placing === "user" && latest
+          ? keepAdSpaces(latest, parsed.site, code && adBlocksOf(code).keys())
+              .site
+          : parsed.site;
       // Sempre depois da versão anterior, mesmo com dois salvamentos no mesmo milissegundo.
       const at = new Date(Math.max(Date.now(), (row?.at?.getTime() ?? 0) + 1));
       await tx
         .update(pgBuilderTemplateOverride)
         .set({
-          draftContent: parsed.site,
+          draftContent: draft,
           draftUpdatedAt: at,
           draftUpdatedBy: user.id,
         })
         .where(eq(pgBuilderTemplateOverride.templateId, templateId));
       // Rastro de cada salvamento nos logs do servidor: quem, quando e o tamanho — para conferir que o trabalho chegou.
       console.info(
-        `[templates] rascunho salvo: ${templateId} por ${user.email} (${JSON.stringify(parsed.site).length} bytes, rev ${at.getTime()})`
+        `[templates] rascunho salvo: ${templateId} por ${user.email} (${JSON.stringify(draft).length} bytes, rev ${at.getTime()})`
       );
       return { aviso: parsed.aviso, ok: true, rev: String(at.getTime()) };
     });

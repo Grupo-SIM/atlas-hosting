@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isTextAdSpace } from "../blocks/ad-space.js";
 import {
   type AdKey,
   isPostAdKey,
@@ -55,7 +56,14 @@ import {
   editsEverything,
   permissionLabel,
   type SitePermission,
+  sameValue,
 } from "../model/access.js";
+import {
+  AD_SPACE,
+  type AdPlacing,
+  adBlocksOf,
+  guardAdSpaces,
+} from "../model/ad-access.js";
 import { type ColorBase, measureColorBase } from "../model/color-mode.js";
 import {
   DEVICE_NAMES,
@@ -111,8 +119,10 @@ import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { themeVars } from "../renderer/styles.js";
 import { DEAD_PHOTO_SWAPS } from "../templates/photo-swaps.js";
 import { type AdShapeAsk, AdShapeDialog } from "./AdShapeDialog.js";
+import { AdSpaceBar } from "./AdSpaceBar.js";
 import { AdsModal } from "./AdsModal.js";
 import { AiPanel } from "./AiPanel.js";
+import { leadsPair, tallRoom, textAnchor } from "./ad-place.js";
 import { ColorModeEditor } from "./ColorModeEditor.js";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog.js";
 import { ContentPanel } from "./ContentPanel.js";
@@ -399,6 +409,11 @@ export interface SiteEditorProps {
    * o que as funções liberam (`restrictSite`) de todo jeito. Sem isso, o editor é o do dono.
    */
   access?: { permissions: readonly SitePermission[]; role: AccessRole };
+  /**
+   * Quem coloca espaços de anúncio (`model/ad-access.ts`): `master` = o admin master, que vê "Anúncios" na aba
+   * Elementos; `user` (padrão) = só usa os que já existem; `legacy` = site na regra antiga. O servidor confere.
+   */
+  adPlacing?: AdPlacing;
   /** Switch "Manutenção" no topo (só nos sites do usuário; o editor de templates não passa). */
   maintenance?: MaintenanceConfig;
   /** Prefixo das URLs do canvas (o editor intercepta os cliques, mas os hrefs precisam ser coerentes). */
@@ -2162,7 +2177,13 @@ const isRepeated = (el: Element) => !!el.closest("[data-repeat-list] > *");
 
 /** Elemento do painel que entra solto dentro de um bloco (ícones de redes sociais), e não como seção da página. */
 const isLooseElement = (el: SavedElement) =>
-  el.block.type === "kitSocialIcons" || el.block.type === TEXT_BOX;
+  el.block.type === "kitSocialIcons" ||
+  el.block.type === TEXT_BOX ||
+  // A faixa larga entra entre os blocos; os quadrados e o do meio do texto, dentro de um.
+  (el.block.type === AD_SPACE && el.block.props.kind !== "banner");
+
+const AD_PLACING_MESSAGE =
+  "Os espaços de anúncio são colocados pelo administrador do Atlas.";
 
 /** Caixa de texto com um texto só: ela e o texto são a mesma coisa (clique, barra, alças, escrever). */
 const isPlainText = (block: Block | undefined | null): boolean =>
@@ -2226,6 +2247,7 @@ export function SiteEditor({
   exitHref,
   forceAutoSave = false,
   onExit,
+  adPlacing = "user",
   initialRev,
   initialSite,
   library,
@@ -2798,7 +2820,18 @@ export function SiteEditor({
   postsOnlyRef.current = postsOnly;
   const accessRef = useRef(access);
   accessRef.current = access;
-  const edit = useCallback((next: Site, meta: EditMeta = {}) => {
+  const adPlacingRef = useRef(adPlacing);
+  adPlacingRef.current = adPlacing;
+  const edit = useCallback((asked: Site, meta: EditMeta = {}) => {
+    let next = asked;
+    // Espaço de anúncio novo só entra pelo admin master: sai do que foi pedido (a cópia de uma seção entra sem ele).
+    if (adPlacingRef.current === "user" && !meta.original) {
+      const kept = guardAdSpaces(siteRef.current, asked);
+      if (kept.dropped.length && meta.label)
+        flashRef.current?.(AD_PLACING_MESSAGE, true);
+      if (kept.dropped.length && sameValue(kept.site, siteRef.current)) return;
+      next = kept.site;
+    }
     // Nível de acesso: o que uma função não liberada mudaria é recusado (as automáticas, em silêncio).
     const acc = accessRef.current;
     if (acc && !editsEverything(acc.permissions)) {
@@ -6339,14 +6372,21 @@ export function SiteEditor({
     setSelectedId(res.id);
   };
 
-  /** Liga/desliga os anúncios; ao ligar, garante o bloco de anúncio em cada página. */
+  /** Liga/desliga os anúncios. Na regra antiga, ao ligar, garante o bloco de anúncio em cada página. */
   const setAds = (on: boolean) => {
     const themed = setTheme(site, { ads: on ? "on" : "off" });
-    edit(on ? withAdBlocks(themed) : themed, {
+    edit(on && adPlacing === "legacy" ? withAdBlocks(themed) : themed, {
       key: "theme-ads",
       kind: "Tema",
       label: "Tema · Anúncios",
     });
+    if (
+      on &&
+      adPlacing === "user" &&
+      site.theme.variant !== "portal" &&
+      !adBlocksOf(site).size
+    )
+      flash(AD_PLACING_MESSAGE);
   };
 
   // ---------- Modo manutenção ----------
@@ -6705,12 +6745,94 @@ export function SiteEditor({
   };
 
   /**
+   * Espaço de anúncio (só o admin master): os quadrados entram soltos onde foram soltos, por cima do bloco; o do meio do
+   * texto, depois do parágrafo mais perto; a faixa larga (`target`), entre os blocos. Os anúncios do site ligam juntos.
+   */
+  const placeAd = (
+    el: SavedElement,
+    point?: { x: number; y: number },
+    target?: DropTarget
+  ) => {
+    const on = setTheme(siteRef.current, { ads: "on" });
+    const done = (res: { id?: string; site: Site }) => {
+      if (!res.id) return;
+      edit(res.site, {
+        id: res.id,
+        kind: "Novo",
+        label: `Anúncio · ${el.name}`,
+      });
+      showNew(res.id);
+    };
+    const flow = (at: DropTarget) => {
+      const block = { ...el.block, place: undefined };
+      const res = insertBlockCopyAt(on, block, at);
+      done(
+        res.site === on
+          ? insertBlockCopyAt(on, block, { end: true, root: mainRoot })
+          : res
+      );
+    };
+    const { kind } = el.block.props;
+    if (kind === "banner") {
+      flow(target ?? insertTarget());
+      return;
+    }
+    const hit = point ? hostAt(point.x, point.y) : null;
+    const at = point ? hit && { host: hit, point } : looseHost();
+    const host = at?.host;
+    const hostId = host?.dataset.blockId;
+    const hostBlock = hostId ? findBlock(siteRef.current, hostId) : undefined;
+    if (!(at && host && hostId && hostBlock)) {
+      if (kind === "text") flash("Solte em cima de um texto do site.");
+      else flow({ end: true, root: mainRoot });
+      return;
+    }
+    if (kind === "text") {
+      const path = textAnchor(host, point);
+      if (!path) {
+        flash("Este bloco não tem um texto para o anúncio entrar no meio.");
+        return;
+      }
+      done(
+        addFreeBlock(
+          on,
+          hostId,
+          { ...el.block, props: { ...el.block.props, at: path } },
+          { w: 100, x: 0, y: 60 }
+        )
+      );
+      return;
+    }
+    // Seção ou coluna vazia: dentro dela, no fluxo.
+    if (isEmptyContainer(hostBlock)) {
+      flow({ id: hostId, place: "inside" });
+      return;
+    }
+    const r = host.getBoundingClientRect();
+    const wide = device === "desktop" ? Math.max(1, r.width) / zoom : 1280;
+    const w = Math.min(100, Math.round((300 / wide) * 1000) / 10);
+    const tall = el.block.props.count === "2" ? 516 / 300 : 250 / 300;
+    const res = addFreeBlock(
+      on,
+      hostId,
+      el.block,
+      dropPlace(at.point, r, w, tall)
+    );
+    done(res);
+    if (res.id) suggestSeats(res.id);
+  };
+
+  /**
    * Ícones de redes sociais: entram soltos dentro do bloco (como os do rodapé), no ponto onde foram soltos, e não como
    * uma seção nova da página. A largura cabe os ícones; as alças mudam, e arrastar move.
    */
   const placeLoose = (el: SavedElement, point?: { x: number; y: number }) => {
     if (el.block.type === TEXT_BOX) {
       placeText(el, point);
+      return;
+    }
+    if (el.block.type === AD_SPACE) {
+      placeAd(el, point);
       return;
     }
     const at = point
@@ -7194,6 +7316,9 @@ export function SiteEditor({
     const place = id ? findBlock(siteRef.current, id)?.place : undefined;
     const host = wrap.parentElement;
     if (!(id && place && host)) return;
+    // Anúncio no meio do texto: vai para depois do parágrafo mais perto de onde for solto.
+    const inText = isTextAdSpace(findBlock(siteRef.current, id));
+    if (inText && adPlacing === "user") return;
     const src = String(findBlock(siteRef.current, id)?.props.src ?? "");
     const startX = e.clientX;
     const startY = e.clientY;
@@ -7248,6 +7373,11 @@ export function SiteEditor({
         gx = sn.gx;
         gy = sn.gy;
       }
+      if (inText) {
+        wrap.style.transform = `translate(${dx / zoom}px,${dy / zoom}px)`;
+        paintSelection();
+        return;
+      }
       next = movePlace(place, dx, dy, host.getBoundingClientRect());
       wrap.style.setProperty("--sb-fx", `${next.x}%`);
       wrap.style.setProperty("--sb-fy", `${next.y}%`);
@@ -7271,6 +7401,25 @@ export function SiteEditor({
       showGuides();
       showBounds(null);
       const encaixado = endDwell();
+      if (inText) {
+        const box = wrap.getBoundingClientRect();
+        wrap.style.transform = "";
+        justDragged.current = true;
+        setTimeout(() => {
+          justDragged.current = false;
+        }, 0);
+        const path = textAnchor(host, {
+          x: box.left + box.width / 2,
+          y: box.top,
+        });
+        if (path)
+          edit(updateBlockProps(siteRef.current, id, { at: path }), {
+            id,
+            label: "Moveu · Anúncio no meio do texto",
+          });
+        paintSelection();
+        return;
+      }
       if (encaixado && src) {
         // Encaixou num card: a mídia sai de onde estava solta e passa a ser a foto daquele lugar.
         justDragged.current = true;
@@ -7770,6 +7919,10 @@ export function SiteEditor({
       placeLoose(el);
       return;
     }
+    if (el.block.type === AD_SPACE) {
+      placeAd(el, undefined, target);
+      return;
+    }
     if (addAsPage(el.block, el.name)) return;
     addCopy(el.block, `Adicionou · ${el.name}`, target);
   };
@@ -7950,10 +8103,10 @@ export function SiteEditor({
   };
 
   /** Grava a forma (quadrado ou retângulo grande) de um espaço da coluna da direita. */
-  const setSpotShape = (slotId: string, shape: SpotShape) =>
+  const setSpotShape = (slotId: string, shape: SpotShape, snug?: boolean) =>
     edit(
       setTheme(siteRef.current, {
-        adsShapes: withAdShape(siteRef.current.theme, slotId, shape),
+        adsShapes: withAdShape(siteRef.current.theme, slotId, shape, snug),
       }),
       {
         key: `ad-shape:${slotId}`,
@@ -7966,15 +8119,32 @@ export function SiteEditor({
    * Clique num anúncio do canvas. Espaço da coluna da direita que troca de forma (`data-ad-shape`): primeiro o aviso
    * (trocar entre quadrado e retângulo grande, ou continuar e mudar a publicidade); os outros abrem o modal direto.
    */
-  const clickAd = (adEl: HTMLElement) => {
+  const clickAd = (clicked: HTMLElement) => {
+    // O 2º de dois quadrados juntos: a troca é a do par (vira um retângulo só).
+    const lead = clicked.closest<HTMLElement>("[data-ad-lead]")?.dataset.adLead;
+    const adEl =
+      (lead &&
+        centerRef.current?.querySelector<HTMLElement>(
+          `[data-ad-slot="${CSS.escape(lead)}"]`
+        )) ||
+      clicked;
     const shape = adEl.dataset.adShape;
     const slotId = adEl.dataset.adSlot;
+    // Sem lugar para o retângulo: direto para a publicidade.
+    const room = shape !== "quadrado" || tallRoom(adEl);
+    if (!(room || leadsPair(adEl))) {
+      openAd(clicked);
+      return;
+    }
     if ((shape === "quadrado" || shape === "retangulo") && slotId) {
       setShapeAsk({
         adEl,
         hasAd: Boolean(adEl.querySelector(".sb-ad-item")),
+        keep: clicked.dataset.adSlot,
         shape,
         slotId,
+        snug: !room,
+        space: Boolean(adEl.closest(".sb-adspace")),
       });
       return;
     }
@@ -8138,12 +8308,15 @@ export function SiteEditor({
 
   // Ajustes de uma vez, ao abrir (um `edit` só: dois seguidos partiriam do mesmo site e o segundo apagaria o
   // primeiro). (1) Blocos antigos que juntavam duas seções (ex.: faixa "Rolou no fim de semana" + colunas do
-  // Portal) viram dois. (2) Site que já estava com anúncios ligados: cria os blocos de anúncio que faltam.
+  // Portal) viram dois. (2) Regra antiga, com anúncios ligados: cria os blocos de anúncio que faltam.
   useEffect(() => {
     const first = siteRef.current;
     // (3) "Economia, agenda e horóscopo" antigo com valores digitados à mão continua manual (o padrão virou automático).
     const split = keepManualWidgets(splitStackedBlocks(first));
-    const next = first.theme.ads === "on" ? withAdBlocks(split) : split;
+    const next =
+      adPlacing === "legacy" && first.theme.ads === "on"
+        ? withAdBlocks(split)
+        : split;
     if (next === first) return;
     edit(
       next,
@@ -8473,6 +8646,11 @@ export function SiteEditor({
         !isPlainText(free);
       if (!enter) {
         select(blockId);
+        // Quem só usa o espaço de anúncio vai direto para a publicidade; o admin master primeiro o seleciona (mover,
+        // crescer) e, no clique seguinte, abre.
+        const ad = target.closest<HTMLElement>(".sb-ad");
+        if (ad && free?.type === AD_SPACE && adPlacing !== "master")
+          clickAd(ad);
         return;
       }
     }
@@ -10910,7 +11088,9 @@ export function SiteEditor({
       label.textContent =
         type && (el.dataset.blockId || isContainer(type))
           ? labelOf(type)
-          : `${type ?? ""} › ${itemName(el)}`;
+          : type === AD_SPACE
+            ? labelOf(type)
+            : `${type ?? ""} › ${itemName(el)}`;
   };
   /** Mouse numa linha das Camadas: a área daquele item acende no canvas, inclusive a caixa invisível. */
   const hoverLayer = (at: { blockId: string; path: string } | null) => {
@@ -11265,6 +11445,7 @@ export function SiteEditor({
         edit(structuredClone(original), {
           kind: "Removido",
           label: "Restaurou o site original",
+          original: true,
         });
         setLog([]);
         setSelectedId(null);
@@ -13615,6 +13796,7 @@ export function SiteEditor({
 
           {leftTab === "elementos" && (
             <ElementsPanel
+              adSpaces={adPlacing === "master"}
               library={elementLibrary}
               onAdd={type => {
                 addBlock(type);
@@ -13695,6 +13877,7 @@ export function SiteEditor({
               elementHidden={elementHidden}
               elPath={elPath}
               getElements={getElements}
+              legacyAds={adPlacing === "legacy"}
               onAdd={type => addBlock(type)}
               onAddInside={
                 can("layout")
@@ -13778,11 +13961,19 @@ export function SiteEditor({
                 }}
                 getSite={() => siteRef.current}
                 onApply={(next, change, turn) =>
-                  edit(next, {
-                    key: turn,
-                    kind: "Editado",
-                    label: `IA · ${change ?? "Editou o site"}`,
-                  })
+                  edit(
+                    // A IA ligou os anúncios num site da regra antiga: a faixa entra em cada página, como no botão.
+                    adPlacing === "legacy" &&
+                      next.theme.ads === "on" &&
+                      siteRef.current.theme.ads !== "on"
+                      ? withAdBlocks(next)
+                      : next,
+                    {
+                      key: turn,
+                      kind: "Editado",
+                      label: `IA · ${change ?? "Editou o site"}`,
+                    }
+                  )
                 }
                 onBusy={setAiBusy}
                 onUploadImage={onUploadImage}
@@ -14237,6 +14428,17 @@ export function SiteEditor({
               No tablet e no celular
             </button>
           ) : null}
+          {selected?.type === AD_SPACE && adPlacing === "master" ? (
+            <AdSpaceBar
+              block={selected}
+              onChange={props =>
+                edit(updateBlockProps(siteRef.current, selected.id, props), {
+                  id: selected.id,
+                  label: "Espaço de anúncio",
+                })
+              }
+            />
+          ) : null}
           <ScreenSizeMenu
             defaultWidth={screenWidth(device, {}, screenW)}
             device={device}
@@ -14498,8 +14700,15 @@ export function SiteEditor({
             />
           </div>
         </div>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: só tira o "+" da frente do arrasto; os botões são os de dentro */}
         <div
           className="sbe-plus"
+          // Arrastando um elemento ou uma mídia por cima do +: ele sai da frente, para soltar no que está embaixo.
+          onDragEnter={() => {
+            clearTimeout(plusHide.current);
+            plusHost.current = null;
+            paintPlus();
+          }}
           onPointerEnter={() => clearTimeout(plusHide.current)}
           onPointerLeave={() => showPlus(null)}
           ref={plusRef}
@@ -14831,14 +15040,15 @@ export function SiteEditor({
               // O espaço de agora no canvas (o clicado pode ter sido redesenhado).
               openAd(
                 centerRef.current?.querySelector<HTMLElement>(
-                  `[data-ad-slot="${CSS.escape(shapeAsk.slotId)}"]`
+                  `[data-ad-slot="${CSS.escape(shapeAsk.keep ?? shapeAsk.slotId)}"]`
                 ) ?? shapeAsk.adEl
               )
             }
             onSwitch={() =>
               setSpotShape(
                 shapeAsk.slotId,
-                shapeAsk.shape === "quadrado" ? "retangulo" : "quadrado"
+                shapeAsk.shape === "quadrado" ? "retangulo" : "quadrado",
+                shapeAsk.snug
               )
             }
             theme={site.theme}
@@ -15072,6 +15282,7 @@ export function SiteEditor({
               />
             ) : null}
             <Inspector
+              canPlaceAds={adPlacing === "master"}
               canSaveElement={Boolean(elementLibrary)}
               colorBase={colorBase}
               crumbs={crumbs}

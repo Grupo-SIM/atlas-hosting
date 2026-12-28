@@ -25,7 +25,6 @@ import {
   setTheme,
   updatePage,
   updatePost,
-  withAdBlocks,
 } from "../editor/site-ops.js";
 import {
   allRoots,
@@ -302,7 +301,7 @@ export const AI_TOOLS: AiToolDef[] = [
   },
   {
     description:
-      "Liga ou desliga os espaços de anúncio do site. Ligar também cria o bloco Anúncio no topo de cada página. As mídias dos anúncios o usuário envia pelo editor.",
+      "Liga ou desliga os espaços de anúncio do site. Ligar só mostra os espaços que as páginas já têm: espaço novo quem coloca é o administrador do Atlas (você não consegue criar). As mídias dos anúncios o usuário envia pelo editor.",
     inputSchema: obj("", { ligar: bool("true liga, false desliga.") }, [
       "ligar",
     ]),
@@ -995,10 +994,7 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
     case "anuncios": {
       const on = input.ligar === true;
       const themed = setTheme(site, { ads: on ? "on" : "off" });
-      return done(
-        on ? withAdBlocks(themed) : themed,
-        on ? "Ligou os anúncios" : "Desligou os anúncios"
-      );
+      return done(themed, on ? "Ligou os anúncios" : "Desligou os anúncios");
     }
 
     case "lugares_de_video": {

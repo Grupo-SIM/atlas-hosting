@@ -52,7 +52,7 @@ const onScreen = (el: HTMLElement) => {
 };
 
 /** Conteúdo que se lê ou se clica no bloco (textos, botões, fotos), sem os itens soltos. */
-function leaves(root: HTMLElement): HTMLElement[] {
+export function leaves(root: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = [];
   const walk = (el: HTMLElement) => {
     for (const k of visualKids(el)) {
@@ -79,7 +79,7 @@ function leaves(root: HTMLElement): HTMLElement[] {
   return out;
 }
 
-const pathIn = (el: Element, host: Element): string => {
+export const pathIn = (el: Element, host: Element): string => {
   const parts: number[] = [];
   for (let c: Element | null = el; c && c !== host; c = c.parentElement)
     parts.unshift(
@@ -254,7 +254,10 @@ const turns = (el: HTMLElement): boolean =>
  * O item, ou a caixa em volta dele, que dá para abrir espaço embaixo ou em cima neste aparelho: à vista, no fluxo e
  * sozinho na linha (dentro de uma grade de cartões, a margem abriria só uma coluna).
  */
-function settle(el: HTMLElement | null, host: HTMLElement): HTMLElement | null {
+export function settle(
+  el: HTMLElement | null,
+  host: HTMLElement
+): HTMLElement | null {
   let from = el;
   for (let a = el; a && a !== host; a = a.parentElement)
     if (turns(a)) from = a.parentElement;

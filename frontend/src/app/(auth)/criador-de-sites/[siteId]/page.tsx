@@ -12,6 +12,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireBuilderUser } from "@/lib/site-builder/access";
+import { adPlacingFor } from "@/lib/site-builder/ad-placing";
 import {
   getAdminMode,
   openRequestFor,
@@ -124,6 +125,7 @@ export default async function SiteEditorPage({
         </div>
       )}
       <SiteEditorClient
+        adPlacing={await adPlacingFor(site.id)}
         banner={
           mode !== "auto" ? (
             <ReviewBanner

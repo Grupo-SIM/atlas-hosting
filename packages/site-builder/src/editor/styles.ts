@@ -1429,6 +1429,12 @@ export const editorCss = `
 .sbe .sbe-maint-go:hover:not(:disabled){background:#1d4ed8}
 
 /* ---------- "Ajustar imagem" (Novo post): proporção, zoom e o que fica, antes de enviar ---------- */
+.sbe-adnum{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;color:var(--mute)}
+.sbe-adnum input{width:48px;height:28px;border:1px solid var(--line2);border-radius:8px;padding:0 6px;font:inherit;color:var(--ink);background:#fff}
+.sbl-ad{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:52px}
+.sbl-ad i{display:block;width:28px;height:23px;border:1.4px dashed #6a5ad8;border-radius:4px;background:rgba(106,90,216,.14)}
+.sbl-ad b{display:block;width:100%;height:4px;border-radius:2px;background:#cfccd8}
+.sbl-ad-banner i,.sbl-ad-text i{width:100%;height:14px}
 .sbl-soc{display:flex;align-items:center;justify-content:center;gap:5px}
 .sbl-soc i{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;color:#2b2a33;border:1.4px solid #2b2a33}
 .sbl-soc-filled i,.sbl-soc-square i{border:0;background:var(--soc-brand);color:var(--soc-on)}

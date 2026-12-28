@@ -131,6 +131,8 @@ export interface EditMeta {
   key?: string;
   kind?: ChangeKind;
   label?: string;
+  /** "Restaurar original": os espaços de anúncio do template voltam com ele. */
+  original?: boolean;
 }
 
 // ---------- Atlas IA (aba "IA") ----------

@@ -8,6 +8,7 @@ import {
 } from "../blocks/registry.js";
 import { isContainer } from "../blocks/section.js";
 import type { BlockGroup } from "../blocks/types.js";
+import { isAdPlaceBlock } from "../model/ad-access.js";
 import type { Block } from "../model/index.js";
 import type { ElementNode } from "./dom-tree.js";
 import { Icon } from "./icons.js";
@@ -66,6 +67,8 @@ interface Props {
   onSelect: (id: string) => void;
   onSelectElement: (blockId: string, path: string, label: string) => void;
   onToggleHidden: (id: string) => void;
+  /** Site na regra antiga: o bloco "Anúncio" continua na lista de quem edita. */
+  legacyAds?: boolean;
   /** Seção da lista que é a página aberta (`LayerSection.key`): é nela que o "+" abre seções novas. */
   pageKey?: string;
   sections: LayerSection[];
@@ -90,6 +93,7 @@ export function LayersPanel({
   getElements,
   onAdd,
   onAddInside,
+  legacyAds = false,
   onAddSection,
   onInsert,
   onStep,
@@ -487,7 +491,12 @@ export function LayersPanel({
                 <h4 className="sbe-h">{GROUP_LABEL[group]}</h4>
                 <div className="sbe-addgrid">
                   {listBlockDefinitions()
-                    .filter(d => d.group === group && d.type !== AI_SECTION)
+                    .filter(
+                      d =>
+                        d.group === group &&
+                        d.type !== AI_SECTION &&
+                        (legacyAds || !isAdPlaceBlock(d.type))
+                    )
                     .map(d => (
                       <button
                         draggable

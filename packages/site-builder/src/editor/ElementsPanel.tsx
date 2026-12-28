@@ -17,6 +17,7 @@ import {
 } from "../blocks/registry.js";
 import { SOCIAL_DEFAULT_ITEMS, SOCIAL_LOOKS } from "../blocks/social-icons.js";
 import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
+import { AD_SPACE } from "../model/ad-access.js";
 import {
   categoryLabel,
   customCategories,
@@ -83,6 +84,55 @@ const SOCIAL_PRESETS: Preset[] = [
     ),
   })),
 ];
+
+/** Prontos da categoria "Anúncios" (`adSpaces`): os espaços que o admin master coloca (`blocks/ad-space.tsx`). */
+const AD_PRESETS: Preset[] = (
+  [
+    ["Quadrado", "um", { kind: "squares" }, 1],
+    [
+      "Dois quadrados",
+      "dois juntos retangulo",
+      { count: "2", kind: "squares" },
+      2,
+    ],
+    ["Faixa larga", "banner", { kind: "banner", label: "Publicidade" }, 0],
+    [
+      "No meio do texto",
+      "automatico",
+      { kind: "text", label: "Publicidade" },
+      0,
+    ],
+  ] as const
+).map(([name, words, props, squares]) => ({
+  name,
+  saved: {
+    at: "",
+    block: {
+      id: "ad-space",
+      props: { ...getBlockDefinition(AD_SPACE)?.defaults, ...props },
+      type: AD_SPACE,
+    },
+    key: `ad:${name}`,
+    name,
+  },
+  search: `anuncio publicidade ${name} ${words}`,
+  thumb: (
+    <span className={`sbl-ad sbl-ad-${squares || props.kind}`}>
+      {squares ? (
+        ["a", "b"].slice(0, squares).map(k => <i key={k} />)
+      ) : props.kind === "text" ? (
+        <>
+          <b />
+          <b />
+          <i />
+          <b />
+        </>
+      ) : (
+        <i />
+      )}
+    </span>
+  ),
+}));
 
 const WHATSAPP_NET = SOCIAL_NETWORKS.find(n => n.id === "whatsapp");
 
@@ -581,6 +631,7 @@ function Category({
  * onde soltar.
  */
 export function ElementsPanel({
+  adSpaces = false,
   library,
   onAdd,
   onConfirm,
@@ -588,6 +639,8 @@ export function ElementsPanel({
   onInsertSaved,
   version = 0,
 }: {
+  /** Admin master: mostra a categoria "Anúncios" (só ele coloca espaços de anúncio). */
+  adSpaces?: boolean;
   /** "Meus elementos" da conta; sem isso a categoria não aparece. */
   library?: ElementLibrary;
   onAdd: (type: string) => void;
@@ -866,6 +919,10 @@ export function ElementsPanel({
   })).filter(
     s => s.items.length > 0 || s.saved.length > 0 || s.presets.length > 0
   );
+  const ads =
+    adSpaces && !onlyMine
+      ? AD_PRESETS.filter(p => !q || plain(p.search).includes(q))
+      : [];
   const loose = elementsIn(ownShown, undefined);
   // Nos prontos, os seus sem categoria só entram quando a busca acha algum.
   const showLoose =
@@ -922,6 +979,32 @@ export function ElementsPanel({
           ) : null}
           {mineError ? <p className="sbe-fielderr">{mineError}</p> : null}
         </div>
+        {ads.length > 0 ? (
+          <Category name="ads" searching={Boolean(q)} title="Anúncios">
+            <div className="sbl-grid">
+              {ads.map(p => (
+                <button
+                  {...dragProps({ saved: p.saved })}
+                  key={p.saved.key}
+                  onClick={() => onInsertSaved?.(p.saved)}
+                  title={`Adicionar: ${p.name} (clique, ou arraste até a página)`}
+                  type="button"
+                >
+                  <span className="sbl-thumb">{p.thumb}</span>
+                  <span className="sbl-name">{p.name}</span>
+                </button>
+              ))}
+            </div>
+            <Tip
+              items={[
+                "Só você vê esta categoria e coloca os espaços. Quem edita o site escolhe o anúncio de cada um.",
+                "Dois quadrados juntos viram o retângulo grande: selecione na página e clique num deles.",
+                "Com o espaço selecionado, a barra de cima tem “Crescer” (quadrados) e “Automático” (no meio do texto).",
+                "No site publicado, o espaço vazio não aparece.",
+              ]}
+            />
+          </Category>
+        ) : null}
         {showLoose ? (
           <Category name="mine" searching={Boolean(q)} title={MINE_LABEL}>
             {mine === null ? (
@@ -1074,6 +1157,7 @@ export function ElementsPanel({
         {sections.length === 0 &&
         customShown.length === 0 &&
         standard.length === 0 &&
+        ads.length === 0 &&
         !onlyMine &&
         !showLoose ? (
           <p className="sbe-hint sbl-none">Nenhum elemento com esse nome.</p>

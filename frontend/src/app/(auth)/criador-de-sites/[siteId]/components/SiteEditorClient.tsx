@@ -3,6 +3,7 @@
 import type { Site, SiteMetrics } from "@repo/site-builder";
 import {
   type AccessRole,
+  type AdPlacing,
   type AiConfig,
   editsEverything,
   isPostsOnly,
@@ -95,6 +96,7 @@ export const aiConfig: AiConfig = {
 };
 
 export default function SiteEditorClient({
+  adPlacing,
   banner,
   domain,
   initialSite,
@@ -106,6 +108,8 @@ export default function SiteEditorClient({
   publishWithPassword,
   siteId,
 }: {
+  /** Quem coloca espaços de anúncio (só o admin master; ver `lib/site-builder/ad-placing.ts`). */
+  adPlacing?: AdPlacing;
   /** Aviso fixo no topo do editor (ex.: editando site de cliente). */
   banner?: ReactNode;
   /** Endereço da última publicação; `null` se o site nunca foi publicado. */
@@ -144,6 +148,7 @@ export default function SiteEditorClient({
     <>
       <SiteEditor
         access={member && !postsOnly ? member : undefined}
+        adPlacing={adPlacing}
         ai={postsOnly || !memberCan("ai") ? undefined : aiConfig}
         banner={banner}
         basePath={`/criador-de-sites/${siteId}`}

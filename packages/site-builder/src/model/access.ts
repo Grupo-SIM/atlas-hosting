@@ -1,5 +1,6 @@
 import { getBlockDefinition } from "../blocks/registry.js";
 import type { FieldDef } from "../blocks/types.js";
+import { isAdBlock } from "./ad-access.js";
 import type { Block, Page, Post, Site } from "./index.js";
 
 /**
@@ -206,7 +207,7 @@ function propPermission(
   a: unknown,
   b: unknown
 ): SitePermission {
-  if (type === "adSlot") return "ads";
+  if (isAdBlock(type)) return "ads";
   if (colorProps(type).has(key)) return "colors";
   // Prop de cor sem campo (ex.: guardada pela barra flutuante): pelo valor.
   if (

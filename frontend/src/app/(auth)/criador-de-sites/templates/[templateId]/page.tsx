@@ -2,6 +2,7 @@ import { getTemplate, isWordpressTemplate } from "@repo/site-builder";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireTemplateEditor } from "@/lib/site-builder/access";
+import { adPlacingFor } from "@/lib/site-builder/ad-placing";
 import { readTemplateDraftState } from "@/lib/site-builder/templates";
 import { mayEditTemplate } from "@/lib/site-builder/wordpress-access";
 import TemplateEditorClient from "./components/TemplateEditorClient";
@@ -38,6 +39,7 @@ export default async function TemplateEditorPage({
 
   return (
     <TemplateEditorClient
+      adPlacing={await adPlacingFor()}
       chatAvailable={chatAvailable}
       hasDraft={state.draft}
       hasPublished={state.published}

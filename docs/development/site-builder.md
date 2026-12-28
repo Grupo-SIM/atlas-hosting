@@ -1202,7 +1202,7 @@ Chrome headless em 390/820/1280/1440 px.
   achado pela distância ao centro (`onEmptyPlus`), porque um elemento a mais mudaria os caminhos dos itens. Os "+" entre
   blocos são `.sbe-plus` (fora do canvas, pintados por `paintPlus`), com o destino em `plusTargets`; o menu é o
   `SectionMenu`. Soltar um elemento sobre uma seção: `containerTargetAt` (dentro; a borda de 16 px é antes/depois).
-- Camadas: arrastar um bloco reordena (antes/depois/dentro de contêiner, ou no início/fim da seção); `moveBlockTo`/`insertBlockAt` em `editor/tree.ts`. Ligar Anúncios cria um bloco `adSlot` real em cada página (`withAdBlocks`), então ele aparece e se move nas camadas.
+- Camadas: arrastar um bloco reordena (antes/depois/dentro de contêiner, ou no início/fim da seção); `moveBlockTo`/`insertBlockAt` em `editor/tree.ts`. Na regra antiga (`adPlacing: "legacy"`), ligar Anúncios cria um bloco `adSlot` real em cada página (`withAdBlocks`), que aparece e se move nas camadas; nas outras, ligar não cria nada.
 - Ordem de pintura (Camadas → Trazer para frente / Avançar / Recuar / Enviar para trás): `changeLayer` no `SiteEditor`. Não
   assume que ordem no HTML é ordem na tela: mede a pilha com `elementsFromPoint` numa grade sobre o item (com
   `pointer-events` ligado em tudo e os cortes liberados) e decide como o CSS decide — cada rival disputa com o item dentro
@@ -1447,6 +1447,23 @@ Chrome headless em 390/820/1280/1440 px.
   `nth-child` dos `elStyles` nem o `*` dos itens repetidos, e para aparecer junto no "Mostrar mais"; e `…:freebanner`
   (faixa, `BANNER_ACCEPTS`) no fim da `<section>` (`.sb-news-adend`), menos no feed com `sideFlow`. `isFreeSlot` aceita
   `free(text|banner)?N`.
+- **Espaços colocados pelo admin master** (`blocks/ad-space.tsx`, bloco `adSpace`, `part: true`; pedido do Lucas,
+  28/12/2026): só ele vê Elementos → Anúncios (Quadrado, Dois quadrados, Faixa larga, No meio do texto), em qualquer
+  template ou site. `frontend/src/lib/site-builder/ad-placing.ts` decide o papel (`AdPlacing`) pelo **usuário real**
+  (vale mesmo em "Acessar como cliente") e passa `adPlacing` ao `SiteEditor`:
+  - `master`: coloca, move, configura (`editor/AdSpaceBar.tsx`: 1/2, Crescer, Automático);
+  - `user` (todos os outros): só usa os espaços. `guardAdSpaces` (`model/ad-access.ts`) tira do `edit` os blocos de
+    anúncio novos (duplicar, colar, Meus elementos, IA) e devolve a configuração do master; no servidor, `withAllowedAds` →
+    `keepAdSpaces` repete a conta no `saveSite` e no rascunho do template. `theme.adsGone` guarda os ids excluídos,
+    para o Ctrl+Z depois de salvar trazer o espaço de volta. Bloco só de anúncio novo num template entra em
+    `isAdPlaceBlock`;
+  - `legacy`: os sites de `LEGACY_AD_SITES` continuam como antes para quem os edita (a faixa automática no topo).
+    Tirar o id da lista passa o site para a regra nova.
+  Os espaços usam nomes livres (`free`, `freebanner`, `freetext`…): vazios, não saem no site; sem tipo, mostram os
+  anúncios do formato que já estão na página. **Dois quadrados** trocam pelo `AdShapeDialog`; sem altura para o
+  300×600, a forma gravada em `theme.adsShapes` é `par` (o lugar exato dos dois). **Crescer** corta por CSS no fim do
+  bloco. **No meio do texto** guarda em `at` o caminho `nth-child` do parágrafo, e o `renderer/seat-runtime.ts` abre o
+  espaço (site e editor); com `auto`, repete a cada `every` parágrafos até `max`, nunca depois do último.
 - **Coluna que continua (`sideFlow`)**: com anúncios ligados ela também tem `data-fit` e os `SIDE_FIT_MAX` espaços. Os
   blocos de baixo (`underSideFlow`) não ganham espaço livre na direita; marcam com `data-side-free` (`sideFreeAttrs`) o
   elemento até onde a direita fica vazia (`shortVideos` sem anúncio ao lado; `.sb-news-feed` do feed sem coluna). O

@@ -7,6 +7,7 @@ export {
   SITE_PERMISSIONS,
   type SitePermission,
 } from "../model/access.js";
+export type { AdPlacing } from "../model/ad-access.js";
 export {
   ChatEditor,
   type ChatEditorControl,

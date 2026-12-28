@@ -647,7 +647,12 @@ export function AdsModal({
   const setSpotShape = (id: string, shape: SpotShape) => {
     onSite(
       setTheme(siteRef.current, {
-        adsShapes: withAdShape(siteRef.current.theme, id, shape),
+        adsShapes: withAdShape(
+          siteRef.current.theme,
+          id,
+          shape,
+          slot(id)?.snug
+        ),
       }),
       `Anúncios · ${shape === "retangulo" ? "retângulo grande" : "quadrado"}`,
       `ad-shape:${id}`
@@ -1050,7 +1055,8 @@ export function AdsModal({
     list: [string, SpotShape][]
   ) =>
     list.reduce(
-      (acc, [id, sh]) => withAdShape({ ...theme, adsShapes: acc }, id, sh),
+      (acc, [id, sh]) =>
+        withAdShape({ ...theme, adsShapes: acc }, id, sh, slot(id)?.snug),
       theme.adsShapes ?? ""
     );
   const pending = pendingShapes(d);
@@ -1063,7 +1069,13 @@ export function AdsModal({
     if (!z || noRoom(z)) return;
     const cur = shapeNow(z);
     if (want && cur && cur !== want) {
-      setShapeAsk({ hasAd: false, pick: true, shape: cur, slotId: id });
+      setShapeAsk({
+        hasAd: false,
+        pick: true,
+        shape: cur,
+        slotId: id,
+        space: z.space,
+      });
       return;
     }
     setDraft({
@@ -3068,6 +3080,8 @@ export function AdsModal({
                         chooseSlot(id);
                         return;
                       }
+                      const z = slot(id);
+                      if (z?.space && z.tight && shape === "quadrado") return;
                       setShapeAsk({
                         hasAd: (() => {
                           const c = slotAds(m, id, null, acceptsOf(id));
@@ -3075,6 +3089,7 @@ export function AdsModal({
                         })(),
                         shape,
                         slotId: id,
+                        space: z?.space,
                       });
                     }}
                     place={pvPlace}

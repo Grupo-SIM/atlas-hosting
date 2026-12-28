@@ -1,4 +1,5 @@
 import { type CSSProperties, Fragment, type ReactNode } from "react";
+import { adSpaceGrows, isTextAdSpace, textAdSeat } from "../blocks/ad-space.js";
 import { aiPageCss } from "../blocks/ai-section.js";
 import { visiblePosts } from "../blocks/helpers.js";
 import { coverFocusCss } from "../blocks/post-cover.js";
@@ -553,7 +554,9 @@ export function SiteRenderer({
 /** Algum item solto do site tem lugar próprio no tablet ou no celular? */
 const hasSeats = (site: Site): boolean => {
   const any = (blocks: Block[]): boolean =>
-    blocks.some(b => b.seats || (b.children && any(b.children)));
+    blocks.some(
+      b => b.seats || isTextAdSpace(b) || (b.children && any(b.children))
+    );
   return [
     site.header,
     site.footer,
@@ -715,10 +718,17 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         {def.render(block.props, pctx, childrenIn(pctx))}
         {free.map(item => (
           <div
-            className={isTopFree(item) ? "sb-free sb-free-top" : "sb-free"}
+            className={[
+              "sb-free",
+              isTopFree(item) && "sb-free-top",
+              adSpaceGrows(item) && "sb-free-grow",
+              isTextAdSpace(item) && "sb-free-flow",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             // Lugar dele no tablet e no celular (`seat-runtime`).
             data-sb-seat={(() => {
-              const seats = cleanSeats(item.seats);
+              const seats = textAdSeat(item) ?? cleanSeats(item.seats);
               return seats ? JSON.stringify(seats) : undefined;
             })()}
             key={item.id}

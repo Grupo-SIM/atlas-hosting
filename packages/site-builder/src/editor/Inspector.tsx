@@ -20,6 +20,7 @@ import {
 import { postPath } from "../blocks/helpers.js";
 import { getBlockDefinition } from "../blocks/registry.js";
 import { type FieldDef, fieldVisible } from "../blocks/types.js";
+import { AD_SPACE } from "../model/ad-access.js";
 import {
   altNameOf,
   type ColorBase,
@@ -1094,6 +1095,8 @@ interface Props {
     action: "copy" | "delete" | "down" | "duplicate" | "hide" | "save" | "up"
   ) => void;
   /** Mostra o botão "Salvar em Meus elementos". */
+  /** Admin master: configura os espaços de anúncio (`blocks/ad-space.tsx`). */
+  canPlaceAds?: boolean;
   canSaveElement?: boolean;
   onAnchor: (anchor: string) => void;
   /** Muda a camada (z-index) do elemento selecionado entre os que se sobrepõem a ele. */
@@ -1588,6 +1591,7 @@ export function Inspector({
   onUploadImage,
   onUploadFont,
   onOpenAd,
+  canPlaceAds = false,
   canSaveElement,
   onDuplicatePost,
   onReplicate,
@@ -2074,7 +2078,12 @@ export function Inspector({
     );
   }
 
-  const def = getBlockDefinition(selected.type);
+  const own = getBlockDefinition(selected.type);
+  // Espaço de anúncio: quem configura é o admin master (o anúncio em si é no modal).
+  const def =
+    own && selected.type === AD_SPACE && !canPlaceAds
+      ? { ...own, fields: [] }
+      : own;
   const label = def?.label ?? selected.type;
   // Controles principais do bloco (`pin`): no topo do painel, com o bloco ou um item dele selecionado.
   const blockValues = def ? { ...def.defaults, ...selected.props } : {};

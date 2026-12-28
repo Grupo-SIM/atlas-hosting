@@ -2,6 +2,7 @@ import { type CSSProperties, Fragment } from "react";
 import { z } from "zod";
 import type { Block } from "../model/index.js";
 import { cssUrl } from "../renderer/central.js";
+import { adSpaceBlocks } from "./ad-space.js";
 import {
   AdBox,
   adBlocks,
@@ -3682,6 +3683,7 @@ export const blockDefinitions: BlockDefinition[] = [
   ...granaBlocks,
   ...atlasBlocks,
   ...adBlocks,
+  ...adSpaceBlocks,
   ...metricBlocks,
   // Catálogo de elementos prontos (painel "Elementos").
   ...kitBlocks,

@@ -4,7 +4,7 @@ import { getTemplate } from "@repo/site-builder";
 type Actor = {
   delegated: boolean;
   owner: { id: string; organizationId: string | null };
-  site: { exclusivityBlockedAt: Date | null };
+  site: { content: unknown; exclusivityBlockedAt: Date | null };
 } | null;
 
 let actor: Actor = null;
@@ -19,6 +19,14 @@ const updates: Record<string, unknown>[] = [];
 const wheres: unknown[] = [];
 const published: { owner: string }[] = [];
 
+// Quem está na sessão de verdade (só o admin master coloca espaços de anúncio).
+let real = { email: "cliente@x.com", id: "u1", isAdmin: false };
+mock.module("@/lib/auth", () => ({
+  getOptionalUser: async () => real,
+  getRealUser: async () => real,
+  getUser: async () => real,
+  hasSession: async () => true,
+}));
 mock.module("next/cache", () => ({ revalidatePath: () => undefined }));
 // Os mocks de módulo vazam entre arquivos de teste: mantém todos os exports que os outros testes importam.
 mock.module("@/lib/site-builder/access", () => ({
@@ -112,7 +120,7 @@ describe("saveSite em site de cliente", () => {
   const delegated = () => ({
     delegated: true,
     owner,
-    site: { exclusivityBlockedAt: null },
+    site: { content: content(), exclusivityBlockedAt: null },
   });
 
   test("quem não é dono nem admin liberado não salva", async () => {
@@ -123,7 +131,11 @@ describe("saveSite em site de cliente", () => {
   });
 
   test("o dono salva direto, qualquer que seja o modo (o modo é do admin)", async () => {
-    actor = { delegated: false, owner, site: { exclusivityBlockedAt: null } };
+    actor = {
+      delegated: false,
+      owner,
+      site: { content: content(), exclusivityBlockedAt: null },
+    };
     mode = "owner";
     expect((await saveSite("s1", content())).ok).toBe(true);
     expect(updates).toHaveLength(1);
@@ -159,12 +171,59 @@ describe("saveSite em site de cliente", () => {
     actor = {
       delegated: true,
       owner,
-      site: { exclusivityBlockedAt: new Date() },
+      site: { content: content(), exclusivityBlockedAt: new Date() },
     };
     mode = "owner";
     expect((await saveSite("s1", content())).ok).toBe(false);
     expect(updates).toHaveLength(0);
     expect(proposals).toHaveLength(0);
+  });
+});
+
+describe("espaços de anúncio", () => {
+  const withAd = () => {
+    const site = structuredClone(content());
+    site?.pages[0]?.blocks.push({
+      id: "ad-novo",
+      props: { kind: "banner" },
+      type: "adSpace",
+    });
+    return site;
+  };
+  const saved = () => JSON.stringify(updates.at(-1)?.content);
+  beforeEach(() => {
+    actor = {
+      delegated: false,
+      owner,
+      site: { content: content(), exclusivityBlockedAt: null },
+    };
+    real = { email: "cliente@x.com", id: "u1", isAdmin: false };
+  });
+
+  test("quem edita não coloca um espaço novo, e o resto é gravado", async () => {
+    expect((await saveSite("s1", withAd())).ok).toBe(true);
+    expect(saved()).not.toContain("ad-novo");
+  });
+
+  test("outro admin também não", async () => {
+    real = { email: "outro@x.com", id: "u2", isAdmin: true };
+    await saveSite("s1", withAd());
+    expect(saved()).not.toContain("ad-novo");
+  });
+
+  test("o admin master coloca", async () => {
+    real = {
+      email: "contatosimintermediacoes@gmail.com",
+      id: "u3",
+      isAdmin: true,
+    };
+    await saveSite("s1", withAd());
+    expect(saved()).toContain("ad-novo");
+  });
+
+  test("o site na regra antiga continua como era", async () => {
+    await saveSite("ee52c9f9-cc47-4c0a-8de0-9301ee455224", withAd());
+    expect(saved()).toContain("ad-novo");
   });
 });
 
@@ -177,13 +236,21 @@ describe("publishSite em site de cliente", () => {
   };
 
   test("admin com validação automática publica como o dono", async () => {
-    actor = { delegated: true, owner, site: { exclusivityBlockedAt: null } };
+    actor = {
+      delegated: true,
+      owner,
+      site: { content: content(), exclusivityBlockedAt: null },
+    };
     expect((await publishSite(input)).ok).toBe(true);
     expect(published).toEqual([{ owner: "owner-1" }]);
   });
 
   test("admin com validação (cliente ou Lucas) não publica", async () => {
-    actor = { delegated: true, owner, site: { exclusivityBlockedAt: null } };
+    actor = {
+      delegated: true,
+      owner,
+      site: { content: content(), exclusivityBlockedAt: null },
+    };
     for (const m of ["owner", "master"] as const) {
       mode = m;
       expect((await publishSite(input)).ok).toBe(false);

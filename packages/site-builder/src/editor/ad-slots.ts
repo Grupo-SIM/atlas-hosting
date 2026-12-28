@@ -26,9 +26,11 @@ import {
   type SpotShape,
 } from "../blocks/ads.js";
 import { categoryPath, postPath } from "../blocks/helpers.js";
+import { AD_SPACE } from "../model/ad-access.js";
 import type { Site } from "../model/index.js";
 import { ensureFlowFit } from "../renderer/FlowFit.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
+import { leadsPair, tallRoom } from "./ad-place.js";
 import { layoutPostAds } from "./PostAdsPanel.js";
 import { MORE_BUTTON, showAllMore } from "./show-more.js";
 import { findBlock } from "./tree.js";
@@ -138,6 +140,10 @@ export interface AdSlot {
    * cabe nele — passaria do fim da coluna e não apareceria.
    */
   tight?: boolean;
+  /** Dois quadrados juntos sem altura para os 300 × 600: o retângulo fica no lugar exato deles. */
+  snug?: boolean;
+  /** Espaço posto pelo admin master (`blocks/ad-space.tsx`), fora da coluna do template. */
+  space?: boolean;
   /** Onde fica na página: "antes de “Vídeos curtos”", "coluna da direita, 1ª posição"… */
   where: string;
 }
@@ -287,6 +293,14 @@ export function scanSlots(
       if (last?.dataset.adShape === "quadrado")
         tight.add(last.dataset.adSlot ?? "");
     }
+  const snug = new Set<string>();
+  // Espaços do admin master: o quadrado em que o retângulo passaria do bloco ou cobriria um texto.
+  if (shown)
+    for (const el of root.querySelectorAll<HTMLElement>(
+      '.sb-adspace [data-ad-shape="quadrado"]'
+    ))
+      if (!tallRoom(el))
+        (leadsPair(el) ? snug : tight).add(el.dataset.adSlot ?? "");
   for (const el of root.querySelectorAll<HTMLElement>("[data-ad-slot]")) {
     const id = el.dataset.adSlot ?? "";
     if (!id || seen.has(id)) continue;
@@ -310,41 +324,46 @@ export function scanSlots(
       .split(" ")
       .filter((f): f is AdFormat => AD_FORMATS.includes(f as AdFormat));
     let where = "";
-    {
-      const host = el.closest<HTMLElement>("[data-block-id]");
-      const type = host?.dataset.blockType ?? "";
-      if (type === "adSlot") {
-        // Bloco "Anúncio" sozinho: diz o que vem embaixo dele ("antes de “Vídeos curtos”").
-        const sib = (start: Element | null, dir: "next" | "prev") => {
-          let at = start;
-          while (at && !(at as HTMLElement).dataset?.blockType)
-            at =
-              dir === "next"
-                ? at.nextElementSibling
-                : at.previousElementSibling;
-          return at as HTMLElement | null;
-        };
-        const next = sib(host?.nextElementSibling ?? null, "next");
-        const prev = sib(host?.previousElementSibling ?? null, "prev");
-        where = !prev
-          ? "topo da página"
-          : next?.dataset.blockType
-            ? `antes de “${labelOf(next.dataset.blockType)}”`
-            : "no fim da página";
-      } else if (format === "lateral" && sidePosition(id, key)) {
-        where = isFreeSlot(id)
-          ? `coluna livre, ${sidePosition(id, key)}ª posição`
-          : `coluna da direita, ${sidePosition(id, key)}ª posição`;
-      } else {
-        where = type ? labelOf(type) : "";
-        // Faixas livres de uma lista de notícias: entre as notícias (a cada 4) ou no fim dela.
-        const strip = /:freetext(\d*)$/.exec(id);
-        if (where && strip)
-          where = `${where} · depois da ${Number(strip[1] || 1) * FEED_AD_EVERY}ª notícia`;
-        else if (where && /:freebanner$/.test(id))
-          where = `${where} · no fim da lista`;
-        else if (where && isFreeSlot(id)) where = `${where} · espaço livre`;
-      }
+    const host = el.closest<HTMLElement>("[data-block-id]");
+    const type = host?.dataset.blockType ?? "";
+    const wrap =
+      type === AD_SPACE
+        ? host?.parentElement?.closest<HTMLElement>("[data-block-id]")
+        : null;
+    if (wrap) {
+      // Solto num bloco (ou numa coluna) pelo admin master.
+      const n = Number(/(\d+)$/.exec(id)?.[1] ?? 1);
+      const inside = labelOf(wrap.dataset.blockType ?? "");
+      where = `em “${inside}”${n > 1 ? `, ${n}ª posição` : ""}`;
+    } else if (type === "adSlot" || type === AD_SPACE) {
+      // Bloco "Anúncio" sozinho: diz o que vem embaixo dele ("antes de “Vídeos curtos”").
+      const sib = (start: Element | null, dir: "next" | "prev") => {
+        let at = start;
+        while (at && !(at as HTMLElement).dataset?.blockType)
+          at =
+            dir === "next" ? at.nextElementSibling : at.previousElementSibling;
+        return at as HTMLElement | null;
+      };
+      const next = sib(host?.nextElementSibling ?? null, "next");
+      const prev = sib(host?.previousElementSibling ?? null, "prev");
+      where = !prev
+        ? "topo da página"
+        : next?.dataset.blockType
+          ? `antes de “${labelOf(next.dataset.blockType)}”`
+          : "no fim da página";
+    } else if (format === "lateral" && sidePosition(id, key)) {
+      where = isFreeSlot(id)
+        ? `coluna livre, ${sidePosition(id, key)}ª posição`
+        : `coluna da direita, ${sidePosition(id, key)}ª posição`;
+    } else {
+      where = type ? labelOf(type) : "";
+      // Faixas livres de uma lista de notícias: entre as notícias (a cada 4) ou no fim dela.
+      const strip = /:freetext(\d*)$/.exec(id);
+      if (where && strip)
+        where = `${where} · depois da ${Number(strip[1] || 1) * FEED_AD_EVERY}ª notícia`;
+      else if (where && /:freebanner$/.test(id))
+        where = `${where} · no fim da lista`;
+      else if (where && isFreeSlot(id)) where = `${where} · espaço livre`;
     }
     const shape = el.dataset.adShape;
     // O que se mede é a caixa do anúncio (o espaço pode ter um rótulo "Publicidade" em cima).
@@ -361,6 +380,8 @@ export function scanSlots(
       name: "",
       place: place.place,
       ...(shape === "quadrado" || shape === "retangulo" ? { shape } : {}),
+      ...(snug.has(id) ? { snug: true } : {}),
+      ...(type === AD_SPACE ? { space: true } : {}),
       ...(tight.has(id) ? { tight: true } : {}),
       where:
         later && more

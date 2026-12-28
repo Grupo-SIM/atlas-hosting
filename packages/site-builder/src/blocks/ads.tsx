@@ -1,5 +1,6 @@
 import { type CSSProperties, Fragment } from "react";
 import { z } from "zod";
+import { isAdBlock } from "../model/ad-access.js";
 import type { Block, Post, PostAds, Site } from "../model/index.js";
 import {
   type AdFormat,
@@ -254,35 +255,63 @@ export const COLUMN_ACCEPTS: readonly AdFormat[] = ["lateral", "quadrado"];
  */
 export type SpotShape = "quadrado" | "retangulo";
 
-let shapesCache: { raw: string; value: Record<string, SpotShape> } | null =
-  null;
+interface Shapes {
+  /** Retângulos que ficam exatamente no lugar dos dois quadrados (não havia altura para os 300 × 600 inteiros). */
+  snug: Set<string>;
+  value: Record<string, SpotShape>;
+}
+const NO_SHAPES: Shapes = { snug: new Set(), value: {} };
+let shapesCache: (Shapes & { raw: string }) | null = null;
 
-/** As formas escolhidas para os espaços (`theme.adsShapes`); JSON estragado = nenhuma. */
-export function adShapes(
-  theme: Record<string, string>
-): Record<string, SpotShape> {
+function readShapes(theme: Record<string, string>): Shapes {
   const raw = theme.adsShapes?.trim() ?? "";
-  if (!raw) return {};
-  if (shapesCache?.raw === raw) return shapesCache.value;
+  if (!raw) return NO_SHAPES;
+  if (shapesCache?.raw === raw) return shapesCache;
   const value: Record<string, SpotShape> = {};
+  const snug = new Set<string>();
   try {
     const obj = JSON.parse(raw) as unknown;
     if (obj && typeof obj === "object" && !Array.isArray(obj))
-      for (const [id, v] of Object.entries(obj))
+      for (const [id, v] of Object.entries(obj)) {
         if (v === "quadrado" || v === "retangulo") value[id] = v;
+        if (v === "par") {
+          value[id] = "retangulo";
+          snug.add(id);
+        }
+      }
   } catch {
     // fica sem formas escolhidas
   }
-  shapesCache = { raw, value };
-  return value;
+  shapesCache = { raw, snug, value };
+  return shapesCache;
 }
 
-/** O valor novo de `theme.adsShapes` com o espaço `slotId` na forma `shape`. */
+/** As formas escolhidas para os espaços (`theme.adsShapes`); JSON estragado = nenhuma. */
+export const adShapes = (
+  theme: Record<string, string>
+): Record<string, SpotShape> => readShapes(theme).value;
+
+/** O retângulo deste espaço fica no tamanho do par de quadrados (`withAdShape` com `snug`). */
+export const isSnugShape = (theme: Record<string, string>, slotId: string) =>
+  readShapes(theme).snug.has(slotId);
+
+/**
+ * O valor novo de `theme.adsShapes` com o espaço `slotId` na forma `shape`. `snug`: o retângulo fica no lugar exato de
+ * dois quadrados juntos (`blocks/ad-space.tsx`), um pouco menor que os 300 × 600.
+ */
 export const withAdShape = (
   theme: Record<string, string>,
   slotId: string,
-  shape: SpotShape
-): string => JSON.stringify({ ...adShapes(theme), [slotId]: shape });
+  shape: SpotShape,
+  snug = false
+): string => {
+  const now = readShapes(theme);
+  return JSON.stringify({
+    ...now.value,
+    ...Object.fromEntries([...now.snug].map(id => [id, "par"])),
+    [slotId]: snug && shape === "retangulo" ? "par" : shape,
+  });
+};
 
 /** Tamanho (px) de cada forma na coluna: o quadrado é o da coluna (300 × 300 com `adsSide` 2; senão 300 × 250). */
 export const spotShapeSize = (
@@ -762,7 +791,7 @@ export function hasAdSlot(
 ): boolean {
   return blocks.some(
     b =>
-      b.type === "adSlot" ||
+      isAdBlock(b.type) ||
       hasAdSlot((b.children ?? []) as { children?: unknown[]; type: string }[])
   );
 }
