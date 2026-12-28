@@ -491,6 +491,11 @@ export default function AiSiteCreator({
   /** Barra das conversas no computador (no celular, elas ficam na aba ou no fim da tela inicial). */
   const chatsBar = chatsShown && !guest && (
     <aside className="hidden w-[240px] shrink-0 flex-col border-border border-r md:flex">
+      {/* A linha da borda continua até o alto da tela, atrás da barra do topo (`fixed`: a área da página corta o que passa dela). */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none fixed -mt-16 -mr-px h-16 w-px self-end bg-border"
+      />
       <AiChatList activeId={siteId} chats={chats} disabled={busy} />
     </aside>
   );
