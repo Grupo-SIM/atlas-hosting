@@ -24,7 +24,7 @@ export function OfferModal({ onOpenChange, open }: OfferModalProps) {
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="w-[calc(100%-2rem)] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Ganhe agora</DialogTitle>
+          <DialogTitle>Ganhe créditos no Vale Bônus agora</DialogTitle>
           <DialogDescription>
             Escolha o que você deseja contratar.
           </DialogDescription>
