@@ -339,7 +339,7 @@ function CriadorIa() {
       <div className="al-ia__conteudo" data-revela="">
         <h2 className="al-titulo al-ia__titulo">
           <Linha>Descreva sua ideia e veja</Linha>
-          <Linha>a IA criar sua ideia</Linha>
+          <Linha>a IA criar seu sistema</Linha>
         </h2>
         <Ideia>
           <Rotulo>Criar agora</Rotulo>
