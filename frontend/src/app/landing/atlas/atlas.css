@@ -690,10 +690,12 @@ html.al-js .al .al-hero [data-revela] .al-linha:nth-child(2) > span {
   width: min(45vw, 660px);
   container-type: inline-size;
 }
-/* A linha maior ocupa a largura do cartão. */
-.al-titulo.al-ia__titulo {
-  font-size: calc(100cqw / 12.6);
-  line-height: 1.14;
+/* Mesma letra do título do hero. */
+.al-ia__titulo {
+  font-size: clamp(21px, 1.6vw, 28px);
+  font-weight: 500;
+  line-height: 1.24;
+  letter-spacing: -0.015em;
   white-space: nowrap;
 }
 
@@ -1785,8 +1787,8 @@ html.al-js .al .al-num__valor:not([data-in]) {
   .al-ia__conteudo {
     width: 100%;
   }
-  .al-titulo.al-ia__titulo .al-linha > span {
-    white-space: nowrap;
+  .al-ia__titulo {
+    font-size: min(26px, calc(100cqw / 12.6));
   }
   /* O globo nasce por trás do cartão. */
   .al-ia__globo {
