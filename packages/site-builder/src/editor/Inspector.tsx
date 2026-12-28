@@ -1095,7 +1095,7 @@ interface Props {
     action: "copy" | "delete" | "down" | "duplicate" | "hide" | "save" | "up"
   ) => void;
   /** Mostra o botão "Salvar em Meus elementos". */
-  /** Admin master: configura os espaços de anúncio (`blocks/ad-space.tsx`). */
+  /** Configura os espaços de anúncio (`blocks/ad-space.tsx`); fora só na regra antiga. */
   canPlaceAds?: boolean;
   canSaveElement?: boolean;
   onAnchor: (anchor: string) => void;
@@ -2079,7 +2079,7 @@ export function Inspector({
   }
 
   const own = getBlockDefinition(selected.type);
-  // Espaço de anúncio: quem configura é o admin master (o anúncio em si é no modal).
+  // Espaço de anúncio na regra antiga: os campos ficam fora (o anúncio em si é no modal).
   const def =
     own && selected.type === AD_SPACE && !canPlaceAds
       ? { ...own, fields: [] }

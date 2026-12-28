@@ -26,8 +26,8 @@ import { defineBlock } from "./define.js";
 import type { RenderContext } from "./types.js";
 
 /**
- * **Espaço de anúncio que o admin master coloca** em qualquer lugar de qualquer template (Elementos → Anúncios, só ele
- * vê; ver `model/ad-access.ts`). Os espaços são os livres (`isFreeSlot`): sem tipo escolhido, mostram sozinhos os
+ * **Espaço de anúncio** que quem edita coloca em qualquer lugar de qualquer template (Elementos → Anúncios; ver
+ * `model/ad-access.ts`). Os espaços são os livres (`isFreeSlot`): sem tipo escolhido, mostram sozinhos os
  * anúncios do formato que já estão na página; no site, vazios, não aparecem.
  *
  * - `squares`: um quadrado, ou dois juntos que viram o retângulo grande (300 × 600) — a troca é a mesma da coluna do

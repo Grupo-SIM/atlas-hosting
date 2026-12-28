@@ -2,7 +2,7 @@ import { adSpaceProps } from "../blocks/ad-space.js";
 import type { Block } from "../model/index.js";
 import { Icon } from "./icons.js";
 
-/** Barra do espaço de anúncio selecionado (só o admin master): um ou dois quadrados, crescer, repetir no texto. */
+/** Barra do espaço de anúncio selecionado: um ou dois quadrados, crescer, repetir no texto. */
 export function AdSpaceBar({
   block,
   onChange,

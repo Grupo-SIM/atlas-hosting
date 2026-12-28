@@ -85,7 +85,7 @@ const SOCIAL_PRESETS: Preset[] = [
   })),
 ];
 
-/** Prontos da categoria "Anúncios" (`adSpaces`): os espaços que o admin master coloca (`blocks/ad-space.tsx`). */
+/** Prontos da categoria "Anúncios" (`adSpaces`): os espaços de anúncio (`blocks/ad-space.tsx`). */
 const AD_PRESETS: Preset[] = (
   [
     ["Quadrado", "um", { kind: "squares" }, 1],
@@ -639,7 +639,7 @@ export function ElementsPanel({
   onInsertSaved,
   version = 0,
 }: {
-  /** Admin master: mostra a categoria "Anúncios" (só ele coloca espaços de anúncio). */
+  /** Mostra a categoria "Anúncios" (fora só na regra antiga e para quem não tem a função Anúncios). */
   adSpaces?: boolean;
   /** "Meus elementos" da conta; sem isso a categoria não aparece. */
   library?: ElementLibrary;

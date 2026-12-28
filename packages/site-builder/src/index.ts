@@ -140,9 +140,7 @@ export {
 export {
   type AdPlacing,
   adBlocksOf,
-  guardAdSpaces,
   isAdBlock,
-  keepAdSpaces,
 } from "./model/ad-access.js";
 export { diffSites, type SiteChange } from "./model/diff.js";
 export * from "./model/index.js";

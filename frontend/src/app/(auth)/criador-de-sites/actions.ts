@@ -24,7 +24,6 @@ import {
   FORBIDDEN_MESSAGE,
   getBuilderUser,
 } from "@/lib/site-builder/access";
-import { adPlacingFor, withAllowedAds } from "@/lib/site-builder/ad-placing";
 import {
   getAdminMode,
   resolveSiteActor,
@@ -237,25 +236,13 @@ export async function saveSite(
   // Conserta o que seria recusado (um estilo inválido, uma página sem título) em vez de perder o site inteiro.
   const parsed = checkSiteContent(content);
   if (!parsed.ok) return { error: parsed.error, ok: false };
-  // Espaço de anúncio novo só entra pelo admin master.
-  const placing = await adPlacingFor(siteId);
 
   // Admin editando site de cliente: validação automática (padrão) salva direto; as outras guardam uma proposta que o
   // dono ou o Lucas valida, e o site real só muda se for aprovada.
   if (actor.delegated) {
     const mode = await getAdminMode(user.id);
     if (mode !== "auto") {
-      const saved = await saveProposal(
-        siteId,
-        user.id,
-        await withAllowedAds(
-          placing,
-          actor.site.content,
-          parsed.site,
-          actor.site.templateId
-        ),
-        mode
-      );
+      const saved = await saveProposal(siteId, user.id, parsed.site, mode);
       return saved.ok ? { aviso: parsed.aviso, ok: true } : saved;
     }
   }
@@ -276,14 +263,9 @@ export async function saveSite(
     const stored = row.content;
     // Usuário da equipe: o que vale é o site gravado, com as partes que as funções dele liberam por cima (ex.: só
     // os posts, só as cores, só os textos). O resto que vier do navegador é ignorado.
-    const site = await withAllowedAds(
-      placing,
-      stored,
-      actor.member
-        ? restrictSite(stored, parsed.site, actor.member.permissions)
-        : parsed.site,
-      actor.site.templateId
-    );
+    const site = actor.member
+      ? restrictSite(stored, parsed.site, actor.member.permissions)
+      : parsed.site;
     const merge = mergePosts(stored.posts, site.posts, sync);
     const cats = new Set(site.categories.map(c => c.id));
     const usadas = new Set(merge.deles.map(p => p.categoryId));

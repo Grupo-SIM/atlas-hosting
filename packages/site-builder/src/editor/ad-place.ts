@@ -2,7 +2,7 @@ import { ownText } from "./dom-tree.js";
 import { leaves, pathIn, settle } from "./seat-suggest.js";
 
 /**
- * Contas do canvas para os espaços de anúncio que o admin master coloca (`blocks/ad-space.tsx`): depois de qual
+ * Contas do canvas para os espaços de anúncio da aba Elementos (`blocks/ad-space.tsx`): depois de qual
  * parágrafo o anúncio entra e se o retângulo grande cabe no lugar do quadrado.
  */
 
@@ -56,7 +56,7 @@ export const leadsPair = (ad: HTMLElement): boolean =>
 
 /**
  * O retângulo grande (300 × 600) cabe no lugar deste quadrado? Dentro do bloco e sem cobrir texto, botão ou foto que o
- * quadrado (ou o par) não cobria. Fora dos espaços do master, quem decide é a coluna do template (`true`).
+ * quadrado (ou o par) não cobria. Fora desses espaços, quem decide é a coluna do template (`true`).
  */
 export function tallRoom(ad: HTMLElement): boolean {
   const space = ad.closest<HTMLElement>(".sb-adspace");

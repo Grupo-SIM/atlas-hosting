@@ -142,7 +142,7 @@ export interface AdSlot {
   tight?: boolean;
   /** Dois quadrados juntos sem altura para os 300 × 600: o retângulo fica no lugar exato deles. */
   snug?: boolean;
-  /** Espaço posto pelo admin master (`blocks/ad-space.tsx`), fora da coluna do template. */
+  /** Espaço posto pela aba Elementos (`blocks/ad-space.tsx`), fora da coluna do template. */
   space?: boolean;
   /** Onde fica na página: "antes de “Vídeos curtos”", "coluna da direita, 1ª posição"… */
   where: string;
@@ -294,7 +294,7 @@ export function scanSlots(
         tight.add(last.dataset.adSlot ?? "");
     }
   const snug = new Set<string>();
-  // Espaços do admin master: o quadrado em que o retângulo passaria do bloco ou cobriria um texto.
+  // Espaços da aba Elementos: o quadrado em que o retângulo passaria do bloco ou cobriria um texto.
   if (shown)
     for (const el of root.querySelectorAll<HTMLElement>(
       '.sb-adspace [data-ad-shape="quadrado"]'
@@ -331,7 +331,7 @@ export function scanSlots(
         ? host?.parentElement?.closest<HTMLElement>("[data-block-id]")
         : null;
     if (wrap) {
-      // Solto num bloco (ou numa coluna) pelo admin master.
+      // Solto num bloco (ou numa coluna) pela aba Elementos.
       const n = Number(/(\d+)$/.exec(id)?.[1] ?? 1);
       const inside = labelOf(wrap.dataset.blockType ?? "");
       where = `em “${inside}”${n > 1 ? `, ${n}ª posição` : ""}`;

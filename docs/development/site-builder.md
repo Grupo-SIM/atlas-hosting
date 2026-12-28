@@ -1447,18 +1447,14 @@ Chrome headless em 390/820/1280/1440 px.
   `nth-child` dos `elStyles` nem o `*` dos itens repetidos, e para aparecer junto no "Mostrar mais"; e `…:freebanner`
   (faixa, `BANNER_ACCEPTS`) no fim da `<section>` (`.sb-news-adend`), menos no feed com `sideFlow`. `isFreeSlot` aceita
   `free(text|banner)?N`.
-- **Espaços colocados pelo admin master** (`blocks/ad-space.tsx`, bloco `adSpace`, `part: true`; pedido do Lucas,
-  28/12/2026): só ele vê Elementos → Anúncios (Quadrado, Dois quadrados, Faixa larga, No meio do texto), em qualquer
-  template ou site. `frontend/src/lib/site-builder/ad-placing.ts` decide o papel (`AdPlacing`) pelo **usuário real**
-  (vale mesmo em "Acessar como cliente") e passa `adPlacing` ao `SiteEditor`:
-  - `master`: coloca, move, configura (`editor/AdSpaceBar.tsx`: 1/2, Crescer, Automático);
-  - `user` (todos os outros): só usa os espaços. `guardAdSpaces` (`model/ad-access.ts`) tira do `edit` os blocos de
-    anúncio novos (duplicar, colar, Meus elementos, IA) e devolve a configuração do master; no servidor, `withAllowedAds` →
-    `keepAdSpaces` repete a conta no `saveSite` e no rascunho do template. `theme.adsGone` guarda os ids excluídos,
-    para o Ctrl+Z depois de salvar trazer o espaço de volta. Bloco só de anúncio novo num template entra em
-    `isAdPlaceBlock`;
-  - `legacy`: os sites de `LEGACY_AD_SITES` continuam como antes para quem os edita (a faixa automática no topo).
-    Tirar o id da lista passa o site para a regra nova.
+- **Espaços colocados pela aba Elementos** (`blocks/ad-space.tsx`, bloco `adSpace`, `part: true`; desde 28/12/2026 para
+  **todos os usuários**, antes só o admin master): Elementos → Anúncios (Quadrado, Dois quadrados, Faixa larga, No meio
+  do texto), em qualquer template ou site; a barra do espaço é o `editor/AdSpaceBar.tsx` (1/2, Crescer, Automático).
+  Usuário da conta com nível de acesso precisa das funções Blocos e elementos (`layout`) e Anúncios (`ads`).
+  `frontend/src/lib/site-builder/ad-placing.ts` escolhe a regra do site (`AdPlacing`) e passa `adPlacing` ao `SiteEditor`:
+  - `all` (padrão): a descrita acima;
+  - `legacy`: os sites de `LEGACY_AD_SITES` continuam como antes para quem os edita (a faixa automática no topo, sem
+    Elementos → Anúncios); só o admin master coloca espaços neles. Tirar o id da lista passa o site para a regra nova.
   Os espaços usam nomes livres (`free`, `freebanner`, `freetext`…): vazios, não saem no site; sem tipo, mostram os
   anúncios do formato que já estão na página. **Dois quadrados** trocam pelo `AdShapeDialog`; sem altura para o
   300×600, a forma gravada em `theme.adsShapes` é `par` (o lugar exato dos dois). **Crescer** corta por CSS no fim do

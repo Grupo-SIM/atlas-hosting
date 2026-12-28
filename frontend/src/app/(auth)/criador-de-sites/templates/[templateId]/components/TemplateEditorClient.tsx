@@ -2,7 +2,6 @@
 
 import type { Site } from "@repo/site-builder";
 import {
-  type AdPlacing,
   ChatEditor,
   type ChatEditorControl,
   type EditorControl,
@@ -69,7 +68,6 @@ function savedLabel(at: number): string {
  * customizar. Toda vez que se entra, um aviso pede confirmação.
  */
 export default function TemplateEditorClient({
-  adPlacing,
   chatAvailable = false,
   hasDraft: initialDraft,
   hasPublished: initialPublished,
@@ -80,8 +78,6 @@ export default function TemplateEditorClient({
   templateName,
   wordpress = false,
 }: {
-  /** Quem coloca espaços de anúncio (só o admin master). */
-  adPlacing?: AdPlacing;
   /** O template também se edita por conversa (`SiteTemplate.editor === "chat"`): mostra o atalho para trocar de modo. */
   chatAvailable?: boolean;
   /** Já existe rascunho salvo (o editor abre nele). */
@@ -394,7 +390,6 @@ export default function TemplateEditorClient({
         />
       ) : (
         <SiteEditor
-          adPlacing={adPlacing}
           ai={aiConfig}
           banner={devbar}
           basePath={`/criador-de-sites/templates/${templateId}`}

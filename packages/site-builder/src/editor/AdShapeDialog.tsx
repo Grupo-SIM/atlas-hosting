@@ -10,7 +10,7 @@ export interface AdShapeAsk {
   hasAd: boolean;
   /** O retângulo fica no lugar exato dos dois quadrados (não há altura para ele inteiro). */
   snug?: boolean;
-  /** Espaço posto pelo admin master: não há uma coluna em volta. */
+  /** Espaço posto pela aba Elementos: não há uma coluna em volta. */
   space?: boolean;
   /** Espaço clicado, quando não é o que muda de forma (o 2º de dois quadrados juntos). */
   keep?: string;

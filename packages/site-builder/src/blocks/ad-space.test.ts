@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { guardAdSpaces, keepAdSpaces } from "../model/ad-access.js";
 import type { Block, Site } from "../model/index.js";
 import { SiteRenderer } from "../renderer/SiteRenderer.js";
 import { getTemplate } from "../templates/index.js";
@@ -48,7 +47,7 @@ const manager = (slot: string, format: string) =>
   });
 const count = (s: string, what: string) => s.split(what).length - 1;
 
-describe("espaço de anúncio do admin master", () => {
+describe("espaço de anúncio da aba Elementos", () => {
   test("vazio: aparece no editor e não aparece no site", () => {
     const site = base();
     place(site, ad({ count: "2" }));
@@ -96,59 +95,5 @@ describe("espaço de anúncio do admin master", () => {
       "&quot;desktop&quot;:{&quot;align&quot;:&quot;center&quot;,&quot;at&quot;:&quot;1.1&quot;"
     );
     expect(out).toContain("&quot;every&quot;:2");
-  });
-});
-
-describe("só o admin master coloca", () => {
-  const withBlock = (block: Block) => {
-    const site = base();
-    place(site, block);
-    return site;
-  };
-
-  test("espaço novo sai, em qualquer nível, e o resto fica", () => {
-    const before = base();
-    const next = structuredClone(before);
-    const host = home(next).blocks[0] as Block;
-    host.children = [ad({}, "dentro")];
-    host.props = { ...host.props, extra: "ok" };
-    home(next).blocks.push(ad({}, "fora"), {
-      id: "antigo",
-      props: {},
-      type: "adSlot",
-    });
-    const res = guardAdSpaces(before, next);
-    expect(res.dropped.sort()).toEqual(["antigo", "dentro", "fora"]);
-    expect(home(res.site).blocks[0]?.props.extra).toBe("ok");
-    expect(home(res.site).blocks.length).toBe(home(before).blocks.length);
-  });
-
-  test("sem espaço novo, devolve o mesmo site", () => {
-    const before = withBlock(ad({}));
-    const next = { ...before, name: "Outro" };
-    expect(guardAdSpaces(before, next).site).toBe(next);
-  });
-
-  test("a configuração do espaço é a do master; mudar de lugar pode", () => {
-    const before = withBlock(ad({ count: "1" }));
-    const next = structuredClone(before);
-    const { blocks } = home(next);
-    const moved = blocks.pop() as Block;
-    moved.props = { count: "2", grow: "yes" };
-    blocks.unshift(moved);
-    const res = guardAdSpaces(before, next);
-    expect(home(res.site).blocks[0]?.id).toBe("ads");
-    expect(home(res.site).blocks[0]?.props).toEqual({ count: "1" });
-  });
-
-  test("excluir, salvar e desfazer traz o espaço de volta", () => {
-    const first = withBlock(ad({}));
-    const without = structuredClone(first);
-    home(without).blocks.pop();
-    const saved = keepAdSpaces(first, without).site;
-    const back = keepAdSpaces(saved, first);
-    expect(back.dropped).toEqual([]);
-    expect(home(back.site).blocks.at(-1)?.id).toBe("ads");
-    expect(back.site.theme.adsGone).toBeUndefined();
   });
 });

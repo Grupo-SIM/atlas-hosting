@@ -56,14 +56,8 @@ import {
   editsEverything,
   permissionLabel,
   type SitePermission,
-  sameValue,
 } from "../model/access.js";
-import {
-  AD_SPACE,
-  type AdPlacing,
-  adBlocksOf,
-  guardAdSpaces,
-} from "../model/ad-access.js";
+import { AD_SPACE, type AdPlacing, adBlocksOf } from "../model/ad-access.js";
 import { type ColorBase, measureColorBase } from "../model/color-mode.js";
 import {
   DEVICE_NAMES,
@@ -410,8 +404,8 @@ export interface SiteEditorProps {
    */
   access?: { permissions: readonly SitePermission[]; role: AccessRole };
   /**
-   * Quem coloca espaços de anúncio (`model/ad-access.ts`): `master` = o admin master, que vê "Anúncios" na aba
-   * Elementos; `user` (padrão) = só usa os que já existem; `legacy` = site na regra antiga. O servidor confere.
+   * Regra dos espaços de anúncio (`model/ad-access.ts`): `all` (padrão) = quem edita vê "Anúncios" na aba Elementos;
+   * `legacy` = site na regra antiga (faixa automática no topo de cada página).
    */
   adPlacing?: AdPlacing;
   /** Switch "Manutenção" no topo (só nos sites do usuário; o editor de templates não passa). */
@@ -2183,7 +2177,7 @@ const isLooseElement = (el: SavedElement) =>
   (el.block.type === AD_SPACE && el.block.props.kind !== "banner");
 
 const AD_PLACING_MESSAGE =
-  "Os espaços de anúncio são colocados pelo administrador do Atlas.";
+  "Coloque os espaços de anúncio em Elementos → Anúncios.";
 
 /** Caixa de texto com um texto só: ela e o texto são a mesma coisa (clique, barra, alças, escrever). */
 const isPlainText = (block: Block | undefined | null): boolean =>
@@ -2247,7 +2241,7 @@ export function SiteEditor({
   exitHref,
   forceAutoSave = false,
   onExit,
-  adPlacing = "user",
+  adPlacing = "all",
   initialRev,
   initialSite,
   library,
@@ -2820,18 +2814,7 @@ export function SiteEditor({
   postsOnlyRef.current = postsOnly;
   const accessRef = useRef(access);
   accessRef.current = access;
-  const adPlacingRef = useRef(adPlacing);
-  adPlacingRef.current = adPlacing;
-  const edit = useCallback((asked: Site, meta: EditMeta = {}) => {
-    let next = asked;
-    // Espaço de anúncio novo só entra pelo admin master: sai do que foi pedido (a cópia de uma seção entra sem ele).
-    if (adPlacingRef.current === "user" && !meta.original) {
-      const kept = guardAdSpaces(siteRef.current, asked);
-      if (kept.dropped.length && meta.label)
-        flashRef.current?.(AD_PLACING_MESSAGE, true);
-      if (kept.dropped.length && sameValue(kept.site, siteRef.current)) return;
-      next = kept.site;
-    }
+  const edit = useCallback((next: Site, meta: EditMeta = {}) => {
     // Nível de acesso: o que uma função não liberada mudaria é recusado (as automáticas, em silêncio).
     const acc = accessRef.current;
     if (acc && !editsEverything(acc.permissions)) {
@@ -6196,7 +6179,12 @@ export function SiteEditor({
    * Onde entra o que for adicionado por clique (painel Elementos, Meus elementos, Ctrl+V): dentro da seção ou coluna
    * selecionada, ou abaixo do bloco selecionado; sem seleção, abaixo do ponto clicado na página aberta; sem nenhum dos dois, no fim da página.
    */
-  const insertTarget = (): DropTarget => {
+  const insertTarget = (loose = false): DropTarget => {
+    // Com um item solto selecionado, o bloco novo entra depois do bloco em que ele está: ao lado dele, não apareceria.
+    const host = selectedId
+      ? ancestorsOf(site, selectedId)?.ancestors.find(b => !isContainer(b.type))
+      : undefined;
+    if (host && !loose) return { id: host.id, place: "after" };
     if (selectedId && rootOf(site, selectedId))
       return {
         id: selectedId,
@@ -6262,7 +6250,7 @@ export function SiteEditor({
   const addCopy = (
     block: Block,
     label: string,
-    target = insertTarget()
+    target = insertTarget(Boolean(block.place))
   ): string | null => {
     let res = insertBlockCopyAt(
       site,
@@ -6382,7 +6370,7 @@ export function SiteEditor({
     });
     if (
       on &&
-      adPlacing === "user" &&
+      adPlacing === "all" &&
       site.theme.variant !== "portal" &&
       !adBlocksOf(site).size
     )
@@ -6745,7 +6733,7 @@ export function SiteEditor({
   };
 
   /**
-   * Espaço de anúncio (só o admin master): os quadrados entram soltos onde foram soltos, por cima do bloco; o do meio do
+   * Espaço de anúncio: os quadrados entram soltos onde foram soltos, por cima do bloco; o do meio do
    * texto, depois do parágrafo mais perto; a faixa larga (`target`), entre os blocos. Os anúncios do site ligam juntos.
    */
   const placeAd = (
@@ -7318,7 +7306,6 @@ export function SiteEditor({
     if (!(id && place && host)) return;
     // Anúncio no meio do texto: vai para depois do parágrafo mais perto de onde for solto.
     const inText = isTextAdSpace(findBlock(siteRef.current, id));
-    if (inText && adPlacing === "user") return;
     const src = String(findBlock(siteRef.current, id)?.props.src ?? "");
     const startX = e.clientX;
     const startY = e.clientY;
@@ -8646,10 +8633,10 @@ export function SiteEditor({
         !isPlainText(free);
       if (!enter) {
         select(blockId);
-        // Quem só usa o espaço de anúncio vai direto para a publicidade; o admin master primeiro o seleciona (mover,
-        // crescer) e, no clique seguinte, abre.
+        // Espaço de anúncio: o primeiro clique seleciona (mover, crescer) e o seguinte abre a publicidade. Na regra
+        // antiga, abre direto.
         const ad = target.closest<HTMLElement>(".sb-ad");
-        if (ad && free?.type === AD_SPACE && adPlacing !== "master")
+        if (ad && free?.type === AD_SPACE && adPlacing === "legacy")
           clickAd(ad);
         return;
       }
@@ -11445,7 +11432,6 @@ export function SiteEditor({
         edit(structuredClone(original), {
           kind: "Removido",
           label: "Restaurou o site original",
-          original: true,
         });
         setLog([]);
         setSelectedId(null);
@@ -13796,7 +13782,7 @@ export function SiteEditor({
 
           {leftTab === "elementos" && (
             <ElementsPanel
-              adSpaces={adPlacing === "master"}
+              adSpaces={adPlacing === "all" && can("ads")}
               library={elementLibrary}
               onAdd={type => {
                 addBlock(type);
@@ -14428,7 +14414,7 @@ export function SiteEditor({
               No tablet e no celular
             </button>
           ) : null}
-          {selected?.type === AD_SPACE && adPlacing === "master" ? (
+          {selected?.type === AD_SPACE && adPlacing === "all" && can("ads") ? (
             <AdSpaceBar
               block={selected}
               onChange={props =>
@@ -15282,7 +15268,7 @@ export function SiteEditor({
               />
             ) : null}
             <Inspector
-              canPlaceAds={adPlacing === "master"}
+              canPlaceAds={adPlacing === "all"}
               canSaveElement={Boolean(elementLibrary)}
               colorBase={colorBase}
               crumbs={crumbs}

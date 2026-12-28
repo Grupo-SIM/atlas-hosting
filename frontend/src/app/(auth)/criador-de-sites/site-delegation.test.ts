@@ -19,7 +19,7 @@ const updates: Record<string, unknown>[] = [];
 const wheres: unknown[] = [];
 const published: { owner: string }[] = [];
 
-// Quem está na sessão de verdade (só o admin master coloca espaços de anúncio).
+// Quem está na sessão de verdade (decide a regra dos espaços de anúncio).
 let real = { email: "cliente@x.com", id: "u1", isAdmin: false };
 mock.module("@/lib/auth", () => ({
   getOptionalUser: async () => real,
@@ -103,6 +103,7 @@ mock.module("@/lib/db", () => ({
 
 const { saveSite } = await import("./actions");
 const { publishSite } = await import("./publish-actions");
+const { adPlacingFor } = await import("@/lib/site-builder/ad-placing");
 
 const content = () => getTemplate("margem")?.site;
 const owner = { id: "owner-1", organizationId: "org-1" };
@@ -200,30 +201,26 @@ describe("espaços de anúncio", () => {
     real = { email: "cliente@x.com", id: "u1", isAdmin: false };
   });
 
-  test("quem edita não coloca um espaço novo, e o resto é gravado", async () => {
+  test("quem edita coloca um espaço novo", async () => {
     expect((await saveSite("s1", withAd())).ok).toBe(true);
-    expect(saved()).not.toContain("ad-novo");
-  });
-
-  test("outro admin também não", async () => {
-    real = { email: "outro@x.com", id: "u2", isAdmin: true };
-    await saveSite("s1", withAd());
-    expect(saved()).not.toContain("ad-novo");
-  });
-
-  test("o admin master coloca", async () => {
-    real = {
-      email: "contatosimintermediacoes@gmail.com",
-      id: "u3",
-      isAdmin: true,
-    };
-    await saveSite("s1", withAd());
     expect(saved()).toContain("ad-novo");
   });
 
   test("o site na regra antiga continua como era", async () => {
     await saveSite("ee52c9f9-cc47-4c0a-8de0-9301ee455224", withAd());
     expect(saved()).toContain("ad-novo");
+  });
+
+  test("a regra antiga vale só no site dela, e não para o admin master", async () => {
+    const legacy = "ee52c9f9-cc47-4c0a-8de0-9301ee455224";
+    expect(await adPlacingFor("s1")).toBe("all");
+    expect(await adPlacingFor(legacy)).toBe("legacy");
+    real = {
+      email: "contatosimintermediacoes@gmail.com",
+      id: "u3",
+      isAdmin: true,
+    };
+    expect(await adPlacingFor(legacy)).toBe("all");
   });
 });
 

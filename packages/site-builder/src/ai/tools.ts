@@ -301,7 +301,7 @@ export const AI_TOOLS: AiToolDef[] = [
   },
   {
     description:
-      "Liga ou desliga os espaços de anúncio do site. Ligar só mostra os espaços que as páginas já têm: espaço novo quem coloca é o administrador do Atlas (você não consegue criar). As mídias dos anúncios o usuário envia pelo editor.",
+      "Liga ou desliga os espaços de anúncio do site. Ligar só mostra os espaços que as páginas já têm: espaço novo o usuário coloca em Elementos → Anúncios (você não consegue criar). As mídias dos anúncios o usuário envia pelo editor.",
     inputSchema: obj("", { ligar: bool("true liga, false desliga.") }, [
       "ligar",
     ]),

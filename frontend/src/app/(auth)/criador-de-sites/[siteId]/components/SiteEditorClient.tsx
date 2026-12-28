@@ -108,7 +108,7 @@ export default function SiteEditorClient({
   publishWithPassword,
   siteId,
 }: {
-  /** Quem coloca espaços de anúncio (só o admin master; ver `lib/site-builder/ad-placing.ts`). */
+  /** Regra dos espaços de anúncio do site (ver `lib/site-builder/ad-placing.ts`). */
   adPlacing?: AdPlacing;
   /** Aviso fixo no topo do editor (ex.: editando site de cliente). */
   banner?: ReactNode;

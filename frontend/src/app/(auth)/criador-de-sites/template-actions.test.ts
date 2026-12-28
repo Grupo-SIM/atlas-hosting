@@ -13,14 +13,6 @@ let draftRow:
   | { at?: Date | null; content?: unknown; draft: unknown }
   | undefined;
 
-// Quem está na sessão de verdade (só o admin master coloca espaços de anúncio).
-const real = { email: "cliente@x.com", id: "u1", isAdmin: false };
-mock.module("@/lib/auth", () => ({
-  getOptionalUser: async () => real,
-  getRealUser: async () => real,
-  getUser: async () => real,
-  hasSession: async () => true,
-}));
 mock.module("next/cache", () => ({ revalidatePath: () => undefined }));
 mock.module("@/lib/site-builder/access", () => ({
   canUseWordpressTemplates: async () => false,
