@@ -621,7 +621,7 @@ function StatusStrip({
       <div
         className={`${row} border-[color:var(--sbx-ink)] bg-[color:var(--sbx-ink)] text-[color:var(--sbx-on-ink)]`}
       >
-        <Crown className="size-[13px] shrink-0 text-[#f7d774]" />
+        <Crown className="size-[13px] shrink-0 text-[#f7d774] dark:text-black" />
         <span className="min-w-0 flex-1 leading-[1.35]">
           Exclusividade por {formatBrl(state.annualPriceBrl)}/ano
         </span>
