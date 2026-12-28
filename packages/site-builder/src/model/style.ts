@@ -556,6 +556,19 @@ export function contrastText(bg: string | undefined): string {
   return lum > 0.4 ? "#111111" : "#ffffff";
 }
 
+/** Contraste entre duas cores em hex (1 a 21, como no WCAG). */
+export function contrastOf(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r = 0, g = 0, bl = 0] = [1, 3, 5].map(i => {
+      const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi = 0, lo = 0] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 /**
  * Cor dos itens irmãos que não têm cor própria (ex.: um link novo no menu): quando pelo menos dois irmãos receberam
  * cor à mão, os outros do grupo usam a cor que mais aparece entre eles; sem uma que mais apareça (empate), preto ou

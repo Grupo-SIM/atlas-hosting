@@ -3,6 +3,7 @@ import { cleanFx } from "./fx.js";
 import { BLOCK_ANCHOR, type PostSource } from "./index.js";
 import { cleanLinks } from "./links.js";
 import { cleanPlace } from "./place.js";
+import { cleanSeats } from "./seat.js";
 import { ELEMENT_PATH, isStyleEntry, STYLE_PATH } from "./style.js";
 
 /**
@@ -323,6 +324,14 @@ function repairBlocks(raw: unknown, note: (what: string) => void): Obj[] {
           note("posição de item solto ajustada");
         if (place) block.place = place;
         else delete block.place;
+      }
+
+      if (block.seats !== undefined) {
+        const seats = cleanSeats(block.seats);
+        if (JSON.stringify(seats) !== JSON.stringify(block.seats))
+          note("posição no tablet ou no celular ajustada");
+        if (seats) block.seats = seats;
+        else delete block.seats;
       }
 
       if (block.children !== undefined)

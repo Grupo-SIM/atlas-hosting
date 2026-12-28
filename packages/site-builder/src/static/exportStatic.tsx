@@ -20,6 +20,7 @@ import type { MetricsLive, SiteMetrics } from "../renderer/metrics.js";
 import { metricsScript } from "../renderer/metrics-runtime.js";
 import { NAV_RUNTIME } from "../renderer/nav-runtime.js";
 import { cssKey, SiteRenderer, siteBaseCss } from "../renderer/SiteRenderer.js";
+import { SEAT_RUNTIME } from "../renderer/seat-runtime.js";
 import { themeVars } from "../renderer/styles.js";
 import { UNIVERSO_RUNTIME } from "../renderer/universo-runtime.js";
 import { widgetsScript } from "../renderer/widgets-runtime.js";
@@ -244,6 +245,8 @@ async function document(
       : "",
     // Links próprios de itens (texto, ícone, imagem): só nas páginas que têm algum.
     body.includes(" data-sb-links=") ? `<script>${LINKS_RUNTIME}</script>` : "",
+    // Itens soltos com lugar próprio no tablet e no celular: só nas páginas que têm algum.
+    body.includes(" data-sb-seat=") ? `<script>${SEAT_RUNTIME}</script>` : "",
     // IDs dos itens ("ID do botão"): só nas páginas que têm algum.
     body.includes(" data-sb-ids=") ? `<script>${IDS_RUNTIME}</script>` : "",
     live,

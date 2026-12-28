@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ByDevice } from "./device.js";
 import { type Fx, fxMapSchema } from "./fx.js";
 import { type Place, placeSchema } from "./place.js";
+import { type Seats, seatsSchema } from "./seat.js";
 import {
   ELEMENT_PATH,
   isValidStyle,
@@ -83,6 +84,7 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
         px: z.number().min(0).max(4000),
       })
       .optional(),
+    seats: seatsSchema.optional(),
     style: styleSchema.optional(),
     type: z.string(),
   })
@@ -149,6 +151,8 @@ export interface Block {
    * para outro lugar tira o espaço (`releaseReserve`).
    */
   reserve?: { add: number; path: string; px: number };
+  /** Item solto: o lugar dele no tablet e no celular (a sugestão aceita no editor). Ver `model/seat.ts`. */
+  seats?: Seats;
   /** Sobrescritas de CSS aplicadas ao contêiner do bloco (ver `BLOCK_STYLE_KEYS`). */
   style?: Record<string, string | number>;
   type: string;

@@ -16,6 +16,7 @@ import {
 import { fxCss, fxRuntimeData } from "../model/fx.js";
 import { BLOCK_ANCHOR, type Block, type Site } from "../model/index.js";
 import { cleanLinks } from "../model/links.js";
+import { cleanSeats } from "../model/seat.js";
 import {
   cleanStyle,
   colorsCss,
@@ -80,6 +81,7 @@ import { canvasCss } from "./preview-css.js";
 import { isRaiz, raizCss, raizVars } from "./raiz.js";
 import { isResolvit, resolvitCss, resolvitVars } from "./resolvit.js";
 import { type Route, resolveRoute } from "./routes.js";
+import { SeatFit } from "./SeatFit.js";
 import { isSaut, sautCss, sautVars } from "./saut.js";
 import {
   isSeguidores,
@@ -539,6 +541,7 @@ export function SiteRenderer({
         />
       ) : null}
       {mode === "view" && !skipFxRuntime ? <FxRuntime /> : null}
+      {thumbnail || !hasSeats(site) ? null : <SeatFit />}
       {/* No editor os efeitos não rodam; a coluna lateral que continua sobre os blocos de baixo, sim (anúncios). */}
       {mode === "edit" && !skipFxRuntime && site.theme.variant === "portal" ? (
         <FlowFit />
@@ -546,6 +549,20 @@ export function SiteRenderer({
     </div>
   );
 }
+
+/** Algum item solto do site tem lugar próprio no tablet ou no celular? */
+const hasSeats = (site: Site): boolean => {
+  const any = (blocks: Block[]): boolean =>
+    blocks.some(b => b.seats || (b.children && any(b.children)));
+  return [
+    site.header,
+    site.footer,
+    site.postLayout,
+    site.categoryLayout,
+    ...site.pages.map(p => p.blocks),
+    ...site.posts.map(p => p.blocks),
+  ].some(any);
+};
 
 /**
  * Tipos de bloco retirados de propósito. Sites criados antes da remoção ainda guardam o bloco nos dados;
@@ -699,6 +716,11 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
         {free.map(item => (
           <div
             className={isTopFree(item) ? "sb-free sb-free-top" : "sb-free"}
+            // Lugar dele no tablet e no celular (`seat-runtime`).
+            data-sb-seat={(() => {
+              const seats = cleanSeats(item.seats);
+              return seats ? JSON.stringify(seats) : undefined;
+            })()}
             key={item.id}
             style={
               {

@@ -76,6 +76,7 @@ import {
   postsSync,
 } from "../model/posts-merge.js";
 import { onlyPostsChanged } from "../model/posts-only.js";
+import type { SeatDevice } from "../model/seat.js";
 import {
   changedPaths,
   type MergePath,
@@ -84,6 +85,7 @@ import {
   shareWith,
 } from "../model/site-merge.js";
 import {
+  contrastOf,
   contrastText,
   FRAME_ZOOM_MAX,
   FRAME_ZOOM_MIN,
@@ -262,6 +264,7 @@ import {
 import { readAutoSave, SaveControl, writeAutoSave } from "./SaveControl.js";
 import { SaveElementModal } from "./SaveElementModal.js";
 import { ScreenSizeMenu } from "./ScreenSizeMenu.js";
+import { SeatCard, type SeatChoices } from "./SeatCard.js";
 import { SectionMenu } from "./SectionMenu.js";
 import { cropBlock, cropPaths, suggestName } from "./save-element.js";
 import {
@@ -270,6 +273,7 @@ import {
   type ScreenSizes,
   screenWidth,
 } from "./screen-sizes.js";
+import { readNeighbors } from "./seat-suggest.js";
 import {
   fillsSection,
   type OpenSlot,
@@ -310,6 +314,7 @@ import {
   addFreeMedia,
   allRoots,
   ancestorsOf,
+  applySeatOptions,
   clearElementOrders,
   type DropPlace,
   type DropTarget,
@@ -2174,19 +2179,6 @@ function flowBackground(host: HTMLElement): string | undefined {
   return "#ffffff";
 }
 
-/** Contraste entre duas cores em hex (1 a 21, como no WCAG). */
-function contrastOf(a: string, b: string): number {
-  const lum = (hex: string) => {
-    const [r = 0, g = 0, bl = 0] = [1, 3, 5].map(i => {
-      const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [hi = 0, lo = 0] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
 /**
  * Botão flutuante (WhatsApp): fica no canto da tela em qualquer página, então entra no fim do rodapé do site (todas
  * as páginas), seja qual for o ponto em que foi solto ou o bloco selecionado.
@@ -2398,6 +2390,14 @@ export function SiteEditor({
    * tela (`byDevice`), e o resto do site continua se adaptando sozinho. Desligado, vale em todas as telas.
    */
   const [deviceOnly, setDeviceOnly] = useState(false);
+  /** Item solto com o cartão "No tablet e no celular" aberto, e o canto do canvas em que ele não o cobre. */
+  const [seatFor, setSeatFor] = useState<{
+    fold?: boolean;
+    id: string;
+    style?: CSSProperties;
+  } | null>(null);
+  /** Itens em que o cartão foi fechado no X: mover de novo não o traz de volta (o botão da barra, sim). */
+  const seatOff = useRef(new Set<string>());
   useEffect(() => {
     setStyleScope(deviceOnly ? device : null);
     return () => setStyleScope(null);
@@ -6422,6 +6422,103 @@ export function SiteEditor({
     return block;
   };
 
+  /** O bloco da página mais perto desta altura da tela, quando o ponto caiu no vão entre dois. */
+  const blockBeside = (y: number): HTMLElement | null => {
+    let best: HTMLElement | null = null;
+    let least = 240;
+    for (const b of rootBlocks(siteRef.current, mainRoot) ?? []) {
+      const el = b.hidden ? null : blockEl(b.id);
+      const r = el?.getBoundingClientRect();
+      if (!(el && r && r.height > 0)) continue;
+      const gap = Math.max(r.top - y, y - r.bottom, 0);
+      if (gap < least) {
+        best = el;
+        least = gap;
+      }
+    }
+    return best;
+  };
+
+  /**
+   * Um item solto foi posto (ou movido) no computador: sugere onde ele fica bem no tablet e no celular. Só sugere, nada
+   * muda no site até aceitar. `asked` = pelo botão da barra.
+   */
+  const suggestSeats = (id: string, asked = false) => {
+    if (device !== "desktop" || deviceOnly || postsOnly) return;
+    if (asked) seatOff.current.delete(id);
+    else if (seatOff.current.has(id)) return;
+    setSeatFor({ fold: asked ? false : undefined, id });
+  };
+  // O cartão vai para o canto do canvas mais longe do item, que só está na tela depois de desenhado.
+  useLayoutEffect(() => {
+    if (!seatFor || seatFor.style) return;
+    const c = canvasRef.current?.getBoundingClientRect();
+    const r = blockEl(seatFor.id)?.getBoundingClientRect();
+    if (!(c && r)) {
+      setSeatFor(null);
+      return;
+    }
+    // Medidas do cartão (`.sbe-seat`), com a folga até a borda.
+    const [w, h] = [462, 400];
+    const corners = [
+      { down: true, right: true },
+      { down: true, right: false },
+      { down: false, right: true },
+      { down: false, right: false },
+    ].map(k => {
+      const left = k.right ? c.right - w : c.left;
+      const top = k.down ? c.bottom - h : c.top;
+      const x = Math.min(r.right, left + w) - Math.max(r.left, left);
+      const y = Math.min(r.bottom, top + h) - Math.max(r.top, top);
+      return { ...k, over: Math.max(0, x) * Math.max(0, y) };
+    });
+    const best = corners.reduce((m, k) => (k.over < m.over ? k : m));
+    setSeatFor({
+      // Tela pequena, sem canto livre: recolhido, para não ficar em cima do que está sendo escrito.
+      fold: seatFor.fold ?? best.over > r.width * r.height * 0.2,
+      id: seatFor.id,
+      style: {
+        ...(best.right ? { right: 20 } : { left: 14 }),
+        ...(best.down
+          ? { bottom: 14 }
+          : { top: (canvasRef.current?.offsetTop ?? 0) + 14 }),
+      },
+    });
+  }, [seatFor]);
+  // Outra seleção, outro aparelho ou outra página: a sugestão não é mais sobre o que está na mão.
+  useEffect(() => {
+    if (seatFor && (selectedId !== seatFor.id || device !== "desktop"))
+      setSeatFor(null);
+  }, [device, seatFor, selectedId]);
+
+  /** O bloco e a caixa de um item solto no canvas. */
+  const looseParts = (id: string) => {
+    const wrap = freeWrapOf(blockEl(id));
+    const host = wrap?.parentElement?.closest<HTMLElement>("[data-block-id]");
+    return wrap && host ? { host, wrap } : null;
+  };
+
+  /** Aceitou a sugestão: grava o lugar nos dois aparelhos (e abre um deles, para ajustar à mão). */
+  const acceptSeats = (choices: SeatChoices, open?: SeatDevice) => {
+    if (!seatFor) return;
+    const { id } = seatFor;
+    edit(applySeatOptions(siteRef.current, id, choices), {
+      id,
+      label: "Posição no tablet e no celular",
+    });
+    setSeatFor(null);
+    if (open) {
+      // Vai arrastar ali: sai da escrita do texto (o arrasto marcaria as letras em vez de mover).
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+      window.getSelection()?.removeAllRanges();
+      setDevice(open);
+      setTimeout(() => revealInCanvas(id), 60);
+      return;
+    }
+    flash("Posição no tablet e no celular definida.");
+  };
+
   /** Põe a imagem ou o vídeo dentro do bloco, centrado no ponto (px de tela), e seleciona o item novo. */
   const placeMedia = (
     url: string,
@@ -6445,6 +6542,7 @@ export function SiteEditor({
     setSelectedId(res.id);
     setElPath("");
     setMulti(null);
+    suggestSeats(res.id);
     flash(
       device === "desktop"
         ? "Mídia adicionada ao bloco. Arraste para mover; as alças mudam o tamanho."
@@ -6510,8 +6608,17 @@ export function SiteEditor({
       !point && picked && pr && c
         ? pr.bottom > c.top + 40 && pr.top < c.bottom - 40
         : false;
-    const host = inView && picked ? picked.host : hostAt(at.x, at.y);
-    const spot = inView && picked ? picked.point : at;
+    const near = inView && picked ? null : hostAt(at.x, at.y);
+    // No vão entre dois blocos: o mais perto, e não o fim da página.
+    const beside = inView || near ? null : blockBeside(at.y);
+    const host = inView && picked ? picked.host : (near ?? beside);
+    const br = beside?.getBoundingClientRect();
+    const spot =
+      inView && picked
+        ? picked.point
+        : br
+          ? { x: at.x, y: Math.min(br.bottom - 4, Math.max(br.top + 4, at.y)) }
+          : at;
     const hostId = host?.dataset.blockId;
     if (!(canvas && host && hostId)) {
       const id = addCopy(
@@ -6594,6 +6701,7 @@ export function SiteEditor({
     setElPath("");
     setMulti(null);
     writeNext.current = res.id;
+    suggestSeats(res.id);
   };
 
   /**
@@ -6656,6 +6764,7 @@ export function SiteEditor({
     setSelectedId(res.id);
     setElPath("");
     setMulti(null);
+    suggestSeats(res.id);
     flash(
       "Ícones adicionados dentro do bloco. Arraste para mover; clique num ícone para trocar a rede, a cor ou excluir."
     );
@@ -7211,6 +7320,7 @@ export function SiteEditor({
           label: "Moveu · Mídia solta",
         }
       );
+      suggestSeats(id);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -8558,9 +8668,8 @@ export function SiteEditor({
     setSelectedId(blockId);
     setElPath("");
     setMulti(null);
-    flash(
-      "Imagem presa ao bloco. No celular e no tablet ela aparece junto dele: antes do conteúdo se estiver na metade de cima, depois se estiver na de baixo."
-    );
+    suggestSeats(blockId);
+    flash("Imagem presa ao bloco.");
     return true;
   };
 
@@ -10263,6 +10372,7 @@ export function SiteEditor({
     setSelectedId(res.id);
     setElPath("");
     setMulti(null);
+    if (selected.place) suggestSeats(res.id);
   };
 
   /**
@@ -10471,6 +10581,7 @@ export function SiteEditor({
     const [onlyItem] = itemPaths;
     if (paths.length === 1 && onlyLoose) {
       select(onlyLoose);
+      suggestSeats(onlyLoose);
       flash(
         room?.margin
           ? "Cópia criada logo abaixo do original. Arraste para onde quiser: o espaço aberto fecha sozinho."
@@ -14112,6 +14223,20 @@ export function SiteEditor({
                 : "Só neste aparelho"}
             </button>
           )}
+          {selected?.place && device === "desktop" && !deviceOnly ? (
+            <button
+              aria-pressed={Boolean(seatFor)}
+              className={seatFor ? "sbe-only on" : "sbe-only"}
+              onClick={() =>
+                seatFor ? setSeatFor(null) : suggestSeats(selected.id, true)
+              }
+              title="Ver e escolher onde este item fica no tablet e no celular"
+              type="button"
+            >
+              <Icon name="smartphone" size={13} />
+              No tablet e no celular
+            </button>
+          ) : null}
           <ScreenSizeMenu
             defaultWidth={screenWidth(device, {}, screenW)}
             device={device}
@@ -14400,6 +14525,43 @@ export function SiteEditor({
             </div>
           ))}
         </div>
+        {seatFor?.style && selected?.id === seatFor.id && selected.place
+          ? (() => {
+              const p = looseParts(selected.id);
+              const hostId = p?.host.dataset.blockId;
+              return p && hostId ? (
+                <SeatCard
+                  basePath={basePath}
+                  color={(() => {
+                    const t = p.wrap.querySelector(".sb-tb>*");
+                    const c = canvasRef.current;
+                    return t && c ? readLiveColors(t, c).color : undefined;
+                  })()}
+                  fold={seatFor.fold}
+                  hostId={hostId}
+                  item={selected}
+                  key={selected.id}
+                  metrics={metrics}
+                  neighbors={() => {
+                    const now = looseParts(selected.id);
+                    return now ? readNeighbors(now.host, now.wrap) : [];
+                  }}
+                  onApply={acceptSeats}
+                  onClose={() => {
+                    seatOff.current.add(selected.id);
+                    setSeatFor(null);
+                  }}
+                  path={path}
+                  site={site}
+                  style={seatFor.style}
+                  text={selected.type === TEXT_BOX}
+                  width={Math.round(
+                    p.wrap.getBoundingClientRect().width / zoom
+                  )}
+                />
+              ) : null;
+            })()
+          : null}
         <div className="sbe-areabox" ref={areaBoxRef} />
         <button
           className="sbe-areatag"

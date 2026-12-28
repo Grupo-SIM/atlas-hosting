@@ -18,6 +18,12 @@ import {
 } from "../model/index.js";
 import { safeLink } from "../model/links.js";
 import { cleanPlace, type Place } from "../model/place.js";
+import {
+  cleanSeats,
+  SEAT_DEVICES,
+  type Seat,
+  type SeatDevice,
+} from "../model/seat.js";
 import { ELEMENT_PATH, isStyleEntry, STYLE_PATH } from "../model/style.js";
 import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
 import type { Route } from "../renderer/routes.js";
@@ -506,7 +512,11 @@ export function updateBlockStyle(
   const block = findBlock(next, id);
   if (!block) return site;
   // Caixa de texto: a cor escolhida vale em todas as telas (sai a que o editor pôs só para a tela estreita).
-  if (block.type === TEXT_BOX && "color" in patch) delete block.props.narrow;
+  if (block.type === TEXT_BOX && "color" in patch) {
+    delete block.props.narrow;
+    for (const d of SEAT_DEVICES)
+      if (!styleScope || styleScope === d) delete block.seats?.[d]?.color;
+  }
   if (styleScope) {
     block.byDevice = patchDeviceStyle(
       block.byDevice,
@@ -745,6 +755,64 @@ export function pinToBlock(
   return next;
 }
 
+/** Grava o lugar do item solto no tablet e/ou no celular; `null` tira (ele volta a ficar antes ou depois do bloco). */
+export function setBlockSeats(
+  site: Site,
+  id: string,
+  seats: Partial<Record<SeatDevice, Seat | null>>
+): Site {
+  const next = clone(site);
+  const block = findBlock(next, id);
+  if (!block?.place) return site;
+  const all = cleanSeats({ ...block.seats, ...seats });
+  if (all) block.seats = all;
+  else delete block.seats;
+  return next;
+}
+
+/**
+ * O que foi aceito na sugestão do editor ("No tablet e no celular"), aparelho por aparelho: o lugar do item solto, ou
+ * escondê-lo ali. A caixa de texto acompanha o alinhamento (`text`) de onde encostou. Tudo numa alteração só.
+ */
+export function applySeatOptions(
+  site: Site,
+  id: string,
+  options: Partial<
+    Record<
+      SeatDevice,
+      { hide?: boolean; seat?: Seat; text?: "center" | "left" }
+    >
+  >
+): Site {
+  let next = site;
+  for (const d of SEAT_DEVICES) {
+    const option = options[d];
+    const block = findBlock(next, id);
+    if (!(option && block?.place)) continue;
+    const others = String(block.style?.hideOn ?? "")
+      .split(/\s+/)
+      .filter(x => x && x !== d);
+    const hidden = option.hide ? [...others, d] : others;
+    next = updateBlockStyle(next, id, {
+      hideOn: hidden.length ? hidden.join(" ") : undefined,
+    });
+    if (option.hide) continue;
+    next = setBlockSeats(next, id, { [d]: option.seat ?? null });
+    if (block.type !== TEXT_BOX || !option.text) continue;
+    const align =
+      option.text === (block.style?.textAlign ?? "left")
+        ? undefined
+        : option.text;
+    if (align || block.byDevice?.[d]?.style?.textAlign) {
+      const from = next;
+      next = withStyleScope(d, () =>
+        updateBlockStyle(from, id, { textAlign: align })
+      );
+    }
+  }
+  return next;
+}
+
 /** Nova posição (ou tamanho) do item solto. */
 export function setBlockPlace(site: Site, id: string, place: Place): Site {
   const clean = cleanPlace(place);
@@ -923,6 +991,7 @@ export function withNewIds(block: Block): Block {
       ? structuredClone(block.postsByCategory)
       : undefined,
     props: structuredClone(block.props),
+    seats: block.seats ? structuredClone(block.seats) : undefined,
     style: block.style ? structuredClone(block.style) : undefined,
   };
 }

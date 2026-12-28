@@ -375,6 +375,7 @@ function mergeBlock(sb: Block, ib: Block, ctx: Ctx): Block {
     place: pick("place", "style"),
     posts: pick("posts", "content"),
     props,
+    seats: pick("seats", "style"),
     style,
     type,
   };

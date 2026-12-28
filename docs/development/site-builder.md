@@ -1389,6 +1389,20 @@ Chrome headless em 390/820/1280/1440 px.
   (`display: contents`) não pintam. Trecho em linha copia o texto inteiro
   (`textAround`). O contorno do mouse acompanha transições quadro a
   quadro (`transitionrun` + `paintFollow`), some ao arrastar e é repintado a cada mudança do site.
+- Lugar do item solto no tablet e no celular (`Block.seats`, `model/seat.ts`): sem ele, o item solto entra antes ou depois
+  do bloco inteiro (≤ 860 px). Com ele, encosta num item do bloco (`at` = caminho `nth-child`): `after`/`before` abrem a
+  margem nesse item, `over` fica por cima (selo na foto). Quem aplica é `renderer/seat-runtime.ts` (`window.sbSeats`:
+  desfaz e refaz tudo, com `offset*`): no editor e nas prévias pelo `SeatFit`, no site publicado por um script que só entra
+  nas páginas com `data-sb-seat`. Se o item `at` some do bloco, o solto volta a ficar antes ou depois.
+- Sugestão desse lugar ("No tablet e no celular", `editor/SeatCard.tsx` + `editor/seat-suggest.ts`): `readNeighbors` lê no
+  canvas junto do quê o item foi posto; `seatOptions` experimenta cada lugar na prévia do aparelho e só devolve o que não
+  cobre texto, botão ou foto, não corta nada (slide de altura fixa) e não faz conteúdo passar por cima de outro. A prévia
+  desenha o bloco e os vizinhos dele, porque há template em que um sobe sobre o outro. Foto ou desenho que já passava por
+  baixo de um texto conta como fundo. `Seat.color` é a cor da caixa de texto naquele lugar (sai quando a pessoa escolhe
+  outra). Abre em `suggestSeats`: texto, mídia, ícones, cópia solta, imagem presa ao bloco e fim do arrasto, só no
+  Desktop e fora do "Só neste aparelho"; fechado no X, não volta sozinho para aquele item. Sem canto livre no canvas, abre
+  recolhido (`fold`).
+- Texto solto no vão entre dois blocos entra no bloco mais perto (`blockBeside`), e não no fim da página.
 - Camadas ↔ canvas: o mouse numa linha acende a área (`hoverLayer`); clicar num cartão de carrossel fora da janela anda o
   carrossel até ele (`bringSlideIn`); item sem área na tela aberta ganha a etiqueta "fora da tela" (`elementGone`). Caminho de
   item (`ELEMENT_PATH`): até 20 níveis.
