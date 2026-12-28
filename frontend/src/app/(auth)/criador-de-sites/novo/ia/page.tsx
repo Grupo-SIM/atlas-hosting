@@ -8,7 +8,7 @@ import { listAiChats, loadAiMessages } from "@/lib/site-builder/ai/chats";
 import { atlasCreditsConfigOrNull } from "@/lib/site-builder/ai/config";
 import { canUseAiBuilder } from "@/lib/site-builder/ai/gate";
 import { loadPublishSetup } from "@/lib/site-builder/publish-setup";
-import { getAiBuilderAccess } from "../../ai-actions";
+import { getAiBuilderAccess, startFreeAiBuilder } from "../../ai-actions";
 import AiSiteCreator from "../components/AiSiteCreator";
 import AiSubscriptionGate from "../components/AiSubscriptionGate";
 
@@ -31,7 +31,12 @@ export default async function CreateWithAiPage({
         tarde.
       </main>
     );
-  const access = await getAiBuilderAccess();
+  let access = await getAiBuilderAccess();
+  // Sem plano, entra direto na conversa pelo Free; a tela de planos só abre quando pedida (`?planos=1`).
+  if (!access.active && planos !== "1") {
+    await startFreeAiBuilder();
+    access = await getAiBuilderAccess();
+  }
   const gate = (
     <AiSubscriptionGate
       backHref={
