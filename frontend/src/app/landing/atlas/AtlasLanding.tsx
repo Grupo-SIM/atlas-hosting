@@ -354,7 +354,7 @@ function Performance() {
   return (
     <section className="al-perf" id="performance">
       <div className="al-perf__a" data-revela="">
-        <p className="al-olho al-sobe">Resultados reais</p>
+        <p className="al-olho al-sobe">Velocidade e segurança</p>
         <h2 className="al-titulo">
           <Linha>Performance</Linha>
           <Linha>garantida.</Linha>
