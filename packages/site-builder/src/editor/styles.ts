@@ -142,7 +142,7 @@ export const editorCss = `
    dos templates deixava uma fresta de 16px por onde a página aparecia ao rolar (no site publicado ele cola no topo). */
 .sbe-canvas::before{content:"";display:block;height:16px}
 /* Zoom com pinça em andamento: as barras flutuantes (posicionadas pelo zoom antigo) somem até terminar. */
-.sbe-zooming .sbq-bar,.sbe-zooming .sbe-carnav,.sbe-zooming .sbe-areabox,.sbe-zooming .sbe-areatag,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
+.sbe-zooming .sbq-bar,.sbe-zooming .sbe-carnav,.sbe-zooming .sbe-areabox,.sbe-zooming .sbe-areatag,.sbe-zooming .sbe-movebar,.sbe-zooming .sbe-plus .row,.sbe-zooming .sbe-mediabox,.sbe-zooming .sbe-framebar{visibility:hidden!important}
 .sbe-frame{position:relative;isolation:isolate;contain:layout;container:sbf/inline-size;margin:0 auto;border-radius:10px;overflow:clip;box-shadow:0 0 0 1px var(--field),0 10px 30px rgba(30,28,24,.08)}
 /* Janela das cores do outro modo de cor (ColorModeEditor): prévia própria, fora do canvas do editor. */
 .sbe-cmode{width:min(1440px,96vw)!important;height:min(920px,92vh);max-height:92vh!important}
@@ -422,6 +422,27 @@ export const editorCss = `
 .sbe .sbe-edge.right{right:0;border-right:0;border-radius:10px 0 0 10px}
 .sbe-hoverbox{display:none;position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border:2px solid #8b7ff0;background:rgba(139,127,240,.08)}
 .sbe-hoverbox span{position:absolute;left:-2px;top:-20px;background:#8b7ff0;color:#fff;font-size:11px;line-height:18px;padding:0 6px;border-radius:4px 4px 0 0;white-space:nowrap}
+.sbe-plus{display:none}
+.sbe-plus .row{position:fixed;z-index:6;display:none;height:0;align-items:center;justify-content:center;pointer-events:none}
+.sbe-plus .row::before{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;background:var(--violet);opacity:0;transition:opacity .15s}
+.sbe-plus .row:has(button:hover)::before,.sbe-plus .row:has(button:focus-visible)::before{opacity:1}
+.sbe .sbe-plus button{position:relative;display:flex;align-items:center;justify-content:center;gap:5px;flex:none;min-width:28px;height:28px;padding:0 6px;border:0;border-radius:999px;background:var(--violet);color:#fff;font-size:12px;font-weight:600;line-height:1;cursor:pointer;pointer-events:auto;box-shadow:0 0 0 2px #fff,0 4px 14px rgba(30,28,24,.28);transition:transform .15s}
+.sbe .sbe-plus button:hover{transform:scale(1.1)}
+.sbe .sbe-plus .end button{padding:0 12px 0 8px}
+.sbe-plus .aside button{margin-left:120px}
+.sbe-plus .aside.end button{margin-left:200px}
+.sbe-canvas [data-sec-empty]{position:relative;outline:1.5px dashed #8b7ff0;outline-offset:-6px;border-radius:12px}
+.sbe-canvas [data-sec-empty]::after{content:"+";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#fff;color:#6a5ad8;box-shadow:0 0 0 1.5px #8b7ff0,0 4px 14px rgba(30,28,24,.18);font:400 28px/42px system-ui,-apple-system,sans-serif;text-align:center;cursor:pointer}
+.sbe-canvas .sb-has-free>[data-sec-empty]::after{display:none}
+.sbe-secmenu{position:fixed;z-index:70;width:276px;padding:12px;background:#fff;border:1px solid var(--field);border-radius:14px;box-shadow:0 14px 40px rgba(30,28,24,.22);color:var(--ink)}
+.sbe-secmenu .sbe-h{margin:0 0 8px}
+.sbe-secmenu .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sbe .sbe-secmenu .grid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 6px 6px;border:1px solid var(--field);border-radius:10px;background:#fff;color:var(--mute);font-size:11px;cursor:pointer}
+.sbe .sbe-secmenu .grid button:hover,.sbe .sbe-secmenu .grid button:focus-visible{border-color:var(--violet);background:var(--violet-bg);color:var(--ink)}
+.sbe-secmenu .cols{display:flex;gap:3px;width:100%;height:30px}
+.sbe-secmenu .cols i{border-radius:4px;background:#d9d4fb}
+.sbe .sbe-secmenu .browse{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;margin-top:8px;padding:9px 10px;border:0;border-radius:10px;background:var(--chip);color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer}
+.sbe .sbe-secmenu .browse:hover{background:var(--violet-bg);color:var(--violet)}
 .sbe-dropline{display:none;position:fixed;z-index:6;height:0;border-top:3px solid var(--violet);margin-top:-1.5px;pointer-events:none;box-shadow:0 0 0 1px #fff}
 .sbe-dropline span{position:absolute;left:0;top:-23px;background:var(--violet);color:#fff;font-size:11px;line-height:18px;padding:0 6px;border-radius:4px;white-space:nowrap}
 .sbe-canvas .sb-block[data-selected]{outline:2px solid var(--violet);outline-offset:-2px}
@@ -712,6 +733,12 @@ export const editorCss = `
 .sbe-layer .eye{display:flex;padding:2px;color:#c3bfb6;border:0;background:transparent}
 .sbe-layer .eye.off{color:var(--soft)}
 .sbe-layer .gap{width:14px;flex-shrink:0}
+.sbe-layer .eye.plus{opacity:0;color:var(--violet);border-radius:5px}
+.sbe-layer:hover .eye.plus,.sbe-layer.on .eye.plus,.sbe-layer .eye.plus.on,.sbe-layer .eye.plus:focus-visible{opacity:1}
+.sbe-layer .eye.plus:hover{background:#fff}
+@media (hover:none){.sbe-layer .eye.plus{opacity:1}}
+.sbe .sbe-newsec{display:flex;align-items:center;justify-content:center;gap:6px;width:calc(100% - 12px);margin:6px;padding:7px 10px;border:1.5px dashed #8b7ff099;border-radius:8px;background:transparent;color:var(--violet);font-size:12.5px;font-weight:600;cursor:pointer}
+.sbe .sbe-newsec:hover{background:var(--violet-bg);border-color:var(--violet)}
 .sbe-addgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .sbe-addgrid button,.sbe-btn{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--field);border-radius:8px;padding:8px 10px;font-size:12px;text-align:left}
 .sbe-addgrid button:hover,.sbe-btn:hover:not(:disabled){border-color:#c9c5bc}
@@ -828,7 +855,7 @@ export const editorCss = `
 .sbe-fake-input span{width:28px;height:28px;border-radius:50%;background:#dcd9d1;color:#fff;display:flex;align-items:center;justify-content:center}
 
 /* Gaveta aberta: as barras flutuantes do canvas (fixas na tela) não ficam por cima dela. */
-.sbe-drawer-open .sbq-bar,.sbe-drawer-open .sbe-carnav,.sbe-drawer-open .sbe-areabox,.sbe-drawer-open .sbe-areatag,.sbe-drawer-open .sbe-movebar,.sbe-drawer-open .sbe-mediabox,.sbe-drawer-open .sbe-framebar{visibility:hidden!important}
+.sbe-drawer-open .sbq-bar,.sbe-drawer-open .sbe-carnav,.sbe-drawer-open .sbe-areabox,.sbe-drawer-open .sbe-areatag,.sbe-drawer-open .sbe-movebar,.sbe-drawer-open .sbe-selgap,.sbe-drawer-open .sbe-plus .row,.sbe-drawer-open .sbe-mediabox,.sbe-drawer-open .sbe-framebar{visibility:hidden!important}
 .sbe-overlay .sbe .sbe-edge,.sbe.sbe-overlay .sbe-edge{width:24px;height:72px;margin-top:-36px;opacity:1}
 .sbe-scrim{position:absolute;inset:0;background:rgba(29,28,26,.28);display:flex;align-items:flex-start;justify-content:flex-end;padding:52px 12px 12px;z-index:50}
 .sbe-banner{flex-shrink:0;padding:8px 14px;background:#fdf1e0;border-bottom:1px solid #f1d3a6;color:#92550c;font-size:12px;line-height:1.45}

@@ -155,6 +155,8 @@ export interface BlockDefinition {
    * nova, sem cabeçalho e rodapé do site (`bare`), com o bloco, e abre ela. Colar (Ctrl+V) põe no lugar, como os outros.
    */
   page?: { slug: string; title: string };
+  /** Peça que só existe dentro de outro bloco (a coluna da seção): fica fora das listas de elementos. */
+  part?: boolean;
   render: RenderFn<unknown>;
   type: string;
 }
@@ -188,6 +190,8 @@ export interface BlockSpec<S extends z.ZodTypeAny> {
   label: string;
   /** Ver `BlockDefinition.page`. */
   page?: BlockDefinition["page"];
+  /** Ver `BlockDefinition.part`. */
+  part?: boolean;
   render: RenderFn<z.infer<S>>;
   type: string;
 }

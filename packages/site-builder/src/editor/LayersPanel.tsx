@@ -6,6 +6,7 @@ import {
   getBlockDefinition,
   listBlockDefinitions,
 } from "../blocks/registry.js";
+import { isContainer } from "../blocks/section.js";
 import type { BlockGroup } from "../blocks/types.js";
 import type { Block } from "../model/index.js";
 import type { ElementNode } from "./dom-tree.js";
@@ -47,6 +48,10 @@ interface Props {
   onShowElement?: (blockId: string, path: string) => void;
   getElements: (blockId: string) => ElementNode[];
   onAdd: (type: string) => void;
+  /** "+" de uma seção ou coluna: escolher o que entra dentro dela. */
+  onAddInside?: (id: string) => void;
+  /** "+" da página: abre o menu da seção nova, encostado no botão clicado. */
+  onAddSection?: (target: DropTarget, button: Element) => void;
   onInsert: (type: string, target: DropTarget) => void;
   /**
    * Setinhas da camada do item selecionado: troca ele de lugar com o vizinho na montagem (−1 = antes, 1 = depois),
@@ -61,6 +66,8 @@ interface Props {
   onSelect: (id: string) => void;
   onSelectElement: (blockId: string, path: string, label: string) => void;
   onToggleHidden: (id: string) => void;
+  /** Seção da lista que é a página aberta (`LayerSection.key`): é nela que o "+" abre seções novas. */
+  pageKey?: string;
   sections: LayerSection[];
   selectedId: string | null;
 }
@@ -82,6 +89,8 @@ export function LayersPanel({
   onShowElement,
   getElements,
   onAdd,
+  onAddInside,
+  onAddSection,
   onInsert,
   onStep,
   onMove,
@@ -90,6 +99,7 @@ export function LayersPanel({
   onSelect,
   onSelectElement,
   onToggleHidden,
+  pageKey,
   sections,
   selectedId,
 }: Props) {
@@ -254,7 +264,7 @@ export function LayersPanel({
       );
     });
 
-  const rows = (blocks: Block[], depth: number) =>
+  const rows = (blocks: Block[], depth: number, page = false) =>
     blocks.map(b => {
       const elements = b.hidden ? [] : getElements(b.id);
       const kids = (b.children?.length ?? 0) + elements.length;
@@ -327,6 +337,35 @@ export function LayersPanel({
             <span className="name">
               {getBlockDefinition(b.type)?.label ?? b.type}
             </span>
+            {onAddInside && isContainer(b.type) ? (
+              <button
+                className="eye plus"
+                onClick={e => {
+                  e.stopPropagation();
+                  onAddInside(b.id);
+                }}
+                title="Adicionar aqui dentro"
+                type="button"
+              >
+                <Icon
+                  name={page && onAddSection ? "layout-template" : "plus"}
+                  size={page && onAddSection ? 12 : 14}
+                />
+              </button>
+            ) : null}
+            {page && onAddSection ? (
+              <button
+                className="eye plus"
+                onClick={e => {
+                  e.stopPropagation();
+                  onAddSection({ id: b.id, place: "after" }, e.currentTarget);
+                }}
+                title="Nova seção abaixo desta"
+                type="button"
+              >
+                <Icon name="plus" size={14} />
+              </button>
+            ) : null}
             <button
               className={b.hidden ? "eye off" : "eye"}
               onClick={e => {
@@ -377,8 +416,38 @@ export function LayersPanel({
                 <Icon name="file" size={13} />
               </span>
               <span className="name">{section.label}</span>
+              {section.key === pageKey && onAddSection ? (
+                <button
+                  className="eye plus on"
+                  onClick={e =>
+                    onAddSection(
+                      { end: false, root: section.key },
+                      e.currentTarget
+                    )
+                  }
+                  title="Nova seção no começo da página"
+                  type="button"
+                >
+                  <Icon name="plus" size={14} />
+                </button>
+              ) : null}
             </div>
-            {rows(section.blocks, 1)}
+            {rows(section.blocks, 1, section.key === pageKey)}
+            {section.key === pageKey && onAddSection ? (
+              <button
+                className="sbe-newsec"
+                onClick={e =>
+                  onAddSection(
+                    { end: true, root: section.key },
+                    e.currentTarget
+                  )
+                }
+                type="button"
+              >
+                <Icon name="plus" size={14} />
+                Nova seção
+              </button>
+            ) : null}
             {drag ? (
               // biome-ignore lint/a11y/noStaticElementInteractions: zona para soltar no fim da seção
               <div

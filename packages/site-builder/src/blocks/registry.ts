@@ -7,7 +7,10 @@ const byType = new Map(blockDefinitions.map(d => [d.type, d]));
 export const getBlockDefinition = (type: string): BlockDefinition | undefined =>
   byType.get(type);
 
-export const listBlockDefinitions = (): BlockDefinition[] => blockDefinitions;
+const listed = blockDefinitions.filter(d => !d.part);
+
+/** Os blocos que se escolhem numa lista (as peças internas, como a coluna da seção, ficam de fora). */
+export const listBlockDefinitions = (): BlockDefinition[] => listed;
 
 /**
  * Bloco que mostra vídeos do canal do YouTube no automático (o editor e a publicação buscam os vídeos): o "Vídeos em

@@ -34,6 +34,12 @@ import {
   hasAutoVideos,
 } from "../blocks/registry.js";
 import {
+  isContainer,
+  SECTION,
+  SECTION_COLUMN,
+  type SectionLayout,
+} from "../blocks/section.js";
+import {
   SHORT_FEED_TTL_MS,
   type ShortFeedItem,
   shortFeedStale,
@@ -256,6 +262,7 @@ import {
 import { readAutoSave, SaveControl, writeAutoSave } from "./SaveControl.js";
 import { SaveElementModal } from "./SaveElementModal.js";
 import { ScreenSizeMenu } from "./ScreenSizeMenu.js";
+import { SectionMenu } from "./SectionMenu.js";
 import { cropBlock, cropPaths, suggestName } from "./save-element.js";
 import {
   readScreenSizes,
@@ -304,13 +311,16 @@ import {
   allRoots,
   ancestorsOf,
   clearElementOrders,
+  type DropPlace,
   type DropTarget,
   duplicateBlock,
   findBlock,
   getStyleScope,
   insertBlockAt,
   insertBlockCopyAt,
+  isEmptyContainer,
   moveBlockTo,
+  newSection,
   pinToBlock,
   releaseReserve,
   removeBlock,
@@ -2183,6 +2193,23 @@ function contrastOf(a: string, b: string): number {
  */
 const floatingTarget = (type: string, target: DropTarget): DropTarget =>
   getBlockDefinition(type)?.floating ? { end: true, root: "footer" } : target;
+
+/** O ponto está no "+" desenhado no meio de uma seção ou coluna vazia (`[data-sec-empty]`, ver `styles.ts`)? */
+const onEmptyPlus = (
+  target: HTMLElement,
+  x: number,
+  y: number,
+  zoom: number
+): boolean => {
+  const box = target.closest<HTMLElement>("[data-sec-empty]");
+  if (!box || box.parentElement?.classList.contains("sb-has-free"))
+    return false;
+  const r = box.getBoundingClientRect();
+  return (
+    Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) <=
+    26 * zoom
+  );
+};
 
 /** Bloco de botão flutuante na tela: a faixa dele não tem altura (fica presa embaixo do canvas); o que se vê é o botão. */
 const floatingButton = (
@@ -6046,6 +6073,52 @@ export function SiteEditor({
     });
   };
 
+  /**
+   * Ponto dentro de uma seção ou coluna do "+": o elemento entra **dentro** dela, entre os itens que ela já tem. `null`
+   * = não é uma seção, ou o ponto está na borda de cima ou de baixo dela (aí ele entra antes ou depois da seção).
+   */
+  const containerTargetAt = (
+    host: HTMLElement,
+    x: number,
+    y: number,
+    mode: "click" | "drop"
+  ): DropTarget | null => {
+    const type = host.dataset.blockType;
+    if (!isContainer(type)) return null;
+    const outer =
+      type === SECTION_COLUMN
+        ? host.parentElement?.closest<HTMLElement>("[data-block-id]")
+        : host;
+    const sec = outer?.dataset.blockType === SECTION ? outer : null;
+    const r = sec?.getBoundingClientRect();
+    if (mode === "drop" && r && sec?.dataset.blockId) {
+      const edge = Math.min(16, r.height / 5);
+      if (y < r.top + edge) return { id: sec.dataset.blockId, place: "before" };
+      if (y > r.bottom - edge)
+        return { id: sec.dataset.blockId, place: "after" };
+    }
+    const boxesOf = (id: string) =>
+      (findBlock(site, id)?.children ?? []).flatMap(c => {
+        const el = c.place || c.hidden ? null : blockEl(c.id);
+        const b = el?.getBoundingClientRect();
+        return b ? [{ box: b, id: c.id, type: c.type }] : [];
+      });
+    let id = host.dataset.blockId ?? "";
+    // No vão entre as colunas: vale a mais próxima do ponteiro.
+    const cols = boxesOf(id).filter(c => c.type === SECTION_COLUMN);
+    const away = (b: DOMRect) =>
+      Math.max(b.left - x, x - b.right, 0) +
+      Math.max(b.top - y, y - b.bottom, 0);
+    const near = cols.sort((a, b) => away(a.box) - away(b.box))[0];
+    if (near) id = near.id;
+    const inside = boxesOf(id).map(c => ({
+      bottom: c.box.bottom,
+      id: c.id,
+      top: c.box.top,
+    }));
+    return pointTarget(inside, y, "drop") ?? { id, place: "inside" };
+  };
+
   /** Último clique na página: onde um elemento novo entra quando nada está selecionado. */
   const clickTarget = useRef<{ path: string; target: DropTarget } | null>(null);
 
@@ -6062,7 +6135,10 @@ export function SiteEditor({
       const r = blockEl(id)?.getBoundingClientRect();
       return r ? { bottom: r.bottom, id, top: r.top } : undefined;
     };
-    const hostId = hostAt(x, y)?.dataset.blockId;
+    const host = hostAt(x, y);
+    const inner = host ? containerTargetAt(host, x, y, mode) : null;
+    if (inner) return inner;
+    const hostId = host?.dataset.blockId;
     const hit = hostId && rootOf(site, hostId) ? box(hostId) : undefined;
     const boxes = (root: string) =>
       (rootBlocks(site, root) ?? []).flatMap(b => {
@@ -6084,12 +6160,17 @@ export function SiteEditor({
   };
 
   /**
-   * Onde entra o que for adicionado por clique (painel Elementos, Meus elementos, Ctrl+V): abaixo do bloco
-   * selecionado; sem seleção, abaixo do ponto clicado na página aberta; sem nenhum dos dois, no fim da página.
+   * Onde entra o que for adicionado por clique (painel Elementos, Meus elementos, Ctrl+V): dentro da seção ou coluna
+   * selecionada, ou abaixo do bloco selecionado; sem seleção, abaixo do ponto clicado na página aberta; sem nenhum dos dois, no fim da página.
    */
   const insertTarget = (): DropTarget => {
     if (selectedId && rootOf(site, selectedId))
-      return { id: selectedId, place: "after" };
+      return {
+        id: selectedId,
+        place: isContainer(findBlock(site, selectedId)?.type)
+          ? "inside"
+          : "after",
+      };
     const click = clickTarget.current;
     if (click?.path === path) return click.target;
     return { end: true, root: mainRoot };
@@ -6161,6 +6242,77 @@ export function SiteEditor({
     edit(res.site, { id: res.id, kind: "Novo", label });
     showNew(res.id);
     return res.id;
+  };
+
+  /** Menu do "+" aberto: onde a seção nova vai entrar e o ponto da tela em que o menu aparece. */
+  const [plusMenu, setPlusMenu] = useState<{
+    at: { x: number; y: number };
+    target: DropTarget;
+  } | null>(null);
+  const openPlus = (target: DropTarget, button: Element) => {
+    const r = button.getBoundingClientRect();
+    setPlusMenu({
+      at: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
+      target,
+    });
+  };
+  /**
+   * Quanto o bloco que vai ficar embaixo da seção nova sobe por cima do de cima (margem negativa do template: a caixa
+   * de números que entra no destaque), em px do site: a seção ganha esse espaço embaixo, senão ele a cobriria.
+   */
+  const pullAt = (target: DropTarget): number => {
+    const root = "root" in target ? target.root : rootOf(site, target.id);
+    const shown = (list: Block[] | undefined) =>
+      (list ?? []).flatMap(b => {
+        const el = b.hidden || b.place ? null : blockEl(b.id);
+        return el && el.offsetHeight > 4 ? [{ el, id: b.id }] : [];
+      });
+    const page = shown(root ? rootBlocks(site, root) : undefined);
+    const at = "id" in target ? page.findIndex(b => b.id === target.id) : -1;
+    if ("id" in target && at < 0) return 0;
+    const i =
+      "id" in target
+        ? at + (target.place === "after" ? 1 : 0)
+        : target.end
+          ? page.length
+          : 0;
+    const below = page[i]?.el ?? shown(site.footer)[0]?.el;
+    const above = page[i - 1]?.el;
+    if (!(below && above)) return 0;
+    // O primeiro da linha, descendo: a margem negativa pode estar na caixa de dentro.
+    let top = below.getBoundingClientRect().top;
+    for (let el: Element | undefined = below, n = 0; el && n < 4; n++) {
+      el = visualKids(el).find(
+        k =>
+          k.getBoundingClientRect().height > 4 &&
+          !/absolute|fixed/.test(getComputedStyle(k).position)
+      );
+      if (el) top = Math.min(top, el.getBoundingClientRect().top);
+    }
+    const over = (above.getBoundingClientRect().bottom - top) / zoom;
+    return over > 4 ? Math.round(over) : 0;
+  };
+  const addSection = (layout: SectionLayout) => {
+    const target = plusMenu?.target;
+    setPlusMenu(null);
+    if (!target) return;
+    const block = newSection(layout);
+    const pull = pullAt(target);
+    if (pull) block.style = { ...block.style, margin: `0 0 ${pull}px` };
+    addCopy(block, `Adicionou · ${labelOf(SECTION)}`, target);
+    revealCanvas();
+  };
+  /** Abre a aba Elementos com o lugar escolhido: o que for clicado lá entra nele. */
+  const browseFor = (target: DropTarget) => {
+    setPlusMenu(null);
+    if ("id" in target && target.place === "inside") select(target.id);
+    else {
+      select(null);
+      clickTarget.current = { path, target };
+    }
+    setLeftTab("elementos");
+    setLeftOpen(true);
+    if (!docked) setRightOpen(false);
   };
 
   /** Arrastar e soltar nas camadas: mover um bloco existente. */
@@ -6342,6 +6494,15 @@ export function SiteEditor({
       x: (c?.left ?? 0) + (c?.width ?? 0) / 2,
       y: (c?.top ?? 0) + (c?.height ?? 0) / 2,
     };
+    // Seção ou coluna vazia selecionada: o texto entra dentro dela, no fluxo, e não solto por cima.
+    if (!point && isEmptyContainer(selected)) {
+      const id = addCopy(
+        { ...el.block, place: undefined },
+        `Adicionou · ${el.name}`
+      );
+      if (id) writeNext.current = id;
+      return;
+    }
     const picked = selected ? looseHost() : null;
     const pr = picked?.host.getBoundingClientRect();
     // O bloco selecionado, se está à vista; senão o do meio da tela.
@@ -6757,10 +6918,10 @@ export function SiteEditor({
     const line = dropLineRef.current;
     if (!line) return;
     let r: DOMRect | undefined;
-    let place: "after" | "before" = "after";
+    let place: DropPlace = "after";
     if (target && "id" in target) {
       r = blockEl(target.id)?.getBoundingClientRect();
-      if (target.place === "before") place = "before";
+      place = target.place;
     } else if (target) {
       const list = rootBlocks(site, mainRoot) ?? [];
       const last = list[list.length - 1];
@@ -6773,7 +6934,7 @@ export function SiteEditor({
     line.style.display = "block";
     line.style.left = `${r.left}px`;
     line.style.width = `${r.width}px`;
-    line.style.top = `${place === "before" ? r.top : r.bottom}px`;
+    line.style.top = `${place === "before" ? r.top : place === "inside" ? r.top + r.height / 2 : r.bottom}px`;
     const item = draggingElement.current;
     const name = item
       ? "type" in item
@@ -6782,7 +6943,7 @@ export function SiteEditor({
       : "";
     const label = line.firstElementChild;
     if (label)
-      label.textContent = `${name ? `${name} · ` : ""}entra ${place === "before" ? "acima" : "abaixo"} daqui`;
+      label.textContent = `${name ? `${name} · ` : ""}entra ${place === "inside" ? "aqui dentro" : place === "before" ? "acima daqui" : "abaixo daqui"}`;
   };
 
   const onCanvasDragOver = (e: DragEvent<HTMLDivElement>) => {
@@ -8168,6 +8329,16 @@ export function SiteEditor({
     if (!e.shiftKey && inSelectedFrame(target, e.clientX, e.clientY)) return;
     const block = target.closest<HTMLElement>("[data-block-id]");
     const blockId = block?.dataset.blockId ?? null;
+    // "+" no meio de uma seção ou coluna vazia: abre os Elementos, para encher ela.
+    if (
+      blockId &&
+      !(e.shiftKey || e.metaKey || e.ctrlKey) &&
+      can("layout") &&
+      onEmptyPlus(target, e.clientX, e.clientY, zoom)
+    ) {
+      browseFor({ id: blockId, place: "inside" });
+      return;
+    }
     // Signo da grade do Horóscopo: como no site, o clique mostra a previsão dele (grava o signo do bloco, e os dados
     // automáticos buscam o novo). A seleção segue normal, para as cores dos signos continuarem na barra.
     const signBtn = target.closest<HTMLElement>(".sb-hub-signs [data-sign]");
@@ -10509,10 +10680,105 @@ export function SiteEditor({
     paintHover();
   };
 
+  /**
+   * "+" da página: em cima e embaixo do bloco sob o mouse (ou do selecionado, que é o que vale no toque) e, sempre, no
+   * fim da página. Abre o menu da seção nova naquele ponto. Só nos blocos da página aberta: no cabeçalho e no rodapé,
+   * que se repetem em todas, bloco novo entra pelas Camadas.
+   */
+  const plusRef = useRef<HTMLDivElement | null>(null);
+  const plusHost = useRef<string | null>(null);
+  const plusHide = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const plusOn =
+    !postsOnly && !handActive && !framing && !aiBusy && can("layout");
+  /** Blocos da página que ocupam lugar na tela, na ordem. */
+  const pageBoxes = () =>
+    (rootBlocks(site, mainRoot) ?? []).flatMap(b => {
+      const r = b.hidden ? undefined : blockEl(b.id)?.getBoundingClientRect();
+      return r && r.height > 4 ? [{ id: b.id, r }] : [];
+    });
+  /** Bloco da página (o de fora) em que `el` está. */
+  const pageBlockOf = (el: Element | null | undefined): string | null => {
+    const ids = new Set((rootBlocks(site, mainRoot) ?? []).map(b => b.id));
+    for (
+      let b = el?.closest<HTMLElement>("[data-block-id]");
+      b;
+      b = b.parentElement?.closest<HTMLElement>("[data-block-id]")
+    )
+      if (ids.has(b.dataset.blockId ?? "")) return b.dataset.blockId ?? null;
+    return null;
+  };
+  const plusTargets = useRef<(DropTarget | null)[]>([null, null, null]);
+  const paintPlus = () => {
+    const box = plusRef.current;
+    const canvas = canvasRef.current;
+    if (!box) return;
+    const frame = canvas?.querySelector(".sbe-frame")?.getBoundingClientRect();
+    const view = canvas?.getBoundingClientRect();
+    if (!(plusOn && frame && view) || inlineEdit.current) {
+      box.style.display = "none";
+      return;
+    }
+    box.style.display = "block";
+    const page = pageBoxes();
+    const last = page[page.length - 1];
+    const id =
+      plusHost.current ??
+      (selectedId ? pageBlockOf(blockEl(selectedId)) : null);
+    const cur = id ? page.find(b => b.id === id) : undefined;
+    // Página vazia: entre o cabeçalho e o rodapé.
+    const under = site.footer
+      .map(b => blockEl(b.id)?.getBoundingClientRect())
+      .find(r => r && r.height > 4);
+    const end = last?.r.bottom ?? under?.top ?? frame.top + 80;
+    const spots: [number, DropTarget][] = [
+      cur
+        ? [cur.r.top, { id: cur.id, place: "before" }]
+        : [Number.NaN, { end: true, root: mainRoot }],
+      cur && cur !== last
+        ? [cur.r.bottom, { id: cur.id, place: "after" }]
+        : [Number.NaN, { end: true, root: mainRoot }],
+      [end, { end: true, root: mainRoot }],
+    ];
+    const left = Math.max(frame.left, view.left);
+    const right = Math.min(frame.right, view.right);
+    // Bloco inteiro selecionado: as alças de altura ficam no meio das bordas; o "+" sai para o lado.
+    const aside = !elPath && Boolean(cur) && selectedId === cur?.id;
+    plusTargets.current = spots.map(s => s[1]);
+    Array.from(box.children).forEach((row, i) => {
+      const y = spots[i]?.[0] ?? Number.NaN;
+      const el = row as HTMLElement;
+      // Na borda da tela, o "+" fica por dentro (o do topo da página encostaria na barra).
+      const shown = y > view.top - 2 && y < view.bottom + 2;
+      el.style.display = shown ? "flex" : "none";
+      if (!shown) return;
+      el.style.left = `${left}px`;
+      el.style.width = `${right - left}px`;
+      el.style.top = `${Math.min(Math.max(y, view.top + 16), view.bottom - 16)}px`;
+      el.classList.toggle("aside", aside && (i < 2 || cur === last));
+    });
+  };
+  const paintPlusNow = useRef(paintPlus);
+  paintPlusNow.current = paintPlus;
+  const showPlus = (id: string | null) => {
+    clearTimeout(plusHide.current);
+    if (id === plusHost.current) return;
+    if (id) {
+      plusHost.current = id;
+      paintPlus();
+      return;
+    }
+    // Some um instante depois: dá tempo de chegar ao "+", que fica na borda do bloco.
+    plusHide.current = setTimeout(() => {
+      plusHost.current = null;
+      paintPlusNow.current();
+    }, 350);
+  };
+
   const paintHover = () => {
     const box = hoverBoxRef.current;
     const el = hoverRef.current;
     paintArea();
+    paintPlus();
     if (!box) return;
     if (!(el?.isConnected && hasArea(el))) {
       hoverRef.current = null;
@@ -10531,7 +10797,7 @@ export function SiteEditor({
     // A própria seção (o fundo dela): o nome do bloco, não "área".
     if (label)
       label.textContent =
-        el.dataset.blockId && type
+        type && (el.dataset.blockId || isContainer(type))
           ? labelOf(type)
           : `${type ?? ""} › ${itemName(el)}`;
   };
@@ -10554,6 +10820,7 @@ export function SiteEditor({
     // Botão apertado: é um arrasto, o contorno do que passa por baixo só atrapalha.
     if (e.buttons & 1) return;
     showCarNav(handActive ? null : t.closest<CarBox>("[data-sb-nav]"));
+    showPlus(pageBlockOf(t));
     const inBlock = t.closest<HTMLElement>("[data-block-id]");
     showArea(
       handActive || inlineEdit.current || postsOnly || !inBlock
@@ -13318,6 +13585,12 @@ export function SiteEditor({
               elPath={elPath}
               getElements={getElements}
               onAdd={type => addBlock(type)}
+              onAddInside={
+                can("layout")
+                  ? id => browseFor({ id, place: "inside" })
+                  : undefined
+              }
+              onAddSection={can("layout") ? openPlus : undefined}
               onHover={hoverLayer}
               onInsert={insertAt}
               onMove={moveTo}
@@ -13334,6 +13607,7 @@ export function SiteEditor({
               onShowElement={showElement}
               onStep={stepItemInLayers}
               onToggleHidden={toggleHidden}
+              pageKey={mainRoot}
               sections={layerSections}
               selectedId={selectedId}
             />
@@ -13977,6 +14251,8 @@ export function SiteEditor({
             clearHover();
             if (!areaTagRef.current?.contains(e.relatedTarget as Node))
               showArea(null);
+            if (!plusRef.current?.contains(e.relatedTarget as Node))
+              showPlus(null);
             if (!carNavRef.current?.contains(e.relatedTarget as Node))
               showCarNav(null);
           }}
@@ -13988,6 +14264,9 @@ export function SiteEditor({
             clearTimeout(areaHide.current);
             areaRef.current = null;
             clearHover();
+            // Arrastando: o "+" sai da frente e volta quando o mouse passar de novo.
+            plusHost.current = null;
+            if (plusRef.current) plusRef.current.style.display = "none";
           }}
           onPointerOver={onCanvasOver}
           onScroll={() => {
@@ -14093,6 +14372,33 @@ export function SiteEditor({
               site={canvasSite}
             />
           </div>
+        </div>
+        <div
+          className="sbe-plus"
+          onPointerEnter={() => clearTimeout(plusHide.current)}
+          onPointerLeave={() => showPlus(null)}
+          ref={plusRef}
+        >
+          {(["antes", "depois", "fim"] as const).map((where, i) => (
+            <div className={where === "fim" ? "row end" : "row"} key={where}>
+              <button
+                aria-label={
+                  where === "fim"
+                    ? "Nova seção no fim da página"
+                    : `Nova seção ${where} deste bloco`
+                }
+                onClick={e => {
+                  const target = plusTargets.current[i];
+                  if (target) openPlus(target, e.currentTarget);
+                }}
+                title="Nova seção"
+                type="button"
+              >
+                <Icon name="plus" size={16} />
+                {where === "fim" ? <span>Nova seção</span> : null}
+              </button>
+            </div>
+          ))}
         </div>
         <div className="sbe-areabox" ref={areaBoxRef} />
         <button
@@ -14297,6 +14603,15 @@ export function SiteEditor({
             label={video.label}
             onClose={() => setVideo(null)}
             src={video.src}
+          />
+        ) : null}
+
+        {plusMenu ? (
+          <SectionMenu
+            at={plusMenu.at}
+            onBrowse={() => browseFor(plusMenu.target)}
+            onClose={() => setPlusMenu(null)}
+            onPick={addSection}
           />
         ) : null}
 

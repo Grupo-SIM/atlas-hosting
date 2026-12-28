@@ -5,6 +5,7 @@ import {
   getBlockDefinition,
   listBlockDefinitions,
 } from "../blocks/registry.js";
+import { SECTION_COLUMN } from "../blocks/section.js";
 import {
   hubVideosPlaces,
   setHubVideosAuto,
@@ -131,7 +132,7 @@ export const AI_TOOLS: AiToolDef[] = [
   },
   {
     description:
-      "Adiciona um bloco novo. Posição: `depois_de`/`antes_de` (id de um bloco), `dentro_de` (id de um bloco contêiner), ou só `raiz` (vai para o fim da raiz, ou o início com posicao=inicio). `props` opcionais sobrescrevem os padrões.",
+      'Adiciona um bloco novo. Posição: `depois_de`/`antes_de` (id de um bloco), `dentro_de` (id de um bloco contêiner: `section` ou `sectionColumn`), ou só `raiz` (vai para o fim da raiz, ou o início com posicao=inicio). `props` opcionais sobrescrevem os padrões. Para uma faixa vazia com colunas, tipo `section` com props.cols ("1", "2", "3", "4", "1-2" ou "2-1"): a resposta traz `colunas` com o id de cada uma, para usar em `dentro_de`.',
     inputSchema: obj(
       "",
       {
@@ -781,7 +782,13 @@ function execute(site: Site, name: string, input: Input): AiToolOutcome {
       const next = Object.keys(props).length
         ? updateBlockProps(res.site, res.id, props)
         : res.site;
-      return done(next, `Adicionou ${label(type)}`, { id: res.id });
+      const colunas = findBlock(next, res.id)
+        ?.children?.filter(c => c.type === SECTION_COLUMN)
+        .map(c => c.id);
+      return done(next, `Adicionou ${label(type)}`, {
+        id: res.id,
+        ...(colunas?.length ? { colunas } : {}),
+      });
     }
 
     case "editar_bloco": {

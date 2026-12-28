@@ -1,4 +1,11 @@
 import { createBlock, getBlockDefinition } from "../blocks/registry.js";
+import {
+  isContainer,
+  SECTION,
+  SECTION_COLUMN,
+  type SectionLayout,
+  sectionColumns,
+} from "../blocks/section.js";
 import { TEXT_BOX } from "../blocks/text-box.js";
 import { type DeviceId, patchDeviceStyle } from "../model/device.js";
 import { cleanFx } from "../model/fx.js";
@@ -278,9 +285,60 @@ export function updateBlockProps(
 ): Site {
   const next = clone(site);
   const block = findBlock(next, id);
-  if (block) block.props = { ...block.props, ...patch };
+  if (block) {
+    block.props = { ...block.props, ...patch };
+    if (block.type === SECTION && "cols" in patch) fitSection(block);
+  }
   return next;
 }
+
+/** Filhos no fluxo do bloco (os itens soltos, com `place`, ficam por cima e não contam). */
+const flowKids = (block: Block): Block[] =>
+  (block.children ?? []).filter(c => !c.place);
+
+/**
+ * Deixa as colunas da seção de acordo com `cols`, sem perder nada: de uma para várias, o que havia vai para a primeira
+ * coluna; para menos, o conteúdo das que saem vai para o fim da última que fica; para uma, tudo fica direto na seção.
+ */
+function fitSection(block: Block) {
+  const want = sectionColumns(block.props.cols);
+  const loose = (block.children ?? []).filter(c => c.place);
+  const flow = flowKids(block);
+  const cols = flow.filter(c => c.type === SECTION_COLUMN);
+  const direct = flow.filter(c => c.type !== SECTION_COLUMN);
+  let kids: Block[];
+  if (want === 1) {
+    kids = flow.flatMap(c =>
+      c.type === SECTION_COLUMN ? (c.children ?? []) : [c]
+    );
+  } else {
+    while (cols.length < want) cols.push(createBlock(SECTION_COLUMN));
+    kids = cols.slice(0, want);
+    const first = kids[0];
+    const last = kids[want - 1];
+    if (first && direct.length)
+      first.children = [...direct, ...(first.children ?? [])];
+    const rest = cols.slice(want).flatMap(c => c.children ?? []);
+    if (last && rest.length)
+      last.children = [...(last.children ?? []), ...rest];
+  }
+  const all = [...kids, ...loose];
+  block.children = all.length ? all : undefined;
+}
+
+/** Seção nova já com as colunas vazias da divisão escolhida (o "+" do canvas e das Camadas). */
+export function newSection(cols: SectionLayout): Block {
+  const block = createBlock(SECTION);
+  block.props = { ...block.props, cols };
+  fitSection(block);
+  return block;
+}
+
+/** O bloco guarda outros e ainda não tem nada dentro. */
+export const isEmptyContainer = (block: Block | undefined): boolean =>
+  Boolean(block) &&
+  isContainer(block?.type) &&
+  !(block?.children ?? []).some(c => !c.hidden);
 
 /**
  * Modo "Só neste aparelho" do editor: com um aparelho aqui, o estilo gravado por `updateBlockStyle` e
@@ -959,7 +1017,14 @@ function place(site: Site, block: Block, target: DropTarget): boolean {
   const host = at?.list[at.index];
   if (!(at && host)) return false;
   if (target.place === "inside") {
-    host.children = [...(host.children ?? []), block];
+    // Seção com colunas: o que é posto "dentro" dela vai para a primeira coluna vazia, ou para a última.
+    const cols =
+      host.type === SECTION && block.type !== SECTION_COLUMN
+        ? flowKids(host).filter(c => c.type === SECTION_COLUMN)
+        : [];
+    const into =
+      cols.find(c => !flowKids(c).length) ?? cols[cols.length - 1] ?? host;
+    into.children = [...(into.children ?? []), block];
   } else {
     at.list.splice(at.index + (target.place === "after" ? 1 : 0), 0, block);
   }

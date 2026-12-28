@@ -1194,6 +1194,14 @@ Chrome headless em 390/820/1280/1440 px.
   própria; sem filhos vira "forma"). O `LayersPanel` abre o caminho até a seleção (`blockChain`: o bloco de colunas em
   volta de um bloco aninhado ficava fechado — zyrion "Duas colunas") e rola só a lista até a linha. Validado clicando uma
   grade 5×3 em cada bloco de 10 templates (0 seleções sem linha).
+- Seção do "+" (`blocks/section.tsx`): `section` (props `cols`, `width`, `gap`, `align`) e `sectionColumn` (`part: true` na
+  definição = fora de `listBlockDefinitions`, só existe dentro da seção). Com uma coluna os filhos ficam direto na seção;
+  com mais, cada filho é um `sectionColumn`. `fitSection` (`editor/tree.ts`, chamada por `updateBlockProps` quando `cols`
+  muda) acerta as colunas sem perder conteúdo, e `place(…, "inside")` numa seção com colunas vai para a primeira vazia ou
+  a última. Vazias levam `data-sec-empty` só no editor: o "+" do meio é um `::after` (`styles.ts`), e o clique nele é
+  achado pela distância ao centro (`onEmptyPlus`), porque um elemento a mais mudaria os caminhos dos itens. Os "+" entre
+  blocos são `.sbe-plus` (fora do canvas, pintados por `paintPlus`), com o destino em `plusTargets`; o menu é o
+  `SectionMenu`. Soltar um elemento sobre uma seção: `containerTargetAt` (dentro; a borda de 16 px é antes/depois).
 - Camadas: arrastar um bloco reordena (antes/depois/dentro de contêiner, ou no início/fim da seção); `moveBlockTo`/`insertBlockAt` em `editor/tree.ts`. Ligar Anúncios cria um bloco `adSlot` real em cada página (`withAdBlocks`), então ele aparece e se move nas camadas.
 - Ordem de pintura (Camadas → Trazer para frente / Avançar / Recuar / Enviar para trás): `changeLayer` no `SiteEditor`. Não
   assume que ordem no HTML é ordem na tela: mede a pilha com `elementsFromPoint` numa grade sobre o item (com

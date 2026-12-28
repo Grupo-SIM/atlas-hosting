@@ -34,6 +34,7 @@ export function defineBlock<S extends z.ZodTypeAny>(
     itemPosts: spec.itemPosts,
     label: spec.label,
     page: spec.page,
+    part: spec.part,
     render: (props, ctx, children) => {
       const parsed = schema.safeParse(props);
       let data = (parsed.success ? parsed.data : defaults) as Record<

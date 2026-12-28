@@ -107,6 +107,7 @@ import { raizBlocks } from "./raiz.js";
 import { resolvitBlocks } from "./resolvit.js";
 import { sautBlocks } from "./saut.js";
 import { scrollTopBlocks } from "./scroll-top.js";
+import { sectionBlocks } from "./section.js";
 import { seguidoresBlocks } from "./seguidores.js";
 import { seopackBlocks } from "./seopack.js";
 import {
@@ -3703,4 +3704,5 @@ export const blockDefinitions: BlockDefinition[] = [
   sidebarBanner,
   twoColumns,
   linkCards,
+  ...sectionBlocks,
 ];
