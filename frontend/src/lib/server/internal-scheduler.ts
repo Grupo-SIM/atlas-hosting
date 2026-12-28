@@ -56,6 +56,8 @@ async function invokeInternalGet(path: string): Promise<void> {
       case "/api/internal/namecheap-verification":
         return (await import("@/app/api/internal/namecheap-verification/route"))
           .GET;
+      case "/api/internal/email-pro":
+        return (await import("@/app/api/internal/email-pro/route")).GET;
       case "/api/internal/atlas-credits":
         return (await import("@/app/api/internal/atlas-credits/route")).GET;
       case "/api/internal/domains/reconcile-cloudflare-activation":
@@ -205,14 +207,23 @@ export function startInternalScheduler() {
     run: () => invokeInternalGet("/api/internal/site-builder/video-bot"),
   };
 
+  scheduleEvery(siteHostingRenewal, FIFTEEN_MINUTES);
+  scheduleEvery(emailPro, FIFTEEN_MINUTES);
+  // O `instrumentation.ts` ficava fora de `src/` e o Next não o carregava: estas rotinas nunca rodaram no app publicado.
+  // Ligar todas de uma vez cobra renovações atrasadas e agenda cancelamento de VPS na Contabo, então é opção explícita.
+  if (process.env.INTERNAL_SCHEDULER_ALL?.trim().toLowerCase() !== "true") {
+    console.warn(
+      "[SCHEDULER] Só hospedagem de sites e e-mail profissional ligados. INTERNAL_SCHEDULER_ALL=true liga as demais rotinas."
+    );
+    return;
+  }
+
   scheduleEvery(pixReconciliation, THIRTY_SECONDS);
   scheduleEvery(videoBot, THIRTY_MINUTES);
   scheduleEvery(cloudflareActivation, FIFTEEN_MINUTES);
   scheduleEvery(vpsRenewal, FIFTEEN_MINUTES);
   scheduleEvery(subscriptionReminders, FIFTEEN_MINUTES);
-  scheduleEvery(siteHostingRenewal, FIFTEEN_MINUTES);
   scheduleEvery(templateExclusivity, FIFTEEN_MINUTES);
-  scheduleEvery(emailPro, FIFTEEN_MINUTES);
   scheduleEvery(atlasCredits, FIFTEEN_MINUTES);
   // Checkpoints VPS persistidos; domínios mantêm execução diária.
   scheduleDailyAtUtcHour(expiryNotifications, 12);

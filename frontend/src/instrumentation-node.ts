@@ -10,7 +10,7 @@ export async function registerNode() {
   }
 
   const { startInternalScheduler } = await import(
-    "./src/lib/server/internal-scheduler"
+    "./lib/server/internal-scheduler"
   );
   startInternalScheduler();
 }
