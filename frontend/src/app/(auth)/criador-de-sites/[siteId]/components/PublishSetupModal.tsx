@@ -52,6 +52,8 @@ export interface PublishSetup {
   /** Admins e a conta autorizada não pagam hospedagem na VM do Atlas. */
   complimentaryAtlasHosting: boolean;
   domains: string[];
+  /** Este site já tem assinatura da hospedagem: publicar não cobra de novo. */
+  hostingPaid: boolean;
   /** Só VPS contratadas no Atlas e com assinatura em dia. */
   servers: { id: string; ip: string; name: string }[];
 }
@@ -86,6 +88,7 @@ export default function PublishSetupModal({
   complimentaryAtlasHosting,
   defaultLabel,
   domains,
+  hostingPaid,
   onOpenChange,
   open,
   siteId,
@@ -148,11 +151,11 @@ export default function PublishSetupModal({
         ? (offer?.domain ?? "")
         : ownDomain;
 
-  // Hospedagem na VM do Atlas é mensal; contas isentas não pagam o primeiro mês.
+  // Hospedagem na VM do Atlas é uma assinatura mensal; site que já assina e contas isentas não pagam aqui.
   const hostingPrice = atlasHostingPrice({
     atlasVmMonthlyBrl,
     complimentaryAtlasHosting,
-    hostingPaid: false,
+    hostingPaid,
     target,
   });
   const domainPrice = mode === "buy" ? (offer?.priceBrl ?? null) : null;
@@ -488,9 +491,11 @@ export default function PublishSetupModal({
                         {hostingPrice !== null ? (
                           <div className="flex justify-between gap-3">
                             <span className="text-[color:var(--sbx-mute)]">
-                              Hospedagem (1º mês)
+                              Hospedagem (assinatura mensal)
                             </span>
-                            <span>{brl(hostingPrice)}</span>
+                            <span className="shrink-0">
+                              {brl(hostingPrice)}/mês
+                            </span>
                           </div>
                         ) : null}
                         <div className="mt-1 flex justify-between gap-3 border-[color:var(--sbx-line-soft)] border-t pt-2 font-medium">
@@ -498,6 +503,9 @@ export default function PublishSetupModal({
                           <span>{brl(total)}</span>
                         </div>
                         <p className="text-[color:var(--sbx-mute)] text-xs">
+                          {hostingPrice === null
+                            ? ""
+                            : `${brl(hostingPrice)} cobrados todo mês no cartão. `}
                           O site é publicado assim que o pagamento for
                           confirmado.
                         </p>
@@ -545,9 +553,11 @@ export default function PublishSetupModal({
                         ) : null}
                         {pending
                           ? "Enviando..."
-                          : total > 0
-                            ? `Pagar ${brl(total)}`
-                            : "Publicar"}
+                          : hostingPrice !== null
+                            ? "Assinar e publicar"
+                            : total > 0
+                              ? `Pagar ${brl(total)}`
+                              : "Publicar"}
                       </button>
                     )}
                   </div>

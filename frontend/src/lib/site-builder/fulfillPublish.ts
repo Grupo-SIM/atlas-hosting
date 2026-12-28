@@ -11,10 +11,11 @@ import {
   type SitePublishInvoiceOptions,
 } from "@/lib/db/schema";
 import { isEmailProInvoice } from "@/lib/email-pro/shared";
+import { applySiteHostingRenewal } from "@/lib/server/site-hosting/renewal";
 import {
-  applySiteHostingRenewal,
   type SiteHostingRenewalMetadata,
-} from "@/lib/server/site-hosting/renewal";
+  siteHostingSubscriptionId,
+} from "@/lib/server/site-hosting/shared";
 import { isAtlasCreditsInvoice } from "@/lib/site-builder/ai/shared";
 import { isExclusivityInvoice } from "@/lib/template-exclusivity/shared";
 import { publishLogger } from "./publishLog";
@@ -76,8 +77,7 @@ export async function fulfillSitePublishInvoice(
   }
 
   // Renovação mensal da hospedagem: avança o ciclo e, se estava suspenso, volta ao ar.
-  const meta = invoice.metadata as unknown as SiteHostingRenewalMetadata;
-  if (meta?.siteHostingSubscriptionId) {
+  if (siteHostingSubscriptionId(invoice)) {
     if (invoice.status !== "paid") {
       return { ok: false, reason: `fatura em ${invoice.status}` };
     }
@@ -117,12 +117,16 @@ export async function fulfillSitePublishInvoice(
     // 1) Hospedagem paga na VM do Atlas: assinatura mensal deste site.
     if (payload.target === "atlas_vm" && payload.hostingAmountBrl) {
       const now = new Date();
+      // Cartão que pagou o primeiro mês (`rememberSiteHostingCard`): é nele que a renovação cobra.
+      const { hostingCardToken } =
+        invoice.metadata as unknown as SiteHostingRenewalMetadata;
+      const config = hostingCardToken ? { cardToken: hostingCardToken } : {};
       await db
         .insert(pgBuilderHostingSubscription)
         .values({
           amountBrl: payload.hostingAmountBrl,
           cancelledAt: null,
-          config: {},
+          config,
           graceUntil: null,
           initialInvoiceId: invoice.id,
           lastInvoiceId: invoice.id,
@@ -138,6 +142,7 @@ export async function fulfillSitePublishInvoice(
           set: {
             amountBrl: payload.hostingAmountBrl,
             cancelledAt: null,
+            config,
             failureCount: 0,
             graceUntil: null,
             lastInvoiceId: invoice.id,

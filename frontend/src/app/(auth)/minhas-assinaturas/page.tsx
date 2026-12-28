@@ -1,7 +1,14 @@
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { desc, eq } from "drizzle-orm";
-import { Barcode, Clock, CreditCard, QrCode, Server } from "lucide-react";
+import {
+  Barcode,
+  Clock,
+  CreditCard,
+  Globe,
+  QrCode,
+  Server,
+} from "lucide-react";
 import type { Metadata } from "next";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,8 +22,13 @@ import {
 } from "@/components/ui/table";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { pgVpsSubscription } from "@/lib/db/schema";
+import {
+  pgBuilderHostingSubscription,
+  pgBuilderSite,
+  pgVpsSubscription,
+} from "@/lib/db/schema";
 import { toBrl } from "@/lib/utils";
+import { HostingCell } from "./HostingCell";
 import { RenewCell } from "./RenewCell";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +64,9 @@ function StatusBadge({ status }: { status: string }) {
     active: { label: "Ativa", variant: "default" },
     cancelled: { label: "Cancelada", variant: "outline" },
     failed: { label: "Falhou", variant: "destructive" },
+    past_due: { label: "Em atraso", variant: "destructive" },
     paused: { label: "Pausada", variant: "secondary" },
+    suspended: { label: "Suspensa", variant: "destructive" },
   };
   const { label, variant } = map[status] ?? {
     label: status,
@@ -101,10 +115,28 @@ function PaymentBadge({
 export default async function MyVpsSubscriptionsPage() {
   const user = await getUser();
 
-  const subs = await db.query.pgVpsSubscription.findMany({
-    orderBy: [desc(pgVpsSubscription.createdAt)],
-    where: eq(pgVpsSubscription.userId, user.id),
-  });
+  const [subs, hostings] = await Promise.all([
+    db.query.pgVpsSubscription.findMany({
+      orderBy: [desc(pgVpsSubscription.createdAt)],
+      where: eq(pgVpsSubscription.userId, user.id),
+    }),
+    db
+      .select({
+        amountBrl: pgBuilderHostingSubscription.amountBrl,
+        config: pgBuilderHostingSubscription.config,
+        id: pgBuilderHostingSubscription.id,
+        nextChargeDate: pgBuilderHostingSubscription.nextChargeDate,
+        siteName: pgBuilderSite.name,
+        status: pgBuilderHostingSubscription.status,
+      })
+      .from(pgBuilderHostingSubscription)
+      .innerJoin(
+        pgBuilderSite,
+        eq(pgBuilderSite.id, pgBuilderHostingSubscription.siteId)
+      )
+      .where(eq(pgBuilderHostingSubscription.userId, user.id))
+      .orderBy(desc(pgBuilderHostingSubscription.createdAt)),
+  ]);
 
   const rows = subs.map(s => ({
     amountBrl: s.amountBrl,
@@ -229,6 +261,75 @@ export default async function MyVpsSubscriptionsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {hostings.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Globe className="h-5 w-5" />
+              Hospedagem de sites ({hostings.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Site</TableHead>
+                    <TableHead>Próx. cobrança</TableHead>
+                    <TableHead>Valor</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Ações</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {hostings.map(item => {
+                    const ending =
+                      item.status === "active" &&
+                      Boolean(item.config?.cancelAtPeriodEnd);
+                    const day = format(item.nextChargeDate, "dd/MM/yyyy", {
+                      locale: ptBR,
+                    });
+                    return (
+                      <TableRow key={item.id}>
+                        <TableCell className="font-medium">
+                          {item.siteName}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {item.status === "cancelled"
+                            ? "—"
+                            : ending
+                              ? `Termina em ${day}`
+                              : day}
+                        </TableCell>
+                        <TableCell className="font-medium text-sm">
+                          {toBrl(item.amountBrl)}/mês
+                        </TableCell>
+                        <TableCell>
+                          {ending ? (
+                            <Badge variant="secondary">Não renova</Badge>
+                          ) : (
+                            <StatusBadge status={item.status} />
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <HostingCell
+                            ending={ending}
+                            endsOn={day}
+                            id={item.id}
+                            siteName={item.siteName}
+                            status={item.status}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

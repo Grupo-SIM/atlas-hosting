@@ -4,7 +4,12 @@ import { cleanMaintenanceText } from "@repo/site-builder";
 import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { pgBuilderPublication, pgBuilderSite } from "@/lib/db/schema";
+import {
+  pgBuilderHostingSubscription,
+  pgBuilderPublication,
+  pgBuilderSite,
+} from "@/lib/db/schema";
+import { cancelSiteHosting } from "@/lib/server/site-hosting/renewal";
 import {
   FORBIDDEN_MESSAGE,
   getBuilderUser,
@@ -95,7 +100,10 @@ export async function publishSite(
   return result;
 }
 
-/** Tira o site do ar (servidor, Caddy e DNS) e libera o endereço para outro uso. */
+/**
+ * Tira o site do ar (servidor, Caddy e DNS) e libera o endereço para outro uso. A assinatura da hospedagem não renova:
+ * o mês já pago continua valendo, e publicar de novo dentro dele não cobra.
+ */
 export async function unpublishSite(input: {
   password?: string;
   siteId: string;
@@ -117,6 +125,13 @@ export async function unpublishSite(input: {
     detachOnSshFailure: true,
   });
   if (!result.ok) return result;
+  const hosting = await db.query.pgBuilderHostingSubscription.findFirst({
+    where: eq(pgBuilderHostingSubscription.siteId, site.id),
+  });
+  if (hosting) {
+    const cancelled = await cancelSiteHosting(hosting);
+    if (!cancelled.ok) return cancelled;
+  }
   revalidatePath(`/criador-de-sites/${site.id}/publicar`);
   revalidatePath("/criador-de-sites");
   return { ok: true };

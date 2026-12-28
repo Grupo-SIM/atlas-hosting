@@ -1,7 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import type { PublishSetup } from "@/app/(auth)/criador-de-sites/[siteId]/components/PublishSetupModal";
 import { db } from "@/lib/db";
-import { pgBuilderPublication, pgOrganizationDomains } from "@/lib/db/schema";
+import {
+  pgBuilderHostingSubscription,
+  pgBuilderPublication,
+  pgOrganizationDomains,
+} from "@/lib/db/schema";
 import { hasComplimentaryAtlasHosting } from "./access";
 import { getAtlasHostingConfig } from "./config";
 import { listPublishTargets } from "./eligibility";
@@ -12,7 +16,7 @@ export async function loadPublishSetup(
   owner: { id: string; organizationId?: string | null }
 ) {
   const config = getAtlasHostingConfig();
-  const [publication, domains, targets] = await Promise.all([
+  const [publication, domains, targets, hosting] = await Promise.all([
     db.query.pgBuilderPublication.findFirst({
       where: eq(pgBuilderPublication.siteId, siteId),
     }),
@@ -30,6 +34,10 @@ export async function loadPublishSetup(
       : Promise.resolve([]),
     // Só VPS contratadas no Atlas e com assinatura em dia podem receber o site.
     listPublishTargets(owner.id),
+    db.query.pgBuilderHostingSubscription.findFirst({
+      columns: { status: true },
+      where: eq(pgBuilderHostingSubscription.siteId, siteId),
+    }),
   ]);
   const setup: PublishSetup = {
     atlasVmMonthlyBrl: targets.atlasVm.enabled
@@ -38,6 +46,7 @@ export async function loadPublishSetup(
     baseDomain: config.subdomainEnabled ? config.baseDomain : null,
     complimentaryAtlasHosting: hasComplimentaryAtlasHosting(),
     domains: domains.map(d => d.domain),
+    hostingPaid: Boolean(hosting && hosting.status !== "cancelled"),
     servers: targets.vpsNodes,
   };
   return { publication, setup };

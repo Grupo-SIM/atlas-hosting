@@ -64,11 +64,17 @@ export const pgBuilderHostingSubscription = pgTable(
 );
 
 export interface BuilderHostingConfig {
-  cardToken?: string;
-  /** Ciclo da última fatura emitida: evita cobrar duas vezes o mesmo mês. */
-  lastRenewalCycle?: string;
+  /** O cliente cancelou: vale até o fim do mês pago e não renova. */
+  cancelAtPeriodEnd?: boolean | null;
+  cardToken?: string | null;
+  /** Dia (`2026-12-28`) da última tentativa no cartão: no máximo uma por dia. */
+  lastAttemptDay?: string | null;
   /** Mensagem da última falha de cobrança, para o painel. */
-  lastFailure?: string;
+  lastFailure?: string | null;
+  /** Ciclo da última fatura paga: evita avançar duas vezes o mesmo mês. */
+  lastRenewalCycle?: string | null;
+  /** Ciclo cujo aviso de renovação já foi enviado. */
+  reminderCycle?: string | null;
 }
 
 export const builderHostingSubscriptionRelations = relations(

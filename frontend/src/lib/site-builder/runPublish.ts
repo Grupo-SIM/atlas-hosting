@@ -245,7 +245,7 @@ async function publishNow(
       });
       return {
         error:
-          "A hospedagem na VM do Atlas é paga: finalize o pedido para publicar aqui.",
+          "Este site precisa da assinatura mensal da hospedagem. Assine em Meus sites → Publicar.",
         ok: false,
       };
     }

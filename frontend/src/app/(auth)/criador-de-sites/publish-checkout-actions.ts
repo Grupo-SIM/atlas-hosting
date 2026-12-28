@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import {
@@ -16,6 +16,10 @@ import {
   type DomainQuote,
   quoteDomainList,
 } from "@/lib/server/domains/pricing";
+import {
+  ensureSiteHostingInvoice,
+  resumeSiteHosting,
+} from "@/lib/server/site-hosting/renewal";
 import {
   FORBIDDEN_MESSAGE,
   getBuilderUser,
@@ -284,6 +288,7 @@ export async function startPublishCheckout(
 
   // 3) Servidor: VM do Atlas (paga) ou VPS do cliente (precisa ser nossa e em dia).
   let hostingAmountBrl: number | undefined;
+  let resumeSubscriptionId: string | undefined;
   const complimentaryAtlasHosting = hasComplimentaryAtlasHosting();
   if (input.target === "atlas_vm") {
     if (!targets.atlasVm.enabled || !targets.atlasVm.monthlyBrl) {
@@ -299,6 +304,25 @@ export async function startPublishCheckout(
     const existing = await db.query.pgBuilderHostingSubscription.findFirst({
       where: eq(pgBuilderHostingSubscription.siteId, site.id),
     });
+    // Suspenso por falta de pagamento: o que falta é a fatura em aberto, que ao ser paga devolve o site ao ar.
+    if (existing?.status === "suspended" && !complimentaryAtlasHosting) {
+      const open = await ensureSiteHostingInvoice(existing);
+      return {
+        checkoutUrl: `/checkout/${open.id}`,
+        domain,
+        invoiceId: open.id,
+        ok: true,
+      };
+    }
+    // Cancelou (ou tirou do ar) e está publicando de novo no mês já pago: a assinatura volta a renovar. Com o site no
+    // ar, republicar não desfaz o cancelamento pedido.
+    if (existing?.status === "active" && existing.config?.cancelAtPeriodEnd) {
+      const current = await db.query.pgBuilderPublication.findFirst({
+        columns: { id: true },
+        where: eq(pgBuilderPublication.siteId, site.id),
+      });
+      if (!current) resumeSubscriptionId = existing.id;
+    }
     // Já paga: republicar não cobra de novo.
     hostingAmountBrl =
       complimentaryAtlasHosting || (existing && existing.status !== "cancelled")
@@ -350,6 +374,7 @@ export async function startPublishCheckout(
       }
     );
     if (!result.ok) return result;
+    if (resumeSubscriptionId) await resumeSiteHosting(resumeSubscriptionId);
     revalidatePath(`/criador-de-sites/${site.id}/publicar`);
     revalidatePath("/criador-de-sites");
     return { domain: result.domain, ok: true, published: true };
@@ -369,11 +394,28 @@ export async function startPublishCheckout(
 
   const descriptionParts = [
     domainQuote ? `Registro de ${domain}` : null,
-    hostingAmountBrl ? `Hospedagem do site ${site.name} (1 mês)` : null,
+    hostingAmountBrl
+      ? `Hospedagem do site ${site.name} (assinatura mensal)`
+      : null,
   ].filter(Boolean);
 
   try {
     const invoiceId = await db.transaction(async tx => {
+      // Pedido anterior deste site que não foi pago: sai de cena, para não dar para pagar dois.
+      await tx
+        .update(pgInvoice)
+        .set({ status: "expired", updatedAt: new Date() })
+        .where(
+          and(
+            eq(pgInvoice.userId, user.id),
+            eq(pgInvoice.status, "pending"),
+            isNull(pgInvoice.voucherId),
+            sql`${pgInvoice.metadata}->'siteHosting'->>'siteId' = ${site.id}`,
+            sql`${pgInvoice.metadata}->>'paymentStartedAt' is null`,
+            sql`${pgInvoice.metadata}->>'simpayPaymentId' is null`,
+            sql`${pgInvoice.metadata}->>'domTransactionId' is null`
+          )
+        );
       const [invoice] = await tx
         .insert(pgInvoice)
         .values({
@@ -477,8 +519,11 @@ export async function getPublishJobStatus(siteId: string): Promise<
       ? { error: job.error, invoiceId: job.invoiceId, status: job.status }
       : null,
     ok: true,
+    // Site que já estava no ar: só conta como publicado depois da entrega do pedido pago.
     publishedDomain:
-      publication?.status === "published" ? publication.domain : null,
+      publication?.status === "published" && (!job || job.status === "done")
+        ? publication.domain
+        : null,
   };
 }
 

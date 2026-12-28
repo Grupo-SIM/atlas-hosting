@@ -17,6 +17,7 @@ import {
 import { db } from "@/lib/db";
 import { type Invoice, pgInvoice, pgPlan } from "@/lib/db/schema";
 import { isEmailProInvoice } from "@/lib/email-pro/shared";
+import { isSiteHostingInvoice } from "@/lib/server/site-hosting/shared";
 import {
   aiSubscriptionData,
   isAtlasCreditsInvoice,
@@ -99,6 +100,8 @@ export default async function CheckoutPage({
   const isAtlasCredits = isAtlasCreditsInvoice(invoice);
   // Assinatura recorrente: só cartão. Pacote de créditos extras continua aceitando Pix e boleto.
   const isAiSubscription = Boolean(aiSubscriptionData(invoice));
+  const isSiteHosting = isSiteHostingInvoice(invoice);
+  const cardOnly = isAiSubscription || isSiteHosting;
 
   if (isEmailProInvoice(invoice)) {
     // E-mail profissional também é `subscription` sem plano: a referência é `EMAIL-<id>`.
@@ -110,6 +113,9 @@ export default async function CheckoutPage({
   } else if (isAtlasCredits) {
     // Atlas Créditos (`ATLAS-CREDITS-…`) também não é plano: mostra a descrição da fatura.
     reference = invoice.description || "Atlas Créditos";
+  } else if (isSiteHosting && invoice.type === "subscription") {
+    // Hospedagem de site (`SITE-…`): assinatura mensal do Criador de Sites, também não é plano.
+    reference = invoice.description || "Hospedagem do site";
   } else if (invoice.type === "subscription") {
     const plan = await db.query.pgPlan.findFirst({
       where: eq(pgPlan.id, reference),
@@ -161,7 +167,8 @@ export default async function CheckoutPage({
 
   return (
     <CheckoutClient
-      allowBoleto={allowBoleto && !isAiSubscription}
+      allowBoleto={allowBoleto && !cardOnly}
+      cardOnly={cardOnly}
       cartItems={cartData?.items}
       initialStep={initialStep}
       invoice={invoice as Invoice}

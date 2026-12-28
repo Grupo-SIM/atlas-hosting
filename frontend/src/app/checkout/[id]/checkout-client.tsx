@@ -55,6 +55,8 @@ interface CheckoutClientProps {
   isAnnualVps?: boolean;
   /** PIX liberado por outro motivo (ex.: exclusividade de template). */
   pixEnabled?: boolean;
+  /** Assinatura recorrente: só cartão, mesmo em fatura que aceitaria PIX. */
+  cardOnly?: boolean;
   allowBoleto?: boolean;
   /** Pedido do carrinho: itens exibidos no resumo. */
   cartItems?: CartInvoiceItemSummary[];
@@ -67,6 +69,7 @@ export default function CheckoutClient({
   initialStep,
   isAnnualVps,
   pixEnabled,
+  cardOnly,
   allowBoleto,
   cartItems,
 }: CheckoutClientProps) {
@@ -244,6 +247,7 @@ export default function CheckoutClient({
             <div className="order-2 lg:order-1 lg:col-span-2">
               <ModernCheckoutForm
                 allowBoleto={allowBoleto}
+                cardOnly={cardOnly}
                 hasExistingUser={userHasDomId}
                 initialStep={initialStep}
                 installmentRates={rates?.installments}

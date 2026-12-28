@@ -93,6 +93,11 @@ import { isFinalCardDecline } from "@/lib/server/payments/card-failure";
 import { checkoutDeadlineCondition } from "@/lib/server/payments/checkout-deadline";
 import { getMarginOverride, getVpsScale } from "@/lib/server/pricing/margins";
 import { getServerPublicBaseUrl } from "@/lib/server/public-base-url";
+import { rememberSiteHostingCard } from "@/lib/server/site-hosting/renewal";
+import {
+  isSiteHostingInvoice,
+  SITE_HOSTING_CARD_ONLY,
+} from "@/lib/server/site-hosting/shared";
 import { applyRenewalPayment } from "@/lib/server/subscriptions/lifecycle";
 import { ensureRenewalInvoice } from "@/lib/server/subscriptions/renewal-invoice";
 import {
@@ -1086,12 +1091,14 @@ function atlasSimpayInvoiceDescription(
   invoiceType: Invoice["type"]
 ): string {
   const productType = invoiceType === "domain" ? "DOMAIN" : "HOSTING";
-  // VPS-REN-<uuid>-<ISO>: mantém só o início do UUID e a data do ciclo.
+  // VPS-REN-<uuid>-<ISO> e SITE-REN-<uuid>-<ISO>: mantém só o início do UUID e a data do ciclo.
   const renewal = reference
     .trim()
-    .match(/^VPS-REN-([0-9a-f]{8})[0-9a-f-]*?-(\d{4}-\d{2}-\d{2})T[\d:.]+Z$/i);
+    .match(
+      /^(VPS|SITE)-REN-([0-9a-f]{8})[0-9a-f-]*?-(\d{4}-\d{2}-\d{2})T[\d:.]+Z$/i
+    );
   const short = renewal
-    ? `VPS-REN-${renewal[1]}-${renewal[2]}`
+    ? `${renewal[1].toUpperCase()}-REN-${renewal[2]}-${renewal[3]}`
     : reference.trim();
   return `${productType} ${short}`;
 }
@@ -1791,6 +1798,9 @@ export async function initiateCheckoutPix(
   if (aiSubscriptionData(invoice)) {
     return { message: AI_SUBSCRIPTION_CARD_ONLY, status: "error" };
   }
+  if (isSiteHostingInvoice(invoice)) {
+    return { message: SITE_HOSTING_CARD_ONLY, status: "error" };
+  }
 
   if (
     invoice.voucherId &&
@@ -1962,6 +1972,9 @@ export async function initiateCheckoutBoleto(
   }
   if (aiSubscriptionData(invoice)) {
     return { message: AI_SUBSCRIPTION_CARD_ONLY, status: "error" };
+  }
+  if (isSiteHostingInvoice(invoice)) {
+    return { message: SITE_HOSTING_CARD_ONLY, status: "error" };
   }
 
   if (
@@ -2971,6 +2984,11 @@ export async function completeCheckout(
       redirect("/domains");
     }
 
+    // Domínio comprado junto com a hospedagem do site: guarda o cartão para cobrar os próximos meses.
+    await rememberSiteHostingCard(invoice as Invoice, cardToken).catch(error =>
+      console.error("[SITE-HOSTING] Falha ao guardar o cartão:", error)
+    );
+
     // Registra primeiro; só vira "paga" (e só gera comissão) se o domínio saiu.
     const fulfillment = await fulfillDomainInvoice({
       contact,
@@ -3053,6 +3071,10 @@ export async function completeCheckout(
   // Atlas Créditos: guarda o cartão para a recorrência da assinatura.
   await rememberAiSubscriptionCard(invoice as Invoice, cardToken).catch(error =>
     console.error("[ATLAS-CREDITS] Falha ao guardar o cartão:", error)
+  );
+  // Hospedagem de site: guarda o cartão para cobrar os próximos meses.
+  await rememberSiteHostingCard(invoice as Invoice, cardToken).catch(error =>
+    console.error("[SITE-HOSTING] Falha ao guardar o cartão:", error)
   );
   after(async () => {
     await provisionPaidVps(invoice.id);
@@ -3450,6 +3472,11 @@ export async function completeCheckoutWithSavedCard(
       return { message: "/domains", status: "success" };
     }
 
+    // Domínio comprado junto com a hospedagem do site: guarda o cartão para cobrar os próximos meses.
+    await rememberSiteHostingCard(invoice as Invoice, cardToken).catch(error =>
+      console.error("[SITE-HOSTING] Falha ao guardar o cartão:", error)
+    );
+
     const fulfillment = await fulfillDomainInvoice({
       contact,
       invoice,
@@ -3530,6 +3557,10 @@ export async function completeCheckoutWithSavedCard(
   // Atlas Créditos: guarda o cartão para a recorrência da assinatura.
   await rememberAiSubscriptionCard(invoice as Invoice, cardToken).catch(error =>
     console.error("[ATLAS-CREDITS] Falha ao guardar o cartão:", error)
+  );
+  // Hospedagem de site: guarda o cartão para cobrar os próximos meses.
+  await rememberSiteHostingCard(invoice as Invoice, cardToken).catch(error =>
+    console.error("[SITE-HOSTING] Falha ao guardar o cartão:", error)
   );
   after(async () => {
     await provisionPaidVps(invoice.id);

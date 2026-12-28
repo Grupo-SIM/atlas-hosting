@@ -135,6 +135,12 @@ test("publica uma vez só, mesmo chamando duas vezes para a mesma fatura", async
   );
 });
 
+test("guarda na assinatura o cartão que pagou o primeiro mês", async () => {
+  invoice.metadata = { hostingCardToken: "tok-1", siteHosting };
+  await fulfillSitePublishInvoice("inv-1");
+  expect(hostingUpserts[0].config).toEqual({ cardToken: "tok-1" });
+});
+
 test("não publica enquanto a fatura não está paga", async () => {
   invoice.status = "pending";
   const result = await fulfillSitePublishInvoice("inv-1");

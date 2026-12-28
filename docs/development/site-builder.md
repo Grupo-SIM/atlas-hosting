@@ -1544,7 +1544,14 @@ O PDC (repo `Grupo-SIM/producaodeconteudo`, sistema separado) publica posts nos 
 `deploySite` (`lib/site-builder/deploySite.ts`, mesmo padrão SSH/SCP do `setupSentinela`, com `execFile`
 para rodar no Node do container) → DNS A no Cloudflare → grava `builder_publications`.
 
-O scheduler verifica as assinaturas a cada 15 minutos: emite/cobra a renovação mensal, abre a carência configurada em caso de falha e substitui temporariamente o site por uma página de suspensão depois dela. Ao pagar, o site é republicado automaticamente. A senha SSH de uma VPS do usuário só existe na publicação sem cobrança; uma entrega pós-checkout usa a chave do Atlas e nunca persiste essa senha.
+**Assinatura mensal da hospedagem** (`lib/server/site-hosting/`: `policy.ts` decide, `renewal.ts` executa, `shared.ts` reconhece a fatura). Publicar na VM do Atlas exige assinar pelo valor de `SITE_BUILDER_HOSTING_MONTHLY_BRL`, que fica congelado na assinatura (`amount_brl`); mudar a variável só vale para assinaturas novas.
+
+- As faturas são `type: "subscription"` com referência `SITE-…` / `SITE-REN-…`, mas **não são plano**: quem busca `plans` pela referência precisa testar `isSiteHostingInvoice` antes. Só cartão (nem PIX nem boleto), inclusive quando o domínio vai junto.
+- `rememberSiteHostingCard` grava o cartão que pagou na fatura, e a entrega o passa para `config.cardToken`. Pagar uma renovação com outro cartão troca o cartão da assinatura.
+- Scheduler (`lib/server/internal-scheduler.ts`, ligado por `src/instrumentation.ts`; exige `CRON_SECRET`; esta rotina e a do e-mail profissional rodam sempre, as demais só com `INTERNAL_SCHEDULER_ALL=true`) a cada 15 minutos: aviso 3 dias antes; no vencimento, cobra no máximo **uma vez por dia** (`config.lastAttemptDay`); recusado, abre a carência e avisa; passada a carência, troca o site pela página de suspensão. Cobrança sem resultado definitivo fica em `processing` e é só conciliada, nunca repetida. A fatura de renovação continua pagável depois de vencida (`checkoutDeadlineCondition`); ao pagar, o site volta sozinho.
+- Cancelar (Minhas Assinaturas, ou tirar o site do ar): em dia, `config.cancelAtPeriodEnd` e o site fica até o fim do mês pago; em atraso ou suspensa, encerra na hora. Com `SITE_BUILDER_HOSTING_FREE=true` ninguém é cobrado nem suspenso.
+
+A senha SSH de uma VPS do usuário só existe na publicação sem cobrança; uma entrega pós-checkout usa a chave do Atlas e nunca persiste essa senha.
 
 Premissa: as VPS rodam **caddy-docker-proxy** com `/srv/www` visível ao container no mesmo caminho e o
 arquivo de configuração do Caddy em `/opt/caddy/atlas.conf`. Para cada site o script remoto (`lib/site-builder/caddy.ts`):
@@ -1592,6 +1599,7 @@ Variáveis de ambiente (ver `lib/site-builder/config.ts`):
 - `SITE_BUILDER_ATLAS_VM_HOST` (ou o nome antigo `SITE_BUILDER_ATLAS_VM_IP`) — IP **ou hostname/CNAME** (ex.: `vps.simintermediacoes.com`) da VM do Atlas que hospeda sites; com hostname o DNS do site vira CNAME. Sem ela, a hospedagem do Atlas fica desligada.
 - `SITE_BUILDER_HOSTING_MONTHLY_BRL` — mensalidade em reais da hospedagem do Atlas (aceita `29.90` ou `29,90`). Junto do host, habilita essa opção e cobra o primeiro mês no checkout.
 - `SITE_BUILDER_HOSTING_GRACE_DAYS` — dias após uma cobrança mensal falhar antes de suspender o site (padrão: `5`).
+- `SITE_BUILDER_HOSTING_FREE=true` — libera a hospedagem do Atlas de graça para todos (publicar não exige assinatura e a renovação não cobra). Para cobrar, deixe ausente ou `false`.
 - `SITE_BUILDER_SSH_KEY_PATH` — chave privada do Atlas para acessar as VMs.
 - `SITE_BUILDER_DEPLOY_MODE=local` — o Atlas roda **na própria VM** dos sites: o script de deploy roda dentro do container (bash), sem SSH/chave. Exige montar `/opt/caddy:/opt/caddy` no container.
 - `SITE_BUILDER_WEB_ROOT` / `SITE_BUILDER_CADDY_ROOT` — pasta dos sites na VM e o mesmo caminho como o container do Caddy a enxerga (ex.: `/opt/caddy/sites` e `/config/caddy/sites`; padrão `/srv/www` nos dois).

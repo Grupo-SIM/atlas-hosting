@@ -268,6 +268,9 @@ export default function PublishForm({
               Os arquivos publicados e o endereço DNS serão removidos e o nome
               fica livre para outro site. O conteúdo do site continua salvo no
               editor e você pode publicar de novo quando quiser.
+              {hosting && hosting.status !== "cancelled"
+                ? " A assinatura da hospedagem deixa de renovar."
+                : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {publication?.target === "user_vps" ? (
@@ -470,9 +473,9 @@ export default function PublishForm({
               {hostingPrice !== null ? (
                 <div className="flex justify-between gap-3">
                   <span className="text-muted-foreground">
-                    Hospedagem (1º mês)
+                    Hospedagem (assinatura mensal)
                   </span>
-                  <span>{brl(hostingPrice)}</span>
+                  <span>{brl(hostingPrice)}/mês</span>
                 </div>
               ) : null}
               <div className="flex justify-between gap-3 border-t pt-2 font-medium">
@@ -480,6 +483,9 @@ export default function PublishForm({
                 <span>{brl(total)}</span>
               </div>
               <p className="text-muted-foreground text-xs">
+                {hostingPrice === null
+                  ? ""
+                  : `${brl(hostingPrice)} cobrados todo mês no cartão. `}
                 O site é publicado assim que o pagamento for confirmado.
               </p>
             </div>
@@ -495,9 +501,13 @@ export default function PublishForm({
           <Button disabled={pending || !canPublish} onClick={() => submit()}>
             {pending
               ? "Enviando..."
-              : total > 0
-                ? `Pagar ${brl(total)} e publicar`
-                : "Publicar"}
+              : hosting?.status === "suspended" && !complimentaryAtlasHosting
+                ? "Pagar fatura e reativar"
+                : hostingPrice !== null
+                  ? "Assinar e publicar"
+                  : total > 0
+                    ? `Pagar ${brl(total)} e publicar`
+                    : "Publicar"}
           </Button>
         </CardContent>
       </Card>

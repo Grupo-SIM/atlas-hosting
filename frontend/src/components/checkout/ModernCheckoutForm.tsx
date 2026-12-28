@@ -110,6 +110,8 @@ interface ModernCheckoutFormProps {
   isAnnualVps?: boolean;
   /** PIX liberado para esta fatura por outro motivo (ex.: exclusividade de template). */
   pixEnabled?: boolean;
+  /** Assinatura recorrente: só cartão. */
+  cardOnly?: boolean;
   /** Boleto liberado pra esta fatura — ver isBoletoEligibleForVpsConfig em actions.ts. */
   allowBoleto?: boolean;
   hasExistingUser?: boolean;
@@ -207,6 +209,7 @@ const ModernCheckoutForm = forwardRef<
       invoiceType,
       isAnnualVps = false,
       pixEnabled = false,
+      cardOnly = false,
       allowBoleto = false,
       hasExistingUser = false,
       isAuthenticated = false,
@@ -219,7 +222,8 @@ const ModernCheckoutForm = forwardRef<
     },
     ref
   ) => {
-    const allowPix = invoiceType === "domain" || isAnnualVps || pixEnabled;
+    const allowPix =
+      !cardOnly && (invoiceType === "domain" || isAnnualVps || pixEnabled);
     const id = useId();
     const sidebarActionCbRef = useRef(onSidebarActionStateChange);
     sidebarActionCbRef.current = onSidebarActionStateChange;
