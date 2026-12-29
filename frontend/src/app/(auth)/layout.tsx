@@ -8,10 +8,14 @@ import Sidebar from "@/components/layouts/components/Sidebar";
 import Topbar from "@/components/layouts/components/Topbar";
 import { getUser } from "@/lib/auth";
 import { isEmailProEnabled } from "@/lib/email-pro/service";
-import { hasAnyAdminArea } from "@/lib/permissions/access";
+import { hasAnyAdminArea, hasAreaAccess } from "@/lib/permissions/access";
 import { clientAreasFor } from "@/lib/permissions/client";
 import { isMasterAdmin } from "@/lib/permissions/master";
-import { getBuilderUser, mayUseBuilder } from "@/lib/site-builder/access";
+import {
+  builderNavigation,
+  getBuilderUser,
+  mayUseBuilder,
+} from "@/lib/site-builder/access";
 import { isSubaccount, teamContexts } from "@/lib/site-builder/members";
 import { RenewalPendingBanner } from "./components";
 
@@ -43,14 +47,16 @@ export default async function AuthLayout({
   const manageSubaccounts = Boolean(
     builderUser && (await teamContexts(builderUser)).length > 0
   );
-  // "Criador de Sites" abre a conversa da Atlas IA para todos, menos o admin master (que fica na lista de sites) e a
-  // subconta "só posts" (que só escreve nos sites que a conta principal liberou).
-  const aiBuilderHome =
-    Boolean(builderUser) &&
-    !isMasterAdmin(user) &&
-    !(builderUser && (await isSubaccount(builderUser.id)));
-  // O master fica na lista de sites, então ganha um item próprio para abrir a tela que o usuário comum vê.
-  const aiBuilderPreview = Boolean(builderUser) && isMasterAdmin(user);
+  // "Criador de Sites" abre a conversa da Atlas IA para o cliente comum; quem recebeu a área "Criador de Sites" (ou
+  // "Editar templates"), o admin master e a subconta "só posts" ficam no criador em blocos (lista de sites / galeria).
+  const { aiBuilderHome, aiBuilderItem } = builderNavigation({
+    builder: Boolean(builderUser),
+    grantedArea:
+      (await hasAreaAccess(user, "client_site_builder", "view")) ||
+      (await hasAreaAccess(user, "admin_templates", "view")),
+    master: isMasterAdmin(user),
+    subaccount: Boolean(builderUser && (await isSubaccount(builderUser.id))),
+  });
 
   return (
     <div
@@ -67,7 +73,7 @@ export default async function AuthLayout({
       <AdminThemeSync />
       <Sidebar
         aiBuilderHome={aiBuilderHome}
-        aiBuilderPreview={aiBuilderPreview}
+        aiBuilderItem={aiBuilderItem}
         canAccessSiteBuilder={showBuilder}
         clientAreas={clientAreas}
         emailPro={emailPro}
@@ -79,7 +85,7 @@ export default async function AuthLayout({
         <ImpersonationBanner />
         <Topbar
           aiBuilderHome={aiBuilderHome}
-          aiBuilderPreview={aiBuilderPreview}
+          aiBuilderItem={aiBuilderItem}
           canAccessSiteBuilder={showBuilder}
           clientAreas={clientAreas}
           emailPro={emailPro}
