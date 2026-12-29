@@ -1,3 +1,5 @@
+import { liveTermCosts } from "@/lib/pricing/live-costs";
+
 export type VdsPlanId = "s" | "m" | "l" | "xl" | "xxl";
 export type VdsDuration = 1 | 12 | 24;
 
@@ -102,12 +104,14 @@ export function getVdsMonthlyEuro(
   const plan = getVdsPlan(planId);
   if (!plan) return undefined;
 
+  const live = liveTermCosts("vds", planId);
   const contaboBaseMonthly =
     duration === 1
-      ? plan.contaboOldMonthlyEuro
+      ? (live?.m1 ?? plan.contaboOldMonthlyEuro)
       : duration === 12
-        ? Math.round(plan.contaboOldMonthlyEuro * 0.85 * 100) / 100
-        : plan.contaboMonthlyEuro;
+        ? (live?.m12 ??
+          Math.round(plan.contaboOldMonthlyEuro * 0.85 * 100) / 100)
+        : (live?.m24 ?? plan.contaboMonthlyEuro);
   const contaboBackupMonthly =
     plan.contaboOldMonthlyEuroWithBackup - plan.contaboOldMonthlyEuro;
 
@@ -124,9 +128,9 @@ export function getVdsOldMonthlyEuro(planId: string, backupEnabled: boolean) {
   const plan = getVdsPlan(planId);
   if (!plan) return undefined;
 
-  return (
-    (backupEnabled
-      ? plan.contaboOldMonthlyEuroWithBackup
-      : plan.contaboOldMonthlyEuro) * 2
-  );
+  const oldMonthly =
+    liveTermCosts("vds", planId)?.m1 ?? plan.contaboOldMonthlyEuro;
+  const backupDelta =
+    plan.contaboOldMonthlyEuroWithBackup - plan.contaboOldMonthlyEuro;
+  return (oldMonthly + (backupEnabled ? backupDelta : 0)) * 2;
 }

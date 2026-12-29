@@ -1,6 +1,4 @@
 import "server-only";
-import { db } from "@/lib/db";
-import { pgDomainPricingCache } from "@/lib/db/schema";
 import {
   EMAIL_PRO_PLANS,
   mailboxCostUsdPerMonth,
@@ -11,9 +9,11 @@ import type {
   ComparisonRow,
   FinanceData,
 } from "@/lib/pricing/comparison";
+import { liveTermCosts } from "@/lib/pricing/live-costs";
 import { resolveMargin } from "@/lib/pricing/margins";
 import currencyConversion from "@/lib/server/apis/currency";
-import { fixedFeePerYear } from "@/lib/server/domains/pricing";
+import { namecheapApi } from "@/lib/server/apis/namecheap";
+import { getDomainBaseRules } from "@/lib/server/domains/pricing";
 import {
   getStorageVpsMonthlyEuro,
   STORAGE_VPS_PLANS,
@@ -25,7 +25,9 @@ import {
   getCloudVpsWindowsMonthlyEuro,
   WINDOWS_SERVER_EUR,
 } from "@/lib/vps-catalog";
+import { contaboLiveStatus } from "./contabo-live";
 import { loadMargins } from "./margins";
+import { ensurePurelymailRates } from "./purelymail-live";
 
 const eur = (value: number) =>
   `€ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
@@ -42,12 +44,16 @@ async function rate(from: "eur" | "usd", fallback: number) {
 
 /** Comparativo custo do fornecedor × preço do Atlas de todas as categorias, e as margens configuradas. */
 export async function loadFinanceData(): Promise<FinanceData> {
-  const [margins, eurToBrl, usdToBrl, domainCache] = await Promise.all([
-    loadMargins(),
-    rate("eur", 5.86),
-    rate("usd", 5.4),
-    db.select().from(pgDomainPricingCache),
-  ]);
+  const [margins, eurToBrl, usdToBrl, contaboStatus, tldPrices, purelymail] =
+    await Promise.all([
+      loadMargins(),
+      rate("eur", 5.86),
+      rate("usd", 5.4),
+      // Também aplica o overlay: os catálogos abaixo passam a devolver os preços atuais da Contabo.
+      contaboLiveStatus(),
+      namecheapApi.getLiveTldPrices().catch(() => new Map()),
+      ensurePurelymailRates(),
+    ]);
   const marginOf = (supplier: string, category: string) =>
     resolveMargin(margins, supplier, category);
 
@@ -61,7 +67,8 @@ export async function loadFinanceData(): Promise<FinanceData> {
     name: string,
     costEur: number,
     atlasEur: number,
-    scale: number
+    scale: number,
+    live: boolean
   ): ComparisonRow => ({
     atlasBrl: atlasEur * scale * eurToBrl,
     costBrl: costEur * eurToBrl,
@@ -69,6 +76,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     fixedBrl: 0,
     id,
     name,
+    source: live ? "live" : "fallback",
   });
 
   const vpsScale = scaleFor("contabo", "vps");
@@ -79,26 +87,31 @@ export async function loadFinanceData(): Promise<FinanceData> {
     baseMarginPercent: 100,
     key: "vps",
     label: "Cloud VPS (Linux e Windows)",
-    period: "por mês, contrato de 24 meses, sem backup",
+    period:
+      "por mês, contrato de 24 meses, sem backup (Windows soma a licença)",
     rows: [
-      ...CLOUD_VPS_PLANS.map(p =>
-        vpsRow(
+      ...CLOUD_VPS_PLANS.map(p => {
+        const live = liveTermCosts("vps", p.id);
+        return vpsRow(
           `vps-${p.id}`,
           p.name,
-          p.contaboMonthlyEuro,
+          live?.m24 ?? p.contaboMonthlyEuro,
           getCloudVpsMonthlyEuro(p.id, false, 24) ?? 0,
-          vpsScale
-        )
-      ),
-      ...CLOUD_VPS_PLANS.map(p =>
-        vpsRow(
+          vpsScale,
+          Boolean(live)
+        );
+      }),
+      ...CLOUD_VPS_PLANS.map(p => {
+        const live = liveTermCosts("vps", p.id);
+        return vpsRow(
           `vps-windows-${p.id}`,
           `${p.name} Windows`,
-          p.contaboMonthlyEuro + (WINDOWS_SERVER_EUR[p.id] ?? 0),
+          (live?.m24 ?? p.contaboMonthlyEuro) + (WINDOWS_SERVER_EUR[p.id] ?? 0),
           getCloudVpsWindowsMonthlyEuro(p.id, 24) ?? 0,
-          vpsScale
-        )
-      ),
+          vpsScale,
+          Boolean(live)
+        );
+      }),
     ],
     supplier: "contabo",
   };
@@ -108,15 +121,17 @@ export async function loadFinanceData(): Promise<FinanceData> {
     key: "vds",
     label: "Cloud VDS",
     period: "por mês, contrato de 24 meses, sem backup",
-    rows: VDS_PLANS.map(p =>
-      vpsRow(
+    rows: VDS_PLANS.map(p => {
+      const live = liveTermCosts("vds", p.id);
+      return vpsRow(
         `vds-${p.id}`,
         p.name,
-        p.contaboMonthlyEuro,
+        live?.m24 ?? p.contaboMonthlyEuro,
         getVdsMonthlyEuro(p.id, false, 24) ?? 0,
-        vdsScale
-      )
-    ),
+        vdsScale,
+        Boolean(live)
+      );
+    }),
     supplier: "contabo",
   };
 
@@ -125,52 +140,44 @@ export async function loadFinanceData(): Promise<FinanceData> {
     key: "storage-vps",
     label: "Storage VPS",
     period: "por mês, contrato de 24 meses",
-    rows: STORAGE_VPS_PLANS.map(p =>
-      vpsRow(
+    rows: STORAGE_VPS_PLANS.map(p => {
+      const live = liveTermCosts("storage-vps", p.id);
+      return vpsRow(
         `storage-${p.id}`,
         p.name,
-        p.contaboMonthlyEuro,
+        live?.m24 ?? p.contaboMonthlyEuro,
         getStorageVpsMonthlyEuro(p.id, 24) ?? 0,
-        storageScale
-      )
-    ),
+        storageScale,
+        Boolean(live)
+      );
+    }),
     supplier: "contabo",
   };
 
   // Domínios: o preço do Atlas é custo × (1 + margem) + taxa fixa por ano (mesma conta de `quoteDomainList`).
   const domainOverride = marginOf("namecheap", "domains");
-  const legacyDomainPercent = Number.parseFloat(
-    process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE || ""
-  );
-  const baseDomainPercent =
-    process.env.DOMAIN_FEE_ENABLED === "false"
-      ? 0
-      : Number.isFinite(legacyDomainPercent)
-        ? legacyDomainPercent > 0 && legacyDomainPercent < 1
-          ? legacyDomainPercent * 100
-          : legacyDomainPercent >= 1 && legacyDomainPercent < 5
-            ? (legacyDomainPercent - 1) * 100
-            : legacyDomainPercent
-        : 30;
+  const baseDomain = await getDomainBaseRules();
+  const baseDomainPercent = baseDomain.marginPercent;
   const domainPercent = domainOverride ?? baseDomainPercent;
-  const fixed = fixedFeePerYear();
+  const fixed = baseDomain.fixedFeePerYear;
   const domains: CategoryComparison = {
     baseMarginPercent: baseDomainPercent,
     key: "domains",
     label: "Domínios",
     period: "registro de 1 ano (taxa fixa por ano somada ao preço)",
-    rows: domainCache
-      .filter(d => (d.price ?? 0) > 0)
-      .sort((a, b) => a.tld.localeCompare(b.tld))
-      .map(d => {
-        const costBrl = (d.price ?? 0) * usdToBrl;
+    rows: [...tldPrices.entries()]
+      .filter(([, p]) => p.register > 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([tld, p]) => {
+        const costBrl = p.register * usdToBrl;
         return {
           atlasBrl: costBrl * (1 + domainPercent / 100) + fixed,
           costBrl,
-          costLabel: usd(d.price ?? 0),
+          costLabel: usd(p.register),
           fixedBrl: fixed,
-          id: `domain-${d.tld}`,
-          name: `.${d.tld}`,
+          id: `domain-${tld}`,
+          name: `.${tld}`,
+          source: "live" as const,
         };
       }),
     supplier: "namecheap",
@@ -197,6 +204,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
         fixedBrl: 0,
         id: `email-${plan.id}`,
         name: `${plan.label} (${plan.storageGb} GB)`,
+        source: purelymail.rates ? ("live" as const) : ("fallback" as const),
       };
     }),
     supplier: "purelymail",
@@ -206,6 +214,23 @@ export async function loadFinanceData(): Promise<FinanceData> {
     categories: [vps, vds, storage, domains, email],
     eurToBrl,
     margins,
+    sources: {
+      contabo: {
+        fetchedAt: contaboStatus.fetchedAt?.toISOString() ?? null,
+        live: contaboStatus.plansLive,
+        total: contaboStatus.plansTotal,
+      },
+      namecheap: {
+        fetchedAt: tldPrices.size > 0 ? new Date().toISOString() : null,
+        live: tldPrices.size,
+        total: tldPrices.size,
+      },
+      purelymail: {
+        fetchedAt: purelymail.fetchedAt?.toISOString() ?? null,
+        live: purelymail.rates ? 1 : 0,
+        total: 1,
+      },
+    },
     usdToBrl,
   };
 }

@@ -24,6 +24,7 @@ import {
   purelymailToken,
 } from "@/lib/server/apis/purelymail";
 import { getMarginOverride } from "@/lib/server/pricing/margins";
+import { ensurePurelymailRates } from "@/lib/server/pricing/purelymail-live";
 import {
   EMAIL_PRO_PLANS,
   EMAIL_PRO_TERMS,
@@ -81,6 +82,7 @@ export function emailProConfig(
 
 /** Como `emailProConfig`, com a margem de Administração → Financeiro (se houver) no lugar do PURELYMAIL_PROFIT_FEE. */
 export async function emailProConfigNow() {
+  await ensurePurelymailRates();
   return emailProConfig(await getMarginOverride("email-pro"));
 }
 

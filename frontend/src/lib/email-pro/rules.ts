@@ -41,11 +41,22 @@ export const findPlan = (id: string): EmailProPlan | undefined =>
 export const findTerm = (months: number) =>
   EMAIL_PRO_TERMS.find(t => t.months === months);
 
+let liveRates: {
+  storageUsdPerGbYear: number;
+  trafficUsdPerMailboxYear: number;
+} | null = null;
+
+/** Tarifas lidas do site do Purelymail (`lib/server/pricing/purelymail-live.ts`); `null` volta às fixas acima. */
+export function applyPurelymailRates(rates: typeof liveRates) {
+  liveRates = rates;
+}
+
 /** Custo de uma caixa do plano para o Atlas, em USD por mês. */
 export function mailboxCostUsdPerMonth(plan: EmailProPlan): number {
+  const rates = liveRates ?? PURELYMAIL_RATES;
   return (
-    (plan.storageGb * PURELYMAIL_RATES.storageUsdPerGbYear +
-      PURELYMAIL_RATES.trafficUsdPerMailboxYear) /
+    (plan.storageGb * rates.storageUsdPerGbYear +
+      rates.trafficUsdPerMailboxYear) /
     12
   );
 }

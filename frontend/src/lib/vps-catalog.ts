@@ -1,3 +1,5 @@
+import { liveTermCosts } from "@/lib/pricing/live-costs";
+
 export type CloudVpsPlanId = "4" | "6" | "8" | "12" | "16" | "18";
 export type CloudVpsDuration = 1 | 12 | 24;
 
@@ -119,12 +121,14 @@ export function getCloudVpsMonthlyEuro(
   const plan = getCloudVpsPlan(planId);
   if (!plan) return undefined;
 
+  const live = liveTermCosts("vps", planId);
   const contaboBaseMonthly =
     duration === 1
-      ? plan.contaboOldMonthlyEuro
+      ? (live?.m1 ?? plan.contaboOldMonthlyEuro)
       : duration === 12
-        ? Math.round(plan.contaboOldMonthlyEuro * 0.85 * 100) / 100
-        : plan.contaboMonthlyEuro;
+        ? (live?.m12 ??
+          Math.round(plan.contaboOldMonthlyEuro * 0.85 * 100) / 100)
+        : (live?.m24 ?? plan.contaboMonthlyEuro);
   const contaboBackupMonthly =
     plan.contaboOldMonthlyEuroWithBackup - plan.contaboOldMonthlyEuro;
 
@@ -144,11 +148,11 @@ export function getCloudVpsOldMonthlyEuro(
   const plan = getCloudVpsPlan(planId);
   if (!plan) return undefined;
 
-  return (
-    (backupEnabled
-      ? plan.contaboOldMonthlyEuroWithBackup
-      : plan.contaboOldMonthlyEuro) * 2
-  );
+  const oldMonthly =
+    liveTermCosts("vps", planId)?.m1 ?? plan.contaboOldMonthlyEuro;
+  const backupDelta =
+    plan.contaboOldMonthlyEuroWithBackup - plan.contaboOldMonthlyEuro;
+  return (oldMonthly + (backupEnabled ? backupDelta : 0)) * 2;
 }
 
 // Contabo's Windows Server license price (raw, not yet doubled). Contabo charges the

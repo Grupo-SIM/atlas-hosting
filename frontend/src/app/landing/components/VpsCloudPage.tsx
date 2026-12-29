@@ -12,12 +12,13 @@ import {
 import { Roboto } from "next/font/google";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import {
   DISPLAY_CURRENCY_CHANGE_EVENT,
   readDisplayCurrency,
 } from "@/lib/display-currency";
+import { applyLiveCosts } from "@/lib/pricing/live-costs";
 import {
   CLOUD_VPS_PLANS,
   getCloudVpsMonthlyEuro,
@@ -52,14 +53,15 @@ interface VpsPlan {
   traffic: string;
 }
 
-const plans: VpsPlan[] = CLOUD_VPS_PLANS.map(plan => ({
-  ...plan,
-  eurBackup: getCloudVpsMonthlyEuro(plan.id, true)!,
-  eurNew: getCloudVpsMonthlyEuro(plan.id, false)!,
-  eurOld: getCloudVpsOldMonthlyEuro(plan.id, false)!,
-  eurOldWithBackup: getCloudVpsOldMonthlyEuro(plan.id, true)!,
-  popular: plan.id === "6",
-}));
+const buildPlans = (): VpsPlan[] =>
+  CLOUD_VPS_PLANS.map(plan => ({
+    ...plan,
+    eurBackup: getCloudVpsMonthlyEuro(plan.id, true)!,
+    eurNew: getCloudVpsMonthlyEuro(plan.id, false)!,
+    eurOld: getCloudVpsOldMonthlyEuro(plan.id, false)!,
+    eurOldWithBackup: getCloudVpsOldMonthlyEuro(plan.id, true)!,
+    popular: plan.id === "6",
+  }));
 const bullets = [
   "Melhor relação custo-benefício",
 
@@ -76,11 +78,15 @@ export function VpsCloudPage() {
   const [displayCurrency, setDisplayCurrency] =
     useState<VpsDisplayCurrency>("BRL");
 
+  const [costsVersion, setCostsVersion] = useState(0);
   const [currencyRates, setCurrencyRates] = useState({
     eurScale: 1,
     eurToBrl: 5.86,
     eurToUsd: 1.08,
   });
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recalcula quando os custos ao vivo chegam
+  const plans = useMemo(buildPlans, [costsVersion]);
 
   useEffect(() => {
     fetch("/api/currency/euro?category=vps")
@@ -88,6 +94,10 @@ export function VpsCloudPage() {
       .then(res => res.json())
 
       .then(data => {
+        if (data.costs) {
+          applyLiveCosts(data.costs);
+          setCostsVersion(v => v + 1);
+        }
         if (data.rate || data.usdRate) {
           setCurrencyRates(rates => ({
             eurScale: data.scale || 1,

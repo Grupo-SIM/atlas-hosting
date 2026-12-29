@@ -12,11 +12,16 @@ import {
 import { Roboto } from "next/font/google";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   DISPLAY_CURRENCY_CHANGE_EVENT,
   readDisplayCurrency,
 } from "@/lib/display-currency";
+import { applyLiveCosts } from "@/lib/pricing/live-costs";
+import {
+  getStorageVpsMonthlyEuro,
+  getStorageVpsOldMonthlyEuro,
+} from "@/lib/storage-vps-catalog";
 import {
   convertVpsPriceFromEuro,
   type VpsDisplayCurrency,
@@ -41,10 +46,10 @@ interface StoragePlan {
   popular?: boolean;
 }
 
-const storagePlans: StoragePlan[] = [
+type StoragePlanInfo = Omit<StoragePlan, "eurNew" | "eurOld">;
+
+const storagePlanInfos: StoragePlanInfo[] = [
   {
-    eurNew: 8.8,
-    eurOld: 11.0,
     id: "10",
     name: "Storage VPS 10 (S)",
     port: "Porta de 200 Mbit/s",
@@ -54,8 +59,6 @@ const storagePlans: StoragePlan[] = [
     vcpu: "2 núcleos de vCPU",
   },
   {
-    eurNew: 12.0,
-    eurOld: 15.0,
     id: "20",
     name: "Storage VPS 20 (M)",
     popular: true,
@@ -66,8 +69,6 @@ const storagePlans: StoragePlan[] = [
     vcpu: "3 núcleos de vCPU",
   },
   {
-    eurNew: 22.4,
-    eurOld: 28.0,
     id: "30",
     name: "Storage VPS 30 (L)",
     port: "Porta de 600 Mbit/s",
@@ -77,8 +78,6 @@ const storagePlans: StoragePlan[] = [
     vcpu: "6 núcleos de vCPU",
   },
   {
-    eurNew: 40.0,
-    eurOld: 50.0,
     id: "40",
     name: "Storage VPS 40 (XL)",
     port: "Porta de 800 Mbit/s",
@@ -88,8 +87,6 @@ const storagePlans: StoragePlan[] = [
     vcpu: "8 núcleos de vCPU",
   },
   {
-    eurNew: 59.2,
-    eurOld: 74.0,
     id: "50",
     name: "Storage VPS 50 (XXL)",
     port: "Porta de 1 Gbit/s",
@@ -99,6 +96,13 @@ const storagePlans: StoragePlan[] = [
     vcpu: "14 núcleos de vCPU",
   },
 ];
+
+const buildStoragePlans = (): StoragePlan[] =>
+  storagePlanInfos.map(info => ({
+    ...info,
+    eurNew: getStorageVpsMonthlyEuro(info.id, 24)!,
+    eurOld: getStorageVpsOldMonthlyEuro(info.id)!,
+  }));
 
 const bullets = [
   "Muito espaço de armazenamento SSD",
@@ -110,16 +114,24 @@ export function VpsStoragePage() {
   const router = useRouter();
   const [displayCurrency, setDisplayCurrency] =
     useState<VpsDisplayCurrency>("BRL");
+  const [costsVersion, setCostsVersion] = useState(0);
   const [currencyRates, setCurrencyRates] = useState({
     eurScale: 1,
     eurToBrl: 5.86,
     eurToUsd: 1.08,
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recalcula quando os custos ao vivo chegam
+  const storagePlans = useMemo(buildStoragePlans, [costsVersion]);
+
   useEffect(() => {
     fetch("/api/currency/euro?category=storage-vps")
       .then(res => res.json())
       .then(data => {
+        if (data.costs) {
+          applyLiveCosts(data.costs);
+          setCostsVersion(v => v + 1);
+        }
         if (data.rate || data.usdRate) {
           setCurrencyRates(rates => ({
             eurScale: data.scale || 1,

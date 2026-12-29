@@ -110,6 +110,7 @@ export function FinanceView({
                 </Badge>
               </div>
               <CardDescription>{supplier.products}</CardDescription>
+              <SourceLine source={data.sources[supplier.key]} />
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="overflow-x-auto rounded-md border">
@@ -234,6 +235,25 @@ export function FinanceView({
   );
 }
 
+function SourceLine({
+  source,
+}: {
+  source: FinanceData["sources"][string] | undefined;
+}) {
+  if (!source) return null;
+  const when = source.fetchedAt
+    ? new Date(source.fetchedAt).toLocaleString("pt-BR")
+    : null;
+  const ok = source.live > 0;
+  return (
+    <p className={`text-xs ${ok ? "text-muted-foreground" : "text-amber-600"}`}>
+      {ok
+        ? `Custos lidos direto do fornecedor (${source.live}${source.total > 1 && source.live !== source.total ? ` de ${source.total}` : ""} ${source.total === 1 ? "tarifa" : "itens"}) em ${when}; atualizam sozinhos a cada poucas horas.`
+        : "Não foi possível ler os preços do fornecedor agora: valem os valores de reserva do código."}
+    </p>
+  );
+}
+
 function ComparisonTable({
   category,
   preview,
@@ -289,7 +309,17 @@ function ComparisonTable({
                 Math.abs(next - r.atlasBrl) >= 0.005;
               return (
                 <TableRow key={r.id}>
-                  <TableCell className="font-medium">{r.name}</TableCell>
+                  <TableCell className="font-medium">
+                    {r.name}
+                    {r.source === "fallback" && (
+                      <span
+                        className="ml-2 font-normal text-amber-600 text-xs"
+                        title="O fornecedor não respondeu: valor fixo do código, pode estar desatualizado."
+                      >
+                        valor de reserva
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-right">{r.costLabel}</TableCell>
                   <TableCell className="text-right">{brl(r.costBrl)}</TableCell>
                   <TableCell className="text-right">

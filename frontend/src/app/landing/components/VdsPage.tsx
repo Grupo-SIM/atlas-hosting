@@ -12,11 +12,12 @@ import {
 import { Roboto } from "next/font/google";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   DISPLAY_CURRENCY_CHANGE_EVENT,
   readDisplayCurrency,
 } from "@/lib/display-currency";
+import { applyLiveCosts } from "@/lib/pricing/live-costs";
 import {
   getVdsMonthlyEuro,
   getVdsOldMonthlyEuro,
@@ -46,18 +47,19 @@ interface VDSPlan {
   traffic: string;
 }
 
-const vdsPlans: VDSPlan[] = VDS_PLANS.map(plan => ({
-  cores: plan.cores,
-  eurNew: getVdsMonthlyEuro(plan.id, false, 24)!,
-  eurOld: getVdsOldMonthlyEuro(plan.id, false)!,
-  id: plan.id,
-  name: plan.name,
-  popular: plan.id === "m",
-  port: plan.port,
-  ram: plan.ram,
-  storage: plan.storage,
-  traffic: plan.traffic,
-}));
+const buildVdsPlans = (): VDSPlan[] =>
+  VDS_PLANS.map(plan => ({
+    cores: plan.cores,
+    eurNew: getVdsMonthlyEuro(plan.id, false, 24)!,
+    eurOld: getVdsOldMonthlyEuro(plan.id, false)!,
+    id: plan.id,
+    name: plan.name,
+    popular: plan.id === "m",
+    port: plan.port,
+    ram: plan.ram,
+    storage: plan.storage,
+    traffic: plan.traffic,
+  }));
 
 const bullets = [
   "Hardware dedicado AMD EPYC™",
@@ -69,16 +71,24 @@ export function VdsPage() {
   const router = useRouter();
   const [displayCurrency, setDisplayCurrency] =
     useState<VpsDisplayCurrency>("BRL");
+  const [costsVersion, setCostsVersion] = useState(0);
   const [currencyRates, setCurrencyRates] = useState({
     eurScale: 1,
     eurToBrl: 5.86,
     eurToUsd: 1.08,
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recalcula quando os custos ao vivo chegam
+  const vdsPlans = useMemo(buildVdsPlans, [costsVersion]);
+
   useEffect(() => {
     fetch("/api/currency/euro?category=vds")
       .then(res => res.json())
       .then(data => {
+        if (data.costs) {
+          applyLiveCosts(data.costs);
+          setCostsVersion(v => v + 1);
+        }
         if (data.rate || data.usdRate) {
           setCurrencyRates(rates => ({
             eurScale: data.scale || 1,

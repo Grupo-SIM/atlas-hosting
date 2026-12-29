@@ -1,3 +1,5 @@
+import { liveTermCosts } from "@/lib/pricing/live-costs";
+
 export type StorageVpsPlanId = "10" | "20" | "30" | "40" | "50";
 export type StorageVpsDuration = 1 | 12 | 24;
 
@@ -88,12 +90,14 @@ export function getStorageVpsMonthlyEuro(
   const plan = getStorageVpsPlan(planId);
   if (!plan) return undefined;
 
+  const live = liveTermCosts("storage-vps", planId);
   const contaboBaseMonthly =
     duration === 1
-      ? plan.contaboOldMonthlyEuro
+      ? (live?.m1 ?? plan.contaboOldMonthlyEuro)
       : duration === 12
-        ? Math.round(plan.contaboOldMonthlyEuro * 0.85 * 100) / 100
-        : plan.contaboMonthlyEuro;
+        ? (live?.m12 ??
+          Math.round(plan.contaboOldMonthlyEuro * 0.85 * 100) / 100)
+        : (live?.m24 ?? plan.contaboMonthlyEuro);
 
   return Math.round(contaboBaseMonthly * 2 * 100) / 100;
 }
@@ -102,5 +106,7 @@ export function getStorageVpsOldMonthlyEuro(planId: string) {
   const plan = getStorageVpsPlan(planId);
   if (!plan) return undefined;
 
-  return plan.contaboOldMonthlyEuro * 2;
+  return (
+    (liveTermCosts("storage-vps", planId)?.m1 ?? plan.contaboOldMonthlyEuro) * 2
+  );
 }
