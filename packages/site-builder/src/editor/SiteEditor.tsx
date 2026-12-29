@@ -157,6 +157,7 @@ import {
   type DraggedElement,
   ELEMENT_DRAG_TYPE,
   ElementsPanel,
+  SHAPED_IMAGE_KEY,
 } from "./ElementsPanel.js";
 import { type EdgeScroll, edgeScroll, scrolledGuides } from "./edge-scroll.js";
 import { categoryLabel, customCategories } from "./element-groups.js";
@@ -2173,6 +2174,7 @@ const isRepeated = (el: Element) => !!el.closest("[data-repeat-list] > *");
 const isLooseElement = (el: SavedElement) =>
   el.block.type === "kitSocialIcons" ||
   el.block.type === TEXT_BOX ||
+  el.key.startsWith(SHAPED_IMAGE_KEY) ||
   // A faixa larga entra entre os blocos; os quadrados e o do meio do texto, dentro de um.
   (el.block.type === AD_SPACE && el.block.props.kind !== "banner");
 
@@ -6810,6 +6812,36 @@ export function SiteEditor({
     if (res.id) suggestSeats(res.id);
   };
 
+  /** Foto já recortada (Elementos → Imagens): solta dentro do bloco, onde foi solta; numa seção vazia, dentro dela. */
+  const placeShaped = (el: SavedElement, point?: { x: number; y: number }) => {
+    const hit = point ? hostAt(point.x, point.y) : null;
+    const at = point ? hit && { host: hit, point } : looseHost();
+    const hostId = at?.host.dataset.blockId;
+    const label = `Adicionou · ${el.name}`;
+    const hostBlock = hostId ? findBlock(siteRef.current, hostId) : undefined;
+    if (!(at && hostId && hostBlock)) {
+      addCopy(el.block, label);
+      return;
+    }
+    if (isEmptyContainer(hostBlock)) {
+      addCopy(el.block, label, { id: hostId, place: "inside" });
+      return;
+    }
+    const r = at.host.getBoundingClientRect();
+    const wide = device === "desktop" ? Math.max(1, r.width) / zoom : 1280;
+    const w = Math.min(100, Math.round((360 / wide) * 1000) / 10);
+    const res = addFreeBlock(
+      siteRef.current,
+      hostId,
+      el.block,
+      dropPlace(at.point, r, w, 1 / 1.155)
+    );
+    if (!res.id) return;
+    edit(res.site, { id: res.id, kind: "Novo", label });
+    showNew(res.id);
+    suggestSeats(res.id);
+  };
+
   /**
    * Ícones de redes sociais: entram soltos dentro do bloco (como os do rodapé), no ponto onde foram soltos, e não como
    * uma seção nova da página. A largura cabe os ícones; as alças mudam, e arrastar move.
@@ -6821,6 +6853,10 @@ export function SiteEditor({
     }
     if (el.block.type === AD_SPACE) {
       placeAd(el, point);
+      return;
+    }
+    if (el.block.type === "image") {
+      placeShaped(el, point);
       return;
     }
     const at = point
@@ -12964,9 +13000,12 @@ export function SiteEditor({
     );
     // Moldura da mídia do post: a barra mostra o que ela guarda (imagem ou vídeo).
     // Caixa que só embrulha um vídeo: é o vídeo.
-    const inner = el.classList.contains("sb-post-media")
-      ? el.querySelector(MEDIA_IN_FRAME)
-      : wrappedVideo(el);
+    // Bloco Imagem inteiro (a foto solta): é a foto — "Adicionar imagem" poria outra atrás dela.
+    const wholeImage = !elPath && selected.type === "image";
+    const inner =
+      el.classList.contains("sb-post-media") || wholeImage
+        ? el.querySelector(MEDIA_IN_FRAME)
+        : wrappedVideo(el);
     const mediaEl = inner ?? el;
     const kind: QuickKind =
       mediaEl instanceof HTMLImageElement || isEmptyImage(mediaEl)
@@ -13004,7 +13043,13 @@ export function SiteEditor({
         currentPost,
         defaults: def.defaults,
         fields: def.fields,
-        hint: focusHint,
+        hint: wholeImage
+          ? {
+              field: "src",
+              n: focusHint.n,
+              value: String(selected.props.src ?? ""),
+            }
+          : focusHint,
         props: selected.props,
         site,
         video: kind === "video",

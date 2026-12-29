@@ -18,6 +18,7 @@ import {
 import { SOCIAL_DEFAULT_ITEMS, SOCIAL_LOOKS } from "../blocks/social-icons.js";
 import { SOCIAL_NETWORKS } from "../blocks/social-networks.js";
 import { AD_SPACE } from "../model/ad-access.js";
+import { HEX_RING } from "../model/style.js";
 import {
   categoryLabel,
   customCategories,
@@ -269,8 +270,33 @@ const LINKTREE_PRESETS: Preset[] = LINKTREE_MODELS.map(m => ({
 }));
 
 /** Prontos por categoria do painel; o bloco deles não aparece sozinho na lista (entra pelos prontos). */
+/** Prontos que são uma foto já recortada: entram soltos dentro de um bloco, como a mídia (`placeLoose`). */
+export const SHAPED_IMAGE_KEY = "image:";
+const IMAGE_PRESETS: Preset[] = [
+  {
+    name: "Hexágono vazado",
+    saved: {
+      at: "",
+      block: {
+        id: "shaped-image",
+        props: {
+          ...getBlockDefinition("image")?.defaults,
+          src: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=1200&q=80&auto=format&fit=crop",
+        },
+        style: { clipPath: HEX_RING },
+        type: "image",
+      },
+      key: `${SHAPED_IMAGE_KEY}hexring`,
+      name: "Hexágono vazado",
+    },
+    search: "imagem foto hexagono vazado furado anel recorte mascara moldura",
+    thumb: <span className="sbl-hexring" />,
+  },
+];
+
 const PRESETS: Partial<Record<string, Preset[]>> = {
   kitFloat: FLOAT_PRESETS,
+  kitImage: IMAGE_PRESETS,
   kitLinktree: LINKTREE_PRESETS,
   kitSocialIcons: SOCIAL_PRESETS,
 };

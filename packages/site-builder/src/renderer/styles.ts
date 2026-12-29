@@ -1,3 +1,4 @@
+import { HEX_RING } from "../model/style.js";
 import { DD_CSS } from "./dropdown.js";
 import { ebookCss } from "./ebook.js";
 import { KIT_CSS } from "./kit.js";
@@ -419,6 +420,7 @@ export const siteCss = `
 .sb-frm-circle .sb-frm-media{aspect-ratio:1;border-radius:50%}
 .sb-frm-arch .sb-frm-media{aspect-ratio:3/4;border-radius:999px 999px 12px 12px}
 .sb-frm-hexagon .sb-frm-media{aspect-ratio:1/1.1;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.sb-frm-hexring .sb-frm-media{aspect-ratio:1.155;clip-path:${HEX_RING}}
 .sb-frm-film{padding:22px 0;background:#111;border-radius:6px;background-image:repeating-linear-gradient(90deg,#111 0 10px,transparent 10px 24px),repeating-linear-gradient(90deg,#111 0 10px,transparent 10px 24px);background-size:100% 12px,100% 12px;background-position:top,bottom;background-repeat:repeat-x,repeat-x}
 .sb-frm-film .sb-frm-media{aspect-ratio:16/9;margin:0 14px;border-radius:2px}
 .sb-frm-offset .sb-frm-media{aspect-ratio:4/3;border:3px solid #111;border-radius:6px;box-shadow:9px 9px 0 var(--sb-accent,#6a5ad8)}

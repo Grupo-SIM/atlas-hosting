@@ -442,6 +442,7 @@ export function elementStylesCss(
     );
     css += inheritedCss(`[data-block-id="${id}"]${selector}`, style);
     css += iconCss(`[data-block-id="${id}"]${selector}`, style);
+    css += maskCss(`[data-block-id="${id}"]${selector}`, style);
     css += hideCss(`[data-block-id="${id}"]${selector}`, style.hideOn);
   }
   css += siblingColorCss(id, elStyles, pageBg);
@@ -484,6 +485,7 @@ export function blockStyleCss(
     hoverCss(sel, style, style, true) +
     translateCss(sel, style.translate, inDevice) +
     inheritedCss(sel, style, true) +
+    maskCss(sel, style, true) +
     hideCss(sel, style.hideOn)
   );
 }
@@ -719,6 +721,59 @@ export function hideCss(selector: string, hideOn: unknown): string {
     css += `@media ${DEVICE_MEDIA[d]}{.sb:not(.sb-edit) ${selector}{display:none!important}.sb-edit ${selector}{opacity:.35!important}}`;
   }
   return css;
+}
+
+/**
+ * Máscara "Hexágono vazado": hexágono deitado com outro, menor (40%), aberto no meio — o fundo do site aparece ali. Os
+ * dois contornos vão num polígono só (`evenodd`); a linha que liga um ao outro não tem largura.
+ */
+export const HEX_RING =
+  "polygon(evenodd, 25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%, 25% 0%, 40% 30%, 60% 30%, 70% 50%, 60% 70%, 40% 70%, 30% 50%, 40% 30%)";
+
+/**
+ * O zoom do enquadramento (`frame`) aumenta a `<img>` inteira, e a máscara cresceria junto (as pontas sairiam da caixa):
+ * o polígono desfaz o zoom, então o recorte fica parado e só a foto anda dentro dele.
+ */
+function framedPolygon(clip: string, value: unknown): string {
+  const f = parseFrame(value);
+  if (!(f.z > 1) || f.axis || !clip.startsWith("polygon(")) return "";
+  const shift = (f.z - 1) / 2;
+  const back = (n: string, pan: number) =>
+    `${Number((50 + (Number(n) - 50 - pan * shift) / f.z).toFixed(3))}%`;
+  return clip.replace(
+    /(-?[\d.]+)% (-?[\d.]+)%/g,
+    (_, x: string, y: string) => `${back(x, f.x)} ${back(y, f.y)}`
+  );
+}
+
+/**
+ * O que a máscara muda na foto. Hexágono vazado: a proporção do hexágono regular (senão ele achata com a foto),
+ * cortando o que sobra (`cover`); sai junto com a máscara, e proporção ou altura escolhidas nas alças valem mais.
+ * `block`: a máscara é do bloco Imagem inteiro — fora de um item solto, onde o bloco tem o tamanho da foto, quem é
+ * recortada é a foto, não a faixa da página em volta dela.
+ */
+export function maskCss(
+  selector: string,
+  style: Record<string, string | number>,
+  block = false
+): string {
+  const clip = String(style.clipPath ?? "");
+  const framed = block ? "" : framedPolygon(clip, style.frame);
+  const still = framed
+    ? `${selector}:is(img,video){clip-path:${framed}!important}`
+    : "";
+  if (clip !== HEX_RING) return still;
+  const own =
+    style.aspectRatio !== undefined ||
+    (style.height !== undefined && style.height !== "auto");
+  const ratio = own
+    ? ""
+    : `{aspect-ratio:1.155!important;height:auto!important;min-height:0!important;max-height:none!important;object-fit:${style.objectFit ?? "cover"}!important}`;
+  if (block) {
+    const flow = `${selector}:not(.sb-free>*)`;
+    return `${flow}:has(>.sb-image){clip-path:none!important}${flow}>.sb-image :is(img,video){clip-path:${HEX_RING}!important}${ratio && `${selector}>.sb-image :is(img,video)${ratio}`}`;
+  }
+  return (ratio && `${selector}:is(img,video)${ratio}`) + still;
 }
 
 const TRANSLATE_VALUE = /^-?\d+(\.\d+)?px -?\d+(\.\d+)?px$/;

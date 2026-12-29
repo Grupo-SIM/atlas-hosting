@@ -95,6 +95,7 @@ const FRAMES = [
   { label: "Círculo", value: "circle" },
   { label: "Arco", value: "arch" },
   { label: "Hexágono", value: "hexagon" },
+  { label: "Hexágono vazado", value: "hexring" },
   { label: "Rolo de filme", value: "film" },
   { label: "Sombra deslocada", value: "offset" },
 ] as const;
@@ -111,6 +112,7 @@ const mediaFrame = defineBlock(
         "circle",
         "arch",
         "hexagon",
+        "hexring",
         "film",
         "offset",
       ])

@@ -25,10 +25,12 @@ import {
   ELEMENT_PATH,
   elementStylesCss,
   gradientPaintCss,
+  HEX_RING,
   hideCss,
   hoverCss,
   inheritedCss,
   layeredKeys,
+  maskCss,
   translateCss,
 } from "../model/style.js";
 import { areaflixCss, areaflixVars, isAreaflix } from "./areaflix.js";
@@ -846,6 +848,17 @@ function renderBlocks(blocks: Block[], ctx: RenderContext): ReactNode {
                   inheritedCss(
                     `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
                     cleanStyle(block.style),
+                    true
+                  )
+                )}
+              </style>
+            ) : null}
+            {block.style?.clipPath === HEX_RING ? (
+              <style>
+                {css(
+                  maskCss(
+                    `[data-block-id="${block.id.replace(/["<>]/g, "")}"]`,
+                    cleanStyle(block.style) ?? {},
                     true
                   )
                 )}

@@ -4,7 +4,14 @@ import { elementIds, IDS_RUNTIME } from "../renderer/ids-runtime.js";
 import { getTemplate } from "../templates/index.js";
 import { ICONS, iconDataUrl } from "./icon-set.js";
 import type { Block, Site } from "./index.js";
-import { elementStylesCss, hideCss, iconCss, isStyleEntry } from "./style.js";
+import {
+  elementStylesCss,
+  HEX_RING,
+  hideCss,
+  iconCss,
+  isStyleEntry,
+  maskCss,
+} from "./style.js";
 
 afterEach(() => setStyleScope(null));
 
@@ -117,5 +124,36 @@ describe("ID do item (ids-runtime)", () => {
     };
     expect(elementIds(block)).toEqual({ "1": "comprar" });
     expect(IDS_RUNTIME).toContain("data-sb-ids");
+  });
+});
+
+describe("máscara Hexágono vazado", () => {
+  test("passa na validação e dá à foto a proporção do hexágono", () => {
+    expect(isStyleEntry("clipPath", HEX_RING)).toBe(true);
+    const css = elementStylesCss("b1", { "1.1": { clipPath: HEX_RING } });
+    expect(css).toContain(`clip-path:${HEX_RING}!important`);
+    expect(css).toContain(":is(img,video){aspect-ratio:1.155!important");
+  });
+
+  test("proporção ou altura escolhidas valem mais; as outras máscaras não mudam a foto", () => {
+    expect(maskCss(".x", { aspectRatio: 2, clipPath: HEX_RING })).toBe("");
+    expect(maskCss(".x", { clipPath: HEX_RING, height: 300 })).toBe("");
+    expect(maskCss(".x", { clipPath: "circle(50%)" })).toBe("");
+  });
+
+  test("no bloco Imagem, recorta a foto e não a faixa em volta", () => {
+    const css = maskCss(".b", { clipPath: HEX_RING }, true);
+    expect(css).toContain(
+      ".b:not(.sb-free>*):has(>.sb-image){clip-path:none!important}"
+    );
+    expect(css).toContain(".b>.sb-image :is(img,video){aspect-ratio:1.155");
+  });
+
+  test("com zoom no enquadramento, o recorte fica parado (vale para qualquer polígono)", () => {
+    const clipPath = "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)";
+    expect(maskCss(".x", { clipPath, frame: "2 0 0" })).toBe(
+      ".x:is(img,video){clip-path:polygon(50% 25%, 75% 50%, 50% 75%, 25% 50%)!important}"
+    );
+    expect(maskCss(".x", { clipPath, frame: "1 40 0" })).toBe("");
   });
 });

@@ -51,6 +51,7 @@ import {
   FRAME_ZOOM_MIN,
   type Frame,
   formatFrame,
+  HEX_RING,
   isDefaultFrame,
   parseFrame,
 } from "../model/style.js";
@@ -148,6 +149,7 @@ const MASK_SHAPES = [
     label: "Hexágono",
     value: "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)",
   },
+  { label: "Hexágono vazado", value: HEX_RING },
   {
     label: "Pentágono",
     value: "polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%)",

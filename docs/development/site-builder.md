@@ -614,7 +614,10 @@ chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** li
 - **Estilo**: uma seção com o nome do item (Posição, Tipografia ✎ e Sombra do texto ✎ em `PopButton`, abas Normal/Ao
   passar o mouse em `StateTabs`, Sombra da caixa ✎, Tipo de borda, Raio, Preenchimento, Opacidade e desfoque ✎).
 - **Avançado**: Layout (Margem, tamanho, posição, camada, ID do item ou âncora do bloco), Efeitos de movimento,
-  Transformar (`scale`/`rotate`), Máscara (`clipPath`) e Responsivo (`hideOn`).
+  Transformar (`scale`/`rotate`), Máscara (`clipPath`) e Responsivo (`hideOn`). **Hexágono vazado** (`HEX_RING`, `model/style.ts`) é um
+  polígono `evenodd`; o `maskCss` dá à foto a proporção do hexágono regular (some com a máscara; proporção ou altura das
+  alças valem mais) e, na máscara do bloco Imagem, recorta a foto. Também em Elementos → Imagens (`IMAGE_PRESETS`, entra
+  solto pelo `placeShaped`) e na Moldura de imagem (`hexring`).
 - Cor: `ColorField`, com um globo que abre as cores do site e um quadrado que abre o seletor livre. Margem e preenchimento
   usam `SidesField` (4 lados, unidade, cadeado).
 - A biblioteca de ícones fica em `model/icon-set.ts`, gerada de Lucide + Simple Icons (marcas com o prefixo `marca-`). O

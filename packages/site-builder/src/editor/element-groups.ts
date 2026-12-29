@@ -9,6 +9,7 @@ export const ELEMENT_GROUPS: { id: BlockGroup; label: string }[] = [
   { id: "kitHeader", label: "Cabeçalho" },
   { id: "kitHero", label: "Hero" },
   { id: "kitVideo", label: "Vídeo" },
+  { id: "kitImage", label: "Imagens" },
   { id: "kitFeatures", label: "Recursos" },
   { id: "kitSocial", label: "Prova social" },
   { id: "kitConversion", label: "Conversão e preços" },

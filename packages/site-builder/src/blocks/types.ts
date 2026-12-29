@@ -94,6 +94,7 @@ export type BlockGroup =
   | "kitFloat"
   | "kitHeader"
   | "kitHero"
+  | "kitImage"
   | "kitInfo"
   | "kitLinktree"
   | "kitNews"

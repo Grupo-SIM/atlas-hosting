@@ -1,3 +1,4 @@
+import { HEX_RING } from "../model/style.js";
 /**
  * CSS do chrome do editor. Visual portado do protótipo "Editor Visual"
  * (neutros quentes, lima #d6f34a nas ações, roxo #6a5ad8 na seleção).
@@ -75,6 +76,7 @@ export const editorCss = `
 .sbe .sbl-trashed .sbl-del{display:flex}
 .sbl-empty{margin:0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;color:var(--mute);font-size:12px;line-height:1.45}
 .sbl-badge{padding:3px 10px;border-radius:999px;background:#e11d48;color:#fff;font-size:11px;font-weight:700}
+.sbl-hexring{display:block;width:52px;aspect-ratio:1.155;background:linear-gradient(135deg,#6a5ad8,#22c55e);clip-path:${HEX_RING}}
 .sbl-polaroid{display:flex;padding:5px 5px 11px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);transform:rotate(-4deg)}
 .sbl-polaroid i{display:block;width:28px;height:24px;background:linear-gradient(135deg,#6a5ad8,#22c55e)}
 .sbe-left .sbe-seg button{padding:7px 4px;font-size:12px;gap:4px}
