@@ -3,7 +3,7 @@
 import { ArrowLeft, Check } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -23,7 +23,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { readPendingPrompt } from "@/lib/site-builder/ai/pending-prompt";
 import {
   type AiBillingCycle,
   type AiPlan,
@@ -136,14 +135,6 @@ export default function AiSubscriptionGate({
       setBusy(null);
     }
   };
-
-  // Chegou da home com o pedido já escrito: começa no Free sem parar na escolha de plano.
-  const autoStarted = useRef(false);
-  useEffect(() => {
-    if (current || autoStarted.current || !readPendingPrompt()) return;
-    autoStarted.current = true;
-    void subscribe("free");
-  }, []);
 
   return (
     <main
