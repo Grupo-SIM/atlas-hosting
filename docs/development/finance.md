@@ -6,8 +6,9 @@ sobre o custo)** por fornecedor e/ou categoria: preço = custo × (1 + margem/10
 
 A tela abre com uma linha por categoria (margem em vigor e faixa de lucro). Abrir a linha mostra o campo da margem e os
 produtos; digitar outra margem troca preço e lucro da lista por uma prévia (`repriceWithMargin`, com o preço de hoje
-embaixo), e só salvar muda a cobrança real. A margem do fornecedor (`*`) fica no botão "Margem geral", que só aparece em
-fornecedor com mais de uma categoria.
+embaixo), e só salvar muda a cobrança real. A tela não define mais margem para o fornecedor inteiro (`*`); uma já salva
+no banco continua valendo para as categorias sem margem própria. O botão "Ver saldos", abaixo do cabeçalho, leva a
+`/admin/suppliers` e só aparece para quem tem acesso à área `admin_suppliers`.
 
 ## Peças
 
