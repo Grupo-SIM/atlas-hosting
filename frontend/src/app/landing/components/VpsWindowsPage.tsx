@@ -12,11 +12,12 @@ import {
 import { Roboto } from "next/font/google";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   DISPLAY_CURRENCY_CHANGE_EVENT,
   readDisplayCurrency,
 } from "@/lib/display-currency";
+import { applyLiveCosts } from "@/lib/pricing/live-costs";
 import {
   CLOUD_VPS_PLANS,
   getCloudVpsWindowsMonthlyEuro,
@@ -47,19 +48,20 @@ interface WindowsPlan {
   popular?: boolean;
 }
 
-const windowsPlans: WindowsPlan[] = CLOUD_VPS_PLANS.map(plan => ({
-  eurNew: getCloudVpsWindowsMonthlyEuro(plan.id, 24)!,
-  eurOld: getCloudVpsWindowsOldMonthlyEuro(plan.id)!,
-  id: plan.id,
-  name: `${plan.name} Windows`,
-  popular: plan.id === "6",
-  port: plan.port,
-  ram: plan.ram,
-  snapshots: plan.snapshots,
-  storage: plan.storage,
-  traffic: plan.traffic,
-  vcpu: plan.vcpu,
-}));
+const buildWindowsPlans = (): WindowsPlan[] =>
+  CLOUD_VPS_PLANS.map(plan => ({
+    eurNew: getCloudVpsWindowsMonthlyEuro(plan.id, 24)!,
+    eurOld: getCloudVpsWindowsOldMonthlyEuro(plan.id)!,
+    id: plan.id,
+    name: `${plan.name} Windows`,
+    popular: plan.id === "6",
+    port: plan.port,
+    ram: plan.ram,
+    snapshots: plan.snapshots,
+    storage: plan.storage,
+    traffic: plan.traffic,
+    vcpu: plan.vcpu,
+  }));
 
 const bullets = [
   "Ambiente Windows nativo e otimizado",
@@ -71,16 +73,24 @@ export function VpsWindowsPage() {
   const router = useRouter();
   const [displayCurrency, setDisplayCurrency] =
     useState<VpsDisplayCurrency>("BRL");
+  const [costsVersion, setCostsVersion] = useState(0);
   const [currencyRates, setCurrencyRates] = useState({
     eurScale: 1,
     eurToBrl: 5.86,
     eurToUsd: 1.08,
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recalcula quando os custos ao vivo chegam
+  const windowsPlans = useMemo(buildWindowsPlans, [costsVersion]);
+
   useEffect(() => {
     fetch("/api/currency/euro?category=vps")
       .then(res => res.json())
       .then(data => {
+        if (data.costs) {
+          applyLiveCosts(data.costs);
+          setCostsVersion(v => v + 1);
+        }
         if (data.rate || data.usdRate) {
           setCurrencyRates(rates => ({
             eurScale: data.scale || 1,

@@ -34,6 +34,11 @@ import {
   type DisplayCurrency,
   readDisplayCurrency,
 } from "@/lib/display-currency";
+import { applyLiveCosts } from "@/lib/pricing/live-costs";
+import {
+  getStorageVpsMonthlyEuro,
+  getStorageVpsOldMonthlyEuro,
+} from "@/lib/storage-vps-catalog";
 import { cn } from "@/lib/utils";
 import { convertVpsPriceFromEuro } from "@/lib/vps-price-display";
 import { Navbar } from "../../../landing/components/Navbar";
@@ -711,6 +716,25 @@ const images = (prices: any) => ({
   ],
 });
 
+// Preços-base por prazo vêm do catálogo (custo da Contabo ao vivo + margem), lidos na renderização.
+function withLiveDurations(plan: any, planId: string) {
+  if (!plan?.durations) return plan;
+  return {
+    ...plan,
+    durations: plan.durations.map((d: any) => {
+      const term = Number(d.id);
+      const eur = getStorageVpsMonthlyEuro(planId, term as 1 | 12 | 24);
+      if (eur === undefined) return d;
+      const oldEur = getStorageVpsOldMonthlyEuro(planId);
+      return {
+        ...d,
+        eur,
+        ...(d.oldEur !== undefined && oldEur !== undefined ? { oldEur } : {}),
+      };
+    }),
+  };
+}
+
 export default function ConfigureStorageVps({
   embedded = false,
 }: {
@@ -724,6 +748,8 @@ export default function ConfigureStorageVps({
   const [currentRate, setCurrentRate] = useState(FALLBACK_EUR_RATE);
   const [usdRate, setUsdRate] = useState(1.08);
   const [eurScale, setEurScale] = useState(1);
+  // Só força nova renderização quando os custos ao vivo da Contabo chegam.
+  const [, setCostsVersion] = useState(0);
   const [displayCurrency, setDisplayCurrency] =
     useState<DisplayCurrency>("BRL");
 
@@ -735,7 +761,10 @@ export default function ConfigureStorageVps({
       window.removeEventListener(DISPLAY_CURRENCY_CHANGE_EVENT, syncCurrency);
   }, []);
 
-  const plan = plansData[planId as keyof typeof plansData] || plansData["10"];
+  const plan = withLiveDurations(
+    plansData[planId as keyof typeof plansData] || plansData["10"],
+    planId
+  );
   const durations = plan.durations;
   const storageTypes = plan.storageTypes;
   const planLocations = plan.locations || plansData["10"].locations;
@@ -928,6 +957,10 @@ export default function ConfigureStorageVps({
     fetch("/api/currency/euro?category=storage-vps")
       .then(res => res.json())
       .then(data => {
+        if (data.costs) {
+          applyLiveCosts(data.costs);
+          setCostsVersion(v => v + 1);
+        }
         if (data.rate) {
           setCurrentRate(data.rate);
         }

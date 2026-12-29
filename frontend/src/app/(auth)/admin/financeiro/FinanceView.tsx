@@ -77,7 +77,10 @@ export function FinanceView({
 
         return (
           <section className="space-y-3" key={supplier.key}>
-            <h2 className="font-semibold text-lg">{supplier.label}</h2>
+            <div className="space-y-1">
+              <h2 className="font-semibold text-lg">{supplier.label}</h2>
+              <SourceLine source={data.sources[supplier.key]} />
+            </div>
             <Accordion
               className="overflow-hidden rounded-lg border bg-card"
               collapsible
@@ -131,5 +134,24 @@ export function FinanceView({
         descontar impostos e taxas de pagamento.
       </p>
     </div>
+  );
+}
+
+function SourceLine({
+  source,
+}: {
+  source: FinanceData["sources"][string] | undefined;
+}) {
+  if (!source) return null;
+  const when = source.fetchedAt
+    ? new Date(source.fetchedAt).toLocaleString("pt-BR")
+    : null;
+  const ok = source.live > 0;
+  return (
+    <p className={`text-xs ${ok ? "text-muted-foreground" : "text-amber-600"}`}>
+      {ok
+        ? `Custos lidos direto do fornecedor (${source.live}${source.total > 1 && source.live !== source.total ? ` de ${source.total}` : ""} ${source.total === 1 ? "tarifa" : "itens"}) em ${when}; atualizam sozinhos a cada poucas horas.`
+        : "Não foi possível ler os preços do fornecedor agora: valem os valores de reserva do código."}
+    </p>
   );
 }

@@ -40,6 +40,7 @@ import {
   type DisplayCurrency,
   readDisplayCurrency,
 } from "@/lib/display-currency";
+import { applyLiveCosts } from "@/lib/pricing/live-costs";
 import { cn } from "@/lib/utils";
 import {
   getCloudVpsMonthlyEuro,
@@ -2004,6 +2005,8 @@ export default function VpsConfigurePage({
   const [currentRate, setCurrentRate] = useState(5.86);
   const [usdRate, setUsdRate] = useState(1.08);
   const [eurScale, setEurScale] = useState(1);
+  // Só força nova renderização quando os custos ao vivo da Contabo chegam.
+  const [, setCostsVersion] = useState(0);
   const [displayCurrency, setDisplayCurrency] =
     useState<DisplayCurrency>("BRL");
 
@@ -2012,6 +2015,10 @@ export default function VpsConfigurePage({
       try {
         const response = await fetch("/api/currency/euro?category=vps");
         const data = await response.json();
+        if (data.costs) {
+          applyLiveCosts(data.costs);
+          setCostsVersion(v => v + 1);
+        }
         if (data.rate) {
           setCurrentRate(data.rate);
         }

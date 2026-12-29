@@ -481,7 +481,7 @@ export class NamecheapApiWrapper {
     return { Results: results };
   };
 
-  public async check(
+  async check(
     params: DomainsCheckUserParams
   ): Promise<DomainsCheckCleanedResponse> {
     return await this._makeRequest(
@@ -546,7 +546,7 @@ export class NamecheapApiWrapper {
     return { Domains: domains, Paging: paging };
   };
 
-  public getList = async (
+  getList = async (
     params: DomainsGetListUserParams = { Page: 1, PageSize: 100 }
   ): Promise<DomainsGetListCleanedResponse> => {
     try {
@@ -641,7 +641,7 @@ export class NamecheapApiWrapper {
     };
   };
 
-  public setHosts = async (
+  setHosts = async (
     params: DomainsDnsSetHostsUserParams
   ): Promise<DomainsDnsSetHostsCleanedResponse> => {
     const httpMethod = params.Records.length > 10 ? "POST" : "GET";
@@ -660,7 +660,7 @@ export class NamecheapApiWrapper {
     );
   };
 
-  public setCustomNameservers = async (params: {
+  setCustomNameservers = async (params: {
     SLD: string;
     TLD: string;
     Nameservers: string[];
@@ -735,22 +735,18 @@ export class NamecheapApiWrapper {
     return { Tlds: tlds };
   };
 
-  public getTldList =
-    async (): Promise<DomainsGetTldListCleanedResponse | null> => {
-      const now = Date.now();
-      const isCacheStale =
-        !this.tldListApiCache.value ||
-        now - this.tldListApiCache.lastUpdated > CACHE_DURATION_MS;
-      if (isCacheStale) {
-        if (
-          this.tldListApiCache.isFetching &&
-          this.tldListApiCache.fetchPromise
-        )
-          return this.tldListApiCache.fetchPromise;
-        return this._fetchAndCacheTldListApi();
-      }
-      return this.tldListApiCache.value;
-    };
+  getTldList = async (): Promise<DomainsGetTldListCleanedResponse | null> => {
+    const now = Date.now();
+    const isCacheStale =
+      !this.tldListApiCache.value ||
+      now - this.tldListApiCache.lastUpdated > CACHE_DURATION_MS;
+    if (isCacheStale) {
+      if (this.tldListApiCache.isFetching && this.tldListApiCache.fetchPromise)
+        return this.tldListApiCache.fetchPromise;
+      return this._fetchAndCacheTldListApi();
+    }
+    return this.tldListApiCache.value;
+  };
 
   // --- Method 5: namecheap.users.getPricing ---
   private _parseUsersGetPricingParams = (
@@ -824,13 +820,13 @@ export class NamecheapApiWrapper {
     };
   };
 
-  public async getPricings(domains: string[]) {
+  async getPricings(domains: string[]) {
     const tlds = uniq(domains.map(domain => domain.split(".").pop() as string));
 
     return await Promise.all(tlds.map(this.getPricing));
   }
 
-  public async getPricing(
+  async getPricing(
     tld: string
   ): Promise<UsersGetPricingCleanedResponse | null> {
     const cached = this.pricingCache.get(tld);
@@ -857,7 +853,7 @@ export class NamecheapApiWrapper {
     return response;
   }
 
-  public async getBalances(): Promise<UsersGetBalancesCleanedResponse> {
+  async getBalances(): Promise<UsersGetBalancesCleanedResponse> {
     return this._makeRequest<
       RawUsersGetBalancesCommandResponseContent,
       UsersGetBalancesCleanedResponse
@@ -888,12 +884,49 @@ export class NamecheapApiWrapper {
    * Public method to force refresh of domain pricing database cache
    * This will fetch all domain pricing from Namecheap and populate the database
    */
-  public async refreshDomainPricingCache(): Promise<void> {
+  async refreshDomainPricingCache(): Promise<void> {
     await this._fetchAndCacheFullDomainPricing();
     // Wait for DB cache refresh to complete
     if (this.dbRefreshPromise) {
       await this.dbRefreshPromise;
     }
+  }
+
+  /**
+   * Preço atual de registro e renovação (1 ano, USD) de todos os TLDs, direto da API da Namecheap. Usa o `YourPrice`
+   * (o que a conta do Atlas paga de fato) e cai no `Price` de tabela. Cache em memória de 6 horas; se a Namecheap
+   * falhar, devolve o último valor bom (ou um mapa vazio).
+   */
+  async getLiveTldPrices(): Promise<
+    Map<string, { register: number; renew: number }>
+  > {
+    const fresh =
+      this.domainPricingApiCache.value &&
+      Date.now() - this.domainPricingApiCache.lastUpdated < 6 * 60 * 60 * 1000;
+    const pricing = fresh
+      ? this.domainPricingApiCache.value
+      : await this._fetchAndCacheFullDomainPricing();
+    const out = new Map<string, { register: number; renew: number }>();
+    for (const category of pricing?.ProductType?.Categories ?? []) {
+      const action = category.Name.toUpperCase();
+      if (action !== "REGISTER" && action !== "RENEW") continue;
+      for (const product of category.Products ?? []) {
+        const oneYear = product.Prices?.find(
+          p =>
+            p.Duration === 1 &&
+            p.DurationType === "YEAR" &&
+            p.Currency === "USD"
+        );
+        const usd = Number(oneYear?.YourPrice || oneYear?.Price || 0);
+        if (!(usd > 0)) continue;
+        const tld = product.Name.toLowerCase();
+        const entry = out.get(tld) ?? { register: 0, renew: 0 };
+        if (action === "REGISTER") entry.register = usd;
+        else entry.renew = usd;
+        out.set(tld, entry);
+      }
+    }
+    return out;
   }
 
   // --- Method 6: namecheap.domains.create ---
@@ -978,7 +1011,7 @@ export class NamecheapApiWrapper {
     };
   };
 
-  public createDomain = async (
+  createDomain = async (
     params: DomainsCreateUserParams
   ): Promise<DomainsCreateCleanedResponse> =>
     this._makeRequest(
@@ -1018,7 +1051,7 @@ export class NamecheapApiWrapper {
     };
   };
 
-  public renewDomain = async (
+  renewDomain = async (
     params: DomainsRenewUserParams
   ): Promise<DomainsRenewCleanedResponse> =>
     this._makeRequest(
@@ -1113,7 +1146,7 @@ export class NamecheapApiWrapper {
     };
   };
 
-  public getInfo = async (
+  getInfo = async (
     params: DomainsGetInfoUserParams
   ): Promise<DomainsGetInfoCleanedResponse> =>
     this._makeRequest(
@@ -1165,7 +1198,7 @@ export class NamecheapApiWrapper {
     };
   };
 
-  public createUser = async (
+  createUser = async (
     params: UsersCreateUserParams
   ): Promise<UsersCreateCleanedResponse> =>
     this._makeRequest(
@@ -1203,7 +1236,7 @@ export class NamecheapApiWrapper {
     };
   };
 
-  public createNameserver = async (
+  createNameserver = async (
     params: DomainsNsCreateUserParams
   ): Promise<DomainsNsCreateCleanedResponse> => {
     const command = "namecheap.domains.ns.create";
@@ -1263,7 +1296,7 @@ export class NamecheapApiWrapper {
   /**
    * Retrieves DNS host record settings for the requested domain.
    */
-  public getDnsHosts = async (
+  getDnsHosts = async (
     params: DomainsDnsGetHostsUserParams
   ): Promise<DomainsDnsGetHostsCleanedResponse> => {
     const command = "namecheap.domains.dns.getHosts";

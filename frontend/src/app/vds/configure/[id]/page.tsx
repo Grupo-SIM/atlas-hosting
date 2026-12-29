@@ -33,7 +33,9 @@ import {
   type DisplayCurrency,
   readDisplayCurrency,
 } from "@/lib/display-currency";
+import { applyLiveCosts } from "@/lib/pricing/live-costs";
 import { cn } from "@/lib/utils";
+import { getVdsMonthlyEuro, getVdsOldMonthlyEuro } from "@/lib/vds-catalog";
 import { convertVpsPriceFromEuro } from "@/lib/vps-price-display";
 import { Navbar } from "../../../landing/components/Navbar";
 
@@ -722,6 +724,25 @@ const images = {
 
 // (Logic moved up)
 
+// Preços-base por prazo vêm do catálogo (custo da Contabo ao vivo + margem), lidos na renderização.
+function withLiveDurations(plan: any, planId: string) {
+  if (!plan?.durations) return plan;
+  return {
+    ...plan,
+    durations: plan.durations.map((d: any) => {
+      const term = Number(d.id);
+      const eur = getVdsMonthlyEuro(planId, false, term as 1 | 12 | 24);
+      if (eur === undefined) return d;
+      const oldEur = getVdsOldMonthlyEuro(planId, false);
+      return {
+        ...d,
+        eur,
+        ...(d.oldEur !== undefined && oldEur !== undefined ? { oldEur } : {}),
+      };
+    }),
+  };
+}
+
 export default function VdsConfigurePage({
   embedded = false,
 }: {
@@ -735,11 +756,16 @@ export default function VdsConfigurePage({
   const [currentRate, setCurrentRate] = useState(FALLBACK_EUR_RATE);
   const [usdRate, setUsdRate] = useState(1.08);
   const [eurScale, setEurScale] = useState(1);
+  // Só força nova renderização quando os custos ao vivo da Contabo chegam.
+  const [, setCostsVersion] = useState(0);
   const [displayCurrency, setDisplayCurrency] =
     useState<DisplayCurrency>("BRL");
   const [dynamicImages, setDynamicImages] = useState(images);
 
-  const plan = plansData[id as keyof typeof plansData] || plansData.s;
+  const plan = withLiveDurations(
+    plansData[id as keyof typeof plansData] || plansData.s,
+    id
+  );
   const durations = plan.durations;
   const storageUpgradesData = plan.storageUpgrades;
   const currentImagePrices = getImagePrices(id);
@@ -959,6 +985,10 @@ export default function VdsConfigurePage({
     fetch("/api/currency/euro?category=vds")
       .then(res => res.json())
       .then(data => {
+        if (data.costs) {
+          applyLiveCosts(data.costs);
+          setCostsVersion(v => v + 1);
+        }
         if (data.rate) {
           setCurrentRate(data.rate);
         }

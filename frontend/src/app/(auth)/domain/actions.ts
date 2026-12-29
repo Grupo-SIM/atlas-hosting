@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { pgDomainPricingCache } from "@/lib/db/schema";
 import currencyConversion from "@/lib/server/apis/currency";
 import { getDomainPricing, namecheapApi } from "@/lib/server/apis/namecheap";
-import { getMarginOverride } from "@/lib/server/pricing/margins";
+import { getDomainPricingRules } from "@/lib/server/domains/pricing";
 
 const extendedTlds: `.${string}`[] = [
   ".club",
@@ -79,30 +79,8 @@ export async function loadMoreDomainSuggestions(
 
     const pricingRecord = Object.fromEntries(pricings.map(p => [p.tld, p]));
 
-    const feeEnabled = process.env.DOMAIN_FEE_ENABLED !== "false";
-    let fee = 1;
-    if (feeEnabled) {
-      try {
-        const envFeeValue =
-          process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE;
-        const envFee = envFeeValue ? Number.parseFloat(envFeeValue) : undefined;
-        const envFeeNormalized =
-          envFee !== undefined
-            ? envFee > 0 && envFee < 1
-              ? envFee * 100
-              : envFee
-            : undefined;
-
-        const config = await db.query.pgSystemConfig.findFirst();
-        const finalFeePercent = envFeeNormalized ?? config?.domainFee ?? 30;
-        fee = 1 + finalFeePercent / 100;
-      } catch {
-        fee = 1.2;
-      }
-    }
-    // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
-    const marginOverride = await getMarginOverride("domains");
-    if (marginOverride !== null) fee = 1 + marginOverride / 100;
+    const domainRules = await getDomainPricingRules();
+    const fee = domainRules.multiplier;
 
     return await Promise.all(
       checkResult.Results.map(async domainDetail => {
@@ -139,8 +117,7 @@ export async function loadMoreDomainSuggestions(
                 to: "brl",
               });
 
-        const envFixedFee = process.env.DOMAIN_FIXED_FEE;
-        const fixedFee = envFixedFee !== undefined ? Number(envFixedFee) : 4;
+        const fixedFee = domainRules.fixedFeePerYear;
 
         let priceBRL = 0;
         let renewBRL = 0;
