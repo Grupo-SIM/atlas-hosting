@@ -1,52 +1,81 @@
 import { db } from "@/lib/db";
+import {
+  DEFAULT_DOMAIN_FIXED_FEE,
+  DEFAULT_DOMAIN_MARGIN_PERCENT,
+  parseMarkupPercent,
+} from "@/lib/pricing/domain-markup";
 import currencyConversion from "@/lib/server/apis/currency";
 import namecheapApi from "@/lib/server/apis/namecheap";
 import { getMarginOverride } from "@/lib/server/pricing/margins";
 
+export interface DomainPricingRules {
+  /** Taxa fixa em BRL somada por ano registrado/renovado/transferido. */
+  fixedFeePerYear: number;
+  /** Margem (%) sobre o custo. */
+  marginPercent: number;
+  /** 1 + margem/100: multiplica o custo em BRL. */
+  multiplier: number;
+  source: "admin" | "default" | "disabled" | "env" | "system";
+}
+
 /**
- * Markup aplicado sobre o custo do registrador. `DOMAIN_PROFIT_FEE` aceita
- * 0.2, 1.2 ou 20 para 20%; sem a variável vale `system_config.domain_fee`
- * (padrão 30%). A margem de Administração → Financeiro, se houver, vence tudo isso. `DOMAIN_FEE_ENABLED=false` vende a preço de custo.
+ * **Única** fonte das regras de preço de domínio (busca, registro, transferência, renovação, carrinho, fatura, admin).
+ * Precedência: margem de Administração → Financeiro > `DOMAIN_PROFIT_FEE`/`NAMESILO_PROFIT_FEE` >
+ * `system_config.domain_fee` > 30%. `DOMAIN_FEE_ENABLED=false` vende a custo (só sem margem de admin).
+ * Preço ao cliente = custoBRL × multiplier + fixedFeePerYear × anos.
  */
-export async function getDomainProfitFee(): Promise<number> {
-  // Margem configurada em Administração → Financeiro vence env e system_config.
+export async function getDomainPricingRules(): Promise<DomainPricingRules> {
   const marginOverride = await getMarginOverride("domains");
-  if (marginOverride !== null) return 1 + marginOverride / 100;
-
-  const feeEnabled = process.env.DOMAIN_FEE_ENABLED !== "false";
-  if (!feeEnabled) return 1;
-
-  try {
-    const envFeeValue =
-      process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE;
-    const envFee = envFeeValue ? Number.parseFloat(envFeeValue) : undefined;
-
-    let finalFeePercent: number;
-
-    if (envFee !== undefined) {
-      // Normalize: 0.2 -> 20, 1.2 -> 20, 20 -> 20
-      if (envFee > 0 && envFee < 1) {
-        finalFeePercent = envFee * 100;
-      } else if (envFee >= 1 && envFee < 5) {
-        finalFeePercent = (envFee - 1) * 100;
-      } else {
-        finalFeePercent = envFee;
-      }
-    } else {
-      const dbConfig = await db.query.pgSystemConfig.findFirst();
-      finalFeePercent = dbConfig?.domainFee ?? 30;
-    }
-
-    return 1 + finalFeePercent / 100;
-  } catch {
-    return 1.2;
+  if (marginOverride !== null) {
+    return rulesFor(marginOverride, "admin", fixedFeePerYear());
   }
+  return getDomainBaseRules();
+}
+
+/** Regras sem a margem de admin (env > system_config > 30%): o "padrão" mostrado na tela Financeiro. */
+export async function getDomainBaseRules(): Promise<DomainPricingRules> {
+  const fixed = fixedFeePerYear();
+  if (process.env.DOMAIN_FEE_ENABLED === "false") {
+    return rulesFor(0, "disabled", fixed);
+  }
+  const envFeeValue =
+    process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE;
+  const envPercent = envFeeValue ? parseMarkupPercent(envFeeValue) : null;
+  if (envPercent !== null) return rulesFor(envPercent, "env", fixed);
+  try {
+    const dbConfig = await db.query.pgSystemConfig.findFirst();
+    if (typeof dbConfig?.domainFee === "number") {
+      return rulesFor(dbConfig.domainFee, "system", fixed);
+    }
+  } catch {
+    /* sem system_config: vale o padrão */
+  }
+  return rulesFor(DEFAULT_DOMAIN_MARGIN_PERCENT, "default", fixed);
+}
+
+function rulesFor(
+  marginPercent: number,
+  source: DomainPricingRules["source"],
+  fixed: number
+): DomainPricingRules {
+  return {
+    fixedFeePerYear: fixed,
+    marginPercent,
+    multiplier: 1 + marginPercent / 100,
+    source,
+  };
+}
+
+/** Multiplicador sobre o custo (ver `getDomainPricingRules`). */
+export async function getDomainProfitFee(): Promise<number> {
+  return (await getDomainPricingRules()).multiplier;
 }
 
 /** Taxa fixa em BRL somada por ano registrado. */
 export function fixedFeePerYear(): number {
   const env = process.env.DOMAIN_FIXED_FEE;
-  return env !== undefined ? Number(env) : 4;
+  const parsed = env !== undefined && env !== "" ? Number(env) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : DEFAULT_DOMAIN_FIXED_FEE;
 }
 
 export interface DomainQuote {
@@ -99,10 +128,10 @@ export async function quoteDomainList(args: {
     Number.parseInt(args.years?.trim() || "1", 10) || 1
   );
 
-  const [checkResult, cached, fee, usdToBrl] = await Promise.all([
+  const [checkResult, cached, rules, usdToBrl] = await Promise.all([
     namecheapApi.check({ DomainList: domains.join(",") }),
     db.query.pgDomainPricingCache.findMany(),
-    getDomainProfitFee(),
+    getDomainPricingRules(),
     currencyConversion.convert({ amount: 1, from: "usd", to: "brl" }),
   ]);
 
@@ -112,7 +141,8 @@ export async function quoteDomainList(args: {
       { price: row.price ?? 0, renew: row.renew ?? (row.price ?? 0) * 1.1 },
     ])
   );
-  const fixedFee = fixedFeePerYear();
+  const fee = rules.multiplier;
+  const fixedFee = rules.fixedFeePerYear;
   const results: DomainQuote[] = [];
 
   for (const entry of checkResult?.Results ?? []) {

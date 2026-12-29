@@ -8,7 +8,7 @@ import type {
   DomainsCheckCleanedResponse,
   DomainsCheckUserParams,
 } from "@/lib/server/apis/namecheap/types";
-import { getMarginOverride } from "@/lib/server/pricing/margins";
+import { getDomainPricingRules } from "@/lib/server/domains/pricing";
 
 export const getDomainData = cache(async function getDomainData(
   searchQuery: string
@@ -41,31 +41,9 @@ export const getDomainData = cache(async function getDomainData(
 
   const pricingRecord = Object.fromEntries(pricings.map(p => [p.tld, p]));
 
-  // Fetch exchange rate and fee once for all conversions
-  const feeEnabled = process.env.DOMAIN_FEE_ENABLED !== "false";
-  let fee = 1;
-  if (feeEnabled) {
-    try {
-      const envFeeValue =
-        process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE;
-      const envFee = envFeeValue ? Number.parseFloat(envFeeValue) : undefined;
-      const envFeeNormalized =
-        envFee !== undefined
-          ? envFee > 0 && envFee < 1
-            ? envFee * 100
-            : envFee
-          : undefined;
-
-      const config = await db.query.pgSystemConfig.findFirst();
-      const finalFeePercent = envFeeNormalized ?? config?.domainFee ?? 20;
-      fee = 1 + finalFeePercent / 100;
-    } catch {
-      fee = 1.2;
-    }
-  }
-  // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
-  const marginOverride = await getMarginOverride("domains");
-  if (marginOverride !== null) fee = 1 + marginOverride / 100;
+  const domainRules = await getDomainPricingRules();
+  const fee = domainRules.multiplier;
+  const fixedFee = domainRules.fixedFeePerYear;
 
   const [usdToBrlRate] = await currencyConversion.convertMultiple({
     amounts: [1],
@@ -106,13 +84,14 @@ export const getDomainData = cache(async function getDomainData(
         domainDetail.IsPremiumName &&
         (domainDetail.PremiumRegistrationPrice ?? 0) > 0
       ) {
-        priceBRL = (domainDetail.PremiumRegistrationPrice ?? 0) * fee;
-        renewBRL = (domainDetail.PremiumRenewalPrice ?? 0) * fee;
-        transferBRL = (domainDetail.PremiumTransferPrice ?? 0) * fee;
+        priceBRL =
+          (domainDetail.PremiumRegistrationPrice ?? 0) * fee + fixedFee;
+        renewBRL = (domainDetail.PremiumRenewalPrice ?? 0) * fee + fixedFee;
+        transferBRL = (domainDetail.PremiumTransferPrice ?? 0) * fee + fixedFee;
       } else if (standardBrlPrices?.price) {
-        priceBRL = toPrice(standardBrlPrices.price ?? 0) * fee;
-        renewBRL = toPrice(standardBrlPrices.renew ?? 0) * fee;
-        transferBRL = toPrice(standardBrlPrices.transfer ?? 0) * fee;
+        priceBRL = toPrice(standardBrlPrices.price ?? 0) * fee + fixedFee;
+        renewBRL = toPrice(standardBrlPrices.renew ?? 0) * fee + fixedFee;
+        transferBRL = toPrice(standardBrlPrices.transfer ?? 0) * fee + fixedFee;
       }
 
       let multiYearPricesBRL: Record<number, number> | undefined;
@@ -139,7 +118,8 @@ export const getDomainData = cache(async function getDomainData(
                   p.Currency.toUpperCase() === "BRL"
                     ? p.Price
                     : p.Price * usdToBrlRate;
-                multiYearPricesBRL[p.Duration] = priceInBrl * fee;
+                multiYearPricesBRL[p.Duration] =
+                  priceInBrl * fee + fixedFee * p.Duration;
               }
             }
           }
