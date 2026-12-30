@@ -1,4 +1,7 @@
+import { Wallet } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { hasAreaAccess, requireAreaPage } from "@/lib/permissions/access";
 import { loadFinanceData } from "@/lib/server/pricing/comparison";
 import { FinanceView } from "./FinanceView";
@@ -8,9 +11,10 @@ export const metadata: Metadata = { title: "Financeiro — Atlas Hosting" };
 
 export default async function FinanceiroPage() {
   const admin = await requireAreaPage("admin_finance", "view");
-  const [data, canEdit] = await Promise.all([
+  const [data, canEdit, canSeeBalances] = await Promise.all([
     loadFinanceData(),
     hasAreaAccess(admin, "admin_finance", "edit"),
+    hasAreaAccess(admin, "admin_suppliers", "view"),
   ]);
 
   return (
@@ -22,6 +26,13 @@ export default async function FinanceiroPage() {
           preços{canEdit ? " e mudar a margem" : ""}.
         </p>
       </div>
+      {canSeeBalances && (
+        <Button asChild>
+          <Link href="/admin/suppliers">
+            <Wallet className="mr-2 h-4 w-4" /> Ver saldos
+          </Link>
+        </Button>
+      )}
       <FinanceView canEdit={canEdit} data={data} />
     </div>
   );

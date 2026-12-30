@@ -84,14 +84,15 @@ import {
 } from "@/lib/server/domains/checkoutFulfillment";
 import { validateNamecheapFundsForPayment } from "@/lib/server/domains/namecheap-balance-alert";
 import {
-  getDomainProfitFee,
+  getDomainPricingRules,
   quoteDomainRegistration,
 } from "@/lib/server/domains/pricing";
 import { renewDomainFromPaidInvoice } from "@/lib/server/domains/renewFromPaidInvoice";
 import { AppLogger } from "@/lib/server/logs";
 import { isFinalCardDecline } from "@/lib/server/payments/card-failure";
 import { checkoutDeadlineCondition } from "@/lib/server/payments/checkout-deadline";
-import { getMarginOverride, getVpsScale } from "@/lib/server/pricing/margins";
+import { ensureLiveCosts } from "@/lib/server/pricing/contabo-live";
+import { getVpsScale } from "@/lib/server/pricing/margins";
 import { getServerPublicBaseUrl } from "@/lib/server/public-base-url";
 import { rememberSiteHostingCard } from "@/lib/server/site-hosting/renewal";
 import {
@@ -857,30 +858,8 @@ export async function createDomainBundleInvoice({
   try {
     let totalBrl = 0;
     let totalUsd = 0;
-    const feeEnabled = process.env.DOMAIN_FEE_ENABLED !== "false";
-    let fee = 1;
-    if (feeEnabled) {
-      try {
-        const envFeeValue =
-          process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE;
-        const envFee = envFeeValue ? Number.parseFloat(envFeeValue) : undefined;
-        const envFeeNormalized =
-          envFee !== undefined
-            ? envFee > 0 && envFee < 1
-              ? envFee * 100
-              : envFee
-            : undefined;
-
-        const config = await db.query.pgSystemConfig.findFirst();
-        const finalFeePercent = envFeeNormalized ?? config?.domainFee ?? 30;
-        fee = 1 + finalFeePercent / 100;
-      } catch {
-        fee = 1.2;
-      }
-    }
-    // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
-    const marginOverride = await getMarginOverride("domains");
-    if (marginOverride !== null) fee = 1 + marginOverride / 100;
+    const domainRules = await getDomainPricingRules();
+    const fee = domainRules.multiplier;
 
     for (const domain of list) {
       const namecheapResult = await namecheapApi
@@ -927,10 +906,8 @@ export async function createDomainBundleInvoice({
         to: "brl",
       });
       totalUsd += priceUSD;
-      const envFixedFee = process.env.DOMAIN_FIXED_FEE;
-      const fixedFee =
-        envFixedFee !== undefined ? Number.parseFloat(envFixedFee) : 4;
-      totalBrl += priceInBrl * fee + fixedFee;
+      const fixedFee = domainRules.fixedFeePerYear;
+      totalBrl += priceInBrl * fee + fixedFee * (Number(yearStr) || 1);
     }
 
     const wgOn = whoisguard === "on";
@@ -1039,8 +1016,8 @@ export async function createDomainRenewalInvoice(
     };
   }
 
-  const fee = await getDomainProfitFee();
-  const fixedFee = Number.parseFloat(process.env.DOMAIN_FIXED_FEE || "4");
+  const { fixedFeePerYear: fixedFee, multiplier: fee } =
+    await getDomainPricingRules();
 
   const baseBrl = await currencyConversion.convert({
     amount: renewUSD,
@@ -4508,6 +4485,9 @@ export async function createVpsInvoice(data: {
       return { message: "Erro ao processar o pedido.", status: "error" };
     }
   }
+
+  // Custo atual da Contabo, lido do site dela: os catálogos abaixo passam a usá-lo no lugar dos valores fixos.
+  await ensureLiveCosts();
 
   // Fetch real-time EUR to BRL rate
   let RATE = 5.86; // Default/Fallback

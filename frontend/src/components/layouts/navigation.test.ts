@@ -10,7 +10,7 @@ describe("getClientNavigation", () => {
     ).toBe(true);
   });
 
-  test("Criador de Sites abre a conversa da Atlas IA quando aiBuilderHome (todos menos o master)", () => {
+  test("Criador de Sites abre a conversa da Atlas IA quando aiBuilderHome (cliente comum)", () => {
     const builder = (aiBuilderHome: boolean) =>
       getClientNavigation({
         aiBuilderHome,
@@ -26,17 +26,31 @@ describe("getClientNavigation", () => {
   test("Criador de Sites abre a lista de sites para o master, mesmo com o item da IA", () => {
     expect(
       getClientNavigation({
-        aiBuilderPreview: true,
+        aiBuilderItem: true,
         canAccessSiteBuilder: true,
         isAdmin: true,
       }).find(item => item.name === "Criador de Sites")?.href
     ).toBe("/criador-de-sites");
   });
 
-  test("Criador com IA (tela do usuário comum) só aparece com aiBuilderPreview (admin master)", () => {
-    const preview = (aiBuilderPreview: boolean) =>
+  test("Criador em blocos + item Criador com IA para a conta liberada na área", () => {
+    const items = getClientNavigation({
+      aiBuilderItem: true,
+      canAccessSiteBuilder: true,
+      isAdmin: false,
+    });
+    expect(items.find(i => i.name === "Criador de Sites")?.href).toBe(
+      "/criador-de-sites"
+    );
+    expect(items.find(i => i.name === "Criador com IA")?.href).toBe(
+      "/criador-de-sites/novo/ia"
+    );
+  });
+
+  test("Criador com IA (tela do usuário comum) só aparece com aiBuilderItem", () => {
+    const preview = (aiBuilderItem: boolean) =>
       getClientNavigation({
-        aiBuilderPreview,
+        aiBuilderItem,
         canAccessSiteBuilder: true,
         isAdmin: true,
       }).find(item => item.name === "Criador com IA");

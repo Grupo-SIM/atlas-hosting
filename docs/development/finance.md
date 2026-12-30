@@ -6,8 +6,9 @@ sobre o custo)** por fornecedor e/ou categoria: preço = custo × (1 + margem/10
 
 A tela abre com uma linha por categoria (margem em vigor e faixa de lucro). Abrir a linha mostra o campo da margem e os
 produtos; digitar outra margem troca preço e lucro da lista por uma prévia (`repriceWithMargin`, com o preço de hoje
-embaixo), e só salvar muda a cobrança real. A margem do fornecedor (`*`) fica no botão "Margem geral", que só aparece em
-fornecedor com mais de uma categoria.
+embaixo), e só salvar muda a cobrança real. A tela não define mais margem para o fornecedor inteiro (`*`); uma já salva
+no banco continua valendo para as categorias sem margem própria. O botão "Ver saldos", abaixo do cabeçalho, leva a
+`/admin/suppliers` e só aparece para quem tem acesso à área `admin_suppliers`.
 
 ## Peças
 
@@ -33,6 +34,28 @@ fornecedor com mais de uma categoria.
   `/vps-plans` e `GET /api/currency/euro?category=vps|vds|storage-vps` (devolve `rate`/`usdRate` já multiplicados e
   `scale`; `convertVpsPriceFromEuro` aceita `eurScale` para a exibição em euro). Windows entra em `vps`.
 - Faturas já emitidas e renovações de VPS que usam o valor da assinatura não são recalculadas.
+
+## Custos ao vivo dos fornecedores
+
+O custo de cada produto vem do fornecedor, não do código; os valores fixos dos catálogos são só reserva (marcados
+"valor de reserva" na tela) quando o fornecedor não responde.
+
+- **Contabo** (sem API de preços): `lib/server/pricing/contabo-live.ts` lê a seção "Select your term length" da página
+  de cada plano (`contabo.com/en/vps/cloud-vps-core-N`, `/vds/vds-X`, `/storage-vps/storage-vps-N`; parser em
+  `lib/pricing/contabo-parse.ts`) e guarda 1, 12 e 24 meses. Os catálogos (`vps-catalog`, `vds-catalog`,
+  `storage-vps-catalog`) consultam o overlay `lib/pricing/live-costs.ts` antes do valor fixo. O servidor aplica o overlay
+  com `ensureLiveCosts()` (fatura, `/vps-plans`, Financeiro); o navegador, com o `costs` de
+  `/api/currency/euro?category=…`. Cache de 6 h em memória, renovado em segundo plano. Se a Contabo mudar o layout da
+  página, o parser devolve `null` e o plano cai na reserva (a tela avisa). Ficam fixos no código (sem fonte ao vivo):
+  licença Windows, upgrade de armazenamento, localização e demais adicionais.
+- **Namecheap**: `namecheapApi.getLiveTldPrices()` (`users.getPricing`, `YourPrice`), cache de 6 h.
+- **Purelymail** (sem API de preços): `lib/server/pricing/purelymail-live.ts` lê a calculadora de
+  `purelymail.com/advancedpricing` (`lib/pricing/purelymail-parse.ts`): armazenamento por GB/ano e a tarifa por e-mail
+  recebido/enviado, com o volume assumido de ~1.000 recebidos e ~500 enviados por mês por caixa.
+- Preço de VPS = custo ao vivo × 2 (catálogo) × fator da margem, ou seja, **custo × (1 + margem)**. Quando a Contabo
+  muda o preço, o que o cliente paga muda junto.
+- Domínios: um só ponto de regra, `getDomainPricingRules()` (`lib/server/domains/pricing.ts`): margem do admin > env >
+  `system_config.domain_fee` > 30%, mais a taxa fixa por ano.
 
 ## Ao mexer
 

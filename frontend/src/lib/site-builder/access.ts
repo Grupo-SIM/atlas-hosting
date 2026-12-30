@@ -46,6 +46,28 @@ export async function mayUseBuilder(user: User): Promise<boolean> {
 }
 
 /**
+ * O menu "Criador de Sites" para esta conta:
+ * - `aiBuilderHome`: o item abre a conversa da Atlas IA (padrão do cliente comum).
+ * - `aiBuilderItem`: o item abre o criador em blocos (lista de sites / galeria) e ganha um item próprio "Criador com
+ *   IA" ao lado. Vale para o admin master, para a subconta "só posts" (que só abre os sites liberados) e para a conta
+ *   de equipe que recebeu a área "Criador de Sites" ou "Editar templates" — a permissão marcada em Usuários.
+ */
+export function builderNavigation(input: {
+  builder: boolean;
+  grantedArea: boolean;
+  master: boolean;
+  subaccount: boolean;
+}): { aiBuilderHome: boolean; aiBuilderItem: boolean } {
+  if (!input.builder || input.subaccount) {
+    return { aiBuilderHome: false, aiBuilderItem: false };
+  }
+  if (input.master || input.grantedArea) {
+    return { aiBuilderHome: false, aiBuilderItem: true };
+  }
+  return { aiBuilderHome: true, aiBuilderItem: false };
+}
+
+/**
  * Quem usa o Criador de Sites neste pedido. Normalmente é o usuário da sessão; quando um admin está dentro da conta
  * de um cliente ("Acessar como cliente"), é o cliente: "Meus sites" mostra os sites dele (e não os do admin), e só abre
  * se a conta dele tem acesso, como no que ele mesmo veria. Devolve `null` quando a conta não pode usar o Criador.

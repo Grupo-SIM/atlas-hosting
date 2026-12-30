@@ -6,7 +6,7 @@ import { pgDomainPricingCache } from "@/lib/db/schema";
 import currencyConversion from "@/lib/server/apis/currency";
 import { namecheapApi } from "@/lib/server/apis/namecheap";
 import type { DomainsCheckUserParams } from "@/lib/server/apis/namecheap/types";
-import { getMarginOverride } from "@/lib/server/pricing/margins";
+import { getDomainPricingRules } from "@/lib/server/domains/pricing";
 
 export const getDomainData = cache(async function getDomainData(
   searchQuery: string
@@ -120,32 +120,8 @@ export const getDomainData = cache(async function getDomainData(
 
     const pricingRecord = Object.fromEntries(pricings.map(p => [p.tld, p]));
 
-    // Fetch config and exchange rate once, outside the loop
-    const feeEnabled = process.env.DOMAIN_FEE_ENABLED !== "false";
-    let fee = 1;
-    if (feeEnabled) {
-      try {
-        const envFeeValue =
-          process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE;
-        const envFee = envFeeValue ? Number.parseFloat(envFeeValue) : undefined;
-        // Se o valor no env for 0.20, tratamos como 20%. Se for 20, tratamos como 20%.
-        const envFeeNormalized =
-          envFee !== undefined
-            ? envFee > 0 && envFee < 1
-              ? envFee * 100
-              : envFee
-            : undefined;
-
-        const config = await db.query.pgSystemConfig.findFirst();
-        const finalFeePercent = envFeeNormalized ?? config?.domainFee ?? 30;
-        fee = 1 + finalFeePercent / 100;
-      } catch {
-        fee = 1.2;
-      }
-    }
-    // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
-    const marginOverride = await getMarginOverride("domains");
-    if (marginOverride !== null) fee = 1 + marginOverride / 100;
+    const domainRules = await getDomainPricingRules();
+    const fee = domainRules.multiplier;
 
     // Fetch USD→BRL rate once for all conversions and increments
     const [usdToBrlRate] = await currencyConversion.convertMultiple({
@@ -197,7 +173,7 @@ export const getDomainData = cache(async function getDomainData(
         let renewBRL = 0;
         let transferBRL = 0;
 
-        const fixedFee = Number(process.env.DOMAIN_FIXED_FEE || 4);
+        const fixedFee = domainRules.fixedFeePerYear;
         const feeMarkup = fee;
 
         if (
@@ -334,37 +310,10 @@ export async function getAllDomainPrices(tlds: string[]) {
     .from(pgDomainPricingCache)
     .where(inArray(pgDomainPricingCache.tld, tlds));
 
-  const feeEnabled = process.env.DOMAIN_FEE_ENABLED !== "false";
-  let fee = 1;
-  if (feeEnabled) {
-    try {
-      const envFeeValue =
-        process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE;
-      const envFee = envFeeValue ? Number.parseFloat(envFeeValue) : undefined;
+  const domainRules = await getDomainPricingRules();
+  const fee = domainRules.multiplier;
 
-      let finalFeePercent: number;
-      if (envFee !== undefined) {
-        if (envFee > 0 && envFee < 1) {
-          finalFeePercent = envFee * 100;
-        } else if (envFee >= 1 && envFee < 5) {
-          finalFeePercent = (envFee - 1) * 100;
-        } else {
-          finalFeePercent = envFee;
-        }
-      } else {
-        const config = await db.query.pgSystemConfig.findFirst();
-        finalFeePercent = config?.domainFee ?? 30;
-      }
-      fee = 1 + finalFeePercent / 100;
-    } catch {
-      fee = 1.2;
-    }
-  }
-  // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
-  const marginOverride = await getMarginOverride("domains");
-  if (marginOverride !== null) fee = 1 + marginOverride / 100;
-
-  const fixedFee = Number(process.env.DOMAIN_FIXED_FEE) || 4;
+  const fixedFee = domainRules.fixedFeePerYear;
 
   const [usdToBrlRate] = await currencyConversion.convertMultiple({
     amounts: [1],

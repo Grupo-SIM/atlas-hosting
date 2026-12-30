@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { pgDomainPricingCache } from "@/lib/db/schema";
 import currencyConversion from "@/lib/server/apis/currency";
 import { getDomainPricing, namecheapApi } from "@/lib/server/apis/namecheap";
-import { getMarginOverride } from "@/lib/server/pricing/margins";
+import { getDomainPricingRules } from "@/lib/server/domains/pricing";
 
 // TLDs suportados pela Namecheap (single-level apenas)
 const SUPPORTED_TLDS: `.${string}`[] = [
@@ -228,37 +228,9 @@ export async function GET(request: NextRequest) {
       throw new Error(msg);
     }
 
-    // Taxa de margem
-    const feeEnabled = process.env.DOMAIN_FEE_ENABLED !== "false";
-    let fee = 1;
-    let fixedFee = 0;
-    if (feeEnabled) {
-      try {
-        const envFeeValue =
-          process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE;
-        const envFee = envFeeValue ? Number.parseFloat(envFeeValue) : undefined;
-        // Se o valor no env for 0.20, tratamos como 20%. Se for 20, tratamos como 20%.
-        const envFeeNormalized =
-          envFee !== undefined
-            ? envFee > 0 && envFee < 1
-              ? envFee * 100
-              : envFee
-            : undefined;
-
-        const config = await db.query.pgSystemConfig.findFirst();
-        const finalFeePercent = envFeeNormalized ?? config?.domainFee ?? 20;
-        fee = 1 + finalFeePercent / 100;
-
-        const envFixedFeeValue = process.env.DOMAIN_FIXED_FEE;
-        fixedFee = envFixedFeeValue ? Number.parseFloat(envFixedFeeValue) : 0;
-      } catch {
-        fee = 1.2;
-        fixedFee = 0;
-      }
-    }
-    // Margem configurada em Administração → Financeiro vence o markup do env/system_config.
-    const marginOverride = await getMarginOverride("domains");
-    if (marginOverride !== null) fee = 1 + marginOverride / 100;
+    const domainRules = await getDomainPricingRules();
+    const fee = domainRules.multiplier;
+    const fixedFee = domainRules.fixedFeePerYear;
 
     // Taxa de câmbio USD→BRL (uma única chamada)
     let usdToBrl = 5.9; // Fallback conservador e seguro (nunca 1.0)

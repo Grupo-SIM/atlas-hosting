@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -10,7 +9,6 @@ import { ALL_CATEGORIES, SUPPLIERS } from "@/lib/pricing/margins";
 import { saveMarginAction } from "./actions";
 import { CategoryItem } from "./CategoryItem";
 import { brl, marginInForce, supplierMargin } from "./format";
-import { SupplierMarginDialog } from "./SupplierMarginDialog";
 
 export function FinanceView({
   canEdit,
@@ -79,19 +77,9 @@ export function FinanceView({
 
         return (
           <section className="space-y-3" key={supplier.key}>
-            <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+            <div className="space-y-1">
               <h2 className="font-semibold text-lg">{supplier.label}</h2>
-              {canEdit && !single && (
-                <SupplierMarginDialog
-                  categories={categories}
-                  general={general}
-                  onSave={(value, onSaved) =>
-                    save(supplier.key, [ALL_CATEGORIES], value, onSaved)
-                  }
-                  pending={pending}
-                  supplierLabel={supplier.label}
-                />
-              )}
+              <SourceLine source={data.sources[supplier.key]} />
             </div>
             <Accordion
               className="overflow-hidden rounded-lg border bg-card"
@@ -143,14 +131,27 @@ export function FinanceView({
       <p className="text-muted-foreground text-sm">
         Câmbio de hoje: € 1 = {brl(data.eurToBrl)} e US$ 1 ={" "}
         {brl(data.usdToBrl)}. O lucro é o preço menos o custo no fornecedor, sem
-        descontar impostos e taxas de pagamento.{" "}
-        <Link
-          className="underline underline-offset-4 hover:text-foreground"
-          href="/admin/suppliers"
-        >
-          Ver saldo nos fornecedores
-        </Link>
+        descontar impostos e taxas de pagamento.
       </p>
     </div>
+  );
+}
+
+function SourceLine({
+  source,
+}: {
+  source: FinanceData["sources"][string] | undefined;
+}) {
+  if (!source) return null;
+  const when = source.fetchedAt
+    ? new Date(source.fetchedAt).toLocaleString("pt-BR")
+    : null;
+  const ok = source.live > 0;
+  return (
+    <p className={`text-xs ${ok ? "text-muted-foreground" : "text-amber-600"}`}>
+      {ok
+        ? `Custos lidos direto do fornecedor (${source.live}${source.total > 1 && source.live !== source.total ? ` de ${source.total}` : ""} ${source.total === 1 ? "tarifa" : "itens"}) em ${when}; atualizam sozinhos a cada poucas horas.`
+        : "Não foi possível ler os preços do fornecedor agora: valem os valores de reserva do código."}
+    </p>
   );
 }

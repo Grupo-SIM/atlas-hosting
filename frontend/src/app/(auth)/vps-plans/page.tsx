@@ -2,6 +2,7 @@ import { AppWindow, Cpu, Database, Server } from "lucide-react";
 import type { Metadata } from "next";
 import { getUser } from "@/lib/auth";
 import currencyConversion from "@/lib/server/apis/currency";
+import { ensureLiveCosts } from "@/lib/server/pricing/contabo-live";
 import { getVpsScale } from "@/lib/server/pricing/margins";
 import {
   getStorageVpsMonthlyEuro,
@@ -57,7 +58,8 @@ export default async function VpsPlansPage() {
     // usa o fallback
   }
 
-  // Margem configurada em Administração → Financeiro (fator 1 = a de antes).
+  // Custo atual da Contabo (site dela) e margem configurada em Administração → Financeiro.
+  await ensureLiveCosts();
   const [vpsScale, vdsScale, storageScale] = await Promise.all([
     getVpsScale("vps"),
     getVpsScale("vds"),

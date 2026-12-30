@@ -24,7 +24,7 @@ import { ThemeToggleSlot } from "./ThemeToggleSlot";
 
 export default async function Topbar({
   aiBuilderHome,
-  aiBuilderPreview,
+  aiBuilderItem,
   children,
   canAccessSiteBuilder,
   className,
@@ -36,10 +36,10 @@ export default async function Topbar({
   ...props
 }: PropsWithChildren<
   HTMLAttributes<HTMLHeadElement> & {
-    /** "Criador de Sites" abre a conversa da Atlas IA (todos menos o admin master). */
+    /** "Criador de Sites" abre a conversa da Atlas IA (cliente comum). */
     aiBuilderHome?: boolean;
-    /** Admin master: mostra "Criador com IA" (a tela do usuário comum). */
-    aiBuilderPreview?: boolean;
+    /** Mostra "Criador com IA" como item próprio (master e contas liberadas no criador em blocos). */
+    aiBuilderItem?: boolean;
     canAccessSiteBuilder?: boolean;
     /** Áreas do painel do cliente liberadas; `null`/ausente = sem restrição. */
     clientAreas?: string[] | null;
@@ -63,7 +63,7 @@ export default async function Topbar({
     >
       <MobileSidebarSheet
         aiBuilderHome={aiBuilderHome}
-        aiBuilderPreview={aiBuilderPreview}
+        aiBuilderItem={aiBuilderItem}
         canAccessSiteBuilder={canAccessSiteBuilder}
         clientAreas={clientAreas}
         emailPro={emailPro}

@@ -255,6 +255,14 @@ function ProductTable({
                 <TableRow className="hover:bg-transparent" key={r.id}>
                   <TableCell className="py-3 pl-0 font-medium">
                     {r.name}
+                    {r.source === "fallback" && (
+                      <span
+                        className="ml-2 font-normal text-amber-600 text-xs"
+                        title="O fornecedor não respondeu: valor fixo do código, pode estar desatualizado."
+                      >
+                        valor de reserva
+                      </span>
+                    )}
                     <span className="block font-normal text-muted-foreground text-xs sm:hidden">
                       custo {brl(r.costBrl)}
                     </span>

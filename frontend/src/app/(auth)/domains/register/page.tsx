@@ -32,6 +32,7 @@ import RegisterDomainSearch from "@/app/(auth)/domain/register/components/Regist
 import { db } from "@/lib/db";
 import { pgDomainPricingCache } from "@/lib/db/schema";
 import currencyConversion from "@/lib/server/apis/currency";
+import { getDomainPricingRules } from "@/lib/server/domains/pricing";
 import type {
   DomainData,
   DomainPageParams,
@@ -309,6 +310,11 @@ async function TldPriceSectionFromDb({
 }) {
   const allDomainPricesFromDb = await allDomainPricesFromDbPromise;
 
+  // Mesma regra de markup/taxa fixa da busca e da cobrança (1 ano).
+  const { fixedFeePerYear, multiplier } = await getDomainPricingRules();
+  const withMarkup = (brl: number | undefined) =>
+    brl === undefined ? undefined : brl * multiplier + fixedFeePerYear;
+
   const convertedPricesForTable: DomainPriceInfo[] = await Promise.all(
     allDomainPricesFromDb.map(async item => {
       // Assuming your currencyConversion.convert can handle null/undefined gracefully or we check
@@ -340,10 +346,10 @@ async function TldPriceSectionFromDb({
       return {
         maxRegisterYears: item.maxRegisterYears ?? undefined,
         minRegisterYears: item.minRegisterYears ?? undefined,
-        price: priceBrl, // Now BRL
-        renew: renewBrl, // Now BRL
+        price: withMarkup(priceBrl),
+        renew: withMarkup(renewBrl),
         tld: item.tld,
-        transfer: transferBrl, // Now BRL
+        transfer: withMarkup(transferBrl),
       };
     })
   );

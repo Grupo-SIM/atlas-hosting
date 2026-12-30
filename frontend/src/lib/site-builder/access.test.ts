@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { User } from "@/lib/db/schema";
 import {
+  builderNavigation,
   canAccessSiteBuilder,
   hasComplimentaryAtlasHosting,
   isMasterAdmin,
@@ -117,5 +118,62 @@ describe("quem usa o Criador de Sites (pickBuilderUser)", () => {
   test("dentro da conta de um cliente sem acesso ao Criador, não abre (nem com o admin tendo acesso)", async () => {
     const onlyAdmin = async (u: User) => u.id === "admin";
     expect(await pickBuilderUser(admin, client, onlyAdmin)).toBeNull();
+  });
+});
+
+describe("menu do Criador de Sites (builderNavigation)", () => {
+  test("cliente comum cai direto no Criador com IA", () => {
+    expect(
+      builderNavigation({
+        builder: true,
+        grantedArea: false,
+        master: false,
+        subaccount: false,
+      })
+    ).toEqual({ aiBuilderHome: true, aiBuilderItem: false });
+  });
+
+  test("conta liberada na área 'Criador de Sites' abre o criador em blocos e ganha o item da IA", () => {
+    expect(
+      builderNavigation({
+        builder: true,
+        grantedArea: true,
+        master: false,
+        subaccount: false,
+      })
+    ).toEqual({ aiBuilderHome: false, aiBuilderItem: true });
+  });
+
+  test("admin master também abre em blocos, com o item da IA", () => {
+    expect(
+      builderNavigation({
+        builder: true,
+        grantedArea: false,
+        master: true,
+        subaccount: false,
+      })
+    ).toEqual({ aiBuilderHome: false, aiBuilderItem: true });
+  });
+
+  test("subconta 'só posts' abre a lista de sites, mas não ganha o item da IA", () => {
+    expect(
+      builderNavigation({
+        builder: true,
+        grantedArea: true,
+        master: false,
+        subaccount: true,
+      })
+    ).toEqual({ aiBuilderHome: false, aiBuilderItem: false });
+  });
+
+  test("sem Criador de Sites, nenhum dos itens", () => {
+    expect(
+      builderNavigation({
+        builder: false,
+        grantedArea: false,
+        master: false,
+        subaccount: false,
+      })
+    ).toEqual({ aiBuilderHome: false, aiBuilderItem: false });
   });
 });

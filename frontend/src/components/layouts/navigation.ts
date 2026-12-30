@@ -34,15 +34,15 @@ export interface NavigationItem {
   match?: string;
   /** Prefixos dentro do `match` que pertencem a outros itens da sidebar (não marcam este como ativo). */
   matchExcept?: readonly string[];
-  /** Item só existe para o admin master: a tela que o usuário comum abre em "Criador de Sites". */
-  aiBuilderPreviewOnly?: boolean;
+  /** Item só existe para quem já abre o criador em blocos em "Criador de Sites" (master e contas liberadas na área). */
+  aiBuilderItemOnly?: boolean;
   /** Item só existe para quem gerencia usuários do Criador de Sites (a conta principal ou quem ela liberou). */
   subaccountsOnly?: boolean;
   /** Área do painel do cliente que libera o item para contas com acesso de equipe (sem área, todo mundo vê). */
   area?: string;
 }
 
-/** Conversa da Atlas IA (estilo Lovable): para onde "Criador de Sites" leva quem não é o admin master. */
+/** Conversa da Atlas IA (estilo Lovable): para onde "Criador de Sites" leva o cliente comum. */
 export const AI_BUILDER_HREF = "/criador-de-sites/novo/ia";
 
 /** Criador nativo: a lista de sites (sem nenhum site, ela leva à galeria de templates). */
@@ -93,7 +93,7 @@ export const clientNavigation: NavigationItem[] = [
     name: "Criador de Sites",
   },
   {
-    aiBuilderPreviewOnly: true,
+    aiBuilderItemOnly: true,
     href: AI_BUILDER_HREF,
     icon: Sparkles,
     match: AI_BUILDER_HREF,
@@ -135,17 +135,17 @@ export const clientNavigation: NavigationItem[] = [
 
 export function getClientNavigation({
   aiBuilderHome = false,
-  aiBuilderPreview = false,
+  aiBuilderItem = false,
   canAccessSiteBuilder,
   clientAreas = null,
   emailPro = false,
   isAdmin,
   manageSubaccounts = false,
 }: {
-  /** "Criador de Sites" abre a conversa da Atlas IA em vez da lista de sites (todos menos o admin master). */
+  /** "Criador de Sites" abre a conversa da Atlas IA em vez da lista de sites (cliente comum). */
   aiBuilderHome?: boolean;
-  /** Admin master: mostra "Criador com IA", a tela que o usuário comum abre em "Criador de Sites". */
-  aiBuilderPreview?: boolean;
+  /** Mostra "Criador com IA" como item próprio (master e contas liberadas no criador em blocos). */
+  aiBuilderItem?: boolean;
   canAccessSiteBuilder: boolean;
   /** E-mail profissional configurado (`PURELYMAIL_API_TOKEN` e `PURELYMAIL_PROFIT_FEE`). */
   emailPro?: boolean;
@@ -157,7 +157,7 @@ export function getClientNavigation({
 }): NavigationItem[] {
   return clientNavigation
     .filter(item => {
-      if (item.aiBuilderPreviewOnly) return aiBuilderPreview;
+      if (item.aiBuilderItemOnly) return aiBuilderItem;
       if (item.adminOnly) return isAdmin;
       if (item.subaccountsOnly) return manageSubaccounts;
       if (item.builderOnly) return canAccessSiteBuilder || isAdmin;

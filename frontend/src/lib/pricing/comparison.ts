@@ -11,6 +11,8 @@ export interface ComparisonRow {
   /** Soma fixa em BRL sobre o preço com margem (taxa fixa de domínio). */
   fixedBrl: number;
   id: string;
+  /** `live` = custo lido agora do fornecedor; `fallback` = valor fixo do código (fornecedor não respondeu). */
+  source: "fallback" | "live";
   name: string;
 }
 
@@ -25,7 +27,16 @@ export interface CategoryComparison {
   supplier: string;
 }
 
+export interface SupplierSource {
+  /** Quando os preços foram lidos do fornecedor (`null` = nunca nesta execução). */
+  fetchedAt: string | null;
+  /** Itens lidos ao vivo / total de itens. */
+  live: number;
+  total: number;
+}
+
 export interface FinanceData {
+  sources: Record<string, SupplierSource>;
   categories: CategoryComparison[];
   eurToBrl: number;
   margins: MarginRow[];

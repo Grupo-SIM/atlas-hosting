@@ -17,7 +17,7 @@ import {
 
 export function MobileSidebarSheet({
   aiBuilderHome = false,
-  aiBuilderPreview = false,
+  aiBuilderItem = false,
   canAccessSiteBuilder = false,
   clientAreas = null,
   emailPro = false,
@@ -25,10 +25,10 @@ export function MobileSidebarSheet({
   isAdmin,
   manageSubaccounts = false,
 }: {
-  /** "Criador de Sites" abre a conversa da Atlas IA (todos menos o admin master). */
+  /** "Criador de Sites" abre a conversa da Atlas IA (cliente comum). */
   aiBuilderHome?: boolean;
-  /** Admin master: mostra "Criador com IA" (a tela do usuário comum). */
-  aiBuilderPreview?: boolean;
+  /** Mostra "Criador com IA" como item próprio (master e contas liberadas no criador em blocos). */
+  aiBuilderItem?: boolean;
   canAccessSiteBuilder?: boolean;
   /** Áreas do painel do cliente liberadas; `null` = sem restrição. */
   clientAreas?: string[] | null;
@@ -48,7 +48,7 @@ export function MobileSidebarSheet({
   const filteredNavigation: NavigationItem[] = [
     ...getClientNavigation({
       aiBuilderHome,
-      aiBuilderPreview,
+      aiBuilderItem,
       canAccessSiteBuilder,
       clientAreas,
       emailPro,
