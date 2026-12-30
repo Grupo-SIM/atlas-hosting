@@ -14,8 +14,10 @@ import {
   mediaKindOf,
   uploadSizeError,
 } from "../upload-limits.js";
+import { Tip } from "./fields.js";
 import { Icon } from "./icons.js";
-import type { MediaItem, MediaLibrary } from "./types.js";
+import { StockPhotos } from "./StockPhotos.js";
+import type { MediaItem, MediaLibrary, StockSource } from "./types.js";
 
 /** Tipo usado no arrastar da biblioteca para o canvas (a URL e o tipo do arquivo, em JSON). */
 export const MEDIA_DRAG_TYPE = "application/x-sb-media";
@@ -42,7 +44,8 @@ let sendSeq = 0;
 
 /**
  * "Minhas mídias": tudo o que a conta enviou (imagens e vídeos), para reusar em qualquer site. Arraste um arquivo
- * para dentro de um bloco no site (ele entra onde foi solto) ou clique para pôr no bloco selecionado.
+ * para dentro de um bloco no site (ele entra onde foi solto) ou clique para pôr no bloco selecionado. Ao lado, os bancos
+ * de fotos grátis (`library.stock`), que funcionam do mesmo jeito.
  */
 export function MediaPanel({
   library,
@@ -69,6 +72,8 @@ export function MediaPanel({
   const [filter, setFilter] = useState<Filter>("all");
   const [sending, setSending] = useState<Sending[]>([]);
   const [over, setOver] = useState(false);
+  const [sources, setSources] = useState<StockSource[]>([]);
+  const [from, setFrom] = useState<StockSource["id"] | "mine">("mine");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -88,6 +93,20 @@ export function MediaPanel({
   useEffect(() => {
     void load();
   }, [load, version]);
+
+  const stock = library?.stock;
+  useEffect(() => {
+    if (!stock) return;
+    let on = true;
+    // Sem os bancos (servidor antigo, sem rede), a aba continua só com as mídias da conta.
+    stock.sources().then(
+      list => on && setSources(list),
+      () => undefined
+    );
+    return () => {
+      on = false;
+    };
+  }, [stock]);
 
   const send = async (files: File[]) => {
     if (!library) return;
@@ -158,6 +177,48 @@ export function MediaPanel({
       </div>
     );
 
+  const startDrag = (e: DragEvent<HTMLElement>, item: MediaItem) => {
+    onDragItem?.(item);
+    e.dataTransfer.effectAllowed = "copy";
+    e.dataTransfer.setData(
+      MEDIA_DRAG_TYPE,
+      JSON.stringify({ kind: item.kind, url: item.url })
+    );
+    e.dataTransfer.setData("text/uri-list", item.url);
+  };
+
+  const tabs = sources.length ? (
+    <div className="sbe-seg sbe-media-filter">
+      {[{ id: "mine" as const, label: "Minhas" }, ...sources].map(s => (
+        <button
+          aria-pressed={from === s.id}
+          className={from === s.id ? "on" : ""}
+          key={s.id}
+          onClick={() => setFrom(s.id)}
+          type="button"
+        >
+          {s.label}
+        </button>
+      ))}
+    </div>
+  ) : null;
+
+  const source = sources.find(s => s.id === from);
+  if (stock && source)
+    return (
+      <div className="sbe-media">
+        {tabs}
+        <StockPhotos
+          key={source.id}
+          onDragEnd={() => onDragItem?.(null)}
+          onDragStart={startDrag}
+          onPick={onPick}
+          source={source}
+          stock={stock}
+        />
+      </div>
+    );
+
   return (
     <div
       className={over ? "sbe-media over" : "sbe-media"}
@@ -171,6 +232,7 @@ export function MediaPanel({
       }}
       onDrop={onDrop}
     >
+      {tabs}
       <button
         className="sbe-media-up"
         onClick={() => inputRef.current?.click()}
@@ -191,11 +253,14 @@ export function MediaPanel({
         ref={inputRef}
         type="file"
       />
-      <p className="sbe-media-note">
-        Ou arraste do computador para cá. Depois, arraste da lista para dentro
-        de um bloco no site: ele entra onde você soltar. Clicar põe no bloco
-        selecionado.
-      </p>
+      <Tip
+        items={[
+          "Também dá para arrastar os arquivos do computador para cá.",
+          "Arraste da lista para dentro de um bloco no site: entra onde você soltar.",
+          "Clicar põe no bloco selecionado.",
+          "Tudo o que você envia fica guardado na sua conta, para usar em qualquer site.",
+        ]}
+      />
 
       <div className="sbe-seg sbe-media-filter">
         {(
@@ -232,15 +297,7 @@ export function MediaPanel({
             draggable
             key={item.key}
             onDragEnd={() => onDragItem?.(null)}
-            onDragStart={e => {
-              onDragItem?.(item);
-              e.dataTransfer.effectAllowed = "copy";
-              e.dataTransfer.setData(
-                MEDIA_DRAG_TYPE,
-                JSON.stringify({ kind: item.kind, url: item.url })
-              );
-              e.dataTransfer.setData("text/uri-list", item.url);
-            }}
+            onDragStart={e => startDrag(e, item)}
             title={`${item.name} · ${formatSize(item.size)} — arraste para um bloco ou clique`}
           >
             <button
@@ -283,10 +340,7 @@ export function MediaPanel({
       {items === null ? (
         <p className="sbe-media-note">Carregando suas mídias…</p>
       ) : items.length === 0 && sending.length === 0 ? (
-        <p className="sbe-media-note">
-          Nada aqui ainda. Tudo o que você enviar fica guardado na sua conta
-          para usar em qualquer site.
-        </p>
+        <p className="sbe-media-note">Nada aqui ainda.</p>
       ) : shown.length === 0 && sending.length === 0 ? (
         <p className="sbe-media-note">Nenhum arquivo deste tipo.</p>
       ) : null}

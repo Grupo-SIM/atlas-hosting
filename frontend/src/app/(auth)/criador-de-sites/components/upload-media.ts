@@ -5,6 +5,7 @@ import {
   deleteMedia,
   listMedia,
   type MediaItem,
+  stockLibrary,
   uploadEditorFile,
 } from "@/lib/site-builder/editor-client";
 import { uploadFailureMessage } from "./upload-errors";
@@ -51,6 +52,7 @@ export function mediaLibrary(siteId?: string) {
   return {
     list: () => listMedia(siteId),
     remove: (key: string) => deleteMedia(key, siteId),
+    stock: stockLibrary,
     upload: async (file: File): Promise<MediaItem> => {
       const sent = await sendMedia(file, siteId);
       if (sent.item) return sent.item;

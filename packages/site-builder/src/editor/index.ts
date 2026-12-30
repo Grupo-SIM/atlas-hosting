@@ -43,5 +43,8 @@ export type {
   PresenceSelection,
   PresenceView,
   SavedElement,
+  StockLibrary,
+  StockPhoto,
+  StockSource,
 } from "./types.js";
 export type { LoadChannelVideos, LoadVideoInfo } from "./VideoModal.js";

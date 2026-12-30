@@ -370,6 +370,12 @@ export const editorCss = `
 .sbe-media-badge{position:absolute;left:6px;bottom:6px;padding:2px 6px;border-radius:999px;background:#000a;color:#fff;font:500 10px/1.4 inherit;font-style:normal}
 .sbe .sbe-media-del{position:absolute;top:5px;right:5px;display:none;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:#fff;color:var(--ink);box-shadow:0 1px 3px #0003}
 .sbe-media-item:hover .sbe-media-del,.sbe-media-del:focus-visible{display:flex}
+.sbe-stock-by{position:absolute;inset:auto 0 0;padding:14px 8px 6px;background:linear-gradient(transparent,#000a);color:#fff;font-size:10.5px;line-height:1.3;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sbe-stock-by:hover{text-decoration:underline}
+.sbe .sbe-stock-go{display:flex;padding:0;border:0;background:none;color:inherit}
+.sbe .sbe-stock-more{padding:8px 10px;border:1px solid var(--field);border-radius:8px;background:#fff;font-size:12.5px;font-weight:500}
+.sbe .sbe-stock-more:hover{background:var(--chip)}
+.sbe-stock-src{display:inline-flex;align-items:center;gap:4px;align-self:center;color:var(--mute);font-size:11.5px}
 .sbe-media-item.sending{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px;cursor:default;font-size:11px;color:var(--mute)}
 .sbe-media-item.sending b{font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbq-arrange{width:270px}

@@ -3,6 +3,11 @@ import type {
   ChannelVideoPage,
   WidgetsData,
 } from "@repo/site-builder";
+import type {
+  StockLibrary,
+  StockPhoto,
+  StockSource,
+} from "@repo/site-builder/editor";
 import { SESSION_EXPIRED_MESSAGE } from "./editor-route";
 
 /**
@@ -261,6 +266,40 @@ export async function deleteMedia(key: string, siteId?: string): Promise<void> {
   const out = await readEditorResponse<{ ok: true }>(res);
   if (!out.ok) throw new Error(out.error);
 }
+
+const STOCK_URL = "/api/site-builder/stock";
+
+async function getStock<T extends { ok: true }>(query = ""): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${STOCK_URL}${query}`, { credentials: "same-origin" });
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  const out = await readEditorResponse<T>(res);
+  if (!out.ok) throw new Error(out.error);
+  return out;
+}
+
+/** Bancos de fotos grátis da aba Mídia (Pexels, Unsplash). As chaves ficam no servidor. */
+export const stockLibrary: StockLibrary = {
+  search: (source, q, page) =>
+    getStock<{ items: StockPhoto[]; more: boolean; ok: true }>(
+      `?${new URLSearchParams({ page: String(page), q, source })}`
+    ),
+  sources: async () =>
+    (await getStock<{ ok: true; sources: StockSource[] }>()).sources,
+  used: (_source, photo) => {
+    if (!photo.track) return;
+    fetch(STOCK_URL, {
+      body: JSON.stringify({ track: photo.track }),
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      keepalive: true,
+      method: "POST",
+    }).catch(() => undefined);
+  },
+};
 
 /** Um elemento salvo em "Meus elementos" (o bloco com o que a pessoa customizou). */
 export interface SavedElementItem {

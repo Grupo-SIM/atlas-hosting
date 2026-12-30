@@ -221,7 +221,41 @@ export interface MediaItem {
 export interface MediaLibrary {
   list: () => Promise<MediaItem[]>;
   remove: (key: string) => Promise<void>;
+  /** Bancos de fotos grátis (Pexels, Unsplash) na mesma aba. */
+  stock?: StockLibrary;
   upload: (file: File) => Promise<MediaItem>;
+}
+
+/** Um banco de fotos. Sem a chave no servidor (`ready: false`), só o admin o vê, com o nome dela em `missing`. */
+export interface StockSource {
+  id: "pexels" | "unsplash";
+  label: string;
+  missing?: string;
+  ready: boolean;
+  url: string;
+}
+
+export interface StockPhoto {
+  author: string;
+  authorUrl: string;
+  id: string;
+  thumb: string;
+  title: string;
+  /** Endereço que avisa o banco do uso da foto (regra do Unsplash). */
+  track?: string;
+  url: string;
+}
+
+/** `search` sem texto traz as fotos em alta; lança `Error` com uma mensagem que a pessoa entende. */
+export interface StockLibrary {
+  search: (
+    source: StockSource["id"],
+    query: string,
+    page: number
+  ) => Promise<{ items: StockPhoto[]; more: boolean }>;
+  sources: () => Promise<StockSource[]>;
+  /** A foto foi para o site. */
+  used: (source: StockSource["id"], photo: StockPhoto) => void;
 }
 
 // ---------- Meus elementos (painel "Elementos") ----------
