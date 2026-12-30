@@ -65,7 +65,6 @@ import {
 import { themeVars } from "../renderer/styles.js";
 import { VARIANT_TOKENS } from "../renderer/variant-tokens.js";
 import { UPLOAD_LIMIT_MB } from "../upload-limits.js";
-import { ColorPickerButton } from "./ColorPicker.js";
 import {
   AnimationControl,
   borderColorPatch,
@@ -184,38 +183,10 @@ const hideList = (v: unknown) =>
       ["desktop", "mobile", "tablet"].includes(d)
     );
 
-/** Tokens do tema aparecem como swatches; o valor gravado é a variável CSS do site. */
-const TOKEN_COLORS = [
-  "var(--sb-accent)",
-  "var(--sb-fg)",
-  "var(--sb-bg)",
-  "var(--sb-card)",
-  "var(--sb-muted)",
-];
-const BASE_COLORS = [
-  "#ffffff",
-  "#0f172a",
-  "#94a3b8",
-  "#38bdf8",
-  "#FFB800",
-  "#34d399",
-  "#f43f5e",
-];
-const TEXT_PALETTE = [...TOKEN_COLORS, ...BASE_COLORS];
-const BOX_PALETTE = [...TEXT_PALETTE, "transparent"];
-
-const THEME_SWATCHES = {
-  accent: ["#5ce1f5", "#22c55e", "#8b5cf6", "#f97316", "#e11d48", "#eab308"],
-  bg: ["#030712", "#0b1220", "#111111", "#0f1a14", "#1a1022", "#ffffff"],
-  card: ["#0b1437", "#111827", "#1c1c1c", "#13221a", "#24152f", "#f3f4f6"],
-  fg: ["#ffffff", "#e5e7eb", "#111827", "#1d1c1a"],
-  muted: ["#9fb0d0", "#94a3b8", "#6b7280", "#a8a29e"],
-} as const;
-
 /** Ordem no painel: o fundo da página primeiro. */
 const THEME_ORDER = ["bg", "fg", "muted", "card", "accent"] as const;
 
-const THEME_LABELS: Record<keyof typeof THEME_SWATCHES, string> = {
+const THEME_LABELS: Record<(typeof THEME_ORDER)[number], string> = {
   accent: "Cor principal",
   bg: "Fundo da página",
   card: "Superfície (cartões)",
@@ -227,50 +198,6 @@ const num = (v: StyleValue) => {
   const n = typeof v === "number" ? v : Number.parseFloat(String(v ?? ""));
   return Number.isFinite(n) ? n : 0;
 };
-
-function Swatches({
-  active,
-  big,
-  colors,
-  gradient = false,
-  onPick,
-  resolve,
-}: {
-  active?: string;
-  big?: boolean;
-  colors: readonly string[];
-  /** O "+" abre o seletor com a aba "Gradiente". */
-  gradient?: boolean;
-  onPick: (value: string) => void;
-  resolve: (value: string) => string;
-}) {
-  return (
-    <div className={big ? "sbe-sw big" : "sbe-sw"}>
-      <ColorPickerButton
-        gradient={gradient}
-        onPick={onPick}
-        raw={active}
-        value={active ? resolve(active) : undefined}
-        variant="add"
-      />
-      {colors.map(c => (
-        <button
-          className={[
-            active === c ? "on" : "",
-            c === "transparent" ? "none" : "",
-          ]
-            .join(" ")
-            .trim()}
-          key={c}
-          onClick={() => onPick(c)}
-          style={c === "transparent" ? undefined : { background: resolve(c) }}
-          title={c}
-          type="button"
-        />
-      ))}
-    </div>
-  );
-}
 
 const FONT_WEIGHTS = [
   { label: "Fino", value: 300 },
@@ -436,81 +363,8 @@ function Slider({
   );
 }
 
-/** Seção recolhível (dropdown) do painel. Só o conteúdo começa aberto. */
 const sameColors = (a?: LiveColors, b?: LiveColors) =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-
-/**
- * Uma cor do item (fundo ou texto): mostra de cara a cor que está no canvas (`live`, a do modelo) e deixa trocar.
- * `override` é o que o usuário definiu à mão (vazio = vale a do modelo); "Voltar ao padrão" limpa.
- */
-function ColorRow({
-  colors,
-  gradient = false,
-  label,
-  live,
-  onChange,
-  override,
-  placeholder,
-  resolve,
-}: {
-  colors: readonly string[];
-  /** O seletor ganha a aba "Gradiente" (degradê com quantas cores quiser, linear ou radial). */
-  gradient?: boolean;
-  label: string;
-  live?: string;
-  onChange: (value: string) => void;
-  override?: string;
-  placeholder: string;
-  resolve: (value: string) => string;
-}) {
-  const resolved = override ? resolve(override) : undefined;
-  const picker = /^#[0-9a-f]{6}$/i.test(resolved ?? "")
-    ? (resolved as string)
-    : /^#[0-9a-f]{6}$/i.test(live ?? "")
-      ? (live as string)
-      : "#000000";
-  return (
-    <div className="sbe-field">
-      <span>
-        {label}
-        {override ? (
-          <button
-            className="sbe-link"
-            onClick={() => onChange("")}
-            type="button"
-          >
-            Voltar ao padrão
-          </button>
-        ) : live ? (
-          <small> · cor do modelo</small>
-        ) : null}
-      </span>
-      <div className="sbe-colorrow">
-        <ColorPickerButton
-          gradient={gradient}
-          onPick={onChange}
-          raw={override}
-          value={picker}
-        />
-        <input
-          className="sbe-mono"
-          onChange={e => onChange(e.target.value)}
-          placeholder={placeholder}
-          type="text"
-          value={override ?? live ?? ""}
-        />
-      </div>
-      <Swatches
-        active={override ?? live}
-        colors={live && !colors.includes(live) ? [live, ...colors] : colors}
-        gradient={gradient}
-        onPick={onChange}
-        resolve={resolve}
-      />
-    </div>
-  );
-}
 
 /**
  * Abas do painel do item selecionado, como no Elementor: Conteúdo (textos, imagens, links, de onde vêm os posts),
@@ -1511,31 +1365,18 @@ function VariantSettings({
           <Tip
             items={[
               "Cores próprias deste template: fundos, bordas, títulos…",
-              "Deixe vazio para voltar ao padrão.",
+              "O ↺ ao lado do nome volta à cor do modelo.",
             ]}
           />
           {colors.map(tok => {
-            const value = site.theme[tok.key] ?? "";
-            const shown = value || tok.fallback;
             return (
-              <div className="sbe-line" key={tok.key}>
-                <span>{tok.label}</span>
-                <ColorPickerButton
-                  onPick={c => onTheme({ [tok.key]: c }, tok.label)}
-                  value={
-                    /^#[0-9a-f]{6}/i.test(shown) ? shown.slice(0, 7) : undefined
-                  }
-                />
-                <input
-                  className="sbe-mono"
-                  onChange={e =>
-                    onTheme({ [tok.key]: e.target.value }, tok.label)
-                  }
-                  placeholder={tok.fallback}
-                  type="text"
-                  value={value}
-                />
-              </div>
+              <ColorField
+                key={tok.key}
+                label={tok.label}
+                live={tok.fallback}
+                onChange={c => onTheme({ [tok.key]: c }, tok.label)}
+                value={site.theme[tok.key]}
+              />
             );
           })}
         </div>
@@ -1819,27 +1660,13 @@ export function Inspector({
           </Section>
           <Section scope="page" title="Fundo e cores">
             {THEME_ORDER.map(key => (
-              <div
+              <ColorField
                 key={key}
-                style={{ display: "flex", flexDirection: "column", gap: 8 }}
-              >
-                <h4 className="sbe-h">{THEME_LABELS[key]}</h4>
-                <Swatches
-                  active={site.theme[key]}
-                  big
-                  colors={THEME_SWATCHES[key]}
-                  onPick={c => onTheme({ [key]: c }, THEME_LABELS[key])}
-                  resolve={c => c}
-                />
-                <input
-                  className="sbe-mono"
-                  onChange={e =>
-                    onTheme({ [key]: e.target.value }, THEME_LABELS[key])
-                  }
-                  type="text"
-                  value={site.theme[key] ?? ""}
-                />
-              </div>
+                label={THEME_LABELS[key]}
+                onChange={c => onTheme({ [key]: c }, THEME_LABELS[key])}
+                reset={null}
+                value={site.theme[key]}
+              />
             ))}
             <h4 className="sbe-h">Cor de tudo no site</h4>
             <Tip
@@ -1848,23 +1675,20 @@ export function Inspector({
                 'Bloco ou item com cor própria continua com a dele; a cor de uma página ("Cores desta página") vence esta.',
               ]}
             />
-            <ColorRow
-              colors={BOX_PALETTE}
+            <ColorField
               gradient
               label="Fundo de todas as páginas"
+              none
               onChange={v => onTheme({ allBg: v }, "Fundo do site inteiro")}
-              override={site.theme.allBg || undefined}
-              placeholder="o do modelo"
-              resolve={c => c}
+              resolve={resolve}
+              value={site.theme.allBg || undefined}
             />
-            <ColorRow
-              colors={TEXT_PALETTE}
+            <ColorField
               gradient
               label="Letras de todas as páginas"
               onChange={v => onTheme({ allText: v }, "Letras do site inteiro")}
-              override={site.theme.allText || undefined}
-              placeholder="as do modelo"
-              resolve={c => c}
+              resolve={resolve}
+              value={site.theme.allText || undefined}
             />
           </Section>
           <Section scope="page" title="Modo claro e escuro">
@@ -1928,22 +1752,20 @@ export function Inspector({
                   "Bloco ou item com cor própria continua com a dele.",
                 ]}
               />
-              <ColorRow
-                colors={BOX_PALETTE}
+              <ColorField
                 gradient
                 label="Fundo desta página"
+                none
                 onChange={v =>
                   onPage(
                     { colors: { ...currentPage.colors, bg: v || undefined } },
                     "Fundo da página"
                   )
                 }
-                override={currentPage.colors?.bg || undefined}
-                placeholder="o do site"
-                resolve={c => c}
+                resolve={resolve}
+                value={currentPage.colors?.bg || undefined}
               />
-              <ColorRow
-                colors={TEXT_PALETTE}
+              <ColorField
                 gradient
                 label="Letras desta página"
                 onChange={v =>
@@ -1952,9 +1774,8 @@ export function Inspector({
                     "Letras da página"
                   )
                 }
-                override={currentPage.colors?.text || undefined}
-                placeholder="as do site"
-                resolve={c => c}
+                resolve={resolve}
+                value={currentPage.colors?.text || undefined}
               />
             </Section>
           ) : null}

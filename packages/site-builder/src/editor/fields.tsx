@@ -30,8 +30,8 @@ import {
 import { SHRINK_WIDTH } from "../upload-shrink.js";
 import { AdPreviewDialog } from "./AdPreviewDialog.js";
 import { ratioLabel } from "./ad-crop.js";
-import { ColorPickerButton } from "./ColorPicker.js";
 import { Icon } from "./icons.js";
+import { ColorField } from "./inspector-controls.js";
 import { LinkInput } from "./LinkInput.js";
 import { linkProblem, mediaUrlProblem, normalizeLink } from "./link-rules.js";
 import { Modal } from "./Modal.js";
@@ -313,6 +313,20 @@ export function FieldInput({
       </div>
     );
 
+  // Cor: nome e um quadradinho só, como em todo o painel (`div`, senão clicar no nome abriria o seletor).
+  if (field.kind === "color")
+    return (
+      <div className="sbe-field">
+        <ColorField
+          label={field.label}
+          onChange={onChange}
+          reset="Tirar a cor"
+          value={str}
+        />
+        {field.help ? <Tip label="Ajuda">{field.help}</Tip> : null}
+      </div>
+    );
+
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: o controle muda conforme o tipo do campo
     <label className="sbe-field">
@@ -334,17 +348,6 @@ export function FieldInput({
             <option value={str}>{field.customLabel}</option>
           ) : null}
         </select>
-      ) : field.kind === "color" ? (
-        <div className="sbe-colorrow">
-          <ColorPickerButton onPick={onChange} value={str} />
-          <input
-            className="sbe-mono"
-            onChange={e => onChange(e.target.value)}
-            placeholder="#000000"
-            type="text"
-            value={str}
-          />
-        </div>
       ) : field.kind === "number" ? (
         <input
           onChange={e => onChange(Number(e.target.value))}

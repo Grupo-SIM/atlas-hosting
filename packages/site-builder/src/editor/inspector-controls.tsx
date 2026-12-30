@@ -174,22 +174,15 @@ export const SITE_COLORS: { label: string; value: string }[] = [
   { label: "Superfície (cartões)", value: "var(--sb-card)" },
 ];
 
-const OTHER_COLORS = [
-  "#ffffff",
-  "#0f172a",
-  "#94a3b8",
-  "#38bdf8",
-  "#FFB800",
-  "#34d399",
-  "#f43f5e",
-];
+/** Quadradinho de quem ainda não tem cor escolhida (vale a do modelo). */
+const EMPTY_PAINT = "linear-gradient(135deg,#fff 46%,#d9d5cc 46% 54%,#fff 54%)";
 
 const hex6 = (v: string | undefined) =>
   /^#[0-9a-f]{6}$/i.test(v ?? "") ? (v as string) : undefined;
 
 /**
- * Uma cor do item em uma linha: o nome e dois ícones, como no Elementor. O globo abre as cores do site (e outras
- * prontas); o quadradinho mostra a cor que está no canvas e abre o seletor (cor sólida ou degradê).
+ * Uma cor em uma linha: o nome, o "+" colorido e o quadradinho com a cor atual. Os dois abrem o mesmo seletor (qualquer
+ * cor ou degradê); embaixo dele ficam as cores do site, que mudam junto quando o tema muda.
  */
 export function ColorField({
   gradient = false,
@@ -198,6 +191,7 @@ export function ColorField({
   liveRaw,
   none = false,
   onChange,
+  reset = "Voltar à cor do modelo",
   resolve,
   value,
 }: {
@@ -211,23 +205,35 @@ export function ColorField({
   none?: boolean;
   /** `""` = volta à cor do modelo. */
   onChange: (value: string) => void;
-  resolve: (value: string) => string;
+  /** Nome do ↺ ao lado do título; `null` = sem ele (cor que não pode ficar vazia). */
+  reset?: string | null;
+  /**
+   * Converte a variável do tema na cor de verdade. Sem isto as cores do site não são oferecidas (as próprias cores do
+   * tema não podem apontar para si mesmas, e há campo de bloco que só aceita hex).
+   */
+  resolve?: (value: string) => string;
   /** Cor definida à mão (vazio = vale a do modelo). */
   value?: string;
 }) {
-  const resolved = value ? resolve(value) : undefined;
-  const picker = hex6(resolved) ?? hex6(live) ?? "#000000";
-  const token = SITE_COLORS.find(c => c.value === value);
+  const shown = (value ? (resolve?.(value) ?? value) : undefined) || live;
+  const picker = hex6(shown?.slice(0, 7)) ?? hex6(live) ?? "#000000";
+  const token = resolve && SITE_COLORS.find(c => c.value === value);
+  // Cor com transparência (ou em outro formato) pinta o quadradinho como ela é; sem cor nenhuma, um traço.
+  const paint = hex6(shown)
+    ? undefined
+    : shown && shown !== "transparent"
+      ? shown
+      : EMPTY_PAINT;
   return (
     <div className="sbe-cf">
       <span className="sbe-cf-l">
         {label}
-        {value ? (
+        {value && reset ? (
           <button
-            aria-label={`Voltar à cor do modelo: ${label}`}
+            aria-label={`${reset}: ${label}`}
             className="sbe-cf-reset"
             onClick={() => onChange("")}
-            title="Voltar à cor do modelo"
+            title={reset}
             type="button"
           >
             <Icon name="undo-2" size={11} />
@@ -236,64 +242,50 @@ export function ColorField({
         {token ? <small>{token.label}</small> : null}
       </span>
       <div className="sbe-cf-tools">
-        <PopButton
-          active={Boolean(token)}
-          icon="globe"
-          title="Cores do site"
-          width={220}
-        >
-          {close => (
-            <div className="sbe-gc">
-              {SITE_COLORS.map(c => (
-                <button
-                  className={value === c.value ? "on" : ""}
-                  key={c.value}
-                  onClick={() => {
-                    onChange(c.value);
-                    close();
-                  }}
-                  type="button"
-                >
-                  <i style={{ background: resolve(c.value) }} />
-                  {c.label}
-                </button>
-              ))}
-              {none ? (
-                <button
-                  className={value === "transparent" ? "on" : ""}
-                  onClick={() => {
-                    onChange("transparent");
-                    close();
-                  }}
-                  type="button"
-                >
-                  <i className="none" />
-                  Sem cor
-                </button>
-              ) : null}
-              <small>Outras cores</small>
-              <div className="sbe-gc-sw">
-                {OTHER_COLORS.map(c => (
-                  <button
-                    aria-label={c}
-                    className={value === c ? "on" : ""}
-                    key={c}
-                    onClick={() => {
-                      onChange(c);
-                      close();
-                    }}
-                    style={{ background: c }}
-                    title={c}
-                    type="button"
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-        </PopButton>
         <ColorPickerButton
+          extra={
+            resolve
+              ? close => (
+                  <div className="sbe-gc">
+                    <small>Cores do site</small>
+                    <div className="sbe-gc-sw">
+                      {SITE_COLORS.map(c => (
+                        <button
+                          aria-label={c.label}
+                          className={value === c.value ? "on" : ""}
+                          key={c.value}
+                          onClick={() => {
+                            onChange(c.value);
+                            close();
+                          }}
+                          style={{ background: resolve(c.value) }}
+                          title={c.label}
+                          type="button"
+                        />
+                      ))}
+                      {none ? (
+                        <button
+                          aria-label="Sem cor"
+                          className={
+                            value === "transparent" ? "none on" : "none"
+                          }
+                          onClick={() => {
+                            onChange("transparent");
+                            close();
+                          }}
+                          title="Sem cor"
+                          type="button"
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+                )
+              : undefined
+          }
           gradient={gradient}
+          label={label}
           onPick={onChange}
+          paint={paint}
           raw={
             value && value !== "transparent"
               ? value
@@ -302,6 +294,7 @@ export function ColorField({
                 : liveRaw
           }
           value={picker}
+          variant="both"
         />
       </div>
     </div>

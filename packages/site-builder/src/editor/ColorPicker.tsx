@@ -3,6 +3,7 @@
 import {
   type CSSProperties,
   type PointerEvent,
+  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -70,6 +71,11 @@ function useDrag(onMove: (x: number, y: number) => void) {
     },
   };
 }
+
+/** Cor completa em outro formato (hex com transparência ou `rgb()`/`hsl()`); palavra solta não vale. */
+const isCssColor = (v: string) =>
+  /^(#[0-9a-f]{8}|(rgb|hsl)a?\([^)]*\))$/i.test(v.trim()) &&
+  CSS.supports("color", v.trim());
 
 /**
  * Seletor de cor como o do Canva: um quadrado em degradê onde se escolhe a cor e a intensidade (saturação e brilho),
@@ -151,6 +157,9 @@ export function ColorPicker({
               setText(e.target.value);
               const n = normalizeHex(e.target.value);
               if (n) apply(hexToHsv(n), true);
+              // Cor com transparência (`#00000080`, `rgba(…)`): vai como foi digitada.
+              else if (isCssColor(e.target.value))
+                onChange(e.target.value.trim());
             }}
             spellCheck={false}
             type="text"
@@ -183,43 +192,65 @@ export function ColorPicker({
 
 /**
  * Botão que abre o seletor: o quadradinho com a cor atual (`square`) ou o círculo de arco-íris "Adicionar nova cor"
- * (`add`). A janela abre ao lado do botão e fecha ao clicar fora.
+ * (`add`). `both` = os dois lado a lado, abrindo a mesma janela (a linha de cor do painel). A janela abre ao lado do botão e fecha ao clicar fora.
  */
 export function ColorPickerButton({
+  extra,
   gradient = false,
+  label,
   onPick,
+  paint,
   raw,
   value,
   variant = "square",
 }: {
+  /** Fica embaixo do seletor (as cores do site); recebe `close`. */
+  extra?: (close: () => void) => ReactNode;
   /** Mostra as abas "Cor sólida" e "Gradiente" (fundo, texto e borda; não em sombra nem nas cores do tema). */
   gradient?: boolean;
   /** Recebe a cor (hex) ou, na aba Gradiente, o `linear-gradient(…)`. */
   onPick: (value: string) => void;
+  /** Nome da cor, para leitores de tela. */
+  label?: string;
+  /** Como pintar o quadradinho quando a cor não é um hex simples (transparência, sem cor). */
+  paint?: string;
   /** Valor guardado como está (pode ser um degradê): abre na aba certa e pinta o botão com ele. */
   raw?: string;
   /** Cor atual (hex); sem valor o seletor começa em branco. */
   value?: string;
-  variant?: "add" | "square";
+  variant?: "add" | "both" | "square";
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   const current = normalizeHex(value ?? "") ?? "#ffffff";
 
+  // Encostada no botão (embaixo; sem espaço, em cima). Mede a própria janela: a aba Gradiente é bem mais alta que a da
+  // cor sólida, e a posição acompanha a troca.
   useLayoutEffect(() => {
-    if (!(open && button.current)) return;
-    const r = button.current.getBoundingClientRect();
-    const w = gradient ? 262 : 232;
-    const h = gradient ? Math.min(window.innerHeight - 16, 700) : 250;
-    setPos({
-      left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)),
-      top:
-        r.bottom + 6 + h > window.innerHeight
-          ? Math.max(8, r.top - h - 6)
-          : r.bottom + 6,
-    });
+    const box = pop.current;
+    if (!(open && button.current && box)) return;
+    const place = () => {
+      const r = button.current?.getBoundingClientRect();
+      if (!r) return;
+      const { offsetHeight: h, offsetWidth: w } = box;
+      const below = r.bottom + 6;
+      setPos({
+        left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)),
+        top:
+          below + h <= window.innerHeight - 8
+            ? below
+            : r.top - h - 6 >= 8
+              ? r.top - h - 6
+              : Math.max(8, window.innerHeight - h - 8),
+      });
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(box);
+    return () => watch.disconnect();
   }, [open]);
 
   useEffect(() => {
@@ -233,33 +264,47 @@ export function ColorPickerButton({
 
   return (
     <div className="sbp-wrap" ref={root}>
-      <button
-        aria-expanded={open}
-        className={variant === "add" ? "sbp-add" : "sbp-square"}
-        onClick={() => setOpen(o => !o)}
-        ref={button}
-        style={
-          variant === "square"
-            ? { background: raw && parseGradient(raw) ? raw : current }
-            : undefined
-        }
-        title={
-          variant === "add" ? "Adicionar nova cor" : "Escolher a cor no seletor"
-        }
-        type="button"
-      >
-        {variant === "add" ? <Icon name="plus" size={13} /> : null}
-      </button>
-      {open && pos ? (
+      {variant === "square" ? null : (
+        <button
+          aria-expanded={open}
+          aria-label={label ? `Escolher outra cor: ${label}` : undefined}
+          className="sbp-add"
+          onClick={() => setOpen(o => !o)}
+          ref={button}
+          title={
+            variant === "add" ? "Adicionar nova cor" : "Escolher outra cor"
+          }
+          type="button"
+        >
+          <Icon name="plus" size={13} />
+        </button>
+      )}
+      {variant === "add" ? null : (
+        <button
+          aria-expanded={open}
+          aria-label={label ? `Cor atual: ${label}` : undefined}
+          className="sbp-square"
+          onClick={() => setOpen(o => !o)}
+          ref={variant === "square" ? button : undefined}
+          style={{
+            background: raw && parseGradient(raw) ? raw : (paint ?? current),
+          }}
+          title="Escolher a cor no seletor"
+          type="button"
+        />
+      )}
+      {open ? (
         <div
           className={gradient ? "sbp-pop sbp-pop-grad" : "sbp-pop"}
-          style={{ left: pos.left, top: pos.top }}
+          ref={pop}
+          style={{ left: pos?.left ?? 0, top: pos?.top ?? 0 }}
         >
           {gradient ? (
             <PickerTabs onPick={onPick} raw={raw} value={current} />
           ) : (
             <ColorPicker onChange={onPick} value={current} />
           )}
+          {extra?.(() => setOpen(false))}
         </div>
       ) : null}
     </div>

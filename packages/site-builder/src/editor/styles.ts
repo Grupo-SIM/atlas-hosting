@@ -565,7 +565,7 @@ export const editorCss = `
 .sbe-cf-reset{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--soft);cursor:pointer}
 .sbe-cf-reset:hover{background:var(--chip);color:var(--ink)}
 .sbe-cf-tools{display:flex;align-items:center;gap:4px;flex:none}
-.sbe-cf-tools .sbp-wrap{display:flex}
+.sbe-cf-tools .sbp-wrap{display:flex;align-items:center;gap:8px}
 .sbe-cf-tools .sbp-square{width:26px;height:26px}
 .sbe-cf .sbe-seg.mini button{width:auto;padding:0 8px;font-size:11.5px}
 .sbe-cf-select{max-width:150px;font-size:12px}
@@ -584,14 +584,10 @@ export const editorCss = `
 .sbe-pop-head button{display:inline-flex;padding:4px;border:0;border-radius:6px;background:transparent;color:var(--mute);cursor:pointer}
 .sbe-pop-head button:hover{background:var(--chip)}
 .sbe-pop .sbfx{border:0;padding:0;margin:0}
-.sbe-gc{display:flex;flex-direction:column;gap:2px}
-.sbe-gc>button{display:flex;align-items:center;gap:8px;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:var(--ink);font-size:12.5px;text-align:left;cursor:pointer}
-.sbe-gc>button:hover{background:var(--chip)}
-.sbe-gc>button.on{background:#f3f1fd;color:var(--violet)}
-.sbe-gc i{flex:none;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.16)}
-.sbe-gc i.none{background:linear-gradient(135deg,#fff 45%,#e0605a 45% 55%,#fff 55%)}
-.sbe-gc small{margin:6px 8px 2px;color:var(--soft);font-size:11px}
-.sbe-gc-sw{display:flex;flex-wrap:wrap;gap:6px;padding:0 8px}
+.sbe-gc{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:9px;border-top:1px solid var(--line2)}
+.sbe-gc small{color:var(--soft);font-size:11px}
+.sbe-gc-sw{display:flex;flex-wrap:wrap;gap:8px}
+.sbe-gc-sw button.none{background:linear-gradient(135deg,#fff 45%,#e0605a 45% 55%,#fff 55%)}
 .sbe-gc-sw button{width:20px;height:20px;padding:0;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.16);cursor:pointer}
 .sbe-gc-sw button.on{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--violet)}
 .sbe-state{margin-top:2px}
@@ -648,7 +644,6 @@ export const editorCss = `
 .sbe-field>span:empty{display:none}
 .sbe-spec{display:block;margin-top:2px;font-size:11px;line-height:1.45;color:var(--mute)}
 .sbe-spec b{color:var(--ink);font-weight:500}
-.sbe-colorrow{display:flex;align-items:center;gap:8px}
 /* Campo "Ícone" (galeria de ícones da página de links): o escolhido e, aberta, a grade com busca. */
 .sbe-iconpick{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;background:#fff;color:var(--ink);font-size:12.5px;text-align:left;cursor:pointer}
 .sbe-iconpick>i{display:flex;align-items:center;justify-content:center;flex:none;width:26px;height:26px;border-radius:7px;background:var(--chip)}
@@ -662,14 +657,7 @@ export const editorCss = `
 .sbe-icongrid button{display:flex;align-items:center;justify-content:center;height:34px;padding:0;border:1px solid var(--line2);border-radius:8px;background:#fff;cursor:pointer}
 .sbe-icongrid button:hover{border-color:var(--violet);background:var(--chip)}
 .sbe-icongrid button.on{border-color:var(--violet);box-shadow:0 0 0 2px rgba(106,90,216,.25)}
-.sbe-colorrow input[type=color]{flex:none;width:36px;height:30px;padding:0!important;border:1px solid rgba(0,0,0,.18)!important;border-radius:8px;background:none;cursor:pointer}
-.sbe-colorrow .sbe-mono{flex:1;min-width:0}
 .sbe-link{margin-left:8px;padding:0;border:0;background:none;color:#6a5ad8;font-size:12px;cursor:pointer;text-decoration:underline}
-.sbe-sw{display:flex;flex-wrap:wrap;gap:6px}
-.sbe-sw>button{width:22px;height:22px;border:0;padding:0;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
-.sbe-sw.big>button{width:28px;height:28px}
-.sbe-sw>button.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
-.sbe-sw>button.none{background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 50%/8px 8px}
 /* Switch: cinza desligado, azul ligado (com prioridade, para nenhuma outra regra pintar por cima). */
 .sbe .sbe-toggle{flex:none;width:34px;height:20px;border-radius:999px;border:0;padding:2px;background:#cfd3da!important;display:flex;justify-content:flex-start;transition:background-color .15s}
 .sbe .sbe-toggle.on{background:#2f7bff!important;justify-content:flex-end}

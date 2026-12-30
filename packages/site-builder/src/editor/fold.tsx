@@ -96,7 +96,8 @@ export function fieldPreview(field: FieldDef, value: unknown): string {
 const TYPED = new Set<FieldDef["kind"]>(["number", "text", "textarea", "url"]);
 
 /**
- * Campo do painel dentro de uma linha recolhida. Liga/desliga e botão que abre modal já são uma linha só: ficam como são.
+ * Campo do painel dentro de uma linha recolhida. Liga/desliga, cor (nome e quadradinho) e botão que abre modal já são
+ * uma linha só: ficam como são.
  */
 export function FieldFold({
   children,
@@ -107,7 +108,7 @@ export function FieldFold({
   field: FieldDef;
   value: unknown;
 }) {
-  if (field.kind === "switch" || field.kind === "modal") return children;
+  if (["color", "modal", "switch"].includes(field.kind)) return children;
   return (
     <Fold
       focus={TYPED.has(field.kind)}

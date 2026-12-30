@@ -618,7 +618,7 @@ chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** li
   polígono `evenodd`; o `maskCss` dá à foto a proporção do hexágono regular (some com a máscara; proporção ou altura das
   alças valem mais) e, na máscara do bloco Imagem, recorta a foto. Também em Elementos → Imagens (`IMAGE_PRESETS`, entra
   solto pelo `placeShaped`) e na Moldura de imagem (`hexring`).
-- Cor: `ColorField`, com um globo que abre as cores do site e um quadrado que abre o seletor livre. Margem e preenchimento
+- Cor: `ColorField` (tema, bloco, item e campo `color`), sempre **uma linha**: nome, ↺, "+" colorido e **um** quadradinho com a cor atual — `ColorPickerButton variant="both"`, os dois abrem o mesmo seletor. Sem paleta solta no painel; as cores do site ficam embaixo do seletor, só quando há `resolve` (cor do tema e campo de bloco não recebem `var(--sb-…)`). Margem e preenchimento
   usam `SidesField` (4 lados, unidade, cadeado).
 - A biblioteca de ícones fica em `model/icon-set.ts`, gerada de Lucide + Simple Icons (marcas com o prefixo `marca-`). O
   estilo guarda `icon: "i:<nome>"` ou a URL da imagem, e `iconCss` desenha o ícone num `::before`/`::after`: máscara na
