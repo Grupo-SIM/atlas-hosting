@@ -1,9 +1,5 @@
 import { db } from "@/lib/db";
-import {
-  DEFAULT_DOMAIN_FIXED_FEE,
-  DEFAULT_DOMAIN_MARGIN_PERCENT,
-  parseMarkupPercent,
-} from "@/lib/pricing/domain-markup";
+import { DEFAULT_DOMAIN_FIXED_FEE } from "@/lib/pricing/domain-markup";
 import currencyConversion from "@/lib/server/apis/currency";
 import namecheapApi from "@/lib/server/apis/namecheap";
 import { getMarginOverride } from "@/lib/server/pricing/margins";
@@ -15,54 +11,25 @@ export interface DomainPricingRules {
   marginPercent: number;
   /** 1 + margem/100: multiplica o custo em BRL. */
   multiplier: number;
-  source: "admin" | "default" | "disabled" | "env" | "system";
 }
 
 /**
  * **Única** fonte das regras de preço de domínio (busca, registro, transferência, renovação, carrinho, fatura, admin).
- * Precedência: margem de Administração → Financeiro > `DOMAIN_PROFIT_FEE`/`NAMESILO_PROFIT_FEE` >
- * `system_config.domain_fee` > 30%. `DOMAIN_FEE_ENABLED=false` vende a custo (só sem margem de admin).
- * Preço ao cliente = custoBRL × multiplier + fixedFeePerYear × anos.
+ * A margem é a de Administração → Financeiro (`pricing_margins`, valor inicial 30% pela migration
+ * `0027_domain_margin_seed.sql`); não há variável de ambiente nem valor fixo de reserva. Sem a linha, lança erro em vez
+ * de vender a custo. Preço ao cliente = custoBRL × multiplier + fixedFeePerYear × anos.
  */
 export async function getDomainPricingRules(): Promise<DomainPricingRules> {
-  const marginOverride = await getMarginOverride("domains");
-  if (marginOverride !== null) {
-    return rulesFor(marginOverride, "admin", fixedFeePerYear());
+  const marginPercent = await getMarginOverride("domains");
+  if (marginPercent === null) {
+    throw new Error(
+      "Margem de domínios não configurada (Administração → Financeiro). Aplique a migration 0027_domain_margin_seed.sql."
+    );
   }
-  return getDomainBaseRules();
-}
-
-/** Regras sem a margem de admin (env > system_config > 30%): o "padrão" mostrado na tela Financeiro. */
-export async function getDomainBaseRules(): Promise<DomainPricingRules> {
-  const fixed = fixedFeePerYear();
-  if (process.env.DOMAIN_FEE_ENABLED === "false") {
-    return rulesFor(0, "disabled", fixed);
-  }
-  const envFeeValue =
-    process.env.DOMAIN_PROFIT_FEE || process.env.NAMESILO_PROFIT_FEE;
-  const envPercent = envFeeValue ? parseMarkupPercent(envFeeValue) : null;
-  if (envPercent !== null) return rulesFor(envPercent, "env", fixed);
-  try {
-    const dbConfig = await db.query.pgSystemConfig.findFirst();
-    if (typeof dbConfig?.domainFee === "number") {
-      return rulesFor(dbConfig.domainFee, "system", fixed);
-    }
-  } catch {
-    /* sem system_config: vale o padrão */
-  }
-  return rulesFor(DEFAULT_DOMAIN_MARGIN_PERCENT, "default", fixed);
-}
-
-function rulesFor(
-  marginPercent: number,
-  source: DomainPricingRules["source"],
-  fixed: number
-): DomainPricingRules {
   return {
-    fixedFeePerYear: fixed,
+    fixedFeePerYear: fixedFeePerYear(),
     marginPercent,
     multiplier: 1 + marginPercent / 100,
-    source,
   };
 }
 

@@ -13,7 +13,7 @@ import { liveTermCosts } from "@/lib/pricing/live-costs";
 import { resolveMargin } from "@/lib/pricing/margins";
 import currencyConversion from "@/lib/server/apis/currency";
 import { namecheapApi } from "@/lib/server/apis/namecheap";
-import { getDomainBaseRules } from "@/lib/server/domains/pricing";
+import { getDomainPricingRules } from "@/lib/server/domains/pricing";
 import {
   getStorageVpsMonthlyEuro,
   STORAGE_VPS_PLANS,
@@ -155,13 +155,11 @@ export async function loadFinanceData(): Promise<FinanceData> {
   };
 
   // Domínios: o preço do Atlas é custo × (1 + margem) + taxa fixa por ano (mesma conta de `quoteDomainList`).
-  const domainOverride = marginOf("namecheap", "domains");
-  const baseDomain = await getDomainBaseRules();
-  const baseDomainPercent = baseDomain.marginPercent;
-  const domainPercent = domainOverride ?? baseDomainPercent;
-  const fixed = baseDomain.fixedFeePerYear;
+  const domainRules = await getDomainPricingRules();
+  const domainPercent = domainRules.marginPercent;
+  const fixed = domainRules.fixedFeePerYear;
   const domains: CategoryComparison = {
-    baseMarginPercent: baseDomainPercent,
+    baseMarginPercent: null,
     key: "domains",
     label: "Domínios",
     period: "registro de 1 ano (taxa fixa por ano somada ao preço)",

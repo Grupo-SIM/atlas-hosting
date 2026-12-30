@@ -22,7 +22,6 @@ services:
       - DATABASE_URL=postgresql://postgres:pUXSu1qNwOgl4It@pgbouncer:5432/atlas?pgbouncer=true&pool_timeout=0
       - DIRECT_URL=postgresql://postgres:pUXSu1qNwOgl4It@postgres_prod:5432/atlas
       - DOKPLOY_API_KEY=luOLpOjSaIspnjqiAKGeosnNkhIUtMnoLWRXfhvHEYxWCuMdxEQieTGuKyFzKkIQ
-      - DOMAIN_FEE_ENABLED=true
       - DOM_API_KEY=68c879c7-a907-4fc9-be25-233aac301d25
       - DOM_WITHDRAWAL_FEE_PERCENTAGE=0.01
       - DOM_WITHDRAWAL_KEY_TYPE=CHAVE_ALEATORIA
@@ -52,7 +51,6 @@ services:
       - NAMESILO_API_KEY=904ec79639114d657c9567
       - NAMESILO_API_URL=https://api.namecheap.com/xml.response
       - NAMESILO_API_USER=atlasHosting
-      - NAMESILO_PROFIT_FEE=0.30
       - NEXT_PUBLIC_BASE_URL=https://atlashosting.com.br
       - NEXT_PUBLIC_DOM_PUBLIC_KEY=pk_17549ed4-649c-4a1b-9eae-ed2e9f3a5236
       - NEXT_PUBLIC_PLESK_URL=https://painel.meuservidor.inf.br/api/

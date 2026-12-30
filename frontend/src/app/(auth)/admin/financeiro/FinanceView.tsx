@@ -117,8 +117,10 @@ export function FinanceView({
                   }
                   pending={pending}
                   restorable={
-                    margin.source === "category" ||
-                    (single && margin.source === "supplier")
+                    // A margem de domínios é obrigatória: só se edita, nunca se remove.
+                    category.key !== "domains" &&
+                    (margin.source === "category" ||
+                      (single && margin.source === "supplier"))
                   }
                   supplierLabel={supplier.label}
                 />

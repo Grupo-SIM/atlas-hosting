@@ -23,9 +23,10 @@ no banco continua valendo para as categorias sem margem própria. O botão "Ver 
 
 ## Onde a margem entra na cobrança
 
-- **Domínios**: `getMarginOverride("domains")` vence `DOMAIN_PROFIT_FEE`/`system_config.domain_fee` e
-  `DOMAIN_FEE_ENABLED` em todos os pontos que calculam o markup (`getDomainProfitFee`, busca, registro, transferência).
-  A taxa fixa por ano (`DOMAIN_FIXED_FEE`) continua somada.
+- **Domínios**: a margem fica só em `pricing_margins` (`namecheap`/`domains`), valor inicial 30% pela migration
+  `0027_domain_margin_seed.sql`; não há env, `system_config.domain_fee` nem valor fixo de reserva. Sem a linha,
+  `getDomainPricingRules()` lança erro em vez de vender a custo, e a tela não deixa remover a margem. A taxa fixa por ano
+  (`DOMAIN_FIXED_FEE`, padrão R$ 4) é somada ao preço de domínio (registro, renovação e transferência), só a eles.
 - **E-mail profissional**: `emailProConfigNow()` usa a margem no lugar de `PURELYMAIL_PROFIT_FEE` (cotação, tabela de
   preços, pedido e renovação do dia). Com margem configurada o produto passa a ser vendido mesmo sem o env.
 - **VPS / VDS / Storage VPS**: os catálogos (`vps-catalog`, `vds-catalog`, `storage-vps-catalog`) e as tabelas de
@@ -54,8 +55,7 @@ O custo de cada produto vem do fornecedor, não do código; os valores fixos dos
   recebido/enviado, com o volume assumido de ~1.000 recebidos e ~500 enviados por mês por caixa.
 - Preço de VPS = custo ao vivo × 2 (catálogo) × fator da margem, ou seja, **custo × (1 + margem)**. Quando a Contabo
   muda o preço, o que o cliente paga muda junto.
-- Domínios: um só ponto de regra, `getDomainPricingRules()` (`lib/server/domains/pricing.ts`): margem do admin > env >
-  `system_config.domain_fee` > 30%, mais a taxa fixa por ano.
+- Domínios: um só ponto de regra, `getDomainPricingRules()` (`lib/server/domains/pricing.ts`).
 
 ## Ao mexer
 

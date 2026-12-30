@@ -39,6 +39,13 @@ export async function saveMarginAction(
     eq(pgPricingMargin.category, category)
   );
 
+  if (
+    def.key === "namecheap" &&
+    category === "domains" &&
+    String(rawPercent ?? "").trim() === ""
+  )
+    return { error: "A margem de domínios é obrigatória.", ok: false };
+
   try {
     if (String(rawPercent ?? "").trim() === "") {
       await db.delete(pgPricingMargin).where(where);
