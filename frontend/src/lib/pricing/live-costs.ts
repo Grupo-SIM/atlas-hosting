@@ -29,6 +29,20 @@ export function currentLiveCosts(): LiveContaboCosts | null {
   return overlay;
 }
 
+/**
+ * Taxa de instalação do contrato de 1 mês, em euro, já no preço do Atlas (custo × 2, como o resto do catálogo; a
+ * margem entra depois, pelo fator). Outros prazos não têm taxa.
+ */
+export function liveSetupEuro(
+  category: LiveCategory,
+  planId: string,
+  months: number
+): number {
+  if (months !== 1) return 0;
+  const setup = overlay?.[category]?.[planId]?.setup ?? 0;
+  return Math.round(setup * 2 * 100) / 100;
+}
+
 export function liveTermCosts(
   category: LiveCategory,
   planId: string

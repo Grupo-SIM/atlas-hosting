@@ -33,7 +33,7 @@ import {
   type DisplayCurrency,
   readDisplayCurrency,
 } from "@/lib/display-currency";
-import { applyLiveCosts } from "@/lib/pricing/live-costs";
+import { applyLiveCosts, liveSetupEuro } from "@/lib/pricing/live-costs";
 import { cn } from "@/lib/utils";
 import { getVdsMonthlyEuro, getVdsOldMonthlyEuro } from "@/lib/vds-catalog";
 import { convertVpsPriceFromEuro } from "@/lib/vps-price-display";
@@ -738,6 +738,12 @@ function withLiveDurations(plan: any, planId: string) {
         ...d,
         eur,
         ...(d.oldEur !== undefined && oldEur !== undefined ? { oldEur } : {}),
+        ...(liveSetupEuro("vds", planId, term) > 0
+          ? {
+              setupEur: liveSetupEuro("vds", planId, term),
+              setupFee: "Com taxa de instalação",
+            }
+          : {}),
       };
     }),
   };

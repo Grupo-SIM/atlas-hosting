@@ -40,7 +40,7 @@ import {
   type DisplayCurrency,
   readDisplayCurrency,
 } from "@/lib/display-currency";
-import { applyLiveCosts } from "@/lib/pricing/live-costs";
+import { applyLiveCosts, liveSetupEuro } from "@/lib/pricing/live-costs";
 import { cn } from "@/lib/utils";
 import {
   getCloudVpsMonthlyEuro,
@@ -1943,8 +1943,11 @@ function getContaboCloudPlanConfig(planId: string) {
         eur: getCloudVpsMonthlyEuro(planId, false, 1)!,
         id: "1",
         label: "1 mês",
-        setupEur: 0,
-        setupFee: "Sem taxa de instalação",
+        setupEur: liveSetupEuro("vps", planId, 1),
+        setupFee:
+          liveSetupEuro("vps", planId, 1) > 0
+            ? "Com taxa de instalação"
+            : "Sem taxa de instalação",
       },
       {
         discount: "ECONOMIZE 15%",

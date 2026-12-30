@@ -5,7 +5,7 @@ import {
   getCloudVpsMonthlyEuro,
   getCloudVpsOldMonthlyEuro,
 } from "@/lib/vps-catalog";
-import { applyLiveCosts } from "./live-costs";
+import { applyLiveCosts, liveSetupEuro } from "./live-costs";
 
 const term = { m1: 6.4, m12: 6.08, m24: 5.76, setup: 2 };
 
@@ -36,5 +36,23 @@ describe("catálogos com custo ao vivo", () => {
     });
     expect(getVdsMonthlyEuro("s", false, 24)).toBe(86.4);
     expect(getStorageVpsMonthlyEuro("10", 24)).toBe(11.52);
+  });
+});
+
+describe("taxa de instalação", () => {
+  test("só o contrato de 1 mês paga a taxa, no preço do Atlas (custo × 2)", () => {
+    applyLiveCosts({ "storage-vps": {}, vds: {}, vps: { "4": term } });
+    expect(liveSetupEuro("vps", "4", 1)).toBe(4);
+    expect(liveSetupEuro("vps", "4", 12)).toBe(0);
+    expect(liveSetupEuro("vps", "4", 24)).toBe(0);
+  });
+  test("sem custo ao vivo ou sem taxa no plano não cobra", () => {
+    expect(liveSetupEuro("vps", "4", 1)).toBe(0);
+    applyLiveCosts({
+      "storage-vps": {},
+      vds: { s: { m1: 54, m12: 45.9, m24: 43.2, setup: 0 } },
+      vps: {},
+    });
+    expect(liveSetupEuro("vds", "s", 1)).toBe(0);
   });
 });

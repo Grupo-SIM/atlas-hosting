@@ -34,7 +34,7 @@ import {
   type DisplayCurrency,
   readDisplayCurrency,
 } from "@/lib/display-currency";
-import { applyLiveCosts } from "@/lib/pricing/live-costs";
+import { applyLiveCosts, liveSetupEuro } from "@/lib/pricing/live-costs";
 import {
   getStorageVpsMonthlyEuro,
   getStorageVpsOldMonthlyEuro,
@@ -730,6 +730,12 @@ function withLiveDurations(plan: any, planId: string) {
         ...d,
         eur,
         ...(d.oldEur !== undefined && oldEur !== undefined ? { oldEur } : {}),
+        ...(liveSetupEuro("storage-vps", planId, term) > 0
+          ? {
+              setupEur: liveSetupEuro("storage-vps", planId, term),
+              setupFee: "Com taxa de instalação",
+            }
+          : {}),
       };
     }),
   };

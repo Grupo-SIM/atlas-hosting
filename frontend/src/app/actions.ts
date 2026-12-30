@@ -67,6 +67,7 @@ import {
 } from "@/lib/db/schema";
 import { sendNotificationEmail } from "@/lib/email/service";
 import { triggerPurchaseNotifications } from "@/lib/notifications/vps-purchase";
+import { liveSetupEuro } from "@/lib/pricing/live-costs";
 import currencyConversion from "@/lib/server/apis/currency";
 import domApi from "@/lib/server/apis/dom";
 import ip2Location from "@/lib/server/apis/ip2location";
@@ -5052,6 +5053,16 @@ export async function createVpsInvoice(data: {
     (await getVpsScale(
       isStorageVps ? "storage-vps" : isVdsPlan ? "vds" : "vps"
     ));
+
+  // Taxa de instalação do contrato de 1 mês, lida do site da Contabo (preço do Atlas = custo × 2, com a margem).
+  if (!isLegacyVpsPlan && duration === 1) {
+    setupBrl +=
+      liveSetupEuro(
+        isStorageVps ? "storage-vps" : isVdsPlan ? "vds" : "vps",
+        planId,
+        1
+      ) * sellRate;
+  }
 
   const priceBreakdown = {
     additionalIpBrlPerMonth: _pbd_ip * sellRate,
