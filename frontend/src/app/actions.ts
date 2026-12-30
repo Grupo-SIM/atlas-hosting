@@ -907,8 +907,7 @@ export async function createDomainBundleInvoice({
         to: "brl",
       });
       totalUsd += priceUSD;
-      const fixedFee = domainRules.fixedFeePerYear;
-      totalBrl += priceInBrl * fee + fixedFee * (Number(yearStr) || 1);
+      totalBrl += priceInBrl * fee;
     }
 
     const wgOn = whoisguard === "on";
@@ -1017,15 +1016,14 @@ export async function createDomainRenewalInvoice(
     };
   }
 
-  const { fixedFeePerYear: fixedFee, multiplier: fee } =
-    await getDomainPricingRules();
+  const { multiplier: fee } = await getDomainPricingRules();
 
   const baseBrl = await currencyConversion.convert({
     amount: renewUSD,
     from: "usd",
     to: "brl",
   });
-  const amountBRL = Math.ceil((baseBrl * fee + fixedFee) * 100) / 100;
+  const amountBRL = Math.ceil(baseBrl * fee * 100) / 100;
 
   const dueDate = new Date();
   dueDate.setDate(dueDate.getDate() + 1);

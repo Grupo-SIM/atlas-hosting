@@ -1,12 +1,9 @@
 import { db } from "@/lib/db";
-import { DEFAULT_DOMAIN_FIXED_FEE } from "@/lib/pricing/domain-markup";
 import currencyConversion from "@/lib/server/apis/currency";
 import namecheapApi from "@/lib/server/apis/namecheap";
 import { requireMargin } from "@/lib/server/pricing/margins";
 
 export interface DomainPricingRules {
-  /** Taxa fixa em BRL somada por ano registrado/renovado/transferido. */
-  fixedFeePerYear: number;
   /** Margem (%) sobre o custo. */
   marginPercent: number;
   /** 1 + margem/100: multiplica o custo em BRL. */
@@ -17,12 +14,11 @@ export interface DomainPricingRules {
  * **Única** fonte das regras de preço de domínio (busca, registro, transferência, renovação, carrinho, fatura, admin).
  * A margem é a de Administração → Financeiro (`pricing_margins`, valor inicial 30% pela migration
  * `0027_domain_margin_seed.sql`); não há variável de ambiente nem valor fixo de reserva. Sem a linha, `requireMargin`
- * lança erro em vez de vender a custo. Preço ao cliente = custoBRL × multiplier + fixedFeePerYear × anos.
+ * lança erro em vez de vender a custo. Preço ao cliente = custoBRL × multiplier.
  */
 export async function getDomainPricingRules(): Promise<DomainPricingRules> {
   const marginPercent = await requireMargin("domains");
   return {
-    fixedFeePerYear: fixedFeePerYear(),
     marginPercent,
     multiplier: 1 + marginPercent / 100,
   };
@@ -31,13 +27,6 @@ export async function getDomainPricingRules(): Promise<DomainPricingRules> {
 /** Multiplicador sobre o custo (ver `getDomainPricingRules`). */
 export async function getDomainProfitFee(): Promise<number> {
   return (await getDomainPricingRules()).multiplier;
-}
-
-/** Taxa fixa em BRL somada por ano registrado. */
-export function fixedFeePerYear(): number {
-  const env = process.env.DOMAIN_FIXED_FEE;
-  const parsed = env !== undefined && env !== "" ? Number(env) : Number.NaN;
-  return Number.isFinite(parsed) ? parsed : DEFAULT_DOMAIN_FIXED_FEE;
 }
 
 export interface DomainQuote {
@@ -104,7 +93,6 @@ export async function quoteDomainList(args: {
     ])
   );
   const fee = rules.multiplier;
-  const fixedFee = rules.fixedFeePerYear;
   const results: DomainQuote[] = [];
 
   for (const entry of checkResult?.Results ?? []) {
@@ -132,7 +120,7 @@ export async function quoteDomainList(args: {
     }
 
     const costBrl = costUsd * usdToBrl;
-    const priceBrl = costUsd > 0 ? costBrl * fee + fixedFee * years : 0;
+    const priceBrl = costUsd > 0 ? costBrl * fee : 0;
     results.push({
       // Premium indisponível no `check` ainda pode ser vendido pelo preço premium.
       available:

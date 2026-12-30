@@ -25,8 +25,7 @@ no banco continua valendo para as categorias sem margem própria. O botão "Ver 
 
 - **Domínios**: a margem fica só em `pricing_margins` (`namecheap`/`domains`), valor inicial 30% pela migration
   `0027_domain_margin_seed.sql`; não há env, `system_config.domain_fee` nem valor fixo de reserva. Sem a linha,
-  `getDomainPricingRules()` lança erro em vez de vender a custo, e a tela não deixa remover a margem. A taxa fixa por ano
-  (`DOMAIN_FIXED_FEE`, padrão R$ 4) é somada ao preço de domínio (registro, renovação e transferência), só a eles.
+  `getDomainPricingRules()` lança erro em vez de vender a custo, e a tela não deixa remover a margem.
 - **E-mail profissional**: `emailProConfigNow()` usa a margem salva (cotação, tabela de preços, pedido e renovação do dia). Sem ela, o produto não é vendido.
 - **VPS / VDS / Storage VPS**: os catálogos (`vps-catalog`, `vds-catalog`, `storage-vps-catalog`) e as tabelas de
   adicionais em `app/actions.ts` já trazem o preço com a margem de antes (custo × 2 = 100%). A margem configurada vira um

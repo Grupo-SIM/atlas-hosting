@@ -43,7 +43,6 @@ export const getDomainData = cache(async function getDomainData(
 
   const domainRules = await getDomainPricingRules();
   const fee = domainRules.multiplier;
-  const fixedFee = domainRules.fixedFeePerYear;
 
   const [usdToBrlRate] = await currencyConversion.convertMultiple({
     amounts: [1],
@@ -84,14 +83,13 @@ export const getDomainData = cache(async function getDomainData(
         domainDetail.IsPremiumName &&
         (domainDetail.PremiumRegistrationPrice ?? 0) > 0
       ) {
-        priceBRL =
-          (domainDetail.PremiumRegistrationPrice ?? 0) * fee + fixedFee;
-        renewBRL = (domainDetail.PremiumRenewalPrice ?? 0) * fee + fixedFee;
-        transferBRL = (domainDetail.PremiumTransferPrice ?? 0) * fee + fixedFee;
+        priceBRL = (domainDetail.PremiumRegistrationPrice ?? 0) * fee;
+        renewBRL = (domainDetail.PremiumRenewalPrice ?? 0) * fee;
+        transferBRL = (domainDetail.PremiumTransferPrice ?? 0) * fee;
       } else if (standardBrlPrices?.price) {
-        priceBRL = toPrice(standardBrlPrices.price ?? 0) * fee + fixedFee;
-        renewBRL = toPrice(standardBrlPrices.renew ?? 0) * fee + fixedFee;
-        transferBRL = toPrice(standardBrlPrices.transfer ?? 0) * fee + fixedFee;
+        priceBRL = toPrice(standardBrlPrices.price ?? 0) * fee;
+        renewBRL = toPrice(standardBrlPrices.renew ?? 0) * fee;
+        transferBRL = toPrice(standardBrlPrices.transfer ?? 0) * fee;
       }
 
       let multiYearPricesBRL: Record<number, number> | undefined;
@@ -118,8 +116,7 @@ export const getDomainData = cache(async function getDomainData(
                   p.Currency.toUpperCase() === "BRL"
                     ? p.Price
                     : p.Price * usdToBrlRate;
-                multiYearPricesBRL[p.Duration] =
-                  priceInBrl * fee + fixedFee * p.Duration;
+                multiYearPricesBRL[p.Duration] = priceInBrl * fee;
               }
             }
           }

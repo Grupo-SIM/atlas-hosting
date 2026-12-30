@@ -9,7 +9,6 @@ services:
     environment:
       - ADMIN_PHONENUMBER=+55.83991598702
       - DOMAIN_EMAIL=atlashostdigital@gmail.com
-      - DOMAIN_FIXED_FEE=4
       - APP_BASE_URL=https://atlashosting.com.br
       - AUTH_GITHUB_ID=Ov23liVTVJJKRFMyVISJ
       - AUTH_GITHUB_SECRET=6a54fff1a3a579ba946f79890cd89e6210dac5f5

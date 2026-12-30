@@ -173,7 +173,6 @@ export const getDomainData = cache(async function getDomainData(
         let renewBRL = 0;
         let transferBRL = 0;
 
-        const fixedFee = domainRules.fixedFeePerYear;
         const feeMarkup = fee;
 
         if (
@@ -182,38 +181,30 @@ export const getDomainData = cache(async function getDomainData(
         ) {
           priceBRL =
             Math.round(
-              (toPrice(domainDetail.PremiumRegistrationPrice ?? 0) * feeMarkup +
-                fixedFee) *
+              toPrice(domainDetail.PremiumRegistrationPrice ?? 0) *
+                feeMarkup *
                 100
             ) / 100;
           renewBRL =
             Math.round(
-              (toPrice(domainDetail.PremiumRenewalPrice ?? 0) * feeMarkup +
-                fixedFee) *
-                100
+              toPrice(domainDetail.PremiumRenewalPrice ?? 0) * feeMarkup * 100
             ) / 100;
           transferBRL =
             Math.round(
-              (toPrice(domainDetail.PremiumTransferPrice ?? 0) * feeMarkup +
-                fixedFee) *
-                100
+              toPrice(domainDetail.PremiumTransferPrice ?? 0) * feeMarkup * 100
             ) / 100;
         } else if (standardBrlPrices?.price) {
           priceBRL =
             Math.round(
-              (toPrice(standardBrlPrices.price ?? 0) * feeMarkup + fixedFee) *
-                100
+              toPrice(standardBrlPrices.price ?? 0) * feeMarkup * 100
             ) / 100;
           renewBRL =
             Math.round(
-              (toPrice(standardBrlPrices.renew ?? 0) * feeMarkup + fixedFee) *
-                100
+              toPrice(standardBrlPrices.renew ?? 0) * feeMarkup * 100
             ) / 100;
           transferBRL =
             Math.round(
-              (toPrice(standardBrlPrices.transfer ?? 0) * feeMarkup +
-                fixedFee) *
-                100
+              toPrice(standardBrlPrices.transfer ?? 0) * feeMarkup * 100
             ) / 100;
         }
 
@@ -230,9 +221,7 @@ export const getDomainData = cache(async function getDomainData(
           )) {
             const yearNum = Number.parseInt(year, 10);
             multiYearPricesBRL[yearNum] =
-              Math.round(
-                (toPrice(usdPrice as number) * fee + fixedFee * yearNum) * 100
-              ) / 100;
+              Math.round(toPrice(usdPrice as number) * fee * 100) / 100;
           }
         } else {
           // Fallback robusto para Premium ou TLDs sem tabela completa:
@@ -313,8 +302,6 @@ export async function getAllDomainPrices(tlds: string[]) {
   const domainRules = await getDomainPricingRules();
   const fee = domainRules.multiplier;
 
-  const fixedFee = domainRules.fixedFeePerYear;
-
   const [usdToBrlRate] = await currencyConversion.convertMultiple({
     amounts: [1],
     from: "usd",
@@ -331,12 +318,12 @@ export async function getAllDomainPrices(tlds: string[]) {
         maxRegisterYears: item.maxRegisterYears ?? undefined,
         minRegisterYears: item.minRegisterYears ?? undefined,
         price: item.price ?? undefined,
-        registrationPrice: baseReg > 0 ? baseReg * fee + fixedFee : 0,
+        registrationPrice: baseReg > 0 ? baseReg * fee : 0,
         renew: item.renew ?? undefined,
-        renewalPrice: baseRenew > 0 ? baseRenew * fee + fixedFee : 0,
+        renewalPrice: baseRenew > 0 ? baseRenew * fee : 0,
         tld: item.tld,
         transfer: item.transfer ?? undefined,
-        transferPrice: baseTransfer > 0 ? baseTransfer * fee + fixedFee : 0,
+        transferPrice: baseTransfer > 0 ? baseTransfer * fee : 0,
       };
     })
   );

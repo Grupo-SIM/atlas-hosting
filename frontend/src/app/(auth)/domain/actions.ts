@@ -117,8 +117,6 @@ export async function loadMoreDomainSuggestions(
                 to: "brl",
               });
 
-        const fixedFee = domainRules.fixedFeePerYear;
-
         let priceBRL = 0;
         let renewBRL = 0;
         let transferBRL = 0;
@@ -128,18 +126,15 @@ export async function loadMoreDomainSuggestions(
           (domainDetail.PremiumRegistrationPrice ?? 0) > 0
         ) {
           priceBRL =
-            (await toPrice(domainDetail.PremiumRegistrationPrice ?? 0)) * fee +
-            fixedFee;
+            (await toPrice(domainDetail.PremiumRegistrationPrice ?? 0)) * fee;
           renewBRL =
-            (await toPrice(domainDetail.PremiumRenewalPrice ?? 0)) * fee +
-            fixedFee;
+            (await toPrice(domainDetail.PremiumRenewalPrice ?? 0)) * fee;
           transferBRL =
-            (await toPrice(domainDetail.PremiumTransferPrice ?? 0)) * fee +
-            fixedFee;
+            (await toPrice(domainDetail.PremiumTransferPrice ?? 0)) * fee;
         } else if (pricing?.price) {
-          priceBRL = (await toPrice(pricing.price ?? 0)) * fee + fixedFee;
-          renewBRL = (await toPrice(pricing.renew ?? 0)) * fee + fixedFee;
-          transferBRL = (await toPrice(pricing.transfer ?? 0)) * fee + fixedFee;
+          priceBRL = (await toPrice(pricing.price ?? 0)) * fee;
+          renewBRL = (await toPrice(pricing.renew ?? 0)) * fee;
+          transferBRL = (await toPrice(pricing.transfer ?? 0)) * fee;
         }
 
         return {

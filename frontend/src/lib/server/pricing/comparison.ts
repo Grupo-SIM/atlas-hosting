@@ -150,25 +150,24 @@ export async function loadFinanceData(): Promise<FinanceData> {
     supplier: "contabo",
   };
 
-  // Domínios: o preço do Atlas é custo × (1 + margem) + taxa fixa por ano (mesma conta de `quoteDomainList`).
+  // Domínios: o preço do Atlas é custo × (1 + margem) (mesma conta de `quoteDomainList`).
   const domainRules = await getDomainPricingRules();
   const domainPercent = domainRules.marginPercent;
-  const fixed = domainRules.fixedFeePerYear;
   const domains: CategoryComparison = {
     baseMarginPercent: null,
     key: "domains",
     label: "Domínios",
-    period: "registro de 1 ano (taxa fixa por ano somada ao preço)",
+    period: "registro de 1 ano",
     rows: [...tldPrices.entries()]
       .filter(([, p]) => p.register > 0)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([tld, p]) => {
         const costBrl = p.register * usdToBrl;
         return {
-          atlasBrl: costBrl * (1 + domainPercent / 100) + fixed,
+          atlasBrl: costBrl * (1 + domainPercent / 100),
           costBrl,
           costLabel: usd(p.register),
-          fixedBrl: fixed,
+          fixedBrl: 0,
           id: `domain-${tld}`,
           name: `.${tld}`,
           source: "live" as const,

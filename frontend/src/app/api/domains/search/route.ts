@@ -230,7 +230,6 @@ export async function GET(request: NextRequest) {
 
     const domainRules = await getDomainPricingRules();
     const fee = domainRules.multiplier;
-    const fixedFee = domainRules.fixedFeePerYear;
 
     // Taxa de câmbio USD→BRL (uma única chamada)
     let usdToBrl = 5.9; // Fallback conservador e seguro (nunca 1.0)
@@ -332,33 +331,24 @@ export async function GET(request: NextRequest) {
               transferBRL = 0;
 
             if (d.IsPremiumName && (d.PremiumRegistrationPrice ?? 0) > 0) {
-              priceBRL =
-                (d.PremiumRegistrationPrice ?? 0) * usdToBrl * fee + fixedFee;
-              renewBRL =
-                (d.PremiumRenewalPrice ?? 0) * usdToBrl * fee + fixedFee;
-              transferBRL =
-                (d.PremiumTransferPrice ?? 0) * usdToBrl * fee + fixedFee;
+              priceBRL = (d.PremiumRegistrationPrice ?? 0) * usdToBrl * fee;
+              renewBRL = (d.PremiumRenewalPrice ?? 0) * usdToBrl * fee;
+              transferBRL = (d.PremiumTransferPrice ?? 0) * usdToBrl * fee;
             } else if (pricing?.price) {
               const alreadyBrl =
                 (pricing as { currency?: string }).currency === "BRL";
               priceBRL =
                 (alreadyBrl
                   ? (pricing.price ?? 0)
-                  : (pricing.price ?? 0) * usdToBrl) *
-                  fee +
-                fixedFee;
+                  : (pricing.price ?? 0) * usdToBrl) * fee;
               renewBRL =
                 (alreadyBrl
                   ? (pricing.renew ?? 0)
-                  : (pricing.renew ?? 0) * usdToBrl) *
-                  fee +
-                fixedFee;
+                  : (pricing.renew ?? 0) * usdToBrl) * fee;
               transferBRL =
                 (alreadyBrl
                   ? (pricing.transfer ?? 0)
-                  : (pricing.transfer ?? 0) * usdToBrl) *
-                  fee +
-                fixedFee;
+                  : (pricing.transfer ?? 0) * usdToBrl) * fee;
             }
 
             // Segurança: Se o preço deu 0 e o domínio estava "disponível", forçamos indisponível

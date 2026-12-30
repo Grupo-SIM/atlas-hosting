@@ -310,10 +310,10 @@ async function TldPriceSectionFromDb({
 }) {
   const allDomainPricesFromDb = await allDomainPricesFromDbPromise;
 
-  // Mesma regra de markup/taxa fixa da busca e da cobrança (1 ano).
-  const { fixedFeePerYear, multiplier } = await getDomainPricingRules();
+  // Mesma regra de markup da busca e da cobrança (1 ano).
+  const { multiplier } = await getDomainPricingRules();
   const withMarkup = (brl: number | undefined) =>
-    brl === undefined ? undefined : brl * multiplier + fixedFeePerYear;
+    brl === undefined ? undefined : brl * multiplier;
 
   const convertedPricesForTable: DomainPriceInfo[] = await Promise.all(
     allDomainPricesFromDb.map(async item => {
