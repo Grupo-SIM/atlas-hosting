@@ -1,12 +1,11 @@
 "use server";
 
-import { desc, eq, inArray, sum } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
-  pgAffiliateCommission,
   pgOrganizationDomains,
   pgUser,
   pgVpsSubscription,
@@ -38,42 +37,33 @@ export async function getAllUsersWithBalanceAction(): Promise<UserRow[]> {
   const admin = await getUser();
   if (!(await hasAreaAccess(admin, "admin_users", "view"))) redirect("/home");
 
-  const [users, commissionTotals, activeSubscriptions, activeDomains] =
-    await Promise.all([
-      db.query.pgUser.findMany({
-        orderBy: [desc(pgUser.createdAt)],
-        with: { organization: { with: { wallet: true } } },
-      }),
-      db
-        .select({
-          affiliateUserId: pgAffiliateCommission.affiliateUserId,
-          total: sum(pgAffiliateCommission.commissionAmount),
-        })
-        .from(pgAffiliateCommission)
-        .groupBy(pgAffiliateCommission.affiliateUserId),
-      db
-        .select({
-          createdAt: pgVpsSubscription.createdAt,
-          nextChargeDate: pgVpsSubscription.nextChargeDate,
-          paymentMethod: pgVpsSubscription.paymentMethod,
-          status: pgVpsSubscription.status,
-          userId: pgVpsSubscription.userId,
-        })
-        .from(pgVpsSubscription)
-        .where(inArray(pgVpsSubscription.status, ["active", "paused"]))
-        .orderBy(desc(pgVpsSubscription.createdAt)),
-      db
-        .selectDistinct({
-          organizationId: pgOrganizationDomains.organizationId,
-        })
-        .from(pgOrganizationDomains)
-        .where(eq(pgOrganizationDomains.active, true)),
-    ]);
+  const users = await db.query.pgUser.findMany({
+    orderBy: [desc(pgUser.createdAt)],
+    with: { organization: { with: { wallet: true } } },
+  });
 
-  // Saldo e ganhos de afiliado ficam na carteira SimIntPay de cada pessoa.
-  const walletByUser = await getWalletSnapshots(
-    commissionTotals.map(r => r.affiliateUserId)
-  );
+  // Saldo e ganhos ficam na carteira SimIntPay de cada pessoa, não no histórico
+  // local de comissões. A leitura das carteiras sai junto das demais consultas.
+  const [walletByUser, activeSubscriptions, activeDomains] = await Promise.all([
+    getWalletSnapshots(users.map(u => u.id)),
+    db
+      .select({
+        createdAt: pgVpsSubscription.createdAt,
+        nextChargeDate: pgVpsSubscription.nextChargeDate,
+        paymentMethod: pgVpsSubscription.paymentMethod,
+        status: pgVpsSubscription.status,
+        userId: pgVpsSubscription.userId,
+      })
+      .from(pgVpsSubscription)
+      .where(inArray(pgVpsSubscription.status, ["active", "paused"]))
+      .orderBy(desc(pgVpsSubscription.createdAt)),
+    db
+      .selectDistinct({
+        organizationId: pgOrganizationDomains.organizationId,
+      })
+      .from(pgOrganizationDomains)
+      .where(eq(pgOrganizationDomains.active, true)),
+  ]);
   const subscriptionsByUser = new Map<string, typeof activeSubscriptions>();
   for (const subscription of activeSubscriptions) {
     const current = subscriptionsByUser.get(subscription.userId) ?? [];

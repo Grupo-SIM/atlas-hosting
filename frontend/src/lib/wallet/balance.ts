@@ -43,7 +43,7 @@ export async function getWalletSnapshot(
     columns: { billingDocument: true, email: true },
     where: eq(pgUser.id, userId),
   });
-  return user ? snapshotFor(userId, user) : emptySnapshot();
+  return user ? readWalletBalance(userId, user, true) : emptySnapshot();
 }
 
 function emptySnapshot(): WalletSnapshot {
@@ -65,33 +65,42 @@ function walletDocument(raw: string | null | undefined): string | null {
   return digits.length === 11 || digits.length === 14 ? digits : null;
 }
 
-async function snapshotFor(
+/**
+ * Lê a carteira na Simpay. `details` traz também a lista de recibos de
+ * comissão e o total de vendas do Atlas; telas de lista usam só os totais
+ * (evita baixar até 100 recibos e a consulta em `pgWalletEntry` por pessoa).
+ */
+async function readWalletBalance(
   userId: string,
-  user: { billingDocument: string | null; email: string }
+  user: { billingDocument: string | null; email: string },
+  details: boolean
 ): Promise<WalletSnapshot> {
   const cpf = walletDocument(user.billingDocument);
   if (!cpf) return emptySnapshot();
 
   try {
     const owner = { cpf, email: user.email };
-    const [summary, receipts, [salesRow]] = await Promise.all([
+    const [summary, receipts, sales] = await Promise.all([
       simpayApi.getSummary(owner),
-      simpayApi.getAffiliateReceipts(owner),
-      db
-        .select({ total: sum(pgWalletEntry.amountBrl) })
-        .from(pgWalletEntry)
-        .where(eq(pgWalletEntry.userId, userId)),
+      simpayApi.getAffiliateReceipts(owner, 1, details ? 100 : 1),
+      details
+        ? db
+            .select({ total: sum(pgWalletEntry.amountBrl) })
+            .from(pgWalletEntry)
+            .where(eq(pgWalletEntry.userId, userId))
+            .then(([salesRow]) => Number(salesRow?.total ?? 0))
+        : Promise.resolve(0),
     ]);
 
     return {
       available: round2(summary.availableBalance),
-      commissionRows: receipts.items,
+      commissionRows: details ? receipts.items : [],
       commissions: round2(receipts.summary.credited + receipts.summary.locked),
       pendingWithdrawals: round2(summary.pendingWithdraws),
       platformAvailable: round2(summary.atlas?.available ?? 0),
       platformPending: round2(summary.atlas?.pendingWithdraws ?? 0),
       reachable: true,
-      sales: round2(Number(salesRow?.total ?? 0)),
+      sales: round2(sales),
     };
   } catch (err) {
     console.error(`[WALLET] Simpay indisponível para ${userId}:`, err);
@@ -102,20 +111,27 @@ async function snapshotFor(
 /**
  * Carteiras de várias pessoas de uma vez (telas de admin), com poucas chamadas
  * simultâneas à Simpay. Quem não tem documento ou não responde fica zerado.
+ * Devolve só os totais: sem recibos e sem consulta de vendas.
  */
 export async function getWalletSnapshots(
   userIds: string[]
-): Promise<Map<string, WalletSnapshot>> {
-  const result = new Map<string, WalletSnapshot>();
+): Promise<Map<string, Omit<WalletBalance, "sales">>> {
+  const result = new Map<string, Omit<WalletBalance, "sales">>();
   if (userIds.length === 0) return result;
   const users = await db.query.pgUser.findMany({
     columns: { billingDocument: true, email: true, id: true },
     where: inArray(pgUser.id, userIds),
   });
-  const queue = [...users];
+  // Quem não tem documento Simpay nem entra na fila: seria uma chamada perdida.
+  const queue = users.filter(user => walletDocument(user.billingDocument));
   const worker = async () => {
     for (let user = queue.shift(); user; user = queue.shift()) {
-      result.set(user.id, await snapshotFor(user.id, user));
+      const {
+        commissionRows: _rows,
+        sales: _sales,
+        ...balance
+      } = await readWalletBalance(user.id, user, false);
+      result.set(user.id, balance);
     }
   };
   await Promise.all(Array.from({ length: 4 }, worker));
