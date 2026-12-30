@@ -12,7 +12,7 @@ import {
   configureSiteDns,
   findManagedParentDomain,
 } from "@/lib/server/domains/cloudflare-dns";
-import { storjBucket } from "@/lib/storj";
+import { getObjectBytes, storjBucket } from "@/lib/storj";
 import { assertValidDomain } from "./caddy";
 import { getAtlasHostingConfig } from "./config";
 import { deploySite, IPV4_RE, putSiteInMaintenance } from "./deploySite";
@@ -23,6 +23,7 @@ import { createPublishQueue } from "./publish-queue";
 import { describeError, publishLogger } from "./publishLog";
 import { shareImageFor } from "./share-image";
 import { withFreshShorts } from "./shorts";
+import { withSmallPhotos } from "./small-photos";
 import { takeDown } from "./takedown";
 import { resolveTarget, sanitize } from "./target";
 import { withFreshWidgets } from "./widgets";
@@ -341,7 +342,7 @@ async function publishNow(
       siteMetrics(site.id),
     ]);
     const exportStartedAt = Date.now();
-    const files = await exportSiteToStatic(content, {
+    const pages = await exportSiteToStatic(content, {
       live: metricsLive(site.id),
       metrics,
       // CSS base e script dos efeitos num arquivo só, em vez de ~200 KB repetidos em cada página.
@@ -350,6 +351,8 @@ async function publishNow(
       shareImage: shareImageFor(process.env.PUBLIC_URL, storjBucket()),
       siteUrl: `https://${domain}`,
     });
+    // Círculos de colunistas e categorias: versões nítidas no tamanho em que aparecem.
+    const files = await withSmallPhotos(pages, storjBucket(), getObjectBytes);
     log.info("HTML estático gerado", {
       arquivos: files.length,
       domain,

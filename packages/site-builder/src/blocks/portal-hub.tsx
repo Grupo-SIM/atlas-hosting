@@ -1619,7 +1619,7 @@ const roundChips = defineBlock(
                 // biome-ignore lint/suspicious/noArrayIndexKey: círculos próprios podem repetir nome e link
                 key={`${r.url}-${i}`}
               >
-                <Img alt="" src={r.image} />
+                <Img alt="" px={80} src={r.image} />
                 {r.label}
               </a>
             ))}

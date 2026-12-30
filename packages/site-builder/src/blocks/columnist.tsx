@@ -119,7 +119,12 @@ const columnist = defineBlock(
       return (
         <section className="sb-container sb-colpage">
           <header className="sb-colpage-head">
-            <Img alt={p.name} className="sb-colpage-photo" src={p.photo} />
+            <Img
+              alt={p.name}
+              className="sb-colpage-photo"
+              px={112}
+              src={p.photo}
+            />
             <div className="sb-colpage-who">
               <h2 className="sb-colpage-name">{p.name}</h2>
               {p.bio ? <p className="sb-colpage-bio">{p.bio}</p> : null}

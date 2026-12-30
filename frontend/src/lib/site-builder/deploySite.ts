@@ -40,7 +40,8 @@ export interface DeployTarget {
 }
 
 export interface StaticSiteFile {
-  content: string;
+  /** Texto, ou os bytes de uma imagem. */
+  content: string | Uint8Array;
   path: string;
 }
 

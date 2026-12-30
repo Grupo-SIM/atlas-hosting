@@ -351,7 +351,10 @@ export interface MediaLayout {
   width: number;
 }
 
-export const DEFAULT_MEDIA_LAYOUT: MediaLayout = { align: "center", width: 100 };
+export const DEFAULT_MEDIA_LAYOUT: MediaLayout = {
+  align: "center",
+  width: 100,
+};
 
 /** Os ajustes do fim da linha (`{w=60 a=left}`); o que faltar fica no padrão (largura toda, no centro). */
 export function parseMediaLayout(raw: string | undefined): MediaLayout {
@@ -403,14 +406,11 @@ export function TextMedia({
 }) {
   const media = parseMediaSource(src);
   const tall =
-    media?.kind === "embed" && (media.ratio === "9/16" || media.ratio === "4/5");
+    media?.kind === "embed" &&
+    (media.ratio === "9/16" || media.ratio === "4/5");
   return (
     <figure
-      className={[
-        "sb-text-media",
-        tall ? "is-tall" : "",
-        `is-${layout.align}`,
-      ]
+      className={["sb-text-media", tall ? "is-tall" : "", `is-${layout.align}`]
         .filter(Boolean)
         .join(" ")}
       style={layout.width < 100 ? { width: `${layout.width}%` } : undefined}
@@ -439,10 +439,13 @@ export function TextMedia({
 export function Img({
   alt = "",
   className,
+  px,
   src,
 }: {
   alt?: string;
   className?: string;
+  /** Foto que aparece bem pequena: o lado dela na tela. A publicação gera versões nítidas nesse tamanho. */
+  px?: number;
   src: string | null | undefined;
 }) {
   if (!src) return <div className={`sb-img-empty ${className ?? ""}`} />;
@@ -472,7 +475,15 @@ export function Img({
         title={alt || media.title}
       />
     );
-  return <img alt={alt} className={className} loading="lazy" src={src} />;
+  return (
+    <img
+      alt={alt}
+      className={className}
+      data-sb-px={px}
+      loading="lazy"
+      src={src}
+    />
+  );
 }
 
 export function LinkButton({
