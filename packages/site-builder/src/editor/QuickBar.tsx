@@ -20,7 +20,6 @@ import {
   isDefaultFrame,
   parseFrame,
 } from "../model/style.js";
-import { fontStack, SITE_FONTS } from "../renderer/fonts.js";
 import { mediaKindOf, uploadSizeError } from "../upload-limits.js";
 import { ColorPickerButton } from "./ColorPicker.js";
 import {
@@ -29,7 +28,9 @@ import {
   ShadowControls,
   VisibilityControls,
 } from "./EffectsControls.js";
+import { FontButton } from "./FontPanel.js";
 import { FieldInput, Tip } from "./fields.js";
+import { fontName } from "./font-styles.js";
 import type { AlignScope, AlignTo } from "./groups.js";
 import { Icon } from "./icons.js";
 import { type ItemLink, LinkField } from "./LinkField.js";
@@ -444,6 +445,8 @@ export interface LiveText {
   /** Alinhamento calculado (`text-align`), para marcar o botão certo quando o item não tem um próprio. */
   align?: string;
   bold: boolean;
+  /** Fonte que a tela mostra (a do item, a do modelo ou a do tema). */
+  family?: string;
   italic: boolean;
   /** Espaçamento entre letras que a tela mostra, em milésimos de `em` (0 = normal da fonte). */
   letters?: number;
@@ -451,6 +454,7 @@ export interface LiveText {
   lines?: number;
   size: number;
   underline: boolean;
+  weight?: number;
   /**
    * Lê de novo na hora do clique. Ao selecionar, o ponteiro ainda está em cima do item e o `:hover` do modelo (link
    * que sublinha ao passar o mouse) enganaria o botão, que gravaria o contrário do que a pessoa vê.
@@ -1276,6 +1280,7 @@ export function QuickBar({
   checkLayer,
   customFonts,
   effectStyle,
+  fontsOpen,
   hasText,
   kind,
   layers,
@@ -1285,6 +1290,7 @@ export function QuickBar({
   media,
   onEffect,
   onClose,
+  onFonts,
   onLayer,
   onOpenPanel,
   onPickLayer,
@@ -1305,6 +1311,8 @@ export function QuickBar({
   customFonts: { name: string; url: string }[];
   /** Estilo do elemento que a borda e a sombra mudam (a moldura da mídia, quando ela tem). */
   effectStyle: Record<string, string | number | undefined>;
+  /** O painel "Fonte" está aberto para este texto. */
+  fontsOpen?: boolean;
   hasText: boolean;
   kind: QuickKind;
   layers: LayerHit[];
@@ -1319,6 +1327,8 @@ export function QuickBar({
   ) => void;
   /** Esconde a barra (a seleção continua: o item segue editável no painel da direita). */
   onClose: () => void;
+  /** Abre (ou fecha) o painel "Fonte". */
+  onFonts: () => void;
   onLayer: (op: LayerOp) => void;
   /** Painéis em gaveta (tablet/celular): abre o painel "Editar" com o item. Sem isso, o painel já está ao lado. */
   onOpenPanel?: () => void;
@@ -1501,30 +1511,21 @@ export function QuickBar({
         <>
           {media ? <MediaMenu key={media.value} media={media} /> : null}
           {textTools ? (
-            <select
-              aria-label="Fonte"
-              className="sbq-font"
-              onChange={e => onStyle({ fontFamily: e.target.value }, "Fonte")}
-              value={String(style.fontFamily ?? "")}
-            >
-              <option value="">Fonte do tema</option>
-              {customFonts.length ? (
-                <optgroup label="Minhas fontes">
-                  {customFonts.map(c => (
-                    <option key={c.name} value={fontStack(c.name)}>
-                      {c.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-              <optgroup label="Google Fonts">
-                {SITE_FONTS.map(f => (
-                  <option key={f} value={fontStack(f)}>
-                    {f}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
+            <FontButton
+              className="sbq-btn sbq-font"
+              name={
+                fontName(String(style.fontFamily ?? "")) ??
+                liveText?.family ??
+                "Fonte"
+              }
+              on={fontsOpen}
+              onClick={onFonts}
+              own={customFonts.some(
+                c =>
+                  c.name ===
+                  (fontName(String(style.fontFamily ?? "")) ?? liveText?.family)
+              )}
+            />
           ) : null}
           {kind === "text" ? (
             <div className="sbq-size" title="Tamanho da letra">

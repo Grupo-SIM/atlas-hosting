@@ -326,7 +326,49 @@ export const editorCss = `
 .sbe .sbq-custom input[type=text]{flex:1;min-width:0;height:30px}
 .sbq-use{flex:none;height:30px;padding:0 10px;border:0;border-radius:8px;background:var(--ink);color:#fff}
 .sbq-use:disabled{opacity:.4}
-.sbe .sbq-font{width:130px;height:30px;padding:0 6px}
+.sbe .sbq-font{justify-content:space-between;width:136px}
+.sbq-font>span,.sbf-open>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe .sbf-open{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1;min-width:0;max-width:170px;height:32px;padding:0 10px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:13px;cursor:pointer}
+.sbe .sbf-open:hover{border-color:var(--violet)}
+/* Painel "Fonte" (à esquerda, no lugar da aba): busca e estilos parados em cima, só a lista rola. */
+.sbf{display:flex;flex-direction:column;flex:1;min-height:0}
+.sbf-head{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 8px 16px}
+.sbf-head h3{margin:0;font-size:15px;font-weight:500;line-height:1.3}
+.sbf-head button,.sbf-clear{display:inline-flex;padding:5px;border:0;border-radius:7px;background:transparent;color:var(--mute);cursor:pointer}
+.sbf-head button:hover,.sbf-clear:hover{background:var(--chip);color:var(--ink)}
+.sbf-tabs{display:flex;flex:none;margin:0 16px;border-bottom:1px solid var(--line2)}
+.sbf-tabs button{flex:1;padding:8px 4px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;color:var(--mute);font-size:12.5px;cursor:pointer}
+.sbf-tabs button.on{border-bottom-color:var(--violet);color:var(--ink);font-weight:600}
+.sbf-hint{margin:10px 16px 0;padding:8px 10px;border-radius:8px;background:var(--violet-bg);color:var(--ink);font-size:12px}
+.sbf-top{display:flex;flex:none;flex-direction:column;gap:10px;padding:12px 16px 10px;border-bottom:1px solid var(--line2)}
+.sbf-chips{display:flex;gap:6px;margin:0 -16px;padding:0 16px 2px;overflow-x:auto;scrollbar-width:none}
+.sbf-chips::-webkit-scrollbar{display:none}
+.sbf-chips button{flex:none;height:32px;padding:0 12px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:14px;white-space:nowrap;cursor:pointer}
+.sbf-chips button:hover{border-color:var(--violet)}
+.sbf-chips button.on{border-color:var(--violet);background:var(--violet-bg);color:var(--violet)}
+.sbf-list{flex:1;min-height:0;padding:6px 8px 18px;overflow-y:auto;overscroll-behavior:contain}
+.sbf-sec{padding-bottom:8px}
+.sbf-sec h4{display:flex;align-items:center;gap:7px;margin:0;padding:10px 8px 6px;color:var(--mute);font-size:12px;font-weight:500}
+.sbf-row{display:flex;align-items:center;border-radius:8px}
+.sbf-row:hover,.sbf-weight:hover{background:var(--chip)}
+.sbf-row.on,.sbf-weight.on{background:var(--violet-bg);color:var(--violet)}
+.sbf-more{display:flex;flex:none;align-items:center;justify-content:center;width:24px;height:36px;padding:0;border:0;background:transparent;color:var(--mute)}
+button.sbf-more{cursor:pointer}
+.sbf-more svg{transition:transform .15s}
+.sbf-more[aria-expanded=true] svg{transform:rotate(90deg)}
+.sbf-pick{display:flex;flex:1;align-items:center;gap:8px;min-width:0;height:36px;padding:0 10px 0 2px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:16px;text-align:left;cursor:pointer}
+.sbf-pick>span{min-width:0;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbf-pick>i{flex:none;margin-left:auto;color:var(--soft);font-size:14px;font-style:normal}
+.sbf-pick>svg{flex:none}
+.sbf-weight{width:calc(100% - 24px);height:32px;margin-left:24px;padding-left:10px;font-size:14px}
+.sbf-reset{display:flex;align-items:center;gap:6px;margin:4px 8px 0;padding:4px 0;border:0;background:transparent;color:var(--violet);font-size:12px;cursor:pointer}
+.sbf-foot{flex:none;padding:10px 16px;border-top:1px solid var(--line2)}
+.sbf-foot .sbe-btn{width:100%;justify-content:center;cursor:pointer}
+.sbf-style{display:flex;flex-direction:column;gap:2px;width:calc(100% - 16px);margin:0 8px 8px;padding:11px 14px;border:1px solid var(--field);border-radius:10px;background:#fff;color:var(--ink);line-height:1.35;text-align:left;overflow:hidden;cursor:pointer}
+.sbf-style:hover{border-color:var(--violet)}
+.sbf-style small{color:var(--mute);font-size:12.5px}
+.sbf-style.fx-neon,.sbf-style.fx-glow,.sbf-style.fx-3d{background:#14131a}
+.sbf-style.fx-marker>span{align-self:flex-start;padding:1px 7px}
 .sbe-postsonly-head{display:flex;gap:10px;align-items:flex-start;margin:0 0 4px;padding:10px 12px;border-radius:12px;background:var(--violet-bg);color:var(--ink);font-size:12px;line-height:1.4}
 .sbe-postsonly-head b{display:block;font-size:14px;margin-bottom:2px}
 .sbe-postsonly-note{padding:20px 16px;color:var(--mute);font-size:13px;line-height:1.5}

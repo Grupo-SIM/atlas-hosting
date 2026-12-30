@@ -60,7 +60,12 @@ import {
 import { BLOCK_ANCHOR, type Block, type Site } from "../model/index.js";
 import { siteSchema } from "../model/schema.js";
 import { BLOCK_STYLE_KEYS, cleanStyle, ELEMENT_PATH } from "../model/style.js";
-import { customFonts, fontStack, SITE_FONTS } from "../renderer/fonts.js";
+import {
+  ALL_FONTS,
+  customFonts,
+  fontStack,
+  SITE_FONTS,
+} from "../renderer/fonts.js";
 import { themeVars } from "../renderer/styles.js";
 import { VARIANT_TOKENS } from "../renderer/variant-tokens.js";
 
@@ -275,7 +280,7 @@ export const AI_TOOLS: AiToolDef[] = [
     name: "efeitos",
   },
   {
-    description: `Tema do site inteiro. Cores aceitam hex (#rrggbb) ou nome CSS. \`fonte\` define títulos e corpo juntos; opções: ${SITE_FONTS.join(", ")} (ou o nome de uma fonte que o usuário já enviou). \`favicon\` é uma URL de imagem.`,
+    description: `Tema do site inteiro. Cores aceitam hex (#rrggbb) ou nome CSS. \`fonte\` define títulos e corpo juntos; opções: ${SITE_FONTS.join(", ")}, outras ${ALL_FONTS.length - SITE_FONTS.length} do Google Fonts (ex.: Great Vibes, Caveat, Cinzel, Righteous, Urbanist, EB Garamond) ou o nome de uma fonte que o usuário já enviou. \`favicon\` é uma URL de imagem.`,
     inputSchema: obj("", {
       cor_fundo: str("Fundo da página (bg)."),
       cor_principal: str("Cor de destaque (accent)."),
@@ -593,7 +598,7 @@ function themePatch(site: Site, input: Input): Record<string, string> {
     patch[key] = v;
   }
   const known = [
-    ...SITE_FONTS,
+    ...ALL_FONTS,
     ...customFonts(site.theme).map(f => f.name),
   ] as string[];
   const font = (param: string) => {
@@ -602,7 +607,7 @@ function themePatch(site: Site, input: Input): Record<string, string> {
     const hit = known.find(f => f.toLowerCase() === v.toLowerCase());
     if (!hit) {
       throw new ToolError(
-        `Fonte "${v}" não está disponível. Opções: ${known.join(", ")}.`
+        `Fonte "${v}" não está disponível. Opções: ${[...SITE_FONTS, ...customFonts(site.theme).map(f => f.name)].join(", ")}.`
       );
     }
     return fontStack(hit);

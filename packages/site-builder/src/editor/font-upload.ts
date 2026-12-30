@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FontFile } from "../renderer/fonts.js";
 import { uploadSizeError } from "../upload-limits.js";
 
@@ -22,6 +22,17 @@ export function useFontUpload({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const done = useRef(onDone);
+  done.current = onDone;
+  // Só usa a fonte depois que o arquivo está guardado no site: no mesmo instante, a edição partiria do site de antes e
+  // o arquivo recém-enviado sairia do tema.
+  const [sent, setSent] = useState("");
+  const stored = custom.some(c => c.name === sent);
+  useEffect(() => {
+    if (!(sent && stored)) return;
+    setSent("");
+    done.current?.(sent);
+  }, [sent, stored]);
   const upload = async (file: File | undefined) => {
     if (!(file && onUploadFont)) return;
     const tooBig = uploadSizeError(file, "font");
@@ -37,7 +48,7 @@ export function useFontUpload({
         { fontFiles: JSON.stringify(withFont(custom, font)) },
         `Fonte ${font.name}`
       );
-      onDone?.(font.name);
+      setSent(font.name);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível enviar.");
     } finally {

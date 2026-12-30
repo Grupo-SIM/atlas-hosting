@@ -159,6 +159,7 @@ export {
   type BlockStyleKey,
 } from "./model/style.js";
 export {
+  ALL_FONTS,
   customFonts,
   type FontFile,
   fontStack,

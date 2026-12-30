@@ -101,6 +101,25 @@ export const TEXT_DEFAULTS: TextPreset[] = [
   }),
 ];
 
+/** Estilos de texto do painel "Fonte": mudam o texto selecionado, nas fontes do site. */
+export const DOCUMENT_STYLES: TextPreset[] = (
+  [
+    ["title", "Título", HEADING, 48, 700, 1.15],
+    ["subtitle", "Subtítulo", HEADING, 28, 600, 1.25],
+    ["section", "Cabeçalho da seção", HEADING, 22, 700, 1.3],
+    ["body", "Corpo", BODY, 16, 400, 1.5],
+    ["caption", "Legenda", BODY, 13, 400, 1.45],
+  ] as const
+).map(([id, name, fontFamily, fontSize, fontWeight, lineHeight]) =>
+  preset({
+    id: `doc-${id}`,
+    name,
+    style: { fontFamily, fontSize, fontWeight, lineHeight },
+    text: name,
+    width: 460,
+  })
+);
+
 const outline = (c: string) =>
   [
     [-1, -1],
@@ -350,6 +369,32 @@ export const matchesText = (p: TextPreset, query: string): boolean =>
       .join(" ")
   ).includes(plain(query.trim()));
 
-/** As fontes da lista que batem com a busca. */
-export const matchFonts = (fonts: readonly string[], query: string): string[] =>
-  fonts.filter(f => plain(f).includes(plain(query.trim())));
+const EFFECT_KEYS = [
+  "background",
+  "color",
+  "letterSpacing",
+  "padding",
+  "textShadow",
+] as const;
+
+/**
+ * O que muda no texto selecionado ao escolher um estilo pronto. O alinhamento dele fica; e o que um efeito anterior
+ * deixou (sombra, cor, marca-texto) sai, mas só se ainda for o do efeito: cor escolhida à mão continua.
+ */
+export function stylePatch(
+  style: BlockStyle,
+  current: Record<string, string | number | undefined>
+): Record<string, string | number | undefined> {
+  const { textAlign: _align, ...next } = style as Record<
+    string,
+    string | number | undefined
+  >;
+  for (const key of EFFECT_KEYS)
+    if (
+      next[key] === undefined &&
+      current[key] !== undefined &&
+      TEXT_EFFECTS.some(p => p.saved.block.style?.[key] === current[key])
+    )
+      next[key] = undefined;
+  return next;
+}

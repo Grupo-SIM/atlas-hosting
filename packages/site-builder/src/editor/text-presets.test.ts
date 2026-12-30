@@ -9,7 +9,6 @@ import { SITE_FONTS } from "../renderer/fonts.js";
 import { withFont } from "./font-upload.js";
 import {
   matchesText,
-  matchFonts,
   TEXT_PAIRS,
   TEXT_PRESETS,
   textInFont,
@@ -52,7 +51,6 @@ describe("textos prontos da aba Texto", () => {
   });
 
   test("busca por fonte, nome e texto, sem ligar para acento", () => {
-    expect(matchFonts(SITE_FONTS, "playfair")).toEqual(["Playfair Display"]);
     expect(TEXT_PAIRS.filter(p => matchesText(p, "lato")).length).toBe(1);
     expect(TEXT_PAIRS.some(p => matchesText(p, "ultimas"))).toBe(true);
   });

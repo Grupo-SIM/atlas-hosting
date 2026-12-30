@@ -364,7 +364,15 @@ não passa de 11% da largura. Sem cor no modelo, vale a do bloco se tiver contra
 a do primeiro texto dele, ou preto/branco. Não olha a foto embaixo do ponteiro: no celular o texto sai de cima dela.
 Se nem assim ela aparece no fundo que ele tem no celular (destaque com o fundo numa camada de dentro), `props.narrow`
 guarda outra para a tela estreita; escolher uma cor (`updateBlockStyle`) tira essa. `writeNext` abre a escrita assim que ele aparece no canvas. Fonte nova num modelo precisa estar em
-`SITE_FONTS`. O envio de fonte é o mesmo do painel da direita (`editor/font-upload.ts`).
+`SITE_FONTS`. O envio de fonte é o mesmo do painel "Fonte" (`editor/font-upload.ts`).
+
+**Painel "Fonte"** (`editor/FontPanel.tsx`): aba do painel esquerdo sem botão na coluna de ícones, aberta por `openFonts`
+(`SiteEditor`) a partir da barra flutuante, da Tipografia (`"item"`) ou do tema (`"site"`); fechar volta à aba de antes. O catálogo é
+`renderer/font-catalog.ts` (nome, pesos e tipo, por popularidade); `ALL_FONTS` = as de base (`SITE_FONTS`, primeiro, para o endereço do
+CSS dos sites prontos não mudar) + catálogo. O site só baixa as citadas no JSON (`quotedFonts`, uma passada só). Estilos, busca,
+recomendadas e recentes (`localStorage`) em `editor/font-styles.ts`. As amostras (`editor/font-preview.ts`) pedem ao Google só as
+letras mostradas (`text=`), 12 famílias por vez e só das linhas à vista, e entram com **apelido** (`amostra …`): com o nome real,
+tomariam o lugar da fonte do canvas. Família nova no catálogo precisa ter o alfabeto latino e o peso 400.
 
 **Onde entra um elemento novo**: `insertTarget` (`SiteEditor`) decide para clique (Elementos, Meus elementos, Ctrl+V):
 depois do bloco selecionado; sem seleção, o `clickTarget` (gravado no `pointerdown` do canvas); senão, o fim da página.

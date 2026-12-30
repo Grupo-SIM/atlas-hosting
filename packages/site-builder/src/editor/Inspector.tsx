@@ -55,25 +55,20 @@ import {
   isDefaultFrame,
   parseFrame,
 } from "../model/style.js";
-import {
-  customFonts,
-  fontStack,
-  SITE_FONTS,
-  themeFont,
-} from "../renderer/fonts.js";
+import { customFonts } from "../renderer/fonts.js";
 
 import { themeVars } from "../renderer/styles.js";
 import { VARIANT_TOKENS } from "../renderer/variant-tokens.js";
-import { UPLOAD_LIMIT_MB } from "../upload-limits.js";
 import {
   AnimationControl,
   borderColorPatch,
   ShadowControls,
   VisibilityControls,
 } from "./EffectsControls.js";
+import { FontButton } from "./FontPanel.js";
 import { FieldInput, type ResolveChannel, Tip } from "./fields.js";
 import { FieldFold, Fold, fieldPreview, fileName } from "./fold.js";
-import { useFontUpload } from "./font-upload.js";
+import { fontName } from "./font-styles.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
 import type { AlignTo } from "./groups.js";
 import { Icon, type IconName } from "./icons.js";
@@ -206,94 +201,6 @@ const FONT_WEIGHTS = [
   { label: "Negrito", value: 700 },
   { label: "Black", value: 900 },
 ];
-
-const fontLabel = (v: string) => /^'([^']+)'/.exec(v)?.[1] ?? v;
-
-/** Fonte do texto: lista do Google Fonts, fontes enviadas pelo usuário e envio de arquivo novo. */
-function FontPicker({
-  aside,
-  custom,
-  onPick,
-  onTheme,
-  onUploadFont,
-  value,
-}: {
-  /** Fica ao lado da lista de fontes (o alinhamento). */
-  aside?: ReactNode;
-  custom: { name: string; url: string }[];
-  onPick: (v: string | undefined) => void;
-  onTheme: (patch: Record<string, string>, what: string) => void;
-  onUploadFont?: (file: File) => Promise<{ name: string; url: string }>;
-  value: string | undefined;
-}) {
-  const { busy, error, upload } = useFontUpload({
-    custom,
-    onDone: name => onPick(fontStack(name)),
-    onTheme,
-    onUploadFont,
-  });
-  const known = value
-    ? [...SITE_FONTS, ...custom.map(c => c.name)].some(
-        f => fontLabel(value) === f
-      )
-    : true;
-
-  return (
-    <div className="sbe-field">
-      <div className="sbe-props">
-        <select
-          aria-label="Fonte"
-          onChange={e => onPick(e.target.value || undefined)}
-          title="Fonte"
-          value={value ?? ""}
-        >
-          <option value="">Herdar do tema</option>
-          {!known && value ? (
-            <option value={value}>{fontLabel(value)}</option>
-          ) : null}
-          {custom.length ? (
-            <optgroup label="Minhas fontes">
-              {custom.map(c => (
-                <option key={c.name} value={fontStack(c.name)}>
-                  {c.name}
-                </option>
-              ))}
-            </optgroup>
-          ) : null}
-          <optgroup label="Google Fonts">
-            {SITE_FONTS.map(f => (
-              <option key={f} value={fontStack(f)}>
-                {f}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        {aside}
-      </div>
-      {onUploadFont ? (
-        <label className="sbe-btn" style={{ cursor: "pointer" }}>
-          {busy ? "Enviando..." : "+ Enviar arquivo de fonte"}
-          <input
-            accept=".woff2,.woff,.ttf,.otf"
-            disabled={busy}
-            hidden
-            onChange={e => {
-              void upload(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-            type="file"
-          />
-        </label>
-      ) : null}
-      {onUploadFont ? (
-        <small className="sbe-spec">
-          Fontes até {UPLOAD_LIMIT_MB.font} MB (.woff2, .woff, .ttf ou .otf).
-        </small>
-      ) : null}
-      {error ? <p className="sbe-hint">{error}</p> : null}
-    </div>
-  );
-}
 
 function Seg<T extends string | number>({
   options,
@@ -984,7 +891,8 @@ interface Props {
   onUploadImage?: (file: File) => Promise<string>;
   /** Abre o modal dos anúncios no espaço da posição `kind` do bloco (sem bloco: o 1º espaço da página). */
   onOpenAd?: (kind: AdKey, blockId?: string) => void;
-  onUploadFont?: (file: File) => Promise<{ name: string; url: string }>;
+  /** Abre o painel "Fonte" à esquerda: para o item selecionado ou para o site inteiro. */
+  onFonts: (target: "item" | "site") => void;
   /** Alteração neste bloco de post que pode ir para os outros posts: mostra o botão de replicar. */
   onReplicate?: { run: () => void; targets: number };
   /** Duplica o post e muda a quantidade do bloco selecionado, num passo só (um Ctrl+Z desfaz). */
@@ -1432,7 +1340,7 @@ export function Inspector({
   onTheme,
   onResolveChannel,
   onUploadImage,
-  onUploadFont,
+  onFonts,
   onOpenAd,
   canPlaceAds = false,
   canSaveElement,
@@ -1786,32 +1694,24 @@ export function Inspector({
                 "Para mudar só um trecho, use “Tipografia” no bloco ou no texto.",
               ]}
             />
-            {SITE_FONTS.map(f => (
-              <button
-                className="sbe-btn"
-                key={f}
-                onClick={() =>
-                  onTheme(
-                    {
-                      fontAccent: fontStack(f),
-                      fontAll: "on",
-                      fontBody: fontStack(f),
-                      fontHeading: fontStack(f),
-                    },
-                    "Fonte"
-                  )
-                }
-                style={{
-                  borderColor: themeFont(site.theme) === f ? "#1d1c1a" : "",
-                  fontFamily: fontStack(f),
-                  fontSize: 14,
-                  padding: "9px 12px",
-                }}
-                type="button"
-              >
-                {f}
-              </button>
-            ))}
+            {(
+              [
+                ["Títulos", "--sb-font-heading"],
+                ["Textos", "--sb-font-body"],
+              ] as const
+            ).map(([label, key]) => {
+              const name = fontName(String(vars[key] ?? "")) ?? "Padrão";
+              return (
+                <div className="sbe-cf" key={key}>
+                  <span className="sbe-cf-l">{label}</span>
+                  <FontButton
+                    name={name}
+                    onClick={() => onFonts("site")}
+                    own={customFonts(site.theme).some(c => c.name === name)}
+                  />
+                </div>
+              );
+            })}
           </Section>
           <Section scope="page" title="Estilo do template">
             <VariantSettings
@@ -2777,41 +2677,46 @@ export function Inspector({
                   }
                   width={284}
                 >
-                  <FontPicker
-                    aside={
-                      <Seg
-                        onPick={v => set("textAlign", "Alinhamento")(v)}
-                        options={[
-                          {
-                            icon: "align-left",
-                            title: "Esquerda",
-                            value: "left",
-                          },
-                          {
-                            icon: "align-center",
-                            title: "Centro",
-                            value: "center",
-                          },
-                          {
-                            icon: "align-right",
-                            title: "Direita",
-                            value: "right",
-                          },
-                          {
-                            icon: "align-justify",
-                            title: "Justificado",
-                            value: "justify",
-                          },
-                        ]}
-                        value={(st.textAlign as string | undefined) ?? "left"}
-                      />
-                    }
-                    custom={customFonts(site.theme)}
-                    onPick={v => set("fontFamily", "Fonte")(v)}
-                    onTheme={onTheme}
-                    onUploadFont={onUploadFont}
-                    value={st.fontFamily as string | undefined}
-                  />
+                  <div className="sbe-props">
+                    <FontButton
+                      name={
+                        fontName(st.fontFamily as string | undefined) ??
+                        "Fonte do site"
+                      }
+                      onClick={() => onFonts("item")}
+                      own={customFonts(site.theme).some(
+                        c =>
+                          c.name ===
+                          fontName(st.fontFamily as string | undefined)
+                      )}
+                    />
+                    <Seg
+                      onPick={v => set("textAlign", "Alinhamento")(v)}
+                      options={[
+                        {
+                          icon: "align-left",
+                          title: "Esquerda",
+                          value: "left",
+                        },
+                        {
+                          icon: "align-center",
+                          title: "Centro",
+                          value: "center",
+                        },
+                        {
+                          icon: "align-right",
+                          title: "Direita",
+                          value: "right",
+                        },
+                        {
+                          icon: "align-justify",
+                          title: "Justificado",
+                          value: "justify",
+                        },
+                      ]}
+                      value={(st.textAlign as string | undefined) ?? "left"}
+                    />
+                  </div>
                   <div className="sbe-props" key={selKey}>
                     <select
                       aria-label="Peso"

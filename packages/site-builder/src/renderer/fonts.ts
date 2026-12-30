@@ -2,6 +2,7 @@ import { CENTRAL_EXTRA_FONTS, isCentral } from "./central.js";
 import { CONSULTORIA_EXTRA_FONTS, isConsultoria } from "./consultoria.js";
 import { CORTE_EXTRA_FONTS, isCorte } from "./corte.js";
 import { DIARIO_EXTRA_FONTS, isDiario } from "./diario.js";
+import { FONT_CATALOG } from "./font-catalog.js";
 import { FUNDACAO_EXTRA_FONTS, isFundacao } from "./fundacao.js";
 import { GATILHOS_EXTRA_FONTS, isGatilhos } from "./gatilhos.js";
 import { GRANA_EXTRA_FONTS, isGrana } from "./grana.js";
@@ -23,7 +24,7 @@ import { isUniverso, UNIVERSO_EXTRA_FONTS } from "./universo.js";
 import { isViralpack, VIRALPACK_EXTRA_FONTS } from "./viralpack.js";
 import { isVslMilionario, VSLMILIONARIO_EXTRA_FONTS } from "./vslmilionario.js";
 
-/** Fontes oferecidas no tema (Google Fonts). O valor vai direto para `fontHeading`/`fontBody`. */
+/** Fontes de base dos templates (Google Fonts). O valor vai direto para `fontHeading`/`fontBody`. */
 export const SITE_FONTS = [
   "Anek Devanagari",
   "Bai Jamjuree",
@@ -72,6 +73,15 @@ export const SITE_FONTS = [
   "Dancing Script",
 ] as const;
 
+/** Todas as que a pessoa pode escolher: as de base primeiro (a ordem delas no endereço do CSS não muda) e o catálogo. */
+export const ALL_FONTS: readonly string[] = [
+  ...SITE_FONTS,
+  ...FONT_CATALOG.map(f => f.name).filter(
+    f => !(SITE_FONTS as readonly string[]).includes(f)
+  ),
+];
+const KNOWN_FONTS = new Set(ALL_FONTS);
+
 /** Pesos que o Google Fonts oferece quando não são os padrões (pedir um peso inexistente derruba o CSS inteiro). */
 const FONT_WEIGHTS: Record<string, string> = {
   "Anek Devanagari": "300;400;500;600;700",
@@ -113,6 +123,23 @@ export const FONT_ITALIC: Record<string, string> = {
   "Noto Serif Display": "1,300",
 };
 
+const DEFAULT_WEIGHTS = "300;400;500;600;700;900";
+
+/** Pesos que o site carrega desta fonte (os que ela tem e o endereço do CSS pede). */
+export function fontWeights(name: string): number[] {
+  const asked = (FONT_WEIGHTS[name] ?? DEFAULT_WEIGHTS).split(";").map(Number);
+  const has = FONT_CATALOG.find(f => f.name === name)?.weights;
+  return has ? asked.filter(w => has.includes(w)) : asked;
+}
+
+/** Fontes citadas num texto como `'Nome'` (o site em JSON), numa passada só: o catálogo é grande. */
+export function quotedFonts(json: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of json.matchAll(/'(?=([A-Z][A-Za-z0-9 ]{1,39})')/g))
+    if (m[1] && KNOWN_FONTS.has(m[1])) out.add(m[1]);
+  return out;
+}
+
 export const fontStack = (name: string) => `'${name}', sans-serif`;
 
 /** Nome da fonte do tema, se for uma das conhecidas. */
@@ -134,7 +161,7 @@ export function usesFont(value: string | undefined, name: string): boolean {
 
 export function themeFont(theme: Record<string, string>): string | undefined {
   const raw = theme.fontBody ?? theme.fontHeading ?? "";
-  return SITE_FONTS.find(f => usesFont(raw, f));
+  return ALL_FONTS.find(f => usesFont(raw, f));
 }
 
 /** Fonte enviada pelo usuário (arquivo no storage); vira `@font-face` com o nome dado. */
@@ -210,12 +237,12 @@ function buildFontStylesheet(
   const theme = site.theme;
   const names: string[] = [];
   for (const key of ["fontBody", "fontHeading", "fontAccent"]) {
-    const found = SITE_FONTS.find(f => usesFont(theme[key], f));
+    const found = ALL_FONTS.find(f => usesFont(theme[key], f));
     if (found && !names.includes(found)) names.push(found);
   }
-  const json = JSON.stringify(site);
-  for (const f of SITE_FONTS)
-    if (!names.includes(f) && json.includes(`'${f}'`)) names.push(f);
+  const used = quotedFonts(JSON.stringify(site));
+  for (const f of ALL_FONTS)
+    if (!names.includes(f) && used.has(f)) names.push(f);
   if (names.length === 0) return null;
   // Fontes fixas de cada template (o do site e o de origem de elementos salvos de outro template).
   for (const t of [
@@ -303,7 +330,7 @@ function buildFontStylesheet(
       const italic = FONT_ITALIC[n];
       return italic
         ? `family=${family}:ital,wght@${italic}`
-        : `family=${family}:wght@${FONT_WEIGHTS[n] ?? "300;400;500;600;700;900"}`;
+        : `family=${family}:wght@${FONT_WEIGHTS[n] ?? DEFAULT_WEIGHTS}`;
     })
     .join("&");
   return `https://fonts.googleapis.com/css2?${families}&display=swap`;

@@ -162,7 +162,9 @@ import {
 import { type EdgeScroll, edgeScroll, scrolledGuides } from "./edge-scroll.js";
 import { categoryLabel, customCategories } from "./element-groups.js";
 import { isEmptyClick } from "./empty-click.js";
+import { FontPanel } from "./FontPanel.js";
 import type { ResolveChannel } from "./fields.js";
+import { fontName } from "./font-styles.js";
 import {
   collectSnapLines,
   contentBounds,
@@ -311,7 +313,7 @@ import {
 import { editorCss } from "./styles.js";
 import { TextPanel } from "./TextPanel.js";
 import { socialItemAt, swapNetworkUrl } from "./template-social.js";
-import { textWidth } from "./text-presets.js";
+import { stylePatch, textWidth } from "./text-presets.js";
 import { probeTarget, probeText } from "./text-probe.js";
 import { readLiveSpacing } from "./text-spacing.js";
 import {
@@ -545,6 +547,7 @@ type LeftTab =
   | "camadas"
   | "chat"
   | "elementos"
+  | "fonte"
   | "midia"
   | "paginas"
   | "telas"
@@ -554,6 +557,7 @@ const LEFT_TITLES: Record<LeftTab, string> = {
   camadas: "Camadas",
   chat: "IA",
   elementos: "Elementos",
+  fonte: "Fonte",
   midia: "Mídia",
   paginas: "Páginas",
   telas: "Telas",
@@ -2393,6 +2397,28 @@ export function SiteEditor({
       return;
     }
     setLeftTab(tab);
+    if (!docked) setRightOpen(false);
+    setLeftOpen(true);
+  };
+  /** O painel "Fonte" (sem botão na coluna de ícones) muda o texto selecionado ou o site inteiro. */
+  const [fontTarget, setFontTarget] = useState<"item" | "site">("item");
+  const beforeFonts = useRef<{ open: boolean; tab: LeftTab } | null>(null);
+  const closeFonts = () => {
+    const back = beforeFonts.current;
+    beforeFonts.current = null;
+    if (back) setLeftTab(back.tab);
+    setLeftOpen(docked && Boolean(back?.open));
+  };
+  const openFonts = (target: "item" | "site") => {
+    if (leftOpen && leftTab === "fonte") {
+      if (fontTarget === target) closeFonts();
+      else setFontTarget(target);
+      return;
+    }
+    if (leftTab !== "fonte")
+      beforeFonts.current = { open: leftOpen, tab: leftTab };
+    setFontTarget(target);
+    setLeftTab("fonte");
     if (!docked) setRightOpen(false);
     setLeftOpen(true);
   };
@@ -13030,10 +13056,12 @@ export function SiteEditor({
       return {
         align: cs.textAlign,
         bold: Number.parseInt(t.fontWeight, 10) >= 600,
+        family: fontName(t.fontFamily),
         italic: t.fontStyle === "italic",
         ...readLiveSpacing(target),
         size: Number.parseFloat(t.fontSize) || 16,
         underline: t.textDecorationLine.includes("underline"),
+        weight: Number.parseInt(t.fontWeight, 10) || 400,
       };
     };
     const live: LiveText = { ...readText(), read: readText };
@@ -13674,6 +13702,92 @@ export function SiteEditor({
     };
   })();
 
+  // Painel "Fonte": o texto selecionado (o mesmo da barra flutuante) ou, aberto pelo tema, o site inteiro.
+  const fontPanel = (() => {
+    if (leftTab !== "fonte") return null;
+    const onItem = fontTarget === "item";
+    const text =
+      onItem &&
+      quick &&
+      (quick.kind === "text" || (quick.hasText && quick.kind === "box"))
+        ? quick
+        : null;
+    const vars = themeVars(site.theme);
+    const theme = {
+      body: String(vars["--sb-font-body"]),
+      heading: String(vars["--sb-font-heading"]),
+    };
+    const editTheme = (patch: Record<string, string>, what: string) =>
+      edit(setTheme(siteRef.current, patch), {
+        key: `theme-${Object.keys(patch).join()}`,
+        kind: "Tema",
+        label: `Tema · ${what}`,
+      });
+    const needText = () => flash("Selecione um texto no site para mudar.");
+    const own = fontName(String(text?.style.fontFamily ?? ""));
+    return (
+      <FontPanel
+        current={
+          onItem ? (own ?? text?.liveText?.family) : fontName(theme.heading)
+        }
+        custom={customFonts(site.theme)}
+        key={fontTarget}
+        onClose={closeFonts}
+        onPick={(family, weight) => {
+          if (!onItem)
+            return editTheme(
+              {
+                fontAccent: family,
+                fontAll: "on",
+                fontBody: family,
+                fontHeading: family,
+              },
+              "Fonte"
+            );
+          if (!text) return needText();
+          applyStyle(
+            weight
+              ? { fontFamily: family, fontWeight: weight }
+              : { fontFamily: family },
+            "Fonte"
+          );
+        }}
+        onPickPair={(heading, body) =>
+          editTheme(
+            {
+              fontAccent: body,
+              fontAll: "on",
+              fontBody: body,
+              fontHeading: heading,
+            },
+            "Combinação de fontes"
+          )
+        }
+        onPickStyle={(style, name) =>
+          text
+            ? applyStyle(stylePatch(style, text.style), `Estilo ${name}`)
+            : needText()
+        }
+        onReset={
+          own
+            ? () => applyStyle({ fontFamily: undefined }, "Fonte do site")
+            : undefined
+        }
+        onTheme={editTheme}
+        onUploadFont={can("theme") ? onUploadFont : undefined}
+        ready={!onItem || Boolean(text)}
+        site={site}
+        target={fontTarget}
+        theme={theme}
+        weight={
+          text
+            ? Number(text.style.fontWeight) || text.liveText?.weight
+            : undefined
+        }
+      />
+    );
+  })();
+
   const tree = (
     // `data-local-feedback="off"`: o Atlas escurece todo botão tocado por até 2 s; no editor cada clique é instantâneo e
     // o item escolhido já fica marcado, então o escurecimento só deixava vários itens cinza ao mesmo tempo.
@@ -13808,9 +13922,10 @@ export function SiteEditor({
                 Você cria, edita e publica os posts deste site.
               </span>
             </p>
-          ) : (
+          ) : leftTab === "fonte" ? null : (
             <h3 className="sbe-paneltitle">{LEFT_TITLES[leftTab]}</h3>
           )}
+          {leftTab === "fonte" && fontPanel}
           {universo && leftTab === "telas" && (
             <UniversoScreensPanel
               onOpen={screen => {
@@ -14909,6 +15024,7 @@ export function SiteEditor({
             checkLayer={op => changeLayer(op, true)}
             customFonts={customFonts(site.theme)}
             effectStyle={quick.effectStyle}
+            fontsOpen={leftOpen && leftTab === "fonte" && fontTarget === "item"}
             hasText={quick.hasText}
             key={`${selected?.id}:${elPath}:${focusHint.n}`}
             kind={quick.kind}
@@ -14966,6 +15082,7 @@ export function SiteEditor({
               }
               applyStyleAt(path, patch, what);
             }}
+            onFonts={() => openFonts("item")}
             onLayer={changeLayer}
             onOpenPanel={
               docked
@@ -15379,6 +15496,7 @@ export function SiteEditor({
                   }
                 );
               }}
+              onFonts={openFonts}
               onFx={(patch, what) =>
                 selected &&
                 edit(updateBlockFx(site, selected.id, elPath, patch), {
@@ -15485,7 +15603,6 @@ export function SiteEditor({
                   label: `Tema · ${what}`,
                 });
               }}
-              onUploadFont={onUploadFont}
               onUploadImage={onUploadImage}
               postSource={postSourceOf(selected ?? undefined)}
               selected={selectedView}

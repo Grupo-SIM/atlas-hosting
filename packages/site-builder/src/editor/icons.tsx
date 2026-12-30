@@ -116,6 +116,10 @@ const nodes: Record<string, Node> = {
     ["path", { d: "M21 14H11" }],
     ["path", { d: "m15 10-4 4 4 4" }],
   ],
+  clock: [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["path", { d: "M12 6v6l4 2" }],
+  ],
   contrast: [
     ["circle", { cx: "12", cy: "12", r: "10" }],
     ["path", { d: "M12 18a6 6 0 0 0 0-12v12z" }],
@@ -448,6 +452,14 @@ const nodes: Record<string, Node> = {
     ["path", { d: "M22 5h-4" }],
     ["path", { d: "M4 17v2" }],
     ["path", { d: "M5 18H3" }],
+  ],
+  star: [
+    [
+      "path",
+      {
+        d: "M12 2.5l2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.52l-5.88 3.09 1.12-6.55L2.48 9.42l6.58-.96z",
+      },
+    ],
   ],
   sun: [
     ["circle", { cx: "12", cy: "12", r: "4" }],

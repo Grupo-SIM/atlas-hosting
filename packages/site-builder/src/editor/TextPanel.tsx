@@ -1,19 +1,15 @@
 "use client";
 
 import { type CSSProperties, type DragEvent, useMemo, useState } from "react";
-import {
-  type FontFile,
-  fontStack,
-  fontStylesheet,
-  SITE_FONTS,
-} from "../renderer/fonts.js";
+import { type FontFile, fontStack, fontStylesheet } from "../renderer/fonts.js";
 import { UPLOAD_LIMIT_MB } from "../upload-limits.js";
 import { type DraggedElement, ELEMENT_DRAG_TYPE } from "./ElementsPanel.js";
+import { useFontSample } from "./font-preview.js";
+import { searchFonts } from "./font-styles.js";
 import { useFontUpload } from "./font-upload.js";
 import { Icon } from "./icons.js";
 import {
   matchesText,
-  matchFonts,
   TEXT_DEFAULTS,
   TEXT_EFFECTS,
   TEXT_PAIRS,
@@ -41,6 +37,12 @@ const sample = (
   const { fontSize: _size, padding: _pad, ...rest } = style ?? {};
   return { ...(rest as CSSProperties), fontSize: size };
 };
+
+/** Nome da fonte desenhado nela (só as letras do nome são baixadas). */
+function FontName({ name, own }: { name: string; own: boolean }) {
+  const family = useFontSample(name, { own });
+  return <span style={{ fontFamily: family }}>{name}</span>;
+}
 
 /**
  * Aba Texto (como a do Canva): caixa de texto, estilos padrão nas fontes do site, textos com efeito e combinações de
@@ -74,13 +76,7 @@ export function TextPanel({
     onUploadFont,
   });
   const q = query.trim();
-  const fonts = q ? matchFonts(SITE_FONTS, q) : [];
-  const mine = q
-    ? matchFonts(
-        custom.map(c => c.name),
-        q
-      )
-    : [];
+  const fonts = q ? searchFonts(q, custom).slice(0, 40) : [];
   const shown = (list: TextPreset[]) =>
     q ? list.filter(p => matchesText(p, q)) : list;
   const defaults = shown(TEXT_DEFAULTS);
@@ -91,8 +87,6 @@ export function TextPanel({
     () => sheet([...new Set(TEXT_PRESETS.flatMap(p => p.fonts))]),
     []
   );
-  // As outras fontes só baixam quando a pessoa busca.
-  const searchSheet = useMemo(() => (q ? sheet(SITE_FONTS) : null), [q]);
 
   /** Clique e arrasto de um texto do painel. */
   const use = (p: TextPreset) => ({
@@ -116,25 +110,17 @@ export function TextPanel({
       {...use(textInFont(name, fontStack(name)))}
       className="sbt-row"
       key={name}
-      style={{ fontFamily: fontStack(name), fontSize: 18 }}
+      style={{ fontSize: 18 }}
     >
-      {name}
+      <FontName name={name} own={custom.some(c => c.name === name)} />
     </button>
   );
   const none =
-    q &&
-    !(
-      fonts.length ||
-      mine.length ||
-      defaults.length ||
-      effects.length ||
-      pairs.length
-    );
+    q && !(fonts.length || defaults.length || effects.length || pairs.length);
 
   return (
     <div className="sbe-scroll">
       {presetSheet ? <link href={presetSheet} rel="stylesheet" /> : null}
-      {searchSheet ? <link href={searchSheet} rel="stylesheet" /> : null}
       <div className="sbl sbt" style={vars}>
         <div className="sbl-top">
           <label className="sbl-search">
@@ -201,10 +187,10 @@ export function TextPanel({
           </section>
         )}
 
-        {mine.length + fonts.length > 0 ? (
+        {fonts.length > 0 ? (
           <section className="sbt-sec">
             <h4>Fontes</h4>
-            {[...mine, ...fonts].map(fontRow)}
+            {fonts.map(fontRow)}
           </section>
         ) : null}
 
