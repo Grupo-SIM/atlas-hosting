@@ -13,27 +13,22 @@ import {
   pgOrganizationDomains,
   pgUser,
 } from "@/lib/db/schema";
-import { decrypt, encrypt } from "@/lib/encryption";
+import { decrypt } from "@/lib/encryption";
 import { notifyUser } from "@/lib/notifications/inbox";
 import { MASTER_ADMIN_EMAIL } from "@/lib/permissions/master";
 import { cloudflareApi } from "@/lib/server/apis/cloudflare";
 import currencyConversion from "@/lib/server/apis/currency";
-import {
-  PurelymailError,
-  purelymail,
-  purelymailToken,
-} from "@/lib/server/apis/purelymail";
+import { purelymail, purelymailToken } from "@/lib/server/apis/purelymail";
 import { getMargin } from "@/lib/server/pricing/margins";
 import { ensurePurelymailRates } from "@/lib/server/pricing/purelymail-live";
 import {
   EMAIL_PRO_PLANS,
+  EMAIL_PRO_SETTINGS,
   EMAIL_PRO_TERMS,
   type EmailProQuote,
   emailProDnsRecords,
   findPlan,
-  normalizeDomain,
-  normalizeLocalPart,
-  passwordProblem,
+  isCourtesy,
   planDnsChanges,
   quoteMailbox,
 } from "./rules";
@@ -44,7 +39,7 @@ const LOG = "[EMAIL-PRO]";
 /** Dias de carência depois do vencimento: a caixa segue funcionando, depois é suspensa. */
 export const EMAIL_PRO_GRACE_DAYS = 5;
 /** A fatura de renovação sai quantos dias antes do vencimento (e os lembretes). */
-const RENEWAL_LEAD_DAYS = 7;
+export const RENEWAL_LEAD_DAYS = 7;
 const REMINDER_DAYS = [7, 1];
 /** Pedido não pago há tantos dias é cancelado e o endereço fica livre de novo. */
 const UNPAID_ORDER_DAYS = 7;
@@ -57,7 +52,7 @@ export type Result<T = object> =
   | ({ ok: true } & T)
   | { ok: false; error: string };
 
-const message = (error: unknown) =>
+export const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /** Pronto para vender: token da API e margem do e-mail profissional (Administração → Financeiro) salva. */
@@ -79,8 +74,6 @@ export async function emailProConfigNow() {
   await ensurePurelymailRates();
   return emailProConfig(await getMargin("email-pro"));
 }
-
-export const isEmailProEnabled = async () => (await emailProConfigNow()).ok;
 
 async function usdToBrl(): Promise<number> {
   return currencyConversion.convert({ amount: 1, from: "usd", to: "brl" });
@@ -118,10 +111,10 @@ export async function priceTable(): Promise<EmailProQuote[]> {
   ).filter((q): q is EmailProQuote => q !== null);
 }
 
-const termLabel = (months: number) =>
+export const termLabel = (months: number) =>
   months === 1 ? "1 mês" : `${months} meses`;
 
-async function logEvent(
+export async function logEvent(
   userId: string,
   title: string,
   description: string,
@@ -131,144 +124,6 @@ async function logEvent(
     .insert(pgLog)
     .values({ description, severity, title, type: "hosting", userId })
     .catch(() => {});
-}
-
-// ---------------------------------------------------------------- pedido
-
-export interface OrderInput {
-  domain: string;
-  localPart: string;
-  months: number;
-  password: string;
-  planId: string;
-}
-
-/**
- * Pedido de uma caixa: valida, reserva o endereço (`pending`) e cria a fatura do prazo inteiro.
- * A caixa só é criada no Purelymail depois do pagamento (`fulfillEmailProInvoice`).
- */
-export async function orderMailbox(
-  user: { id: string; organizationId: string | null },
-  input: OrderInput
-): Promise<Result<{ invoiceId: string }>> {
-  const config = await emailProConfigNow();
-  if (!config.ok)
-    return { error: "E-mail profissional indisponível no momento.", ok: false };
-  if (!user.organizationId)
-    return { error: "Conta sem organização.", ok: false };
-
-  const domain = normalizeDomain(input.domain);
-  if (!domain) return { error: "Domínio inválido.", ok: false };
-  const local = normalizeLocalPart(input.localPart);
-  if (!local)
-    return {
-      error:
-        "Nome do e-mail inválido: use letras, números, ponto, hífen ou sublinhado.",
-      ok: false,
-    };
-  const weak = passwordProblem(input.password);
-  if (weak) return { error: weak, ok: false };
-  const plan = findPlan(input.planId);
-  if (!plan) return { error: "Plano inválido.", ok: false };
-  const quote = await quoteNow(plan.id, input.months);
-  if (!quote) return { error: "Prazo inválido.", ok: false };
-  const address = `${local}@${domain}`;
-
-  try {
-    const invoiceId = await db.transaction(async tx => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${`email-pro-domain:${domain}`}))`
-      );
-      let [domainRow] = await tx
-        .select()
-        .from(pgEmailProDomain)
-        .where(eq(pgEmailProDomain.domain, domain))
-        .limit(1);
-      if (domainRow && domainRow.userId !== user.id)
-        throw new Error(
-          "Este domínio já tem e-mail profissional em outra conta."
-        );
-      if (!domainRow) {
-        const [zone] = await tx
-          .select({ zoneId: pgOrganizationDomains.cloudflareZoneId })
-          .from(pgOrganizationDomains)
-          .where(
-            and(
-              eq(pgOrganizationDomains.domain, domain),
-              eq(
-                pgOrganizationDomains.organizationId,
-                user.organizationId as string
-              )
-            )
-          )
-          .limit(1);
-        [domainRow] = await tx
-          .insert(pgEmailProDomain)
-          .values({
-            dnsAuto: Boolean(zone?.zoneId),
-            domain,
-            orgId: user.organizationId as string,
-            userId: user.id,
-          })
-          .returning();
-      }
-
-      const [taken] = await tx
-        .select({ id: pgEmailProMailbox.id })
-        .from(pgEmailProMailbox)
-        .where(
-          and(
-            eq(pgEmailProMailbox.address, address),
-            sql`${pgEmailProMailbox.status} <> 'cancelled'`
-          )
-        )
-        .limit(1);
-      if (taken) throw new Error(`O endereço ${address} já existe.`);
-
-      const [mailbox] = await tx
-        .insert(pgEmailProMailbox)
-        .values({
-          address,
-          domainId: domainRow.id,
-          encryptedPassword: encrypt(input.password),
-          orgId: user.organizationId as string,
-          planId: plan.id,
-          priceBrl: quote.totalBrl,
-          status: "pending",
-          termMonths: quote.months,
-          userId: user.id,
-        })
-        .returning();
-
-      const [invoice] = await tx
-        .insert(pgInvoice)
-        .values({
-          amount: quote.totalBrl,
-          currency: "BRL",
-          description: `E-mail profissional ${address} — plano ${plan.label} (${plan.storageGb} GB), ${termLabel(quote.months)}`,
-          dueDate: addDays(new Date(), 3),
-          metadata: emailProMetadata({
-            kind: "purchase",
-            mailboxId: mailbox.id,
-          }),
-          orgId: user.organizationId as string,
-          reference: `EMAIL-${mailbox.id}`,
-          status: "pending",
-          type: "subscription",
-          userId: user.id,
-        })
-        .returning({ id: pgInvoice.id });
-
-      await tx
-        .update(pgEmailProMailbox)
-        .set({ initialInvoiceId: invoice.id, lastInvoiceId: invoice.id })
-        .where(eq(pgEmailProMailbox.id, mailbox.id));
-      return invoice.id;
-    });
-    return { invoiceId, ok: true };
-  } catch (error) {
-    return { error: message(error), ok: false };
-  }
 }
 
 // ---------------------------------------------------------------- DNS e domínio
@@ -415,17 +270,34 @@ async function provisionMailbox(mailbox: EmailProMailbox): Promise<string> {
   if (!domain) throw new Error("domínio da caixa não encontrado");
 
   if (!(await ensureProviderDomain(domain))) {
-    const first = mailbox.status !== "waiting_dns";
+    // O agendador passa por aqui a cada 15 min: o aviso sai uma vez só.
+    const first = !mailbox.config?.dnsNotified;
     await db
       .update(pgEmailProMailbox)
-      .set({ status: "waiting_dns", updatedAt: new Date() })
+      .set({
+        config: { ...mailbox.config, dnsNotified: true },
+        status: "waiting_dns",
+        updatedAt: new Date(),
+      })
       .where(eq(pgEmailProMailbox.id, mailbox.id));
     if (first) {
+      const fresh = await db.query.pgEmailProDomain.findFirst({
+        where: eq(pgEmailProDomain.id, domain.id),
+      });
+      const code = fresh?.dnsAuto ? null : await ownershipCode();
+      const records = code
+        ? emailProDnsRecords(domain.domain, code)
+            .map(
+              r =>
+                `${r.type} ${r.name} → ${r.priority ? `${r.priority} ` : ""}${r.content}`
+            )
+            .join("\n")
+        : "";
       await notifyUser(mailbox.userId, {
-        body: domain.dnsAuto
-          ? `O pagamento de ${mailbox.address} foi confirmado. Já configuramos o DNS de ${domain.domain}; a caixa fica pronta assim que a verificação passar (normalmente em minutos).`
-          : `O pagamento de ${mailbox.address} foi confirmado. Para a caixa ser criada, configure os registros de DNS de ${domain.domain} mostrados na página de E-mail profissional.`,
-        href: "/email-profissional",
+        body: fresh?.dnsAuto
+          ? `Estamos criando a caixa ${mailbox.address}. O DNS de ${domain.domain} já foi configurado; ela fica pronta assim que a verificação passar (normalmente em minutos).`
+          : `Para criarmos a caixa ${mailbox.address}, configure estes registros de DNS em ${domain.domain}:\n${records || "fale com o suporte para receber os registros."}`,
+        email: { severity: "info" },
         kind: "email_pro_dns",
         title: "Falta o DNS do seu e-mail",
       }).catch(() => {});
@@ -453,16 +325,17 @@ async function provisionMailbox(mailbox: EmailProMailbox): Promise<string> {
     .update(pgEmailProMailbox)
     .set({
       config: { ...mailbox.config, lastFailure: undefined },
-      expiresAt: addMonths(now, mailbox.termMonths),
+      expiresAt: isCourtesy(mailbox)
+        ? null
+        : addMonths(now, mailbox.termMonths),
       graceUntil: null,
       status: "active",
       updatedAt: now,
     })
     .where(eq(pgEmailProMailbox.id, mailbox.id));
   await notifyUser(mailbox.userId, {
-    body: `A caixa ${mailbox.address} está pronta. Entre pelo webmail ou configure no celular e no computador com os dados da página de E-mail profissional.`,
-    email: { actionText: "Ver como acessar", severity: "info" },
-    href: "/email-profissional",
+    body: `A caixa ${mailbox.address} está pronta. Webmail: ${EMAIL_PRO_SETTINGS.webmail}\nNo celular ou computador, use IMAP ${EMAIL_PRO_SETTINGS.imap.host} (porta ${EMAIL_PRO_SETTINGS.imap.port}) e SMTP ${EMAIL_PRO_SETTINGS.smtp.host} (porta ${EMAIL_PRO_SETTINGS.smtp.port}), com SSL. Se não tiver a senha, fale com o suporte.`,
+    email: { severity: "info" },
     kind: "email_pro_ready",
     title: "Seu e-mail profissional está pronto",
   }).catch(() => {});
@@ -470,7 +343,7 @@ async function provisionMailbox(mailbox: EmailProMailbox): Promise<string> {
 }
 
 /** Reserva a caixa para a entrega (só um processo cria no Purelymail). */
-async function claimForProvisioning(
+export async function claimForProvisioning(
   mailboxId: string,
   from: EmailProMailbox["status"][]
 ): Promise<EmailProMailbox | undefined> {
@@ -488,7 +361,9 @@ async function claimForProvisioning(
   return claimed;
 }
 
-async function runProvisioning(mailbox: EmailProMailbox): Promise<string> {
+export async function runProvisioning(
+  mailbox: EmailProMailbox
+): Promise<string> {
   try {
     return await provisionMailbox(mailbox);
   } catch (error) {
@@ -538,7 +413,7 @@ export async function fulfillEmailProInvoice(
 // ---------------------------------------------------------------- renovação
 
 /** Fatura de renovação do ciclo atual, criada uma vez por `(caixa, ciclo)`. */
-async function ensureRenewalInvoice(
+export async function ensureRenewalInvoice(
   mailbox: EmailProMailbox
 ): Promise<Invoice> {
   const cycle = (mailbox.expiresAt as Date).toISOString();
@@ -610,8 +485,14 @@ export async function applyEmailProRenewal(
       return { ok: true, reason: "ciclo já aplicado" };
     if (mailbox.status === "cancelled")
       return { ok: false, reason: "caixa encerrada antes do pagamento" };
+    if (isCourtesy(mailbox))
+      return { ok: false, reason: "caixa virou cortesia antes do pagamento" };
+    // Suspensa pela equipe: o prazo pago conta, mas só a equipe devolve o acesso.
+    const held =
+      mailbox.status === "suspended" &&
+      Boolean(mailbox.config?.suspendedByAdmin);
 
-    if (mailbox.status === "suspended") {
+    if (mailbox.status === "suspended" && !held) {
       await purelymail.setPassword(
         mailbox.address,
         decrypt(mailbox.encryptedPassword)
@@ -632,8 +513,8 @@ export async function applyEmailProRenewal(
         graceUntil: null,
         lastInvoiceId: invoice.id,
         priceBrl: invoice.amount,
-        status: "active",
-        suspendedAt: null,
+        status: held ? "suspended" : "active",
+        suspendedAt: held ? mailbox.suspendedAt : null,
         updatedAt: new Date(),
       })
       .where(eq(pgEmailProMailbox.id, mailbox.id));
@@ -641,8 +522,12 @@ export async function applyEmailProRenewal(
   });
 }
 
-/** Passou da carência: troca a senha no Purelymail por uma aleatória. Os e-mails continuam guardados. */
-async function suspendMailbox(mailbox: EmailProMailbox, reason: string) {
+/** Troca a senha no Purelymail por uma aleatória (fim da carência ou decisão da equipe). Os e-mails continuam guardados. */
+export async function suspendMailbox(
+  mailbox: EmailProMailbox,
+  reason: string,
+  byAdmin = false
+) {
   await purelymail.setPassword(
     mailbox.address,
     `${randomBytes(24).toString("base64url")}9a`
@@ -650,30 +535,64 @@ async function suspendMailbox(mailbox: EmailProMailbox, reason: string) {
   await db
     .update(pgEmailProMailbox)
     .set({
-      config: { ...mailbox.config, lastFailure: reason },
+      config: {
+        ...mailbox.config,
+        lastFailure: reason,
+        suspendedByAdmin: byAdmin,
+      },
       status: "suspended",
       suspendedAt: new Date(),
       updatedAt: new Date(),
     })
     .where(eq(pgEmailProMailbox.id, mailbox.id));
   await notifyUser(mailbox.userId, {
-    body: `A caixa ${mailbox.address} foi suspensa porque a renovação não foi paga. Os e-mails continuam guardados: pague a fatura para voltar a acessar.`,
-    email: { actionText: "Pagar renovação", severity: "danger" },
-    href: mailbox.lastInvoiceId
-      ? `/checkout/${mailbox.lastInvoiceId}`
-      : "/email-profissional",
+    ...(byAdmin
+      ? {
+          body: `A caixa ${mailbox.address} foi suspensa pela equipe do Atlas. Os e-mails continuam guardados: fale com o suporte para voltar a acessar.`,
+          email: { severity: "danger" as const },
+        }
+      : {
+          body: `A caixa ${mailbox.address} foi suspensa porque a renovação não foi paga. Os e-mails continuam guardados: pague a fatura para voltar a acessar.`,
+          email: {
+            actionText: "Pagar renovação",
+            severity: "danger" as const,
+          },
+          href: mailbox.lastInvoiceId
+            ? `/checkout/${mailbox.lastInvoiceId}`
+            : "/billing",
+        }),
     kind: "email_pro_suspended",
     title: "E-mail profissional suspenso",
   }).catch(() => {});
 }
 
+/** Faturas ainda não pagas desta caixa deixam de valer (caixa encerrada, dono ou cobrança trocados). */
+export async function expireOpenInvoices(
+  mailboxId: string,
+  executor: Pick<typeof db, "update"> = db
+) {
+  await executor
+    .update(pgInvoice)
+    .set({ status: "expired", updatedAt: new Date() })
+    .where(
+      and(
+        eq(pgInvoice.status, "pending"),
+        sql`${pgInvoice.metadata}->'emailPro'->>'mailboxId' = ${mailboxId}`
+      )
+    );
+}
+
 /** Encerra a caixa: apaga no Purelymail (com os e-mails) e libera o endereço. */
-async function closeMailbox(mailbox: EmailProMailbox, reason: string) {
+export async function closeMailbox(mailbox: EmailProMailbox, reason: string) {
   if (!["pending", "cancelled"].includes(mailbox.status)) {
-    await purelymail.deleteUser(mailbox.address).catch(error => {
-      if (!(error instanceof PurelymailError)) throw error;
-      console.warn(`${LOG} deleteUser ${mailbox.address}: ${error.message}`);
-    });
+    try {
+      await purelymail.deleteUser(mailbox.address);
+    } catch (error) {
+      // Só segue se a caixa não existe mesmo lá: encerrar aqui com ela viva deixaria custo e acesso sem dono.
+      const { users } = await purelymail.listUsers();
+      if (users.some(u => u.toLowerCase() === mailbox.address)) throw error;
+      console.warn(`${LOG} deleteUser ${mailbox.address}: ${message(error)}`);
+    }
   }
   await db
     .update(pgEmailProMailbox)
@@ -684,17 +603,7 @@ async function closeMailbox(mailbox: EmailProMailbox, reason: string) {
       updatedAt: new Date(),
     })
     .where(eq(pgEmailProMailbox.id, mailbox.id));
-  if (mailbox.status === "pending" && mailbox.lastInvoiceId) {
-    await db
-      .update(pgInvoice)
-      .set({ status: "expired", updatedAt: new Date() })
-      .where(
-        and(
-          eq(pgInvoice.id, mailbox.lastInvoiceId),
-          eq(pgInvoice.status, "pending")
-        )
-      );
-  }
+  await expireOpenInvoices(mailbox.id);
 }
 
 let lastCreditAlertDay = "";
@@ -709,7 +618,8 @@ let lastCreditAlertDay = "";
  */
 export async function runEmailProJobs(now = new Date()) {
   const out: { id: string; status: string }[] = [];
-  if (!(await emailProConfigNow()).ok) return out;
+  // Sem margem salva ainda há o que fazer: cortesias não têm preço, e a renovação usa o último valor cobrado.
+  if (!purelymailToken()) return out;
 
   // 1) Entregas pendentes.
   const waiting = await db
@@ -803,10 +713,9 @@ async function handleDue(mb: EmailProMailbox, now: Date): Promise<string> {
 
   if (mb.config?.cancelAtPeriodEnd) {
     if (expiresAt.getTime() > now.getTime()) return "cancel_scheduled";
-    await closeMailbox(mb, "renovação cancelada pelo cliente");
+    await closeMailbox(mb, "renovação cancelada");
     await notifyUser(mb.userId, {
-      body: `A caixa ${mb.address} foi encerrada no fim do prazo, como você pediu.`,
-      href: "/email-profissional",
+      body: `A caixa ${mb.address} foi encerrada no fim do prazo.`,
       kind: "email_pro_closed",
       title: "E-mail profissional encerrado",
     }).catch(() => {});
@@ -866,118 +775,6 @@ async function handleDue(mb: EmailProMailbox, now: Date): Promise<string> {
       .where(eq(pgEmailProMailbox.id, mb.id));
   }
   return "past_due";
-}
-
-// ---------------------------------------------------------------- ações do cliente
-
-async function ownMailbox(userId: string, mailboxId: string) {
-  return db.query.pgEmailProMailbox.findFirst({
-    where: and(
-      eq(pgEmailProMailbox.id, mailboxId),
-      eq(pgEmailProMailbox.userId, userId)
-    ),
-  });
-}
-
-export async function changeMailboxPassword(
-  userId: string,
-  mailboxId: string,
-  password: string
-): Promise<Result> {
-  const weak = passwordProblem(password);
-  if (weak) return { error: weak, ok: false };
-  const mb = await ownMailbox(userId, mailboxId);
-  if (!mb || mb.status === "cancelled")
-    return { error: "Caixa não encontrada.", ok: false };
-  try {
-    // Suspensa ou ainda não criada: só guarda; a senha vale quando ela voltar ou for criada.
-    if (["active", "past_due"].includes(mb.status))
-      await purelymail.setPassword(mb.address, password);
-    await db
-      .update(pgEmailProMailbox)
-      .set({ encryptedPassword: encrypt(password), updatedAt: new Date() })
-      .where(eq(pgEmailProMailbox.id, mb.id));
-    return { ok: true };
-  } catch (error) {
-    return {
-      error: `Não foi possível trocar a senha: ${message(error)}`,
-      ok: false,
-    };
-  }
-}
-
-/** Liga/desliga "não renovar": no vencimento a caixa é encerrada (e os e-mails apagados). */
-export async function setCancelAtPeriodEnd(
-  userId: string,
-  mailboxId: string,
-  cancel: boolean
-): Promise<Result> {
-  const mb = await ownMailbox(userId, mailboxId);
-  if (!mb || !["active", "past_due"].includes(mb.status))
-    return { error: "Só caixas ativas podem mudar a renovação.", ok: false };
-  await db
-    .update(pgEmailProMailbox)
-    .set({
-      config: { ...mb.config, cancelAtPeriodEnd: cancel },
-      updatedAt: new Date(),
-    })
-    .where(eq(pgEmailProMailbox.id, mb.id));
-  return { ok: true };
-}
-
-/** Desiste de um pedido ainda não pago: a fatura expira e o endereço fica livre. */
-export async function cancelPendingOrder(
-  userId: string,
-  mailboxId: string
-): Promise<Result> {
-  const mb = await ownMailbox(userId, mailboxId);
-  if (mb?.status !== "pending")
-    return {
-      error: "Só pedidos aguardando pagamento podem ser cancelados.",
-      ok: false,
-    };
-  await closeMailbox(mb, "pedido cancelado pelo cliente");
-  return { ok: true };
-}
-
-/** "Verificar DNS": publica de novo (zona do Atlas), pede nova checagem ao Purelymail e tenta criar o que esperava. */
-export async function recheckDomain(
-  userId: string,
-  domainId: string
-): Promise<Result> {
-  const domain = await db.query.pgEmailProDomain.findFirst({
-    where: and(
-      eq(pgEmailProDomain.id, domainId),
-      eq(pgEmailProDomain.userId, userId)
-    ),
-  });
-  if (!domain) return { error: "Domínio não encontrado.", ok: false };
-  try {
-    const { code } = await purelymail.getOwnershipCode();
-    await syncEmailProDns(domain, code);
-    if (domain.providerAddedAt)
-      await purelymail.recheckDns(domain.domain).catch(() => {});
-    const waiting = await db
-      .select()
-      .from(pgEmailProMailbox)
-      .where(
-        and(
-          eq(pgEmailProMailbox.domainId, domain.id),
-          eq(pgEmailProMailbox.status, "waiting_dns")
-        )
-      );
-    for (const mb of waiting) {
-      const claimed = await claimForProvisioning(mb.id, ["waiting_dns"]);
-      if (claimed) await runProvisioning(claimed);
-    }
-    const fresh = await db.query.pgEmailProDomain.findFirst({
-      where: eq(pgEmailProDomain.id, domain.id),
-    });
-    if (fresh) await refreshDnsStatus([fresh]);
-    return { ok: true };
-  } catch (error) {
-    return { error: message(error), ok: false };
-  }
 }
 
 /** Valor do TXT de posse, para a tela mostrar os registros a quem tem o DNS fora do Atlas. */

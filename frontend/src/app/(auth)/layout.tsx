@@ -7,7 +7,6 @@ import { PageBackButton } from "@/components/layouts/components/PageBackButton";
 import Sidebar from "@/components/layouts/components/Sidebar";
 import Topbar from "@/components/layouts/components/Topbar";
 import { getUser } from "@/lib/auth";
-import { isEmailProEnabled } from "@/lib/email-pro/service";
 import { hasAnyAdminArea, hasAreaAccess } from "@/lib/permissions/access";
 import { clientAreasFor } from "@/lib/permissions/client";
 import { isMasterAdmin } from "@/lib/permissions/master";
@@ -40,7 +39,6 @@ export default async function AuthLayout({
   // Conta com acesso de equipe só vê as áreas do painel do cliente que foram liberadas (`null` = vê tudo).
   const areas = await clientAreasFor(user);
   const clientAreas = areas ? [...areas] : null;
-  const emailPro = await isEmailProEnabled();
   // "Usuários e acessos" na sidebar: quem gerencia alguma equipe — a conta principal (que não é subconta) ou um
   // usuário da equipe com "Usuários e acessos" (a mesma regra da página).
   const builderUser = showBuilder ? await getBuilderUser() : null;
@@ -76,7 +74,6 @@ export default async function AuthLayout({
         aiBuilderItem={aiBuilderItem}
         canAccessSiteBuilder={showBuilder}
         clientAreas={clientAreas}
-        emailPro={emailPro}
         hasAdminAreas={hasAdminAreas}
         isAdmin={user.isAdmin || false}
         manageSubaccounts={manageSubaccounts}
@@ -88,7 +85,6 @@ export default async function AuthLayout({
           aiBuilderItem={aiBuilderItem}
           canAccessSiteBuilder={showBuilder}
           clientAreas={clientAreas}
-          emailPro={emailPro}
           hasAdminAreas={hasAdminAreas}
           isAdmin={user.isAdmin || false}
           manageSubaccounts={manageSubaccounts}

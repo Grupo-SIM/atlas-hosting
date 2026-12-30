@@ -18,7 +18,8 @@ import { pgUser } from "./user";
  * E-mail profissional revendido pelo Purelymail (`lib/email-pro`). Separado do e-mail do Plesk
  * (`user_email_account_configs`), que continua como está.
  *
- * Um domínio de e-mail por domínio da internet: o primeiro cliente que contrata uma caixa nele fica dono.
+ * Um domínio de e-mail por domínio da internet, na organização que tem o domínio no Atlas. As caixas dele podem ser
+ * de usuários diferentes.
  * `dns_auto` = a zona está no Cloudflare do Atlas e os registros foram criados por nós.
  */
 export const pgEmailProDomain = pgTable(
@@ -63,7 +64,7 @@ export interface EmailProDnsStatus {
  * - `active`: no ar até `expires_at`;
  * - `past_due`: venceu sem pagamento, ainda funciona até `grace_until`;
  * - `suspended`: passou da carência, a senha foi trocada no Purelymail (os e-mails continuam guardados);
- * - `cancelled`: encerrada (pedido não pago, ou renovação cancelada pelo cliente e prazo vencido).
+ * - `cancelled`: encerrada (pedido não pago, excluída pela equipe, ou sem renovação e prazo vencido).
  */
 export type EmailProMailboxStatus =
   | "pending"
@@ -75,13 +76,17 @@ export type EmailProMailboxStatus =
   | "cancelled";
 
 export interface EmailProMailboxConfig {
-  /** Cliente pediu para não renovar: no vencimento a caixa é encerrada. */
+  /** Não renovar: no vencimento a caixa é encerrada. */
   cancelAtPeriodEnd?: boolean;
+  /** O aviso de DNS pendente já foi enviado ao cliente. */
+  dnsNotified?: boolean;
   lastFailure?: string;
   /** Ciclo (`expires_at` em ISO) da última renovação aplicada — evita aplicar duas vezes. */
   lastRenewalCycle?: string;
   /** Lembretes de vencimento já enviados neste ciclo (`<ciclo>:<dias>`). */
   remindersSent?: string[];
+  /** Suspensa pela equipe (e não por falta de pagamento): pagar a renovação não devolve o acesso. */
+  suspendedByAdmin?: boolean;
 }
 
 export const pgEmailProMailbox = pgTable(
@@ -98,7 +103,10 @@ export const pgEmailProMailbox = pgTable(
     domainId: uuid("domain_id")
       .notNull()
       .references(() => pgEmailProDomain.id),
-    /** Senha atual da caixa (criptografada): recria a caixa e a reativa depois de uma suspensão. */
+    /**
+     * Senha atual da caixa (criptografada): recria a caixa e a reativa depois de uma suspensão. Vazia = caixa
+     * importada do Purelymail sem trocar a senha (só cortesia).
+     */
     encryptedPassword: text("encrypted_password").notNull(),
     expiresAt: timestamp("expires_at", { mode: "date" }),
     graceUntil: timestamp("grace_until", { mode: "date" }),
@@ -113,6 +121,7 @@ export const pgEmailProMailbox = pgTable(
     priceBrl: doublePrecision("price_brl").notNull(),
     status: text("status").$type<EmailProMailboxStatus>().notNull(),
     suspendedAt: timestamp("suspended_at", { mode: "date" }),
+    /** `0` = cortesia: sem fatura nem vencimento (`isCourtesy`). */
     termMonths: integer("term_months").notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" }).defaultNow().notNull(),
     userId: uuid("user_id")

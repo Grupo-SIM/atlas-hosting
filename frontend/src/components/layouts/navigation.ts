@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   type LucideIcon,
+  Mail,
   Package,
   Server,
   Shield,
@@ -23,8 +24,6 @@ export interface NavigationItem {
   adminOnly?: boolean;
   /** Item só existe para usuários autorizados a usar o Criador de Sites. */
   builderOnly?: boolean;
-  /** Item só existe com o e-mail profissional (Purelymail) configurado no servidor. */
-  emailProOnly?: boolean;
   /** Item aparece pro admin mesmo na navegação de cliente. */
   showForAdmin?: boolean;
   disabled?: boolean;
@@ -107,17 +106,6 @@ export const clientNavigation: NavigationItem[] = [
     showForAdmin: true,
     subaccountsOnly: true,
   },
-  // E-mail profissional (Purelymail): desativado por enquanto. Para voltar, descomente o item (e o import de `Mail`
-  // do lucide-react) e ligue `ENABLED` em `app/(auth)/email-profissional/layout.tsx`.
-  // {
-  //   area: "client_email",
-  //   emailProOnly: true,
-  //   href: "/email-profissional",
-  //   icon: Mail,
-  //   match: "/email-profissional",
-  //   name: "E-mail profissional",
-  //   showForAdmin: true,
-  // },
   {
     area: "client_affiliate",
     href: "/affiliate",
@@ -138,7 +126,6 @@ export function getClientNavigation({
   aiBuilderItem = false,
   canAccessSiteBuilder,
   clientAreas = null,
-  emailPro = false,
   isAdmin,
   manageSubaccounts = false,
 }: {
@@ -147,8 +134,6 @@ export function getClientNavigation({
   /** Mostra "Criador com IA" como item próprio (master e contas liberadas no criador em blocos). */
   aiBuilderItem?: boolean;
   canAccessSiteBuilder: boolean;
-  /** E-mail profissional configurado (`PURELYMAIL_API_TOKEN` e margem salva no Financeiro). */
-  emailPro?: boolean;
   /** Áreas do painel do cliente liberadas para a conta; `null` = sem restrição (cliente comum e admin). */
   clientAreas?: readonly string[] | null;
   isAdmin: boolean;
@@ -161,7 +146,6 @@ export function getClientNavigation({
       if (item.adminOnly) return isAdmin;
       if (item.subaccountsOnly) return manageSubaccounts;
       if (item.builderOnly) return canAccessSiteBuilder || isAdmin;
-      if (item.emailProOnly && !emailPro) return false;
       if (item.area && clientAreas && !clientAreas.includes(item.area))
         return false;
       return !isAdmin || item.showForAdmin;
@@ -188,6 +172,11 @@ export const adminEntryItem: NavigationItem = {
 export const adminNavigation: NavigationItem[] = [
   { href: "/admin/vps", icon: Shield, name: "Administração" },
   { href: "/admin/users", icon: Users, name: "Usuários Admin" },
+  {
+    href: "/admin/email-profissional",
+    icon: Mail,
+    name: "E-mail profissional",
+  },
   { href: "/admin/suppliers", icon: Globe, name: "Fornecedores" },
   { href: "/admin/financeiro", icon: Wallet, name: "Financeiro" },
   { href: "/admin/vps-plans", icon: Server, name: "Planos VPS" },

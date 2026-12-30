@@ -105,19 +105,4 @@ describe("getClientNavigation", () => {
     }).some(i => i.href === "/criador-de-sites");
     expect(hasBuilder).toBe(true);
   });
-
-  // Item comentado em navigation.ts enquanto o e-mail profissional está desativado; volta junto com ele.
-  // test("E-mail profissional: só com o Purelymail configurado, e para equipe só com a área E-mail", () => {
-  //   const hasEmail = (emailPro: boolean, clientAreas: string[] | null) =>
-  //     getClientNavigation({
-  //       canAccessSiteBuilder: false,
-  //       clientAreas,
-  //       emailPro,
-  //       isAdmin: false,
-  //     }).some(i => i.href === "/email-profissional");
-  //   expect(hasEmail(false, null)).toBe(false);
-  //   expect(hasEmail(true, null)).toBe(true);
-  //   expect(hasEmail(true, [])).toBe(false);
-  //   expect(hasEmail(true, ["client_email"])).toBe(true);
-  // });
 });

@@ -29,7 +29,6 @@ export default async function Topbar({
   canAccessSiteBuilder,
   className,
   clientAreas,
-  emailPro,
   hasAdminAreas,
   isAdmin,
   manageSubaccounts,
@@ -43,7 +42,6 @@ export default async function Topbar({
     canAccessSiteBuilder?: boolean;
     /** Áreas do painel do cliente liberadas; `null`/ausente = sem restrição. */
     clientAreas?: string[] | null;
-    emailPro?: boolean;
     hasAdminAreas?: boolean;
     isAdmin?: boolean;
     /** Conta principal do Criador de Sites: mostra "Usuários e acessos" no menu. */
@@ -66,7 +64,6 @@ export default async function Topbar({
         aiBuilderItem={aiBuilderItem}
         canAccessSiteBuilder={canAccessSiteBuilder}
         clientAreas={clientAreas}
-        emailPro={emailPro}
         hasAdminAreas={hasAdminAreas}
         isAdmin={isAdmin ?? false}
         manageSubaccounts={manageSubaccounts}

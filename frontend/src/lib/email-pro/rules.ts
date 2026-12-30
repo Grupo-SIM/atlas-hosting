@@ -61,6 +61,13 @@ export function mailboxCostUsdPerMonth(plan: EmailProPlan): number {
   );
 }
 
+/** `planId` e prazo de uma caixa sem cobrança: não tem fatura, vencimento nem renovação. */
+export const COURTESY_PLAN_ID = "cortesia";
+export const COURTESY_TERM_MONTHS = 0;
+
+export const isCourtesy = (mailbox: { termMonths: number }): boolean =>
+  mailbox.termMonths === COURTESY_TERM_MONTHS;
+
 const ceilCents = (n: number) => Math.ceil(n * 100 - 1e-9) / 100;
 
 export interface EmailProQuote {

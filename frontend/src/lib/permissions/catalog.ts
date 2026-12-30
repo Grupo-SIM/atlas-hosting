@@ -48,6 +48,14 @@ export const AREA_GROUPS: AreaGroup[] = [
         key: "admin_suppliers",
         label: "Fornecedores",
       },
+      {
+        available: true,
+        description:
+          "Caixas de e-mail profissional dos clientes: atribuir, importar, trocar senha, suspender e excluir.",
+        key: "admin_email",
+        label: "E-mail profissional",
+        sensitive: true,
+      },
     ],
     key: "operacao",
     label: "Operação",
@@ -226,6 +234,7 @@ export const ADMIN_ROUTE_AREAS: { area: string; prefix: string }[] = [
   { area: "admin_vps", prefix: "/admin/vps" },
   { area: "admin_suppliers", prefix: "/admin/suppliers" },
   { area: "admin_finance", prefix: "/admin/financeiro" },
+  { area: "admin_email", prefix: "/admin/email-profissional" },
   { area: "admin_plans", prefix: "/admin/plans" },
   { area: "admin_vouchers", prefix: "/admin/vouchers" },
   { area: "admin_affiliates", prefix: "/admin/affiliates" },

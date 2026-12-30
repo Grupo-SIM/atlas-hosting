@@ -3,6 +3,7 @@ import {
   Globe,
   History,
   LayoutTemplate,
+  Mail,
   Server,
   Sparkles,
   Ticket,
@@ -48,7 +49,10 @@ export function AdminQuickActions({
       "admin_exclusivity",
     ].some(show);
   const clients =
-    master || ["admin_users", "admin_affiliates", "admin_vouchers"].some(show);
+    master ||
+    ["admin_users", "admin_email", "admin_affiliates", "admin_vouchers"].some(
+      show
+    );
   return (
     <MotionDiv
       animate="visible"
@@ -155,6 +159,17 @@ export function AdminQuickActions({
                 pattern="dots"
                 subtitle="Gerencie contas de usuários da plataforma"
                 title="Usuários"
+              />
+            )}
+
+            {show("admin_email") && (
+              <QuickActionCard
+                gradient="from-zinc-500 to-zinc-700"
+                href="/admin/email-profissional"
+                Icon={Mail}
+                pattern="grid"
+                subtitle="Atribua e gerencie caixas com o domínio dos clientes"
+                title="E-mail profissional"
               />
             )}
 

@@ -20,7 +20,6 @@ export function MobileSidebarSheet({
   aiBuilderItem = false,
   canAccessSiteBuilder = false,
   clientAreas = null,
-  emailPro = false,
   hasAdminAreas = false,
   isAdmin,
   manageSubaccounts = false,
@@ -32,8 +31,6 @@ export function MobileSidebarSheet({
   canAccessSiteBuilder?: boolean;
   /** Áreas do painel do cliente liberadas; `null` = sem restrição. */
   clientAreas?: string[] | null;
-  /** E-mail profissional configurado no servidor: mostra o item no menu. */
-  emailPro?: boolean;
   /** Usuário de equipe com acesso a alguma área de administração: mostra o botão do painel, sem virar admin. */
   hasAdminAreas?: boolean;
   isAdmin: boolean;
@@ -51,7 +48,6 @@ export function MobileSidebarSheet({
       aiBuilderItem,
       canAccessSiteBuilder,
       clientAreas,
-      emailPro,
       isAdmin,
       manageSubaccounts,
     }),

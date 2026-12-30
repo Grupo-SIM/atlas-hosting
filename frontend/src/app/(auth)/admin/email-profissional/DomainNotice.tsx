@@ -15,7 +15,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { recheckDomainAction } from "../actions";
+import type { EmailProDomain } from "@/lib/db/schema";
+import { recheckDomainAction } from "./actions";
 
 export interface DnsRow {
   content: string;
@@ -62,6 +63,18 @@ function CopyButton({ value }: { value: string }) {
       )}
     </Button>
   );
+}
+
+/** O que falta no DNS, em palavras simples (vazio se ainda não houve checagem). */
+export function failingChecks(d: Pick<EmailProDomain, "dnsStatus">): string[] {
+  const s = d.dnsStatus;
+  if (!s) return [];
+  return [
+    s.mx ? "" : "recebimento",
+    s.spf ? "" : "autorização de envio",
+    s.dkim ? "" : "assinatura dos e-mails",
+    s.dmarc ? "" : "proteção contra falsificação",
+  ].filter(Boolean);
 }
 
 /** Domínio que ainda não está pronto para os e-mails: o que falta e o botão de verificar de novo. */
