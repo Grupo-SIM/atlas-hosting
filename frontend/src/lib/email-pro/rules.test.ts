@@ -5,23 +5,12 @@ import {
   mergeSpf,
   normalizeDomain,
   normalizeLocalPart,
-  parseProfitFee,
   passwordProblem,
   planDnsChanges,
   quoteMailbox,
 } from "./rules";
 
 describe("e-mail profissional: preço", () => {
-  test("markup do Komodo no mesmo formato do DOMAIN_PROFIT_FEE", () => {
-    expect(parseProfitFee("300")).toBe(4);
-    expect(parseProfitFee("20")).toBeCloseTo(1.2);
-    expect(parseProfitFee("0.2")).toBeCloseTo(1.2);
-    expect(parseProfitFee("1.5")).toBeCloseTo(1.5);
-    expect(parseProfitFee("")).toBeNull();
-    expect(parseProfitFee(undefined)).toBeNull();
-    expect(parseProfitFee("abc")).toBeNull();
-  });
-
   test("custo do plano pela tabela do Purelymail (armazenamento + folga de tráfego)", () => {
     expect(
       mailboxCostUsdPerMonth({ id: "essencial", label: "", storageGb: 5 })

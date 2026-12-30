@@ -147,7 +147,7 @@ export function getClientNavigation({
   /** Mostra "Criador com IA" como item próprio (master e contas liberadas no criador em blocos). */
   aiBuilderItem?: boolean;
   canAccessSiteBuilder: boolean;
-  /** E-mail profissional configurado (`PURELYMAIL_API_TOKEN` e `PURELYMAIL_PROFIT_FEE`). */
+  /** E-mail profissional configurado (`PURELYMAIL_API_TOKEN` e margem salva no Financeiro). */
   emailPro?: boolean;
   /** Áreas do painel do cliente liberadas para a conta; `null` = sem restrição (cliente comum e admin). */
   clientAreas?: readonly string[] | null;

@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { DEFAULT_DOMAIN_FIXED_FEE } from "@/lib/pricing/domain-markup";
 import currencyConversion from "@/lib/server/apis/currency";
 import namecheapApi from "@/lib/server/apis/namecheap";
-import { getMarginOverride } from "@/lib/server/pricing/margins";
+import { requireMargin } from "@/lib/server/pricing/margins";
 
 export interface DomainPricingRules {
   /** Taxa fixa em BRL somada por ano registrado/renovado/transferido. */
@@ -16,16 +16,11 @@ export interface DomainPricingRules {
 /**
  * **Única** fonte das regras de preço de domínio (busca, registro, transferência, renovação, carrinho, fatura, admin).
  * A margem é a de Administração → Financeiro (`pricing_margins`, valor inicial 30% pela migration
- * `0027_domain_margin_seed.sql`); não há variável de ambiente nem valor fixo de reserva. Sem a linha, lança erro em vez
- * de vender a custo. Preço ao cliente = custoBRL × multiplier + fixedFeePerYear × anos.
+ * `0027_domain_margin_seed.sql`); não há variável de ambiente nem valor fixo de reserva. Sem a linha, `requireMargin`
+ * lança erro em vez de vender a custo. Preço ao cliente = custoBRL × multiplier + fixedFeePerYear × anos.
  */
 export async function getDomainPricingRules(): Promise<DomainPricingRules> {
-  const marginPercent = await getMarginOverride("domains");
-  if (marginPercent === null) {
-    throw new Error(
-      "Margem de domínios não configurada (Administração → Financeiro). Aplique a migration 0027_domain_margin_seed.sql."
-    );
-  }
+  const marginPercent = await requireMargin("domains");
   return {
     fixedFeePerYear: fixedFeePerYear(),
     marginPercent,

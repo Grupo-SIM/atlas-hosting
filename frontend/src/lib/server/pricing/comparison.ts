@@ -1,9 +1,5 @@
 import "server-only";
-import {
-  EMAIL_PRO_PLANS,
-  mailboxCostUsdPerMonth,
-  parseProfitFee,
-} from "@/lib/email-pro/rules";
+import { EMAIL_PRO_PLANS, mailboxCostUsdPerMonth } from "@/lib/email-pro/rules";
 import type {
   CategoryComparison,
   ComparisonRow,
@@ -60,17 +56,17 @@ export async function loadFinanceData(): Promise<FinanceData> {
   // VPS/VDS/Storage: o catálogo já traz o preço do Atlas com a margem de antes (custo × 2); a configurada o reescala.
   const scaleFor = (supplier: string, category: string) => {
     const configured = marginOf(supplier, category);
-    return configured === null ? 1 : (1 + configured / 100) / 2;
+    return configured === null ? null : (1 + configured / 100) / 2;
   };
   const vpsRow = (
     id: string,
     name: string,
     costEur: number,
     atlasEur: number,
-    scale: number,
+    scale: number | null,
     live: boolean
   ): ComparisonRow => ({
-    atlasBrl: atlasEur * scale * eurToBrl,
+    atlasBrl: scale === null ? null : atlasEur * scale * eurToBrl,
     costBrl: costEur * eurToBrl,
     costLabel: eur(costEur),
     fixedBrl: 0,
@@ -84,7 +80,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
   const storageScale = scaleFor("contabo", "storage-vps");
 
   const vps: CategoryComparison = {
-    baseMarginPercent: 100,
+    baseMarginPercent: null,
     key: "vps",
     label: "Cloud VPS (Linux e Windows)",
     period:
@@ -117,7 +113,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
   };
 
   const vds: CategoryComparison = {
-    baseMarginPercent: 100,
+    baseMarginPercent: null,
     key: "vds",
     label: "Cloud VDS",
     period: "por mês, contrato de 24 meses, sem backup",
@@ -136,7 +132,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
   };
 
   const storage: CategoryComparison = {
-    baseMarginPercent: 100,
+    baseMarginPercent: null,
     key: "storage-vps",
     label: "Storage VPS",
     period: "por mês, contrato de 24 meses",
@@ -181,15 +177,11 @@ export async function loadFinanceData(): Promise<FinanceData> {
     supplier: "namecheap",
   };
 
-  // E-mail profissional: sem markup definido (nem aqui, nem no env) o produto não é vendido.
-  const emailOverride = marginOf("purelymail", "email-pro");
-  const baseEmailMultiplier = parseProfitFee(process.env.PURELYMAIL_PROFIT_FEE);
-  const emailMultiplier =
-    emailOverride === null ? baseEmailMultiplier : 1 + emailOverride / 100;
+  // E-mail profissional: sem margem salva o produto não é vendido.
+  const emailMargin = marginOf("purelymail", "email-pro");
+  const emailMultiplier = emailMargin === null ? null : 1 + emailMargin / 100;
   const email: CategoryComparison = {
-    baseMarginPercent: baseEmailMultiplier
-      ? (baseEmailMultiplier - 1) * 100
-      : null,
+    baseMarginPercent: null,
     key: "email-pro",
     label: "E-mail profissional",
     period: "por caixa, por mês, contrato de 1 mês",

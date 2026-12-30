@@ -23,7 +23,7 @@ import {
   purelymail,
   purelymailToken,
 } from "@/lib/server/apis/purelymail";
-import { getMarginOverride } from "@/lib/server/pricing/margins";
+import { getMargin } from "@/lib/server/pricing/margins";
 import { ensurePurelymailRates } from "@/lib/server/pricing/purelymail-live";
 import {
   EMAIL_PRO_PLANS,
@@ -33,7 +33,6 @@ import {
   findPlan,
   normalizeDomain,
   normalizeLocalPart,
-  parseProfitFee,
   passwordProblem,
   planDnsChanges,
   quoteMailbox,
@@ -61,29 +60,24 @@ export type Result<T = object> =
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-/** Pronto para vender: token da API e markup definidos no Komodo. */
+/** Pronto para vender: token da API e margem do e-mail profissional (Administração → Financeiro) salva. */
 export function emailProConfig(
-  marginOverridePercent: number | null = null
+  marginPercent: number | null
 ): { multiplier: number; ok: true } | { ok: false; reason: string } {
   if (!purelymailToken())
     return { ok: false, reason: "PURELYMAIL_API_TOKEN não definido." };
-  // A margem de Administração → Financeiro vence o PURELYMAIL_PROFIT_FEE.
-  const multiplier =
-    marginOverridePercent === null
-      ? parseProfitFee(process.env.PURELYMAIL_PROFIT_FEE)
-      : 1 + marginOverridePercent / 100;
-  if (!multiplier)
+  if (marginPercent === null)
     return {
       ok: false,
-      reason: "PURELYMAIL_PROFIT_FEE não definido ou inválido.",
+      reason: "Margem do e-mail profissional não configurada (Financeiro).",
     };
-  return { multiplier, ok: true };
+  return { multiplier: 1 + marginPercent / 100, ok: true };
 }
 
-/** Como `emailProConfig`, com a margem de Administração → Financeiro (se houver) no lugar do PURELYMAIL_PROFIT_FEE. */
+/** Configuração de agora: lê a margem salva no banco e as tarifas atuais do Purelymail. */
 export async function emailProConfigNow() {
   await ensurePurelymailRates();
-  return emailProConfig(await getMarginOverride("email-pro"));
+  return emailProConfig(await getMargin("email-pro"));
 }
 
 export const isEmailProEnabled = async () => (await emailProConfigNow()).ok;

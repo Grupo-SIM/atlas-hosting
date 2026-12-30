@@ -61,24 +61,6 @@ export function mailboxCostUsdPerMonth(plan: EmailProPlan): number {
   );
 }
 
-/**
- * Markup do Komodo (`PURELYMAIL_PROFIT_FEE`) → multiplicador sobre o custo. Mesma leitura do `DOMAIN_PROFIT_FEE`:
- * `0.2` = 20%, `1.2` = 20%, `20` = 20%, `300` = 300% (preço = 4× o custo). Vazio ou inválido = `null`
- * (o e-mail profissional não é vendido sem markup definido).
- */
-export function parseProfitFee(raw: string | undefined): number | null {
-  if (raw === undefined || raw.trim() === "") return null;
-  const value = Number.parseFloat(raw.replace(",", "."));
-  if (!Number.isFinite(value) || value < 0) return null;
-  const percent =
-    value > 0 && value < 1
-      ? value * 100
-      : value >= 1 && value < 5
-        ? (value - 1) * 100
-        : value;
-  return 1 + percent / 100;
-}
-
 const ceilCents = (n: number) => Math.ceil(n * 100 - 1e-9) / 100;
 
 export interface EmailProQuote {

@@ -9,7 +9,6 @@ Plesk (`/email`, caixas grátis de quem tem site no Plesk), que não muda.
 | Variável | Para quê |
 |---|---|
 | `PURELYMAIL_API_TOKEN` | Token da API (purelymail.com/manage → API). Sem ele o item some do menu e a página diz "indisponível". |
-| `PURELYMAIL_PROFIT_FEE` | **Markup** sobre o custo. Mesmo formato do `DOMAIN_PROFIT_FEE`: `300` = 300% (preço = 4× o custo), `20` / `0.2` / `1.2` = 20%. Sem ele, também não vende. |
 | `PURELYMAIL_LOW_CREDIT_USD` | Opcional (padrão 5). Abaixo desse saldo pré-pago, o admin master recebe um alerta por dia. |
 
 ## Preço
@@ -20,7 +19,7 @@ Plesk (`/email`, caixas grátis de quem tem site no Plesk), que não muda.
   limita nem informa o uso por caixa.
 - Custo por caixa = tabela "advanced pricing" do Purelymail (US$ 0,56 por GB/ano + folga de tráfego de US$ 2/ano) ÷ 12,
   convertido para BRL pelo câmbio do dia (`lib/server/apis/currency`).
-- Preço por mês = custo × markup × (1 − desconto do prazo). Prazos como na Hostinger: 1 mês (0%), 12 meses (15%),
+- Preço por mês = custo × (1 + margem do Financeiro) × (1 − desconto do prazo). Prazos como na Hostinger: 1 mês (0%), 12 meses (15%),
   24 meses (25%); o cliente paga o prazo inteiro na fatura.
 - A renovação é cobrada pelo preço do dia (câmbio e markup atuais), no mesmo plano e prazo.
 

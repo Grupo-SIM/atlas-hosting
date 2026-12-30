@@ -10,8 +10,8 @@ import { pgUser } from "./user";
 
 /**
  * Margem (% sobre o custo do fornecedor) configurada em Administração → Financeiro. `category = '*'` vale para
- * todas as categorias do fornecedor; uma linha da categoria vence a do fornecedor. Sem linha, vale o comportamento
- * de antes (VPS: custo × 2, domínios: sempre tem linha (migration 0027), e-mail: `PURELYMAIL_PROFIT_FEE`).
+ * todas as categorias do fornecedor; uma linha da categoria vence a do fornecedor. Toda categoria vendida tem
+ * linha (migrations 0027 e 0028 criam as iniciais); sem ela o preço falha em vez de cair em valor de reserva.
  */
 export const pgPricingMargin = pgTable(
   "pricing_margins",

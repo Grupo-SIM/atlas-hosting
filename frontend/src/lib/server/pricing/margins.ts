@@ -27,8 +27,8 @@ export async function loadMargins(): Promise<MarginRow[]> {
   }
 }
 
-/** Margem (%) configurada para a categoria, ou `null` se ninguém configurou (vale o comportamento de antes). */
-export async function getMarginOverride(
+/** Margem (%) salva em Administração → Financeiro para a categoria, ou `null` se não há linha. */
+export async function getMargin(
   category: MarginCategory
 ): Promise<number | null> {
   const supplier = supplierOfCategory(category);
@@ -36,9 +36,23 @@ export async function getMarginOverride(
   return resolveMargin(await loadMargins(), supplier.key, category);
 }
 
-/** Fator sobre os preços de catálogo de VPS/VDS/Storage (1 = sem alteração). */
+/**
+ * Margem da categoria, obrigatória: não há valor de reserva em env nem no código. Sem a linha (migrations 0027 e 0028
+ * pendentes ou margem apagada no banco), lança erro em vez de vender a custo.
+ */
+export async function requireMargin(category: MarginCategory): Promise<number> {
+  const margin = await getMargin(category);
+  if (margin === null) {
+    throw new Error(
+      `Margem de "${category}" não configurada (Administração → Financeiro). Aplique as migrations de margens.`
+    );
+  }
+  return margin;
+}
+
+/** Fator sobre os preços de catálogo de VPS/VDS/Storage, que já vêm com custo × 2 (100%). */
 export async function getVpsScale(
   category: "storage-vps" | "vds" | "vps"
 ): Promise<number> {
-  return vpsScaleFor(await getMarginOverride(category));
+  return vpsScaleFor(await requireMargin(category));
 }

@@ -27,8 +27,7 @@ describe("resolveMargin", () => {
 });
 
 describe("vpsScaleFor", () => {
-  test("sem margem ou 100% não altera o preço do catálogo (custo × 2)", () => {
-    expect(vpsScaleFor(null)).toBe(1);
+  test("100% não altera o preço do catálogo (custo × 2)", () => {
     expect(vpsScaleFor(100)).toBe(1);
   });
   test("150% sobre o custo = 25% acima do preço do catálogo", () => {

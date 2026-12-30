@@ -13,11 +13,11 @@ no banco continua valendo para as categorias sem margem própria. O botão "Ver 
 ## Peças
 
 - **Catálogo e regras puras** (`lib/pricing/margins.ts`): fornecedores, categorias (`vps`, `vds`, `storage-vps`,
-  `domains`, `email-pro`), `resolveMargin` (categoria vence fornecedor `*`), `vpsScaleFor`, `parseMarginInput`.
+  `domains`, `email-pro`), `resolveMargin`, `vpsScaleFor`, `parseMarginInput`.
 - **Banco** (`pricing_margins`, migration `frontend/drizzle/0025_pricing_margins.sql`): PK `(supplier, category)`;
-  `category = '*'` vale para o fornecedor todo. **Sem linha, nada muda** (VPS segue custo × 2). Sem a tabela,
+  `category = '*'` vale para o fornecedor todo. **Toda categoria vendida precisa de linha** (migrations `0027` e `0028` criam as iniciais: domínios 30%, VPS/VDS/Storage 100%, e-mail 300%); não há valor de reserva em env nem no código e a tela não deixa remover. Sem a linha o preço falha em vez de vender a custo. Sem a tabela,
   `loadMargins` devolve vazio e os preços seguem como antes.
-- **Leitura no servidor** (`lib/server/pricing/margins.ts`): `getMarginOverride(categoria)` e `getVpsScale(categoria)`.
+- **Leitura no servidor** (`lib/server/pricing/margins.ts`): `getMargin`, `requireMargin` (lança erro sem a linha) e `getVpsScale`.
 - **Comparativo** (`lib/server/pricing/comparison.ts`): monta as linhas custo × Atlas para a tela.
 - **Ação** (`admin/financeiro/actions.ts`): `saveMarginAction` exige `admin_finance` em `edit`; valor vazio remove.
 
@@ -27,8 +27,7 @@ no banco continua valendo para as categorias sem margem própria. O botão "Ver 
   `0027_domain_margin_seed.sql`; não há env, `system_config.domain_fee` nem valor fixo de reserva. Sem a linha,
   `getDomainPricingRules()` lança erro em vez de vender a custo, e a tela não deixa remover a margem. A taxa fixa por ano
   (`DOMAIN_FIXED_FEE`, padrão R$ 4) é somada ao preço de domínio (registro, renovação e transferência), só a eles.
-- **E-mail profissional**: `emailProConfigNow()` usa a margem no lugar de `PURELYMAIL_PROFIT_FEE` (cotação, tabela de
-  preços, pedido e renovação do dia). Com margem configurada o produto passa a ser vendido mesmo sem o env.
+- **E-mail profissional**: `emailProConfigNow()` usa a margem salva (cotação, tabela de preços, pedido e renovação do dia). Sem ela, o produto não é vendido.
 - **VPS / VDS / Storage VPS**: os catálogos (`vps-catalog`, `vds-catalog`, `storage-vps-catalog`) e as tabelas de
   adicionais em `app/actions.ts` já trazem o preço com a margem de antes (custo × 2 = 100%). A margem configurada vira um
   **fator** `(1 + m/100) / 2` aplicado sobre esses preços em euro: `createVpsInvoice` (`sellRate`), a página

@@ -115,7 +115,5 @@ export const effectiveMargin = (cost: number, price: number) =>
  * Preço configurado = preço do catálogo × fator.
  */
 export const VPS_BASELINE_MARGIN_PERCENT = 100;
-export const vpsScaleFor = (marginPercent: number | null): number =>
-  marginPercent === null
-    ? 1
-    : (1 + marginPercent / 100) / (1 + VPS_BASELINE_MARGIN_PERCENT / 100);
+export const vpsScaleFor = (marginPercent: number): number =>
+  (1 + marginPercent / 100) / (1 + VPS_BASELINE_MARGIN_PERCENT / 100);
