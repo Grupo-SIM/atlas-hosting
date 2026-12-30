@@ -1,14 +1,14 @@
 import type { StockPhoto, StockSource } from "@repo/site-builder/editor";
 
 /**
- * Bancos de fotos grátis da aba Mídia do editor (Pexels e Unsplash). As chaves ficam só no servidor
- * (`PEXELS_API_KEY`, `UNSPLASH_ACCESS_KEY`); sem a chave, o banco não aparece para os clientes.
+ * Pexels e Unsplash na aba Mídia do editor, opcionais: só aparecem com a chave no servidor (`PEXELS_API_KEY`,
+ * `UNSPLASH_ACCESS_KEY`). As fotos grátis, que não precisam de chave, ficam em `free-photos.ts`.
  *
  * O Unsplash exige usar a foto pelo endereço dele (nada de copiar para o Storj), avisar quando ela é usada
  * (`trackUnsplash`) e dar o crédito com link. Os limites de busca são da chave, somando todos os usuários: por isso o
  * cache.
  */
-type StockId = StockSource["id"];
+type StockId = Exclude<StockSource["id"], "livres">;
 interface StockPage {
   items: StockPhoto[];
   more: boolean;
@@ -43,17 +43,11 @@ const keyOf = (id: StockId) => process.env[SOURCES[id].env]?.trim() ?? "";
 export const isStockId = (v: unknown): v is StockId =>
   v === "pexels" || v === "unsplash";
 
-/** Os bancos ligados; o admin vê também os que estão sem chave, com o nome dela. */
-export function stockSources(admin: boolean): StockSource[] {
-  return (Object.keys(SOURCES) as StockId[])
-    .map(id => {
-      const { env, label, url } = SOURCES[id];
-      return keyOf(id)
-        ? { id, label, ready: true, url }
-        : { id, label, missing: env, ready: false, url };
-    })
-    .filter(s => s.ready || admin);
-}
+/** Os bancos ligados (com chave). */
+export const stockSources = (): StockSource[] =>
+  (Object.keys(SOURCES) as StockId[])
+    .filter(keyOf)
+    .map(id => ({ id, label: SOURCES[id].label, url: SOURCES[id].url }));
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const link = (v: unknown, host: RegExp) => {

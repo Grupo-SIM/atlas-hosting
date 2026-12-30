@@ -121,13 +121,9 @@ describe("chaves, cache e limite", () => {
     globalThis.fetch = realFetch;
   });
 
-  test("banco sem chave só aparece para o admin, e a chave nunca sai", () => {
-    expect(stockSources(false).map(s => s.id)).toEqual(["pexels"]);
-    const all = stockSources(true);
-    expect(all[1]).toMatchObject({
-      missing: "UNSPLASH_ACCESS_KEY",
-      ready: false,
-    });
+  test("banco sem chave não aparece, e a chave nunca sai", () => {
+    const all = stockSources();
+    expect(all.map(s => s.id)).toEqual(["pexels"]);
     expect(JSON.stringify(all)).not.toContain("chave");
   });
 

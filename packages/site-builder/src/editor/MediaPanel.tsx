@@ -19,6 +19,20 @@ import { Icon } from "./icons.js";
 import { StockPhotos } from "./StockPhotos.js";
 import type { MediaItem, MediaLibrary, StockSource } from "./types.js";
 
+/** Foto de um banco → arquivo, para entrar na biblioteca da conta. Lança se o banco não entregar. */
+export async function photoFile(url: string, name: string): Promise<File> {
+  const res = await fetch(url, { credentials: "omit" });
+  const blob = await res.blob();
+  if (!(res.ok && blob.type.startsWith("image/")))
+    throw new Error(`Foto indisponível (${res.status}).`);
+  const ext = blob.type.slice(6).replace("jpeg", "jpg");
+  const base = name
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .trim()
+    .slice(0, 80);
+  return new File([blob], `${base || "foto"}.${ext}`, { type: blob.type });
+}
+
 /** Tipo usado no arrastar da biblioteca para o canvas (a URL e o tipo do arquivo, em JSON). */
 export const MEDIA_DRAG_TYPE = "application/x-sb-media";
 
@@ -182,7 +196,12 @@ export function MediaPanel({
     e.dataTransfer.effectAllowed = "copy";
     e.dataTransfer.setData(
       MEDIA_DRAG_TYPE,
-      JSON.stringify({ kind: item.kind, url: item.url })
+      JSON.stringify({
+        copy: item.copy,
+        kind: item.kind,
+        name: item.name,
+        url: item.url,
+      })
     );
     e.dataTransfer.setData("text/uri-list", item.url);
   };

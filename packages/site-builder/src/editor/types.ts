@@ -205,6 +205,8 @@ export interface AiConfig {
 export interface MediaItem {
   /** Quando foi enviado (ISO). */
   at: string;
+  /** Foto de um banco que ainda não é da conta: ao ser usada, entra na biblioteca (`StockSource.copy`). */
+  copy?: boolean;
   /** Identificador no armazenamento (para excluir). */
   key: string;
   kind: "image" | "video";
@@ -221,22 +223,25 @@ export interface MediaItem {
 export interface MediaLibrary {
   list: () => Promise<MediaItem[]>;
   remove: (key: string) => Promise<void>;
-  /** Bancos de fotos grátis (Pexels, Unsplash) na mesma aba. */
+  /** Bancos de fotos (as grátis e, com chave, Pexels e Unsplash) na mesma aba. */
   stock?: StockLibrary;
   upload: (file: File) => Promise<MediaItem>;
 }
 
-/** Um banco de fotos. Sem a chave no servidor (`ready: false`), só o admin o vê, com o nome dela em `missing`. */
+/** Um banco de fotos. */
 export interface StockSource {
-  id: "pexels" | "unsplash";
+  /** De onde as fotos vêm, se não for o próprio `label`. */
+  by?: string;
+  /** A foto usada é copiada para a biblioteca da conta (o Unsplash proíbe: lá vale o endereço dele). */
+  copy?: boolean;
+  id: "livres" | "pexels" | "unsplash";
   label: string;
-  missing?: string;
-  ready: boolean;
   url: string;
 }
 
 export interface StockPhoto {
-  author: string;
+  /** Quem leva o crédito no cartão; sem ele (domínio livre), aparece o título. */
+  author?: string;
   authorUrl: string;
   id: string;
   thumb: string;

@@ -1,4 +1,4 @@
-import { getRealUser, hasSession } from "@/lib/auth";
+import { hasSession } from "@/lib/auth";
 import { getBuilderUser } from "@/lib/site-builder/access";
 import {
   badRequest,
@@ -31,13 +31,8 @@ export async function GET(request: Request) {
   if (no) return no;
   const params = new URL(request.url).searchParams;
   const source = params.get("source");
-  if (source === null) {
-    const real = await getRealUser();
-    return Response.json({
-      ok: true,
-      sources: stockSources(real.isAdmin === true),
-    });
-  }
+  if (source === null)
+    return Response.json({ ok: true, sources: stockSources() });
   if (!isStockId(source)) return badRequest("Banco de fotos inválido.");
   try {
     const page = await searchStock(

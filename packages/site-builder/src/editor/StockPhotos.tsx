@@ -18,6 +18,7 @@ import type {
 
 const asItem = (source: StockSource, photo: StockPhoto): MediaItem => ({
   at: "",
+  copy: source.copy,
   key: `${source.id}:${photo.id}`,
   kind: "image",
   name: photo.title,
@@ -26,7 +27,7 @@ const asItem = (source: StockSource, photo: StockPhoto): MediaItem => ({
 });
 
 /**
- * Banco de fotos grátis dentro da aba Mídia (Pexels, Unsplash): busca, clique ou arraste para o site, como as mídias da
+ * Banco de fotos grátis dentro da aba Mídia (as grátis, Pexels, Unsplash): busca, clique ou arraste para o site, como as mídias da
  * conta. A busca só sai no Enter ou na lupa: os bancos limitam quantas podem ser feitas por hora, somando todo mundo.
  */
 export function StockPhotos({
@@ -82,20 +83,14 @@ export function StockPhotos({
 
   // Ao abrir (e ao trocar de banco), as fotos em alta ou a mesma busca.
   useEffect(() => {
-    if (!source.ready) return;
     void load(query, 1);
     return () => {
       turn.current++;
     };
-  }, [load, query, source.ready]);
+  }, [load, query]);
 
-  if (!source.ready)
-    return (
-      <p className="sbe-media-note">
-        {source.label} ainda não está ligado. Falta a chave {source.missing} no
-        servidor (só administradores veem este aviso).
-      </p>
-    );
+  const free = source.id === "livres";
+  const prompt = free ? "Buscar fotos grátis" : `Buscar no ${source.label}`;
 
   return (
     <>
@@ -112,7 +107,7 @@ export function StockPhotos({
           <Icon name="search" size={14} />
         </button>
         <input
-          aria-label={`Buscar no ${source.label}`}
+          aria-label={prompt}
           enterKeyHint="search"
           maxLength={80}
           onChange={e => {
@@ -120,7 +115,7 @@ export function StockPhotos({
             // Limpou o campo (o × do navegador): volta para as fotos em alta.
             if (!e.target.value) setQuery("");
           }}
-          placeholder={`Buscar no ${source.label}`}
+          placeholder={prompt}
           type="search"
           value={text}
         />
@@ -130,6 +125,12 @@ export function StockPhotos({
           "Escreva o que procura e aperte Enter.",
           "Clique na foto para pôr no bloco selecionado, ou arraste até o lugar.",
           "Com uma foto do site selecionada, clicar troca ela.",
+          ...(free
+            ? [
+                "São de domínio livre: use à vontade, sem pagar e sem precisar dar crédito.",
+                "A foto que você usa fica guardada em Minhas.",
+              ]
+            : []),
           ...(source.id === "unsplash"
             ? ["No Unsplash, buscar em inglês traz mais resultados."]
             : []),
@@ -174,9 +175,13 @@ export function StockPhotos({
                 href={photo.authorUrl}
                 rel="noopener noreferrer"
                 target="_blank"
-                title={`Foto de ${photo.author} no ${source.label}`}
+                title={
+                  photo.author
+                    ? `Foto de ${photo.author} no ${source.label}`
+                    : `Ver a foto no ${source.by ?? source.label}`
+                }
               >
-                {photo.author}
+                {photo.author ?? photo.title}
               </a>
             </div>
           );
@@ -201,7 +206,7 @@ export function StockPhotos({
         rel="noopener noreferrer"
         target="_blank"
       >
-        Fotos do {source.label}
+        Fotos do {source.by ?? source.label}
         <Icon name="external-link" size={11} />
       </a>
     </>

@@ -220,7 +220,12 @@ import {
 } from "./live-colors.js";
 import { useLottieStill } from "./lottie-still.js";
 import { MaintenanceDialog } from "./MaintenanceDialog.js";
-import { fileProblem, MEDIA_DRAG_TYPE, MediaPanel } from "./MediaPanel.js";
+import {
+  fileProblem,
+  MEDIA_DRAG_TYPE,
+  MediaPanel,
+  photoFile,
+} from "./MediaPanel.js";
 import { PHONE_MAX_W } from "./Modal.js";
 import { exactSize, formatGap, formatSize, gapAbove } from "./measure.js";
 import {
@@ -6942,6 +6947,28 @@ export function SiteEditor({
     );
   };
 
+  /**
+   * Foto de um banco livre: guarda uma cópia na biblioteca da conta e devolve o endereço dela, para o site não depender
+   * do servidor do banco. Se a cópia falhar, vale o endereço de lá. Publicar espera, como nas outras imagens.
+   */
+  const keepPhoto = async (photo: { name: string; url: string }) => {
+    if (!library) return photo.url;
+    flash("Colocando a foto…");
+    uploadsRef.current++;
+    setUploading(n => n + 1);
+    try {
+      const file = await photoFile(photo.url, photo.name);
+      const { url } = await library.upload(file);
+      setMediaVersion(v => v + 1);
+      return url;
+    } catch {
+      return photo.url;
+    } finally {
+      uploadsRef.current--;
+      setUploading(n => Math.max(0, n - 1));
+    }
+  };
+
   /** Clique num arquivo da biblioteca: troca a mídia selecionada, ou põe no bloco selecionado (ou no do meio da tela). */
   const pickMedia = (item: MediaItem) => {
     if (quick?.media) {
@@ -6969,6 +6996,10 @@ export function SiteEditor({
       y: bottom > top ? (top + bottom) / 2 : r.top + r.height / 2,
     });
   };
+
+  // A foto que ainda está subindo entra na seleção (e no site) de quando ela chegar, não na do clique.
+  const pickMediaRef = useRef(pickMedia);
+  pickMediaRef.current = pickMedia;
 
   /** Arrastando um arquivo (da biblioteca ou do computador) sobre o canvas: destaca o bloco que vai receber. */
   /**
@@ -7312,10 +7343,19 @@ export function SiteEditor({
     const raw = e.dataTransfer.getData(MEDIA_DRAG_TYPE);
     if (raw) {
       try {
-        const { url } = JSON.parse(raw) as { url?: unknown };
+        const { copy, name, url } = JSON.parse(raw) as {
+          copy?: unknown;
+          name?: unknown;
+          url?: unknown;
+        };
+        const put = (src: string) => {
+          if (slot) fillSlot(src, slot);
+          else if (hostId) placeMedia(src, hostId, point);
+        };
         if (typeof url === "string" && url) {
-          if (slot) fillSlot(url, slot);
-          else if (hostId) placeMedia(url, hostId, point);
+          if (copy === true)
+            void keepPhoto({ name: String(name ?? ""), url }).then(put);
+          else put(url);
         }
       } catch {
         // Arrasto de outra origem com o mesmo tipo: ignora.
@@ -14010,8 +14050,12 @@ export function SiteEditor({
                 }
               }}
               onPick={item => {
-                pickMedia(item);
                 revealCanvas();
+                if (item.copy)
+                  void keepPhoto(item).then(url =>
+                    pickMediaRef.current({ ...item, copy: false, url })
+                  );
+                else pickMedia(item);
               }}
               version={mediaVersion}
             />

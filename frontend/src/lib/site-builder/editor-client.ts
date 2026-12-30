@@ -9,6 +9,7 @@ import type {
   StockSource,
 } from "@repo/site-builder/editor";
 import { SESSION_EXPIRED_MESSAGE } from "./editor-route";
+import { FREE_PHOTOS, searchFreePhotos } from "./free-photos";
 
 /**
  * Chamadas do editor às rotas `/api/site-builder/...` (salvar e enviar arquivos). Toda falha vira `{ ok: false,
@@ -281,14 +282,21 @@ async function getStock<T extends { ok: true }>(query = ""): Promise<T> {
   return out;
 }
 
-/** Bancos de fotos grátis da aba Mídia (Pexels, Unsplash). As chaves ficam no servidor. */
+/** Bancos de fotos da aba Mídia: as fotos grátis, sempre; Pexels e Unsplash, se o servidor tiver a chave deles. */
 export const stockLibrary: StockLibrary = {
   search: (source, q, page) =>
-    getStock<{ items: StockPhoto[]; more: boolean; ok: true }>(
-      `?${new URLSearchParams({ page: String(page), q, source })}`
-    ),
-  sources: async () =>
-    (await getStock<{ ok: true; sources: StockSource[] }>()).sources,
+    source === FREE_PHOTOS.id
+      ? searchFreePhotos(q, page)
+      : getStock<{ items: StockPhoto[]; more: boolean; ok: true }>(
+          `?${new URLSearchParams({ page: String(page), q, source })}`
+        ),
+  sources: async () => [
+    FREE_PHOTOS,
+    ...(await getStock<{ ok: true; sources: StockSource[] }>().then(
+      r => r.sources,
+      () => []
+    )),
+  ],
   used: (_source, photo) => {
     if (!photo.track) return;
     fetch(STOCK_URL, {
