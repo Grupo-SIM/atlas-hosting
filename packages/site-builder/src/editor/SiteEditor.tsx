@@ -306,7 +306,7 @@ import {
   sectionSlots,
   slotNear,
 } from "./section-slot.js";
-import { MORE_BUTTON, showMore } from "./show-more.js";
+import { MORE_BUTTON, revealFor, showMore } from "./show-more.js";
 import {
   addBlockPage,
   duplicatePost,
@@ -6570,6 +6570,7 @@ export function SiteEditor({
     setElName(label);
     const block = blockEl(id);
     const el = block ? elementAt(block, path) : null;
+    revealFor(el);
     setFocusHint(h => ({ n: h.n + 1, ...hintOf(el, basePath) }));
   };
 
@@ -9287,7 +9288,9 @@ export function SiteEditor({
     if (more) {
       e.preventDefault();
       showMore(more);
-    }
+      // No site ele some no fim da lista; aqui fica, para editar o texto e as cores.
+      more.style.display = "";
+    } else revealFor(target);
     const anchor = target.closest("a");
     if (anchor) {
       e.preventDefault();
@@ -11850,6 +11853,17 @@ export function SiteEditor({
       if (ids.has(b.dataset.blockId ?? "")) return b.dataset.blockId ?? null;
     return null;
   };
+  /** Item clicável da página embaixo de onde o "+" ficaria (14 px é o raio dele). */
+  const itemUnder = (x: number, y: number): DOMRect | null => {
+    for (const dy of [0, -13, 13])
+      for (const hit of document.elementsFromPoint(x, y + dy)) {
+        if (!hit.closest(".sbe-frame")) continue;
+        const item = hit.closest("a,button,select,input,svg,[role=button]");
+        if (item?.closest(".sbe-frame")) return item.getBoundingClientRect();
+        break;
+      }
+    return null;
+  };
   const plusTargets = useRef<(DropTarget | null)[]>([null, null, null]);
   const paintPlus = () => {
     const box = plusRef.current;
@@ -11869,10 +11883,10 @@ export function SiteEditor({
       (selectedId ? pageBlockOf(blockEl(selectedId)) : null);
     const cur = id ? page.find(b => b.id === id) : undefined;
     // Página vazia: entre o cabeçalho e o rodapé.
-    const under = site.footer
+    const foot = site.footer
       .map(b => blockEl(b.id)?.getBoundingClientRect())
       .find(r => r && r.height > 4);
-    const end = last?.r.bottom ?? under?.top ?? frame.top + 80;
+    const end = last?.r.bottom ?? foot?.top ?? frame.top + 80;
     const spots: [number, DropTarget][] = [
       cur
         ? [cur.r.top, { id: cur.id, place: "before" }]
@@ -11909,9 +11923,16 @@ export function SiteEditor({
           Math.abs(r.top + r.height / 2 - at) < 26 &&
           Math.abs(r.left + r.width / 2 - (left + right) / 2) < 60
       );
+      // Botão, link ou ícone rente à borda (o "Ver mais" no fim da lista): o "+" sai do caminho do clique.
+      const under = itemUnder((left + right) / 2, at);
+      const step = under ? under.right - (left + right) / 2 + 26 : 0;
+      const dodge = step > 0 && step < (right - left) / 2 - 90;
+      if (dodge)
+        el.style.setProperty("--plus-x", `${Math.max(120, step * 2)}px`);
+      else el.style.removeProperty("--plus-x");
       el.classList.toggle(
         "aside",
-        covers || (aside && (i < 2 || cur === last))
+        covers || dodge || (aside && (i < 2 || cur === last))
       );
     });
   };

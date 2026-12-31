@@ -513,7 +513,7 @@ const ddMasonry = defineBlock(
             `${post.title} ${post.excerpt}`.toLowerCase().includes(q)
         )
         .slice(0, p.count);
-      const visible = ctx.mode === "edit" || p.step <= 0 ? list.length : p.step;
+      const visible = p.step <= 0 ? list.length : p.step;
       return (
         <section
           className={cls(

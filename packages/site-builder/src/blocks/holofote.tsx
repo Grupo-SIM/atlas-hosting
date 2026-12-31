@@ -325,7 +325,7 @@ const hfLatest = defineBlock(
     render: (p, ctx) => {
       const slug = p.categorySlug || ctx.current.category?.slug || "";
       const list = hfPosts(ctx, slug, p.offset, p.count);
-      const visible = ctx.mode === "edit" || p.step <= 0 ? list.length : p.step;
+      const visible = p.step <= 0 ? list.length : p.step;
       const ads = new Set(
         p.adAfter
           .split(",")

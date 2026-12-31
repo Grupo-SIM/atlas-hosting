@@ -56,9 +56,8 @@ const SCREEN_OPTIONS = [
 const screens = () =>
   z.enum(["all", "tablet", "notTablet"]).default("all").catch("all");
 
-/** No editor todos os itens aparecem; no site, os "só tablet"/"sem tablet" somem conforme a tela. */
-const onAttr = (ctx: RenderContext, on: string) =>
-  ctx.mode === "edit" || on === "all" ? undefined : on;
+/** Os "só tablet"/"sem tablet" somem conforme a tela; no editor também, para a página ficar igual ao site no aparelho. */
+const onAttr = (on: string) => (on === "all" ? undefined : on);
 
 /* ───────────────────────── cabeçalho ───────────────────────── */
 
@@ -629,7 +628,7 @@ const siServices = defineBlock(
             {p.cards.map((c, i) => (
               <article
                 className={`si-card ${c.textured === "yes" ? "tex" : ""}`}
-                data-on={onAttr(ctx, c.screens)}
+                data-on={onAttr(c.screens)}
                 key={`${c.title}-${i}`}
               >
                 <div className="si-card-head">
@@ -1009,7 +1008,7 @@ const siPlans = defineBlock(
             {p.plans.map((pl, i) => (
               <article
                 className={`si-plan ${pl.featured === "yes" ? "featured" : ""}`}
-                data-on={onAttr(ctx, pl.screens)}
+                data-on={onAttr(pl.screens)}
                 key={`${pl.name}-${i}`}
               >
                 <header>

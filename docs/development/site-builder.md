@@ -650,6 +650,9 @@ chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** li
   invisível (`clearGroup`): a parte vazada do desenho também seleciona o ícone.
 - `hideCss` esconde o item no site publicado (`.sb:not(.sb-edit)`) e só o deixa apagado no editor, onde a raiz ganha a
   classe `sb-edit`.
+- **Listas com "Ver mais"** (`editor/show-more.ts`): o canvas recolhe os mesmos cartões que o site (`data-sg-hide` ou
+  `hidden`), então o bloco **não** deve abrir a lista por estar em `mode === "edit"`. Selecionar o botão, ou um cartão
+  recolhido pelas Camadas, abre a lista (`showMore`, `revealFor`; só no DOM do canvas). Lista nova desse tipo entra em `LISTS`.
 - `elId`, `hideOn`, `icon` e `iconPos` são `GLOBAL_STYLE_KEYS` (`editor/tree.ts`): vão para o estilo geral mesmo com
   "Só neste aparelho".
 - IDs de item chegam ao HTML por `data-sb-ids` no bloco (`elementIds` em `renderer/ids-runtime.ts`). A exportação

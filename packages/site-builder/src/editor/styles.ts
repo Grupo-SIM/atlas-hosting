@@ -13,12 +13,13 @@ export const editorCss = `
 .sbe{--ink:#1d1c1a;--mute:#6e6b65;--soft:#9a968e;--line:#e5e2db;--line2:#ece9e2;--field:#e0ddd5;--panel:#fcfbf8;--chip:#f1efea;--lime:#d6f34a;--violet:#6a5ad8;--violet-bg:#ebe8f8;--danger:#a3292f;
   display:flex;gap:0;padding:0;box-sizing:border-box;height:calc(100vh - 4rem);min-height:520px;background:#e9e7e1;color:var(--ink);font:13px/1.4 Roboto,system-ui,sans-serif;position:relative;overflow:hidden;-webkit-font-smoothing:antialiased}
 .sbe *{box-sizing:border-box}
-.sbe button{font:inherit;color:inherit;cursor:pointer}
-.sbe button:disabled{opacity:.45;cursor:default}
-.sbe button:not([class]){background:#fff;border:1px solid var(--field);border-radius:8px;padding:5px 10px}
-.sbe input[type=text],.sbe input[type=search],.sbe input[type=date],.sbe input[type=number],.sbe input[type=password],.sbe input:not([type]),.sbe textarea,.sbe select{font:inherit;color:inherit;background:#fff;border:1px solid var(--field);border-radius:8px;padding:6px 10px;outline:none;min-width:0;width:100%}
-.sbe input:focus,.sbe textarea:focus,.sbe select:focus{border-color:#b9b4a8}
-.sbe input[type=range]{accent-color:var(--ink);padding:0;border:0;background:transparent;width:110px;flex:none}
+/* Botões e campos do editor. Fora do site (.sb): estes estilos vazavam para o canvas e mudavam botão, busca e ícone. */
+.sbe button:where(:not(.sb *)){font:inherit;color:inherit;cursor:pointer}
+.sbe button:disabled:where(:not(.sb *)){opacity:.45;cursor:default}
+.sbe button:not([class]):where(:not(.sb *)){background:#fff;border:1px solid var(--field);border-radius:8px;padding:5px 10px}
+.sbe input[type=text]:where(:not(.sb *)),.sbe input[type=search]:where(:not(.sb *)),.sbe input[type=date]:where(:not(.sb *)),.sbe input[type=number]:where(:not(.sb *)),.sbe input[type=password]:where(:not(.sb *)),.sbe input:not([type]):where(:not(.sb *)),.sbe textarea:where(:not(.sb *)),.sbe select:where(:not(.sb *)){font:inherit;color:inherit;background:#fff;border:1px solid var(--field);border-radius:8px;padding:6px 10px;outline:none;min-width:0;width:100%}
+.sbe input:focus:where(:not(.sb *)),.sbe textarea:focus:where(:not(.sb *)),.sbe select:focus:where(:not(.sb *)){border-color:#b9b4a8}
+.sbe input[type=range]:where(:not(.sb *)){accent-color:var(--ink);padding:0;border:0;background:transparent;width:110px;flex:none}
 
 .sbe-panel-card{background:var(--panel);border:0;border-radius:0;display:flex;flex-direction:column;overflow:hidden;min-height:0;flex-shrink:0}
 .sbe-panel-card{transition:width .28s cubic-bezier(.2,.8,.2,1),opacity .2s ease,border-color .28s ease}
@@ -40,6 +41,7 @@ export const editorCss = `
 .sbe-center{flex:1;min-width:0;background:var(--panel);border:0;border-radius:0;display:flex;flex-direction:column;overflow:hidden;position:relative}
 .sbe-scroll{flex:1;overflow:auto;min-height:0}
 .sbe-frame *{scroll-snap-type:none!important}
+.sbe-frame [data-sg-hide]{display:none!important}
 
 .sbl{display:flex;flex-direction:column}
 .sbl-search{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border:1px solid var(--field);border-radius:10px;background:#fff;color:var(--mute)}
@@ -513,8 +515,8 @@ button.sbf-more{cursor:pointer}
 .sbe .sbe-plus button{position:relative;display:flex;align-items:center;justify-content:center;gap:5px;flex:none;min-width:28px;height:28px;padding:0 6px;border:0;border-radius:999px;background:var(--violet);color:#fff;font-size:12px;font-weight:600;line-height:1;cursor:pointer;pointer-events:auto;box-shadow:0 0 0 2px #fff,0 4px 14px rgba(30,28,24,.28);transition:transform .15s}
 .sbe .sbe-plus button:hover{transform:scale(1.1)}
 .sbe .sbe-plus .end button{padding:0 12px 0 8px}
-.sbe-plus .aside button{margin-left:120px}
-.sbe-plus .aside.end button{margin-left:200px}
+.sbe-plus .aside button{margin-left:var(--plus-x,120px)}
+.sbe-plus .aside.end button{margin-left:calc(var(--plus-x,120px) + 80px)}
 .sbe-canvas [data-sec-empty]{position:relative;outline:1.5px dashed #8b7ff0;outline-offset:-6px;border-radius:12px}
 .sbe-canvas [data-sec-empty]::after{content:"+";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#fff;color:#6a5ad8;box-shadow:0 0 0 1.5px #8b7ff0,0 4px 14px rgba(30,28,24,.18);font:400 28px/42px system-ui,-apple-system,sans-serif;text-align:center;cursor:pointer}
 .sbe-canvas .sb-has-free>[data-sec-empty]::after{display:none}

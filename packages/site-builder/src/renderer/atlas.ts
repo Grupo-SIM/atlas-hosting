@@ -134,7 +134,7 @@ ${S} .at-bk-input:checked~.at-plan-row .at-bk-desk .at-switch::after{transform:t
 ${S} .at-bk-desk .at-on,${S} .at-bk-input:checked~.at-plan-row .at-bk-desk .at-off{display:none}
 ${S} .at-bk-input:checked~.at-plan-row .at-bk-desk .at-on{display:inline}
 ${S} .at-spec-row{display:flex;height:72px;align-items:center;justify-content:center;padding:0 32px;border-top:1px solid var(--at-line);font-size:16px;font-weight:900;letter-spacing:.1em;text-align:center;text-transform:uppercase}
-${S} .at-plan-list{display:flex;flex:1;gap:16px;min-width:0;overflow-x:auto;padding:8px;scroll-snap-type:x proximity;scrollbar-width:thin}
+${S} .at-plan-list{display:flex;flex:1;gap:16px;min-width:0;overflow-x:auto;padding:8px;scroll-padding-inline:8px;scroll-snap-type:x proximity;scrollbar-width:thin}
 ${S} .at-plan{display:flex;flex:0 0 24%;min-width:250px;flex-direction:column;border:1px solid var(--at-line);border-radius:16px;background:#00050a;box-shadow:0 25px 50px rgba(0,0,0,.4);scroll-snap-align:start;transition:border-color .3s}
 ${S} .at-plan:hover{border-color:rgba(255,255,255,.2)}
 ${S} .at-plan.pop{border-color:#0ea5e9;box-shadow:0 0 0 2px rgba(14,165,233,.2),0 25px 50px rgba(0,0,0,.4)}

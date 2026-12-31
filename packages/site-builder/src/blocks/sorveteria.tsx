@@ -607,6 +607,7 @@ const frContact = defineBlock(
                   <a
                     className="fr-wa"
                     data-fr-unit={String(i)}
+                    data-sg-hide={edit ? "" : undefined}
                     href={u.link}
                     key={u.name}
                     rel="noopener noreferrer"

@@ -535,9 +535,9 @@ var h=hid();
 for(var i=0;i<step&&i<h.length;i++)h[i].removeAttribute("data-sg-hide");
 if(btn&&!hid().length)btn.hidden=true;
 }
-function click(e){if(e.target.closest(".sg-more"))reveal()}
+function click(e){if(!edit&&e.target.closest(".sg-more"))reveal()}
 w.addEventListener("click",click);
-var t=setTimeout(function(){if(shown()<step)reveal();if(btn)btn.hidden=!hid().length},0);
+var t=setTimeout(function(){if(shown()<step)reveal();if(btn&&!edit)btn.hidden=!hid().length},0);
 off.push(function(){clearTimeout(t);w.removeEventListener("click",click);if(btn)btn.hidden=false});
 });
 /* editor: o que navega, compartilha ou troca texto (datas) fica de fora */
