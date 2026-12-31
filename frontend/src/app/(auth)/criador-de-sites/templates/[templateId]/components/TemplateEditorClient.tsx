@@ -49,6 +49,17 @@ const CHAT_SUGGESTIONS = [
   "Troque o e-mail de contato e os links das redes",
 ];
 
+/** Endereço da prévia na tela que o canvas mostra agora: quem edita no celular abre a prévia no celular, igual. */
+function previewOnScreen(href: string): string {
+  const frame = document.querySelector<HTMLElement>(".sbe-frame[data-device]");
+  const screen = { mobile: "celular", tablet: "tablet" }[
+    frame?.dataset.device ?? ""
+  ];
+  if (!(frame && screen)) return href;
+  const width = Number.parseInt(frame.style.width, 10);
+  return `${href}?tela=${screen}${width ? `&largura=${width}` : ""}`;
+}
+
 /** Hora (e o dia, se não for hoje) de um salvamento, para a faixa do modo Dev. */
 function savedLabel(at: number): string {
   const d = new Date(at);
@@ -304,6 +315,9 @@ export default function TemplateEditorClient({
           className="sbe-btn"
           href={`/criador-de-sites/preview/${templateId}`}
           onClick={e => {
+            // A prévia abre na tela que o editor está mostrando (celular, tablet ou computador).
+            const href = previewOnScreen(previewHref);
+            e.currentTarget.href = href;
             if (!unsaved) return;
             // Salva antes: a prévia mostra o rascunho do servidor. A aba abre já (no clique), senão o
             // navegador a bloqueia como pop-up; o endereço vai depois de salvar.
@@ -317,7 +331,7 @@ export default function TemplateEditorClient({
                 return;
               }
               tab.opener = null;
-              tab.location.href = `/criador-de-sites/preview/${templateId}`;
+              tab.location.href = href;
             });
           }}
           rel="noreferrer"

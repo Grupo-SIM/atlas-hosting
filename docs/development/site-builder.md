@@ -532,6 +532,13 @@ A regra vem de `postAdsRule`: `post.ads` (regra própria) → `theme.postAds` (J
 prévia de um post. As mídias são próprias, separadas das das páginas: chaves `postSide` e `postInline` no
 `theme.adsConfig` (`POST_AD_KEYS`, `postAdMedia`, `withAdConfig`); sem mídia, o espaço não aparece no site.
 
+**Telas da prévia** (`(site-preview)/criador-de-sites/components/PreviewStage.tsx`): botões Computador, Tablet e Celular na barra.
+No tablet e no celular o site abre num iframe da largura do aparelho (`?tela=celular&largura=412`; o editor de templates já manda a
+tela do canvas), então as `@media` valem como na tela de verdade. Dentro do iframe a página vem sem a barra (`isEmbedded`: `?embed=1`
+ou `Sec-Fetch-Dest: iframe`, para os links do site continuarem lá dentro). O modo celular do DevTools do Chrome **não serve para
+conferir vídeo**: ele desenha o player de outro site (Vimeo, YouTube) encolhido, na proporção tela real ÷ tela emulada; no celular
+de verdade e no site publicado o player aparece certo.
+
 **Prévias em tela cheia**: `/criador-de-sites/preview/[templateId]` e `/criador-de-sites/aprovacoes/[requestId]/previa` ficam no
 grupo `app/(site-preview)/` (fora do `(auth)`, sem menu e barra do painel; o layout só exige login) e os links abrem em nova aba.
 O `N8nChatWrapper` esconde o chat nessas rotas.

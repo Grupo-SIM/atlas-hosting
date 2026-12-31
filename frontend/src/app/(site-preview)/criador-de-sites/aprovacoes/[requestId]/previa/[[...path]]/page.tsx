@@ -1,9 +1,19 @@
 import { SiteRenderer } from "@repo/site-builder";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireBuilderUser } from "@/lib/site-builder/access";
 import { getReview } from "@/lib/site-builder/delegation";
+import PreviewFrame from "../../../../components/PreviewFrame";
+import PreviewStage from "../../../../components/PreviewStage";
+import {
+  frameSrc,
+  isEmbedded,
+  previewScreen,
+  previewVersion,
+  siteQuery,
+} from "../../../../components/preview-screen";
 
 export const metadata: Metadata = {
   title: "Pré-visualização da alteração - Atlas Hosting",
@@ -25,24 +35,24 @@ export default async function ChangePreviewPage({
   const review = await getReview(requestId, user);
   if (!review) notFound();
   const raw = await searchParams;
-  const current = raw.v === "atual";
-  const query = Object.fromEntries(
-    Object.entries(raw).flatMap(([k, v]) =>
-      k !== "v" && typeof v === "string" ? [[k, v]] : []
-    )
-  );
+  const from = await headers();
+  const current = previewVersion(raw, from) === "atual";
   const base = `/criador-de-sites/aprovacoes/${requestId}`;
+  const site = (
+    <SiteRenderer
+      basePath={`${base}/previa`}
+      path={`/${path.join("/")}`}
+      query={siteQuery(raw)}
+      site={current ? review.site.content : review.request.content}
+    />
+  );
+  if (isEmbedded(raw, from)) return <PreviewFrame>{site}</PreviewFrame>;
 
   return (
-    <div className="flex flex-col">
-      <div className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-2 border-b bg-background px-4 py-2">
-        <div className="text-sm">
-          <span className="text-muted-foreground">
-            {current ? "Site de hoje: " : "Como ficaria com a alteração: "}
-          </span>
-          <strong>{review.site.name}</strong>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <PreviewStage
+      {...previewScreen(raw)}
+      actions={
+        <>
           <Link
             className="rounded-md border px-3 py-1 text-sm"
             href={`${base}/previa${path.length ? `/${path.join("/")}` : ""}${current ? "" : "?v=atual"}`}
@@ -52,14 +62,19 @@ export default async function ChangePreviewPage({
           <Link className="rounded-md border px-3 py-1 text-sm" href={base}>
             Voltar à revisão
           </Link>
-        </div>
-      </div>
-      <SiteRenderer
-        basePath={`${base}/previa`}
-        path={`/${path.join("/")}`}
-        query={query}
-        site={current ? review.site.content : review.request.content}
-      />
-    </div>
+        </>
+      }
+      frameSrc={frameSrc(`${base}/previa`, path, raw)}
+      title={
+        <>
+          <span className="text-muted-foreground">
+            {current ? "Site de hoje: " : "Como ficaria com a alteração: "}
+          </span>
+          <strong>{review.site.name}</strong>
+        </>
+      }
+    >
+      {site}
+    </PreviewStage>
   );
 }

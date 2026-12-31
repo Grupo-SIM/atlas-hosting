@@ -4,6 +4,7 @@ import {
   SiteRenderer,
 } from "@repo/site-builder";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExclusivityAction } from "@/app/(auth)/criador-de-sites/exclusividades/components/ExclusivityControls";
@@ -20,6 +21,15 @@ import {
 } from "@/lib/site-builder/templates";
 import { blocksOthers } from "@/lib/template-exclusivity/rules";
 import { getTemplateState } from "@/lib/template-exclusivity/status";
+import PreviewFrame from "../../../components/PreviewFrame";
+import PreviewStage from "../../../components/PreviewStage";
+import {
+  frameSrc,
+  isEmbedded,
+  previewScreen,
+  previewVersion,
+  siteQuery,
+} from "../../../components/preview-screen";
 
 export const metadata: Metadata = {
   title: "Prévia do template - Atlas Hosting",
@@ -52,34 +62,25 @@ export default async function TemplatePreviewPage({
     (await hasAreaAccess(user, "admin_templates", "edit"));
   // Só o rascunho deste template (não os de todos).
   const draft = canEdit ? await getTemplateDraft(template.id) : null;
-  const showDraft = Boolean(draft) && raw.v !== "publicada";
-  // `?embed=1`: o site sozinho, sem as barras, para o iframe do modo conversa do editor (`v` só força recarregar).
-  const embed = raw.embed === "1";
-  const query = Object.fromEntries(
-    Object.entries(raw).flatMap(([k, v]) =>
-      typeof v === "string" && k !== "embed" && k !== "v" ? [[k, v]] : []
-    )
+  const from = await headers();
+  const showDraft = Boolean(draft) && previewVersion(raw, from) !== "publicada";
+  const base = `/criador-de-sites/preview/${template.id}`;
+  const site = (
+    <SiteRenderer
+      basePath={base}
+      path={`/${path.join("/")}`}
+      query={siteQuery(raw)}
+      site={showDraft && draft ? draft : template.site}
+    />
   );
-
-  if (embed) {
-    return (
-      <SiteRenderer
-        basePath={`/criador-de-sites/preview/${template.id}`}
-        path={`/${path.join("/")}`}
-        query={query}
-        site={showDraft && draft ? draft : template.site}
-      />
-    );
-  }
+  // Dentro de um iframe (`?embed=1` do modo conversa, ou o celular e o tablet da prévia): o site sozinho, sem as barras.
+  if (isEmbedded(raw, from)) return <PreviewFrame>{site}</PreviewFrame>;
 
   return (
-    <div className="flex flex-col">
-      <div className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-2 border-b bg-background px-4 py-2">
-        <div className="text-sm">
-          <span className="text-muted-foreground">Prévia: </span>
-          <strong>{template.name}</strong>
-        </div>
-        <div className="flex gap-2">
+    <PreviewStage
+      {...previewScreen(raw)}
+      actions={
+        <>
           <ExclusivityAction
             className="flex h-8 items-center gap-1.5 rounded-md border px-3 text-sm disabled:opacity-60"
             state={state}
@@ -95,46 +96,51 @@ export default async function TemplatePreviewPage({
               Usar este template
             </UseTemplateButton>
           )}
-        </div>
-      </div>
-      {draft ? (
-        <div
-          className="border-[color:var(--sbx-warn-line)] border-b bg-[color:var(--sbx-warn-bg)] px-4 py-2 text-[color:var(--sbx-warn-fg)] text-sm"
-          role="status"
-        >
-          {showDraft ? (
-            <>
-              <strong>{"</>"} Rascunho do modo Dev.</strong> Só quem edita
-              templates vê isto: os clientes ainda recebem a versão publicada.
-              Para torná-lo fixo, abra o editor e clique em{" "}
-              <em>Publicar no template</em>.{" "}
-              <Link
-                className="underline"
-                href={`/criador-de-sites/preview/${template.id}?v=publicada`}
-              >
-                Ver a versão que os clientes veem
-              </Link>
-            </>
-          ) : (
-            <>
-              Mostrando a versão <strong>publicada</strong> (a que os clientes
-              recebem).{" "}
-              <Link
-                className="underline"
-                href={`/criador-de-sites/preview/${template.id}`}
-              >
-                Ver o rascunho do modo Dev
-              </Link>
-            </>
-          )}
-        </div>
-      ) : null}
-      <SiteRenderer
-        basePath={`/criador-de-sites/preview/${template.id}`}
-        path={`/${path.join("/")}`}
-        query={query}
-        site={showDraft && draft ? draft : template.site}
-      />
-    </div>
+        </>
+      }
+      frameSrc={frameSrc(base, path, raw)}
+      notice={
+        draft ? (
+          <div
+            className="border-[color:var(--sbx-warn-line)] border-b bg-[color:var(--sbx-warn-bg)] px-4 py-2 text-[color:var(--sbx-warn-fg)] text-sm"
+            role="status"
+          >
+            {showDraft ? (
+              <>
+                <strong>{"</>"} Rascunho do modo Dev.</strong> Só quem edita
+                templates vê isto: os clientes ainda recebem a versão publicada.
+                Para torná-lo fixo, abra o editor e clique em{" "}
+                <em>Publicar no template</em>.{" "}
+                <Link
+                  className="underline"
+                  href={`/criador-de-sites/preview/${template.id}?v=publicada`}
+                >
+                  Ver a versão que os clientes veem
+                </Link>
+              </>
+            ) : (
+              <>
+                Mostrando a versão <strong>publicada</strong> (a que os clientes
+                recebem).{" "}
+                <Link
+                  className="underline"
+                  href={`/criador-de-sites/preview/${template.id}`}
+                >
+                  Ver o rascunho do modo Dev
+                </Link>
+              </>
+            )}
+          </div>
+        ) : null
+      }
+      title={
+        <>
+          <span className="text-muted-foreground">Prévia: </span>
+          <strong>{template.name}</strong>
+        </>
+      }
+    >
+      {site}
+    </PreviewStage>
   );
 }
