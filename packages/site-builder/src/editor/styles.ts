@@ -1,4 +1,9 @@
 import { HEX_RING } from "../model/style.js";
+
+/** Lugar vazio de uma moldura no editor, como no Canva: céu e morros. No site publicado, o lugar vazio não aparece. */
+const FRAME_VIEW = `url("data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='xMidYMax slice'><rect width='100' height='100' fill='#c9e8fb'/><path d='M12 40a8 8 0 0 1 15-4 7 7 0 0 1 11 4zM62 28a7 7 0 0 1 13-3 6 6 0 0 1 9 3z' fill='#fff'/><path d='M0 74c22-20 40-20 60-4s28 12 40 4v26H0z' fill='#a5d65c'/><path d='M0 88c30-14 60-14 100-2v14H0z' fill='#7cbf3f'/></svg>`
+).replace(/'/g, "%27")}") center/cover no-repeat`;
 /**
  * CSS do chrome do editor. Visual portado do protótipo "Editor Visual"
  * (neutros quentes, lima #d6f34a nas ações, roxo #6a5ad8 na seleção).
@@ -77,6 +82,32 @@ export const editorCss = `
 .sbl-empty{margin:0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;color:var(--mute);font-size:12px;line-height:1.45}
 .sbl-badge{padding:3px 10px;border-radius:999px;background:#e11d48;color:#fff;font-size:11px;font-weight:700}
 .sbl-hexring{display:block;width:52px;aspect-ratio:1.155;background:linear-gradient(135deg,#6a5ad8,#22c55e);clip-path:${HEX_RING}}
+.sbl-frame-row{display:flex;flex-direction:column;gap:10px;padding:14px 16px 4px}
+.sbl>.sbl-frames{padding:14px 16px}
+.sbl-frame-row header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sbl-frame-row h4{margin:0;font-size:13px;font-weight:600}
+.sbe .sbl-all{padding:2px 0;border:0;background:transparent;color:var(--violet);font-size:12px;cursor:pointer}
+.sbl-frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sbe .sbl-frames>button{display:flex;align-items:center;justify-content:center;height:92px;padding:0;border:1px solid transparent;border-radius:10px;background:transparent;cursor:grab}
+.sbe .sbl-frames>button:hover,.sbe .sbl-frames>button:focus-visible{border-color:var(--violet);background:var(--chip)}
+.sbl-frm{display:block;max-width:100%}
+.sbl-frm .sb-frm{position:relative;margin:0}
+.sbl-frm-view{background:${FRAME_VIEW}}
+.sbl-frames-head{display:flex;align-items:center;gap:8px}
+.sbl-frames-head h3{flex:1;margin:0;font-size:15px;font-weight:600}
+.sbe .sbl-frames-head>button{display:inline-flex;padding:6px;border:0;border-radius:8px;background:transparent;cursor:pointer}
+.sbe .sbl-frames-head>button:hover{background:var(--chip)}
+.sb-edit [data-sb-frame]:has(>.sb-img-empty){background:${FRAME_VIEW}}
+.sb-edit .sb-frm-media:has(>.sb-img-empty)>.sb-img-empty,.sb-edit .sb-dev-screen:has(>.sb-img-empty)>.sb-img-empty{background:transparent;min-height:0}
+.sbe-canvas.framing .sbe-mediabox{display:none!important}
+.sbe-photo{position:fixed;z-index:9;cursor:grab;touch-action:none;outline:2px solid var(--violet)}
+.sbe-photo:active{cursor:grabbing}
+.sbe-photo img{display:block;width:100%;height:100%;opacity:.35;pointer-events:none}
+.sbe-photo i{position:absolute;width:14px;height:14px;margin:-7px;border:2px solid var(--violet);border-radius:50%;background:#fff}
+.sbe-photo .nw{left:0;top:0;cursor:nwse-resize}
+.sbe-photo .ne{left:100%;top:0;cursor:nesw-resize}
+.sbe-photo .sw{left:0;top:100%;cursor:nesw-resize}
+.sbe-photo .se{left:100%;top:100%;cursor:nwse-resize}
 .sbl-polaroid{display:flex;padding:5px 5px 11px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);transform:rotate(-4deg)}
 .sbl-polaroid i{display:block;width:28px;height:24px;background:linear-gradient(135deg,#6a5ad8,#22c55e)}
 .sbe-left .sbe-seg button{padding:7px 4px;font-size:12px;gap:4px}
@@ -770,12 +801,13 @@ button.sbf-more{cursor:pointer}
 .sbe .sbe-movebar button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
 .sbe .sbe-movebar button:hover{background:var(--violet-bg);color:var(--violet)}
 .sbe-slotprev{display:none;position:fixed;z-index:8;overflow:hidden;pointer-events:none;box-shadow:0 0 0 2px var(--violet),0 10px 30px #0000004d}
-.sbe-slotprev.on{display:block;animation:sbe-slot-in .32s cubic-bezier(.2,.8,.2,1)}
-.sbe-slotprev img,.sbe-slotprev video{display:block;width:100%;height:100%;object-fit:cover;animation:sbe-slot-zoom .45s cubic-bezier(.2,.8,.2,1)}
+.sbe-slotprev.masked{box-shadow:none}
+.sbe-slotprev.on{display:block;animation:sbe-slot-in .5s cubic-bezier(.2,.8,.2,1)}
+.sbe-slotprev img,.sbe-slotprev video{display:block;width:100%;height:100%;object-fit:cover;animation:sbe-slot-zoom .5s cubic-bezier(.2,.8,.2,1)}
 .sbe-slotprev.empty{background:#6a5ad840}
 @keyframes sbe-slot-in{from{opacity:0}}
 @keyframes sbe-slot-zoom{from{transform:scale(1.18)}}
-.sbe-hoverbox.dwell::after{content:"";position:absolute;left:0;bottom:-3px;height:3px;width:100%;background:var(--violet);transform-origin:left;animation:sbe-dwell 1.5s linear forwards}
+.sbe-hoverbox.dwell::after{content:"";position:absolute;left:0;bottom:-3px;height:3px;width:100%;background:var(--violet);transform-origin:left;animation:sbe-dwell .5s linear forwards}
 @keyframes sbe-dwell{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .sbe-ghost{opacity:.35;transition:opacity .2s}
 .sbe-marquee{display:none;position:fixed;z-index:9;pointer-events:none;border:1px solid var(--violet);background:#6a5ad81a;border-radius:2px}

@@ -1429,6 +1429,14 @@ Chrome headless em 390/820/1280/1440 px.
   (`display: contents`) não pintam. Trecho em linha copia o texto inteiro
   (`textAround`). O contorno do mouse acompanha transições quadro a
   quadro (`transitionrun` + `paintFollow`), some ao arrastar e é repintado a cada mudança do site.
+- **Molduras** (como as do Canva): o catálogo é `model/frame-shapes.ts` (forma, desenho de trás e um ou mais lugares, em SVG
+  próprio; letras e números em `frame-glyphs.ts`) e o bloco é o `mediaFrame` (`blocks/frames.tsx`, campos `media`…`media6`). Cada
+  lugar tem `data-sb-frame="<campo>"` e uma máscara do tamanho dele, então o enquadramento muda só a foto. O painel é o
+  `editor/FramesPanel.tsx`; a moldura entra solta (`placeShaped`, chave `frame:`), vazia. Moldura nova: acrescente em `FRAME_SHAPES`.
+- **Encaixe da mídia** (`slotAt`, `trackSlot`, contas em `editor/frame-slots.ts`): parada `DWELL_MS` (0,5 s) sobre uma moldura, foto
+  ou cartão, a mídia encaixa (prévia já no recorte da moldura); andou mais de 12 px sem soltar, sai; parou de novo, volta. Foto nova
+  entra sem o enquadramento da anterior (`withoutPhotoFrame`). O ajuste por dois cliques mostra a foto inteira apagada
+  (`paintWhole`, `.sbe-photo`), com cantos (`pullPhoto`) e "Soltar imagem" (`detachPhoto`).
 - Lugar do item solto no tablet e no celular (`Block.seats`, `model/seat.ts`): sem ele, o item solto entra antes ou depois
   do bloco inteiro (≤ 860 px). Com ele, encosta num item do bloco (`at` = caminho `nth-child`): `after`/`before` abrem a
   margem nesse item, `over` fica por cima (selo na foto). Quem aplica é `renderer/seat-runtime.ts` (`window.sbSeats`:

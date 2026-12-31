@@ -424,6 +424,12 @@ export const siteCss = `
 .sb-frm-film{padding:22px 0;background:#111;border-radius:6px;background-image:repeating-linear-gradient(90deg,#111 0 10px,transparent 10px 24px),repeating-linear-gradient(90deg,#111 0 10px,transparent 10px 24px);background-size:100% 12px,100% 12px;background-position:top,bottom;background-repeat:repeat-x,repeat-x}
 .sb-frm-film .sb-frm-media{aspect-ratio:16/9;margin:0 14px;border-radius:2px}
 .sb-frm-offset .sb-frm-media{aspect-ratio:4/3;border:3px solid #111;border-radius:6px;box-shadow:9px 9px 0 var(--sb-accent,#6a5ad8)}
+.sb-frm-shape{background-position:center;background-repeat:no-repeat;background-size:100% 100%}
+.sb-frm-cell{position:absolute;overflow:hidden;-webkit-mask-position:0 0;mask-position:0 0;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-size:100% 100%;mask-size:100% 100%}
+.sb-frm .sb-frm-cell>*{display:block;width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;margin:0!important;border:0;border-radius:0;aspect-ratio:auto!important;object-fit:cover}
+.sb-frm-cell>.sb-img-empty{visibility:hidden}
+.sb-free .sb-gfx-row{width:100%;max-width:none;margin:0;padding:0}
+.sb-free .sb-gfx-row>.sb-dev,.sb-free .sb-gfx-row>.sb-frm{width:100%!important}
 @keyframes sbf-marquee{to{transform:translateX(-50%)}}
 @media (prefers-reduced-motion:reduce){.sb-marquee-track{animation:none}}
 @keyframes sbf-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}

@@ -27,6 +27,7 @@ import {
   MINE_LABEL,
   STANDARD_LABEL,
 } from "./element-groups.js";
+import { FramesGallery, FramesShelf } from "./FramesPanel.js";
 import { Tip } from "./fields.js";
 import { Icon } from "./icons.js";
 import { LinktreeGallery } from "./LinktreeGallery.js";
@@ -684,6 +685,8 @@ export function ElementsPanel({
   version?: number;
 }) {
   const [query, setQuery] = useState("");
+  /** Mostrando todas as molduras ("Ver tudo"). */
+  const [frames, setFrames] = useState(false);
   /** Modelo aberto na galeria da página de links (`null` = fechada). */
   const [linktreePick, setLinktreePick] = useState<string | null>(null);
   /** Aba aberta: "ready" (os prontos, por categoria) ou "mine" (os salvos da pessoa e, para o master, os excluídos). */
@@ -969,6 +972,13 @@ export function ElementsPanel({
         .filter(c => c.items.length > 0)
     : [];
   const trashShown = trash.filter(m => !q || plain(m.name).includes(q));
+  const frameActions = {
+    drag: (saved: SavedElement) => dragProps({ saved }),
+    onInsert: (saved: SavedElement) => onInsertSaved?.(saved),
+  };
+
+  if (frames)
+    return <FramesGallery {...frameActions} onBack={() => setFrames(false)} />;
 
   return (
     <div className="sbe-scroll">
@@ -1005,6 +1015,13 @@ export function ElementsPanel({
           ) : null}
           {mineError ? <p className="sbe-fielderr">{mineError}</p> : null}
         </div>
+        {onInsertSaved && !onlyMine ? (
+          <FramesShelf
+            {...frameActions}
+            onAll={() => setFrames(true)}
+            query={q}
+          />
+        ) : null}
         {ads.length > 0 ? (
           <Category name="ads" searching={Boolean(q)} title="Anúncios">
             <div className="sbl-grid">

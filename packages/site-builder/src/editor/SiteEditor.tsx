@@ -163,8 +163,16 @@ import { type EdgeScroll, edgeScroll, scrolledGuides } from "./edge-scroll.js";
 import { categoryLabel, customCategories } from "./element-groups.js";
 import { isEmptyClick } from "./empty-click.js";
 import { FontPanel } from "./FontPanel.js";
+import { FRAME_KEY, frameRatio } from "./FramesPanel.js";
 import type { ResolveChannel } from "./fields.js";
 import { fontName } from "./font-styles.js";
+import {
+  DWELL_MS,
+  type Dwell,
+  pullPhoto,
+  staysPut,
+  wholePhoto,
+} from "./frame-slots.js";
 import {
   collectSnapLines,
   contentBounds,
@@ -374,6 +382,7 @@ import {
   updateBlockProps,
   updateBlockStyle,
   updateElementStyle,
+  withoutPhotoFrame,
 } from "./tree.js";
 import type {
   AiConfig,
@@ -657,7 +666,7 @@ const MEDIA_IN_FRAME = "img,video,iframe";
 const isEmptyImage = (el: Element | null | undefined): el is HTMLElement =>
   el instanceof HTMLElement &&
   el.classList.contains("sb-img-empty") &&
-  Boolean(el.closest(".sb-image"));
+  Boolean(el.closest(".sb-image,[data-sb-frame]"));
 
 /**
  * Largura em % do espaço do elemento (0,1 de precisão). Não passa de `cap` (100 = o espaço todo); as alças de texto e
@@ -2247,6 +2256,7 @@ const isLooseElement = (el: SavedElement) =>
   el.block.type === "kitSocialIcons" ||
   el.block.type === TEXT_BOX ||
   el.key.startsWith(SHAPED_IMAGE_KEY) ||
+  el.key.startsWith(FRAME_KEY) ||
   // A faixa larga entra entre os blocos; os quadrados e o do meio do texto, dentro de um.
   (el.block.type === AD_SPACE && el.block.props.kind !== "banner");
 
@@ -7358,7 +7368,7 @@ export function SiteEditor({
     if (res.id) suggestSeats(res.id);
   };
 
-  /** Foto já recortada (Elementos → Imagens): solta dentro do bloco, onde foi solta; numa seção vazia, dentro dela. */
+  /** Foto já recortada ou moldura (Elementos → Imagens, Molduras): solta dentro do bloco, onde foi solta; numa seção vazia, dentro dela. */
   const placeShaped = (el: SavedElement, point?: { x: number; y: number }) => {
     const hit = point ? hostAt(point.x, point.y) : null;
     const at = point ? hit && { host: hit, point } : looseHost();
@@ -7375,12 +7385,15 @@ export function SiteEditor({
     }
     const r = at.host.getBoundingClientRect();
     const wide = device === "desktop" ? Math.max(1, r.width) / zoom : 1280;
-    const w = Math.min(100, Math.round((360 / wide) * 1000) / 10);
+    const ratio = el.key.startsWith(FRAME_KEY) ? frameRatio(el) : 1 / 1.155;
+    // Moldura em pé entra mais estreita, para caber na tela.
+    const size = 360 / Math.max(1, ratio);
+    const w = Math.min(100, Math.round((size / wide) * 1000) / 10);
     const res = addFreeBlock(
       siteRef.current,
       hostId,
       el.block,
-      dropPlace(at.point, r, w, 1 / 1.155)
+      dropPlace(at.point, r, w, ratio)
     );
     if (!res.id) return;
     edit(res.site, { id: res.id, kind: "Novo", label });
@@ -7401,7 +7414,7 @@ export function SiteEditor({
       placeAd(el, point);
       return;
     }
-    if (el.block.type === "image") {
+    if (el.block.type === "image" || el.key.startsWith(FRAME_KEY)) {
       placeShaped(el, point);
       return;
     }
@@ -7486,6 +7499,34 @@ export function SiteEditor({
 
   /** Clique num arquivo da biblioteca: troca a mídia selecionada, ou põe no bloco selecionado (ou no do meio da tela). */
   const pickMedia = (item: MediaItem) => {
+    // Moldura inteira selecionada: a foto vai para o primeiro lugar vazio dela (sem vazio, para o primeiro).
+    const frameNode = selected && !elPath ? blockEl(selected.id) : null;
+    const cells = Array.from(
+      frameNode?.querySelectorAll<HTMLElement>("[data-sb-frame]") ?? []
+    ).filter(c => c.closest("[data-block-id]") === frameNode);
+    const cell = cells.find(c => c.querySelector(".sb-img-empty")) ?? cells[0];
+    const field = cell?.dataset.sbFrame;
+    const def = selected ? getBlockDefinition(selected.type) : undefined;
+    if (selected && cell && field && def) {
+      const target = mediaTarget({
+        currentPost,
+        defaults: def.defaults,
+        fields: def.fields,
+        hint: { field, n: 0, value: "" },
+        props: selected.props,
+        site: siteRef.current,
+      });
+      if (target) {
+        fillSlot(item.url, {
+          blockId: selected.id,
+          el: cell,
+          frame: cell,
+          label: target.kind === "post" ? "capa do post" : target.field.label,
+          target,
+        });
+        return;
+      }
+    }
     if (quick?.media) {
       quick.media.onChange(item.url);
       flash("Mídia trocada.");
@@ -7539,7 +7580,8 @@ export function SiteEditor({
         el =>
           canvasRef.current?.contains(el) &&
           el.closest(".sbe-frame") &&
-          !el.closest(".sb-free")
+          // Uma moldura solta é lugar; a foto solta, não.
+          (!el.closest(".sb-free") || Boolean(el.closest("[data-sb-frame]")))
       ) ?? null;
     if (!hit || hit.closest(".sb-ad")) return null;
     const node = hit.closest<HTMLElement>("[data-block-id]");
@@ -7555,6 +7597,10 @@ export function SiteEditor({
         el,
         hint: { ...(hint ?? hintOf(el, basePath, { x, y })), n: 0 },
       });
+    // Moldura (e aparelho): vale o lugar da foto, com ou sem foto dentro.
+    const cell = hit.closest<HTMLElement>("[data-sb-frame]");
+    if (cell && node.contains(cell))
+      add(cell, { field: cell.dataset.sbFrame, value: "" });
     // A menor imagem do bloco sob o ponto, sem contar as soltas (a própria mídia arrastada pode estar ali).
     let img: HTMLImageElement | null = null;
     let area = Number.POSITIVE_INFINITY;
@@ -7607,6 +7653,19 @@ export function SiteEditor({
     return null;
   };
 
+  /** Foto nova numa moldura entra inteira e centralizada: o corte e o zoom ajustados eram da foto de antes. */
+  const freshPhoto = (
+    next: Site,
+    slot: NonNullable<ReturnType<typeof slotAt>>
+  ): Site => {
+    const inside = slot.frame.matches("[data-sb-frame]")
+      ? (slot.frame.firstElementChild as HTMLElement | null)
+      : null;
+    const node = blockEl(slot.blockId);
+    const path = inside && node ? pathWithin(inside, node) : "";
+    return path ? withoutPhotoFrame(next, slot.blockId, path) : next;
+  };
+
   /** Põe a mídia no lugar achado por `slotAt` (troca a foto, a capa do post, o fundo do destaque). */
   const fillSlot = (
     url: string,
@@ -7616,10 +7675,13 @@ export function SiteEditor({
     const def = block ? getBlockDefinition(block.type) : undefined;
     if (!(block && def)) return;
     edit(
-      applyMedia(siteRef.current, slot.blockId, slot.target, url, {
-        defaults: def.defaults,
-        props: block.props,
-      }),
+      freshPhoto(
+        applyMedia(siteRef.current, slot.blockId, slot.target, url, {
+          defaults: def.defaults,
+          props: block.props,
+        }),
+        slot
+      ),
       { id: slot.blockId, label: `Mídia · ${labelOf(block.type)}` }
     );
     setSelectedId(slot.blockId);
@@ -7633,16 +7695,17 @@ export function SiteEditor({
   };
 
   /**
-   * Encaixar como no Canva: a mídia arrastada precisa ficar 1,5 s sobre o mesmo lugar (foto ou card). Aí aparece a
-   * prévia (a mídia cobrindo o lugar, com zoom para dentro) e soltar encaixa; saindo antes, ela fica solta onde cair.
+   * Encaixar como no Canva: a mídia arrastada precisa ficar parada meio segundo (`DWELL_MS`) sobre o lugar (moldura,
+   * foto ou card). Aí aparece a prévia (a mídia dentro do lugar) e soltar encaixa. Continuar arrastando a tira de lá, e
+   * parar de novo encaixa de novo; fora de um lugar, ela fica solta onde cair.
    */
-  const DWELL_MS = 1500;
-  const dwellRef = useRef<{
-    key: string;
-    ready: boolean;
-    slot: NonNullable<ReturnType<typeof slotAt>>;
-    timer: ReturnType<typeof setTimeout>;
-  } | null>(null);
+  const dwellRef = useRef<
+    | (Dwell & {
+        slot: NonNullable<ReturnType<typeof slotAt>>;
+        timer: ReturnType<typeof setTimeout>;
+      })
+    | null
+  >(null);
   const slotPreviewRef = useRef<HTMLDivElement | null>(null);
   /** URL da mídia arrastada da aba Mídia (durante o arrasto o navegador não deixa ler o conteúdo). */
   const draggingUrl = useRef("");
@@ -7661,7 +7724,13 @@ export function SiteEditor({
     box.style.top = `${r.top}px`;
     box.style.width = `${r.width}px`;
     box.style.height = `${r.height}px`;
-    box.style.borderRadius = getComputedStyle(slot.frame).borderRadius;
+    const cs = getComputedStyle(slot.frame);
+    box.style.borderRadius = cs.borderRadius;
+    // Moldura com forma (coração, letra): a prévia já aparece no recorte dela.
+    const mask = cs.maskImage && cs.maskImage !== "none" ? cs.maskImage : "";
+    box.style.maskImage = mask;
+    box.style.maskSize = mask ? "100% 100%" : "";
+    box.classList.toggle("masked", Boolean(mask));
     box.replaceChildren();
     if (url) {
       const media = isVideoFile(url)
@@ -7692,11 +7761,12 @@ export function SiteEditor({
   const trackSlot = (
     slot: ReturnType<typeof slotAt>,
     url: string,
+    at: { x: number; y: number },
     onReady?: () => void
   ): boolean => {
     const key = slot ? slotKeyOf(slot) : "";
     const cur = dwellRef.current;
-    if (cur && cur.key === key) return cur.ready;
+    if (cur && staysPut(cur, key, at.x, at.y)) return cur.ready;
     if (cur) clearTimeout(cur.timer);
     hideSlotPreview();
     hoverBoxRef.current?.classList.remove("dwell", "ready");
@@ -7717,6 +7787,8 @@ export function SiteEditor({
         showSlotPreview(slot, url);
         onReady?.();
       }, DWELL_MS),
+      x: at.x,
+      y: at.y,
     };
     dwellRef.current = entry;
     return false;
@@ -7805,10 +7877,13 @@ export function SiteEditor({
     if (!isMediaDrag(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
-    // Sobre uma foto ou um card por 1,5 s: a mídia encaixa nele (prévia). Antes disso, com Alt ou fora de um lugar:
+    // Parada meio segundo sobre uma moldura, foto ou card: a mídia encaixa nele (prévia). Antes disso, com Alt ou fora de um lugar:
     // entra solta no bloco, onde for solta.
     const slot = e.altKey ? null : slotAt(e.clientX, e.clientY);
-    const ready = trackSlot(slot, draggingUrl.current);
+    const ready = trackSlot(slot, draggingUrl.current, {
+      x: e.clientX,
+      y: e.clientY,
+    });
     const host = hostAt(e.clientX, e.clientY);
     const target = slot?.el ?? host;
     if (hoverRef.current !== target) {
@@ -7820,7 +7895,7 @@ export function SiteEditor({
     if (slot)
       label.textContent = ready
         ? `Solte para encaixar em: ${slot.label}`
-        : `Segure para encaixar em: ${slot.label}`;
+        : `Pare aqui para encaixar em: ${slot.label}`;
     else if (host)
       label.textContent = `Soltar dentro de: ${labelOf(host.dataset.blockType ?? "")}`;
   };
@@ -7843,7 +7918,7 @@ export function SiteEditor({
     }
     if (!isMediaDrag(e)) return;
     e.preventDefault();
-    // Só encaixa se a prévia estava valendo (1,5 s sobre o lugar); senão fica solta onde caiu.
+    // Só encaixa se a prévia estava valendo (parou sobre o lugar); senão fica solta onde caiu.
     const encaixado = endDwell();
     const slot = e.altKey ? null : encaixado;
     draggingUrl.current = "";
@@ -7956,9 +8031,12 @@ export function SiteEditor({
         setElPath("");
         setMulti(null);
       }
-      // Parado 1,5 s sobre uma foto ou um card: a mídia encaixa nele ao soltar (prévia no lugar).
-      const over = ev.altKey ? null : slotAt(ev.clientX, ev.clientY);
-      const ready = trackSlot(over, src, () => wrap.classList.add("sbe-ghost"));
+      // Parado meio segundo sobre uma moldura, foto ou card: a mídia encaixa nele ao soltar (prévia no lugar).
+      const at = { x: ev.clientX, y: ev.clientY };
+      const over = ev.altKey || !src ? null : slotAt(at.x, at.y);
+      const ready = trackSlot(over, src, at, () =>
+        wrap.classList.add("sbe-ghost")
+      );
       if (!ready) wrap.classList.remove("sbe-ghost");
       scroll?.at(ev.clientX, ev.clientY);
       const sc = scroll?.scrolled() ?? { x: 0, y: 0 };
@@ -8034,12 +8112,15 @@ export function SiteEditor({
         const def = slotBlock ? getBlockDefinition(slotBlock.type) : undefined;
         if (slotBlock && def) {
           edit(
-            applyMedia(
-              removeBlock(siteRef.current, id),
-              encaixado.blockId,
-              encaixado.target,
-              src,
-              { defaults: def.defaults, props: slotBlock.props }
+            freshPhoto(
+              applyMedia(
+                removeBlock(siteRef.current, id),
+                encaixado.blockId,
+                encaixado.target,
+                src,
+                { defaults: def.defaults, props: slotBlock.props }
+              ),
+              encaixado
             ),
             {
               id: encaixado.blockId,
@@ -10275,6 +10356,132 @@ export function SiteEditor({
     paintSelection();
   };
 
+  /** Medidas do lugar (na tela e no site) e da foto que está sendo ajustada. */
+  const photoSlot = (img: HTMLImageElement, f: Frame) => {
+    const w = img.offsetWidth || 1;
+    const h = img.offsetHeight || 1;
+    const r = img.getBoundingClientRect();
+    // O retângulo da tela já traz o zoom e o deslocamento da foto: descontados, sobra o lugar dela.
+    const cx = r.left + r.width / 2 - ((f.x * (f.z - 1)) / 200) * w * zoom;
+    const cy = r.top + r.height / 2 - ((f.y * (f.z - 1)) / 200) * h * zoom;
+    return {
+      left: cx - (w * zoom) / 2,
+      photo: { h: img.naturalHeight || h, w: img.naturalWidth || w },
+      slot: { h, w },
+      top: cy - (h * zoom) / 2,
+    };
+  };
+
+  /** A foto inteira, apagada, por cima da moldura: mostra o que está cortado e tem os cantos para aumentar. */
+  const photoRef = useRef<HTMLDivElement | null>(null);
+  const paintWhole = (f: Frame) => {
+    const box = photoRef.current;
+    const img = frameImg();
+    if (!box) return;
+    // Foto menor que o lugar (zoom abaixo de 100%): não há corte para mostrar.
+    if (!img || f.z < 1) {
+      box.style.display = "none";
+      return;
+    }
+    const s = photoSlot(img, f);
+    const r = wholePhoto(s.slot, s.photo, f);
+    box.style.display = "block";
+    box.style.left = `${s.left + r.left * zoom}px`;
+    box.style.top = `${s.top + r.top * zoom}px`;
+    box.style.width = `${r.width * zoom}px`;
+    box.style.height = `${r.height * zoom}px`;
+  };
+  // A cada redesenho e a cada rolagem do canvas, a foto apagada acompanha a moldura.
+  useLayoutEffect(() => {
+    if (!framing) return;
+    const paint = () => paintWhole(currentFrame());
+    paint();
+    const later = requestAnimationFrame(paint);
+    const canvas = canvasRef.current;
+    canvas?.addEventListener("scroll", paint);
+    return () => {
+      cancelAnimationFrame(later);
+      canvas?.removeEventListener("scroll", paint);
+    };
+  });
+
+  /** Puxar um canto da foto: ela cresce dentro da moldura, com o canto oposto parado. */
+  const startPhotoPull = (
+    e: PointerEvent<HTMLElement>,
+    corner: { sx: -1 | 1; sy: -1 | 1 }
+  ) => {
+    const img = frameImg();
+    if (!img) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const f0 = currentFrame();
+    const { photo, slot } = photoSlot(img, f0);
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let cur = f0;
+    const move = (ev: globalThis.PointerEvent) => {
+      cur = pullPhoto(
+        slot,
+        photo,
+        f0,
+        corner,
+        (ev.clientX - startX) / zoom,
+        (ev.clientY - startY) / zoom
+      );
+      paintFrame(img, cur);
+      paintWhole(cur);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      clearPaintedFrame(img);
+      if (cur !== f0) commitFrame(cur);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  /** "Soltar imagem": a foto sai da moldura e vira uma imagem solta no bloco, no mesmo lugar; a moldura fica vazia. */
+  const detachPhoto = () => {
+    const img = frameImg();
+    const cell = img?.closest<HTMLElement>("[data-sb-frame]");
+    const node = img?.closest<HTMLElement>("[data-block-id]");
+    const id = node?.dataset.blockId;
+    const field = cell?.dataset.sbFrame;
+    if (!(img && cell && node && id && field)) return;
+    const src = String(findBlock(siteRef.current, id)?.props[field] ?? "");
+    const host =
+      freeWrapOf(node)?.parentElement?.closest<HTMLElement>(
+        "[data-block-id]"
+      ) ?? node;
+    const hostId = host.dataset.blockId;
+    if (!(src && hostId)) return;
+    const r = cell.getBoundingClientRect();
+    const res = addFreeMedia(
+      withoutPhotoFrame(
+        updateBlockProps(siteRef.current, id, { [field]: "" }),
+        id,
+        pathWithin(img, node)
+      ),
+      hostId,
+      src,
+      dropPlace(
+        // Um pouco para o lado, para se ver que saiu.
+        { x: r.left + r.width / 2 + 24, y: r.top + r.height / 2 + 24 },
+        host.getBoundingClientRect()
+      )
+    );
+    if (!res.id) return;
+    setFraming(null);
+    edit(res.site, { id: res.id, kind: "Novo", label: "Soltou a imagem" });
+    setSelectedId(res.id);
+    setElPath("");
+    setMulti(null);
+    flash("Imagem solta. Arraste; parada em cima da moldura, ela volta.");
+  };
+
   const clearPaintedFrame = (img: HTMLImageElement) => {
     for (const k of Object.keys(frameDecls({ x: 0, y: 0, z: 1 })))
       img.style.removeProperty(k);
@@ -10312,7 +10519,7 @@ export function SiteEditor({
   };
 
   /** Arrastar a foto dentro da moldura: acompanha o ponteiro e grava ao soltar. */
-  const startFramePan = (e: PointerEvent<HTMLDivElement>) => {
+  const startFramePan = (e: PointerEvent<HTMLElement>) => {
     const img = frameImg();
     if (!img) return;
     e.preventDefault();
@@ -10341,6 +10548,7 @@ export function SiteEditor({
         y: sensY > 0.01 ? Math.max(-100, Math.min(100, f0.y + dy / sensY)) : 0,
       };
       paintFrame(img, cur);
+      paintWhole(cur);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -10496,8 +10704,18 @@ export function SiteEditor({
       ev.preventDefault();
       zoomFrame(-ev.deltaY * 0.003);
     };
+    // A foto inteira apagada fica por cima do canvas: a roda nela também dá zoom.
+    const over = photoRef.current;
+    const onOver = (ev: WheelEvent) => {
+      ev.preventDefault();
+      zoomFrame(-ev.deltaY * 0.003);
+    };
     canvas.addEventListener("wheel", onWheel, { passive: false });
-    return () => canvas.removeEventListener("wheel", onWheel);
+    over?.addEventListener("wheel", onOver, { passive: false });
+    return () => {
+      canvas.removeEventListener("wheel", onWheel);
+      over?.removeEventListener("wheel", onOver);
+    };
   });
 
   /**
@@ -15578,33 +15796,71 @@ export function SiteEditor({
         {framing
           ? (() => {
               const rect = canvasRef.current?.getBoundingClientRect();
+              const photo = frameImg();
               return (
-                <div
-                  className="sbe-framebar"
-                  style={{
-                    left: rect ? rect.left + rect.width / 2 : "50%",
-                    top: rect ? rect.top + 12 : 12,
-                  }}
-                >
-                  <span>
-                    Enquadrando: arraste a foto · roda do mouse = zoom
-                  </span>
-                  <button onClick={() => zoomFrame(-0.25)} type="button">
-                    −
-                  </button>
-                  <button onClick={() => zoomFrame(0.25)} type="button">
-                    +
-                  </button>
-                  <button
-                    onClick={() => commitFrame({ x: 0, y: 0, z: 1 })}
-                    type="button"
+                <>
+                  <div
+                    className="sbe-photo"
+                    onDoubleClick={() => setFraming(null)}
+                    onPointerDown={e => {
+                      if (e.button === 0) startFramePan(e);
+                    }}
+                    ref={photoRef}
+                    role="presentation"
                   >
-                    Restaurar
-                  </button>
-                  <button onClick={() => setFraming(null)} type="button">
-                    Concluir
-                  </button>
-                </div>
+                    {photo ? (
+                      // biome-ignore lint/performance/noImgElement: pacote sem Next; é a cópia apagada da foto em ajuste
+                      <img
+                        alt=""
+                        draggable={false}
+                        src={photo.currentSrc || photo.src}
+                      />
+                    ) : null}
+                    {(
+                      [
+                        ["nw", -1, -1],
+                        ["ne", 1, -1],
+                        ["sw", -1, 1],
+                        ["se", 1, 1],
+                      ] as const
+                    ).map(([c, sx, sy]) => (
+                      <i
+                        className={c}
+                        key={c}
+                        onPointerDown={e => startPhotoPull(e, { sx, sy })}
+                      />
+                    ))}
+                  </div>
+                  <div
+                    className="sbe-framebar"
+                    style={{
+                      left: rect ? rect.left + rect.width / 2 : "50%",
+                      top: rect ? rect.top + 12 : 12,
+                    }}
+                  >
+                    <span>Arraste a foto; os cantos mudam o tamanho</span>
+                    <button onClick={() => zoomFrame(-0.25)} type="button">
+                      −
+                    </button>
+                    <button onClick={() => zoomFrame(0.25)} type="button">
+                      +
+                    </button>
+                    <button
+                      onClick={() => commitFrame({ x: 0, y: 0, z: 1 })}
+                      type="button"
+                    >
+                      Restaurar
+                    </button>
+                    {photo?.closest("[data-sb-frame]") ? (
+                      <button onClick={detachPhoto} type="button">
+                        Soltar imagem
+                      </button>
+                    ) : null}
+                    <button onClick={() => setFraming(null)} type="button">
+                      Concluir
+                    </button>
+                  </div>
+                </>
               );
             })()
           : null}

@@ -13,7 +13,7 @@ const CONTROLS =
  * de arrastar. O painel da direita conta inteiro: clicar no vazio dele não fecha o item aberto — só clicar fora dele.
  */
 const KEEP =
-  '.sbe-right,.sbq-bar,.sbe-movebar,.sbp-pop,.sbe-layer,.sbe-item-menu,.sbe-resizer,.sbe-ai-grip,[role="dialog"],[role="menu"],[role="listbox"]';
+  '.sbe-right,.sbq-bar,.sbe-movebar,.sbe-photo,.sbe-framebar,.sbp-pop,.sbe-layer,.sbe-item-menu,.sbe-resizer,.sbe-ai-grip,[role="dialog"],[role="menu"],[role="listbox"]';
 
 /** Mídia e desenho: não são "vazio". */
 const MEDIA = "img,svg,video,canvas,iframe,picture,hr";

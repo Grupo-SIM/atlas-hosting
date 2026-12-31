@@ -400,6 +400,16 @@ function splitGlobal(patch: Record<string, string | number | undefined>): {
   return Object.keys(global).length ? { global, rest } : null;
 }
 
+/** Tira o enquadramento (zoom e posição) da foto de um item, no geral e em cada aparelho. */
+export function withoutPhotoFrame(site: Site, id: string, path: string): Site {
+  const next = structuredClone(site);
+  const block = findBlock(next, id);
+  if (!block) return site;
+  for (const layer of [block, ...Object.values(block.byDevice ?? {})])
+    if (layer?.elStyles?.[path]) delete layer.elStyles[path].frame;
+  return next;
+}
+
 /** Tamanho novo no item: sai o que as alças de uma caixa tinham fixado antes (senão ele venceria o novo). */
 function freshSize(
   patch: Record<string, string | number | undefined>
