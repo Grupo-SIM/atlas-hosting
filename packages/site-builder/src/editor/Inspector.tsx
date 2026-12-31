@@ -1823,6 +1823,11 @@ export function Inspector({
       : selected.style) ?? {};
   const set = (prop: string, what: string) => (v: StyleValue) =>
     onStyle({ [prop]: v }, what);
+  /** Altura posta pelas alças: o painel também diminui abaixo do que a caixa tem dentro (o conteúdo passa por cima). */
+  const sized = (key: string, n: number) =>
+    key === "minHeight" && elPath
+      ? { clipHeight: `${Math.round(n)}px visible`, minHeight: n }
+      : { [key]: n };
   const strSetter = (prop: string, what: string) => (raw: string) => {
     const v = raw.trim();
     onStyle({ [prop]: /^\d+(\.\d+)?$/.test(v) ? Number(v) : v }, what);
@@ -3195,18 +3200,23 @@ export function Inspector({
                         : () =>
                             onStyle(
                               field === "height"
-                                ? { height: "", minHeight: "" }
+                                ? { clipHeight: "", height: "", minHeight: "" }
                                 : { [key]: "" },
                               label
                             )
                     }
-                    onText={strSetter(key, label)}
+                    onText={raw => {
+                      const n = typedNumber(raw);
+                      if (key === "minHeight" && n !== undefined)
+                        onStyle(sized(key, n), label);
+                      else strSetter(key, label)(raw);
+                    }}
                     placeholder={now ? `auto · ${now}px` : "auto"}
                     prefix={prefix}
                     range={{
                       max,
                       min: 0,
-                      onChange: n => onStyle({ [key]: n }, label),
+                      onChange: n => onStyle(sized(key, n), label),
                       value: Number.isFinite(px) ? px : (now ?? 0),
                     }}
                     value={v ?? ""}

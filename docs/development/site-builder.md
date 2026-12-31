@@ -1356,10 +1356,18 @@ Chrome headless em 390/820/1280/1440 px.
   no `elStyles`): o mesmo formato, com letra, espaçamento e ícones juntos, e, como é proporção, vale sobre o tamanho que o
   template usa em cada aparelho (Tamanho → Escala no painel, com voltar a 100%). Exceção: a **caixa com itens dentro**
   (`holdsItems`: sem texto próprio, não é link/botão/mídia, e algum filho o clique pega sozinho — a área com imagem de
-  fundo e o título dela) não escala: o canto grava `width` + `minHeight` na proporção (`boxCorner`) e o que está dentro
-  fica do tamanho que tem, como no Canva (itens só crescem juntos agrupados); a caixa pintada que é link com bloco
-  dentro (a caixa azul do Resolvit) conta como caixa, e diminuída abaixo do conteúdo grava `clipHeight`
-  (engole o que passa; só em tela larga, no celular a caixa cabe tudo). Em **qualquer canto** (texto e botão também) e em
+  fundo e o título dela) não escala, e a **caixa pintada** (`showsOwnBox`) tem alças próprias (`startPaintedResize`): os
+  8 pontos mudam só a caixa, livres nos dois eixos até 8 px (Shift no canto = proporção), a borda oposta fica (medida, não
+  calculada) e o que está dentro fica **parado na tela**, do tamanho que tem e à vista mesmo com a caixa menor que ele,
+  como no Canva. `measureHeld` mede os filhos (`kidsToHold`, sem o véu que cobre a caixa) e `holdStill` devolve cada um:
+  `holdSize` (largura e, se preciso, altura em px) e `translate`. Menor que o conteúdo, a altura vai em
+  `clipHeight: "Npx visible"` (o formato antigo, sem `visible`, corta); com espaço, em `minHeight` (o texto que crescer
+  depois ainda faz a caixa crescer). `clipHeight` e `holdSize` só valem em tela larga (`footprintCss`), e um tamanho
+  novo posto por outro caminho os tira (`freshSize` em `tree.ts`). No tablet e no celular a caixa inteira é gravada só
+  naquele aparelho (`onPreviewDevice`): a altura e o lugar dos itens foram medidos ali. O clique no cartão pintado pega o
+  cartão, não a área invisível em volta (`outerBox`). A caixa sem pintura segue a regra antiga (`boxCorner`). As alças
+  **sempre gravam a largura** (também `100%`) e `maxWidth: none`: apagar no 100% deixava aparecer a do estilo geral ou a
+  do template, e o item encolhia do outro lado ao soltar. Em **qualquer canto** (texto e botão também) e em
   toda alça de foto, vídeo e caixa, `keepPlace` faz o item mudar sem mexer em nada em volta: tira o `stretch` da linha
   (`alignSelf: flex-start`, senão a altura era a da linha e o canto só mudava a largura) e devolve a diferença de
   tamanho na margem (`footprint: "Bpx Rpx Tpx"` — baixo, direita, cima —, `footprintCss`: só em tela larga e fora do

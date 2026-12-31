@@ -16,8 +16,9 @@ export const BLOCK_STYLE_KEYS = [
   "borderStyle",
   "borderWidth",
   "boxShadow",
-  // Caixa diminuída pela quina abaixo do que tem dentro: altura que corta o resto (`"420px"`), como no Canva. Só em tela
-  // larga (`footprintCss`): no celular o texto ocupa mais altura e a caixa volta a caber tudo.
+  // Caixa diminuída pelas alças abaixo do que tem dentro: a altura dela (`"420px visible"`), com o conteúdo passando por
+  // cima, como no Canva. Sem o `visible` (gravados antes), corta o resto. Só em tela larga (`footprintCss`): no celular o
+  // texto ocupa mais altura e a caixa volta a caber tudo.
   "clipHeight",
   // Máscara (Avançado → Máscara): recorta o item numa forma (`circle(50%)`, `polygon(…)`).
   "clipPath",
@@ -45,6 +46,9 @@ export const BLOCK_STYLE_KEYS = [
   "frame",
   "gap",
   "height",
+  // Tamanho (`"389px"` ou `"389px 64px"`) do item que ficou parado enquanto a caixa em volta dele mudou pelas alças. Só
+  // em tela larga (`footprintCss`), como o `translate` que vai junto.
+  "holdSize",
   // Ocultar por aparelho (Avançado → Responsivo): "desktop tablet mobile" (os que escondem). Ver `hideCss`.
   "hideOn",
   "hoverBackground",
@@ -107,7 +111,8 @@ const safeValue = (v: unknown) =>
 
 /** Esta propriedade, com este valor, pode ser gravada? (chave da lista e valor sem nada suspeito) */
 export const isStyleEntry = (key: string, value: unknown): boolean =>
-  allowed.has(key) && safeValue(value);
+  allowed.has(key) &&
+  safeValue(value);
 
 /** Descarta chaves fora da lista e valores suspeitos — vale para dado salvo antes da validação também. */
 export function cleanStyle(
@@ -674,6 +679,7 @@ const SPECIAL_KEYS = new Set([
   "footprint",
   "frame",
   "hideOn",
+  "holdSize",
   "icon",
   "iconGap",
   "iconPos",
@@ -805,6 +811,7 @@ export function wideWidthCss(
   return `@media (max-width:860px){${selector}{max-width:100%!important}}.sb-narrow ${selector}{max-width:100%!important}`;
 }
 
+const HOLD_VALUE = /^(\d{1,5}(?:\.\d+)?px)(?: (\d{1,5}(?:\.\d+)?px))?$/;
 const FOOTPRINT_VALUE =
   /^-?\d{1,5}(\.\d{1,2})?px( -?\d{1,5}(\.\d{1,2})?px){0,2}$/;
 
@@ -819,7 +826,12 @@ export function footprintCss(
   value: string | number | undefined,
   inDevice = false,
   /** `flexBasis`/`flexGrow` das alças: soltam a largura do item na fileira flex, também só em tela larga. */
-  flex: { clipHeight?: unknown; flexBasis?: unknown; flexGrow?: unknown } = {}
+  flex: {
+    clipHeight?: unknown;
+    flexBasis?: unknown;
+    flexGrow?: unknown;
+    holdSize?: unknown;
+  } = {}
 ): string {
   const parts: string[] = [];
   if (typeof value === "string" && FOOTPRINT_VALUE.test(value)) {
@@ -831,11 +843,16 @@ export function footprintCss(
   if (flex.flexBasis === "auto") parts.push("flex-basis:auto!important");
   if (flex.flexGrow === "0" || flex.flexGrow === 0)
     parts.push("flex-grow:0!important");
-  if (
-    typeof flex.clipHeight === "string" &&
-    /^\d{1,5}px$/.test(flex.clipHeight)
-  )
-    parts.push(`height:${flex.clipHeight}!important;overflow:hidden!important`);
+  const clip = /^(\d{1,5}px)( visible)?$/.exec(String(flex.clipHeight ?? ""));
+  if (clip?.[2])
+    parts.push(`height:${clip[1]}!important;max-height:none!important`);
+  else if (clip)
+    parts.push(`height:${clip[1]}!important;overflow:hidden!important`);
+  const hold = HOLD_VALUE.exec(String(flex.holdSize ?? ""));
+  if (hold)
+    parts.push(
+      `width:${hold[1]}!important;min-width:0!important;max-width:none!important;flex:0 0 auto!important${hold[2] ? `;height:${hold[2]}!important` : ""}`
+    );
   if (!parts.length) return "";
   const decls = parts.join(";");
   if (inDevice) return `${selector},.sb-narrow ${selector}{${decls}}`;

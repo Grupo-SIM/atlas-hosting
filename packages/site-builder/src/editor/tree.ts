@@ -398,6 +398,19 @@ function splitGlobal(patch: Record<string, string | number | undefined>): {
   return Object.keys(global).length ? { global, rest } : null;
 }
 
+/** Tamanho novo no item: sai o que as alças de uma caixa tinham fixado antes (senão ele venceria o novo). */
+function freshSize(
+  patch: Record<string, string | number | undefined>
+): Record<string, string | number | undefined> {
+  const has = (...keys: string[]) => keys.some(k => k in patch);
+  const out = { ...patch };
+  if (has("width", "height", "aspectRatio", "zoom") && !has("holdSize"))
+    out.holdSize = undefined;
+  if (has("height", "minHeight") && !has("clipHeight"))
+    out.clipHeight = undefined;
+  return out;
+}
+
 /** Roda `fn` gravando nos ajustes de `device` (`null` = estilo geral). */
 function withStyleScope<T>(device: DeviceId | null, fn: () => T): T {
   const before = styleScope;
@@ -408,6 +421,13 @@ function withStyleScope<T>(device: DeviceId | null, fn: () => T): T {
     styleScope = before;
   }
 }
+
+/**
+ * Roda `fn` gravando tudo no aparelho do preview (no computador, como sempre). As alças da caixa usam: a altura e a
+ * largura saem junto com o lugar dos itens de dentro, medidos neste aparelho, e não podem mudar os outros.
+ */
+export const onPreviewDevice = <T>(fn: () => T): T =>
+  withStyleScope(translateScope(), fn);
 
 /**
  * Deslocamento livre do item (`path`; vazio = o bloco) que vale no preview agora: no tablet/celular, só o do
@@ -422,6 +442,33 @@ export function savedTranslate(
   const own = (path ? layer?.elStyles?.[path] : layer?.style)?.translate;
   if (moveDevice !== "desktop") return own;
   return own ?? (path ? block?.elStyles?.[path] : block?.style)?.translate;
+}
+
+/**
+ * Estilo gravado do item que vale no preview agora: o geral com o do aparelho por cima (também sem "Só neste aparelho",
+ * porque as alças gravam no aparelho parte do que mudam no tablet e no celular).
+ */
+export function savedStyle(
+  block: Block | undefined,
+  path: string
+): Record<string, string | number> | undefined {
+  const scope = translateScope();
+  const base = block?.elStyles?.[path];
+  const layer = scope ? block?.byDevice?.[scope]?.elStyles?.[path] : undefined;
+  return layer ? { ...base, ...layer } : base;
+}
+
+/**
+ * As alças já guardaram margem à direita no lugar do item (`footprint` com mais de uma medida)? Ao mudar o tamanho de
+ * novo ela precisa continuar, senão um item centralizado pulava para o lado ao soltar.
+ */
+export function savedSideMargin(block: Block | undefined, path: string) {
+  const scope = translateScope();
+  const own = scope ? block?.byDevice?.[scope]?.elStyles?.[path] : undefined;
+  const value =
+    own?.footprint ??
+    (moveDevice === "desktop" ? block?.elStyles?.[path]?.footprint : undefined);
+  return typeof value === "string" && value.trim().includes(" ");
 }
 
 /** Largura em % maior que o espaço (`150%`): no estilo geral, só vale em tela larga (ver `wideWidthCss`). */
@@ -447,15 +494,21 @@ function splitMove(
   if (styleScope || moveDevice === "desktop") return null;
   const keys: string[] = [];
   if ("translate" in patch) keys.push("translate", "display");
-  // O lugar guardado pelas alças (`footprint`) foi medido no layout deste aparelho.
+  // O lugar e o tamanho guardados pelas alças (`footprint`, `clipHeight`, `holdSize`) foram medidos no layout deste aparelho.
   if ("footprint" in patch) keys.push("footprint");
+  // Tirar o que não existe no aparelho segue para o geral (o tamanho novo também vai para lá).
+  for (const k of ["clipHeight", "holdSize"])
+    if (k in patch && (patch[k] || layer?.[k] !== undefined)) keys.push(k);
+  // A altura que as alças puseram neste aparelho venceria a nova do geral.
+  if (layer?.minHeight !== undefined || layer?.height !== undefined)
+    keys.push("height", "minHeight");
   if (
     layer &&
     "width" in patch &&
     (widerThanSpace(patch.width) || layer.width !== undefined)
   )
     keys.push("width", "maxWidth");
-  if (!keys.length) return null;
+  if (!keys.some(k => k in patch)) return null;
   const move: Record<string, string | number | undefined> = {};
   const rest: Record<string, string | number | undefined> = {};
   for (const [key, value] of Object.entries(patch))
@@ -545,8 +598,9 @@ export function updateElementStyle(
   site: Site,
   id: string,
   path: string,
-  patch: Record<string, string | number | undefined>
+  change: Record<string, string | number | undefined>
 ): Site {
+  const patch = freshSize(change);
   // Caminho que o servidor não aceita (elemento fundo demais): melhor não aplicar do que travar o salvamento.
   if (!STYLE_PATH.test(path)) return site;
   const always = splitGlobal(patch);

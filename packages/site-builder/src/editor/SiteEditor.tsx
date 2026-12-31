@@ -341,6 +341,7 @@ import {
   isEmptyContainer,
   moveBlockTo,
   newSection,
+  onPreviewDevice,
   pinToBlock,
   releaseReserve,
   removeBlock,
@@ -350,6 +351,8 @@ import {
   rootLabel,
   rootOf,
   type SharedPart,
+  savedSideMargin,
+  savedStyle,
   savedTranslate,
   scopedStyle,
   setBlockAnchor,
@@ -774,6 +777,18 @@ function throughEmpty(el: HTMLElement): HTMLElement {
   return cur;
 }
 
+/** As duas caixas ocupam o mesmo lugar na tela (diferença de até 3 px). */
+const sameRect = (x: HTMLElement, y: HTMLElement): boolean => {
+  const a = x.getBoundingClientRect();
+  const b = y.getBoundingClientRect();
+  return (
+    Math.abs(a.left - b.left) <= 3 &&
+    Math.abs(a.top - b.top) <= 3 &&
+    Math.abs(a.right - b.right) <= 3 &&
+    Math.abs(a.bottom - b.bottom) <= 3
+  );
+};
+
 function outerBox(el: HTMLElement, block: HTMLElement): HTMLElement {
   if (!isBox(el)) return el;
   let cur = el;
@@ -781,6 +796,9 @@ function outerBox(el: HTMLElement, block: HTMLElement): HTMLElement {
     const kids = visualKids(p);
     if (kids.length !== 1 || !isBox(p) || p.classList.contains("sb-free"))
       break;
+    // Caixa pintada (o cartão laranja) dentro de uma maior que não é ela na tela: o item é a pintada. Subindo, o clique
+    // no cartão pegava a área invisível em volta, com as alças soltas longe da borda dele.
+    if (showsOwnBox(getComputedStyle(cur)) && !sameRect(cur, p)) break;
     cur = p as HTMLElement;
   }
   return cur;
@@ -841,6 +859,40 @@ function looseKids(el: HTMLElement): HTMLElement[] {
     return Boolean(pick && (pick === k || k.contains(pick)));
   });
 }
+
+/** Item de dentro de uma caixa que está mudando de tamanho: fica no lugar e do tamanho que tem. */
+interface HeldKid {
+  base: Offset;
+  before: { prio: string; prop: string; value: string }[];
+  block: string;
+  /** Largura e altura (px do CSS) que ele tinha. */
+  css: { h: number; w: number };
+  el: HTMLElement;
+  inline: boolean;
+  own: ToTranslate;
+  path: string;
+  /** O que gravar quando ele teve de ser segurado. */
+  patch?: Record<string, string>;
+  rect: DOMRect;
+}
+
+/**
+ * O que está dentro de uma caixa pintada e fica parado quando as alças mudam a caixa, como no Canva (lá a caixa e o que
+ * está em cima dela são itens separados). O véu que cobre a caixa inteira faz parte dela e acompanha.
+ */
+const kidsToHold = (el: HTMLElement): HTMLElement[] => {
+  const box = el.getBoundingClientRect();
+  return visualKids(el).filter(k => {
+    const cs = getComputedStyle(k);
+    if (cs.display === "contents") return false;
+    const r = k.getBoundingClientRect();
+    return !(
+      cs.position === "absolute" &&
+      r.width >= box.width * 0.95 &&
+      r.height >= box.height * 0.95
+    );
+  });
+};
 
 /**
  * Caixa que carrega itens que o clique pega sozinhos (a área com fundo e o título, o texto e o botão dentro dela): a
@@ -1177,7 +1229,9 @@ function keepPlace(
   own: number,
   fixed: "center" | "left" | "right",
   /** Topo do que vem depois, medido antes de o item em linha virar `inline-block`. */
-  nextTop?: number
+  nextTop?: number,
+  /** O item já tem margem à direita guardada pelas alças (`savedSideMargin`): ela continua valendo. */
+  sideMargin = false
 ) {
   const parent = el.parentElement;
   const pcs = parent ? getComputedStyle(parent) : null;
@@ -1208,7 +1262,7 @@ function keepPlace(
   const inline = !row && cs.display.startsWith("inline");
   // Centralizado (margens automáticas): a largura não empurra ninguém; a margem da direita tiraria ele do centro.
   // Fora de fileira, só quando a caixa em volta tem a largura do conteúdo (a legenda do zyrion acompanhava o título).
-  let sideways = (row || inline) && fixed !== "center";
+  let sideways = sideMargin || ((row || inline) && fixed !== "center");
   const cell = Boolean(parent?.matches("td,th"));
   const pw0 = parent?.getBoundingClientRect().width ?? 0;
   const ph0 = parent?.getBoundingClientRect().height ?? 0;
@@ -4351,6 +4405,32 @@ export function SiteEditor({
     if (forward) forward.title = `Mover ${what} para baixo (Alt+↓)`;
   };
   useEffect(paintSelection);
+  // Durante o arrasto e logo depois de soltar, o canvas não "ancora" a rolagem: o navegador rolava a página para
+  // compensar o item que mudou, e ele parecia pular ao soltar.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const hold = (e: globalThis.PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.(".sbe-canvas,.sbe-mediabox"))
+        return;
+      clearTimeout(timer);
+      if (canvasRef.current) canvasRef.current.style.overflowAnchor = "none";
+    };
+    const release = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (canvasRef.current) canvasRef.current.style.overflowAnchor = "";
+      }, 400);
+    };
+    window.addEventListener("pointerdown", hold, true);
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointerdown", hold, true);
+      window.removeEventListener("pointerup", release, true);
+      window.removeEventListener("pointercancel", release, true);
+    };
+  }, []);
   // Selecionou outro bloco sem tirar o foco do texto (pela lista de camadas, pelo teclado): termina a escrita no
   // canvas e grava o que foi digitado; senão as setinhas e as alças ficavam escondidas como se ainda escrevesse.
   useEffect(() => {
@@ -4566,7 +4646,7 @@ export function SiteEditor({
     /** Largura da coluna em px do site (com largura em px, a base do "mais larga que a coluna"). */
     const colW = parent.getBoundingClientRect().width / view;
     const pctCap = pctBase ? Math.ceil((maxW / pctBase) * 100) : 100;
-    const saved = block.elStyles?.[path];
+    const saved = savedStyle(block, path);
     const hadCrop =
       saved?.height !== undefined || saved?.aspectRatio !== undefined;
     // A imagem aparece com outra proporção que a do arquivo (altura fixa do template com `cover`): a quina mantém a
@@ -4583,7 +4663,14 @@ export function SiteEditor({
     const capped = limits.maxHeight !== "none";
     const minWide = hasMinWidth(el);
     const bounded = capped || Number.parseFloat(limits.minHeight) > 0;
-    const place = keepPlace(el, view, 1, fixed);
+    const place = keepPlace(
+      el,
+      view,
+      1,
+      fixed,
+      undefined,
+      savedSideMargin(block, path)
+    );
     const vertical = mode === "height" || mode === "top";
     // Corte em imagem e vídeo de arquivo; o player de link e o mapa só mudam de tamanho — na quina, com a proporção
     // gravada, senão a altura fixa do template (o mapa) ficava e só a largura mudava.
@@ -4786,12 +4873,8 @@ export function SiteEditor({
             height: iframe ? undefined : "auto",
             width: widthOf(w),
           };
-      // Com largura gravada além da coluna, o `max-width` do template sai; voltando para dentro dela, o "none" sai.
-      patch.maxWidth = wide(w)
-        ? "none"
-        : saved?.maxWidth === "none"
-          ? undefined
-          : saved?.maxWidth;
+      // Com largura gravada, o `max-width` do template sai: senão ele encolhia a foto de volta ao soltar a alça.
+      patch.maxWidth = "none";
       patch.flexShrink = w > colW + 0.5 || squeezed ? "0" : undefined;
       if (crop && capped) patch.maxHeight = "none";
       if (minWide) patch.minWidth = "0";
@@ -4945,7 +5028,11 @@ export function SiteEditor({
           ...(mode === "height"
             ? {}
             : {
-                width: full ? undefined : `${pct}%`,
+                // Num aparelho, apagar deixaria aparecer a largura do estilo geral.
+                width:
+                  full && !getStyleScope() && !block.byDevice
+                    ? undefined
+                    : `${full ? 100 : pct}%`,
                 ...(ownMargin ? {} : { margin }),
               }),
         }),
@@ -4955,6 +5042,410 @@ export function SiteEditor({
           label: `${mode === "height" ? "Altura" : "Largura"} · ${labelOf(block.type)}`,
         }
       );
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  /** Mede os itens de dentro de `el` para ficarem parados (`holdStill`) enquanto as alças mudam a caixa. */
+  const measureHeld = (node: HTMLElement, el: HTMLElement): HeldKid[] => {
+    const nodeId = node.dataset.blockId ?? "";
+    let use: TranslateUse | undefined;
+    return kidsToHold(el).flatMap(k => {
+      const block = findBlock(siteRef.current, k.dataset.blockId ?? nodeId);
+      if (!block) return [];
+      const path = k.dataset.blockId ? "" : pathWithin(k, node);
+      const base = parseTranslate(savedTranslate(block, path));
+      const f = block.fx?.[path];
+      if (f && ((f.parallax ?? 0) !== 0 || (f.mouse ?? 0) !== 0)) return [];
+      use ??= translateUses(k.ownerDocument);
+      if (translateTaken(k, use, base)) return [];
+      const cs = getComputedStyle(k);
+      const extra = (...values: string[]) =>
+        cs.boxSizing === "border-box"
+          ? 0
+          : values.reduce((sum, v) => sum + (Number.parseFloat(v) || 0), 0);
+      const inline =
+        cs.display === "inline" && !k.matches("img,video,iframe,svg,canvas");
+      const rect = k.getBoundingClientRect();
+      // `offsetWidth` arredonda: a fração vem da medida na tela, senão o texto justo quebra em mais uma linha.
+      const exact = (offset: number, shown: number) => {
+        const at = shown / (zoom * outerScale(k, zoom) * ownZoom(k));
+        return tilted(k) || Math.abs(at - offset) > 1 ? offset : at;
+      };
+      return [
+        {
+          base,
+          before: [
+            "display",
+            "flex-basis",
+            "flex-grow",
+            "flex-shrink",
+            "height",
+            "max-width",
+            "min-width",
+            "translate",
+            "transition",
+            "width",
+          ].map(prop => ({
+            prio: k.style.getPropertyPriority(prop),
+            prop,
+            value: k.style.getPropertyValue(prop),
+          })),
+          block: block.id,
+          css: {
+            h:
+              exact(k.offsetHeight ?? rect.height, rect.height) -
+              extra(
+                cs.paddingTop,
+                cs.paddingBottom,
+                cs.borderTopWidth,
+                cs.borderBottomWidth
+              ),
+            w:
+              exact(k.offsetWidth ?? rect.width, rect.width) -
+              extra(
+                cs.paddingLeft,
+                cs.paddingRight,
+                cs.borderLeftWidth,
+                cs.borderRightWidth
+              ),
+          },
+          el: k,
+          inline,
+          own: inline
+            ? (x: number, y: number) => ({ x, y })
+            : measureSiteShift(k, base, zoom),
+          path,
+          rect,
+        },
+      ];
+    });
+  };
+
+  /** Depois de a caixa mudar: devolve cada item de dentro ao tamanho e ao lugar de antes. */
+  const holdStill = (kids: HeldKid[]) => {
+    const up = (n: number) => Math.ceil(n * 100) / 100;
+    for (const k of kids) {
+      for (const { prio, prop, value } of k.before)
+        if (value) k.el.style.setProperty(prop, value, prio);
+        else k.el.style.removeProperty(prop);
+      k.el.style.setProperty("transition", "none", "important");
+      k.patch = undefined;
+    }
+    // Primeiro o tamanho de todos, depois o lugar: o de um muda a posição do seguinte.
+    for (const k of kids) {
+      const set = (prop: string, value: string) =>
+        k.el.style.setProperty(prop, value, "important");
+      const off = (r: DOMRect) => ({
+        h: Math.abs(r.height - k.rect.height) / zoom > 0.6,
+        w: Math.abs(r.width - k.rect.width) / zoom > 0.6,
+      });
+      const now = off(k.el.getBoundingClientRect());
+      if (!(now.w || now.h)) continue;
+      if (k.inline) set("display", "inline-block");
+      set("min-width", "0");
+      set("max-width", "none");
+      set("flex", "0 0 auto");
+      set("width", `${up(k.css.w)}px`);
+      let size = `${up(k.css.w)}px`;
+      if (off(k.el.getBoundingClientRect()).h) {
+        set("height", `${up(k.css.h)}px`);
+        size += ` ${up(k.css.h)}px`;
+      }
+      k.patch = {
+        ...(k.inline ? { display: "inline-block" } : {}),
+        holdSize: size,
+      };
+    }
+    for (const k of kids) {
+      const r = k.el.getBoundingClientRect();
+      const dx = (k.rect.left - r.left) / zoom;
+      const dy = (k.rect.top - r.top) / zoom;
+      if (Math.abs(dx) < 0.3 && Math.abs(dy) < 0.3) continue;
+      const by = k.own(dx, dy);
+      const translate = fineTranslate({
+        x: k.base.x + by.x,
+        y: k.base.y + by.y,
+      });
+      if (k.inline)
+        k.el.style.setProperty("display", "inline-block", "important");
+      k.el.style.setProperty("translate", translate, "important");
+      k.patch = {
+        ...k.patch,
+        ...(k.inline ? { display: "inline-block" } : {}),
+        translate: translate === "0px 0px" ? "" : translate,
+      };
+    }
+  };
+
+  /**
+   * Alças da caixa pintada que carrega itens (o cartão roxo com a imagem e o título dentro), como no Canva: os quatro
+   * lados e os quatro cantos mudam só a caixa, nos dois sentidos, até quase sumir. O que está dentro fica parado, do
+   * tamanho que tem e à vista, mesmo quando a caixa fica menor que ele. A borda oposta não anda e nada em volta se
+   * mexe. Shift no canto mantém a proporção; Alt desliga o encaixe nas guias.
+   */
+  const startPaintedResize = (
+    blockId: string,
+    path: string,
+    node: HTMLElement,
+    el: HTMLElement,
+    mode: "corner" | "height" | "side" | "top",
+    corner: string
+  ) => {
+    const block = findBlock(siteRef.current, blockId);
+    const start = pointerStart.current;
+    if (!(block && start)) return;
+    const view = zoom * outerScale(el, zoom);
+    const z0 = ownZoom(el);
+    const horizontal = mode === "side" || mode === "corner";
+    const vertical = mode !== "side";
+    const west = horizontal && corner.includes("w");
+    const north = mode === "top" || (mode === "corner" && corner.includes("n"));
+    const cs = getComputedStyle(el);
+    const sum = (...values: string[]) =>
+      cs.boxSizing === "border-box"
+        ? 0
+        : values.reduce((t, v) => t + (Number.parseFloat(v) || 0), 0);
+    const padW = sum(
+      cs.paddingLeft,
+      cs.paddingRight,
+      cs.borderLeftWidth,
+      cs.borderRightWidth
+    );
+    const padH = sum(
+      cs.paddingTop,
+      cs.paddingBottom,
+      cs.borderTopWidth,
+      cs.borderBottomWidth
+    );
+    const saved = savedStyle(block, path);
+    const base = parseTranslate(savedTranslate(block, path));
+    const resume = stopTransition(el);
+    const before = [
+      "width",
+      "min-width",
+      "max-width",
+      "flex-shrink",
+      "flex-basis",
+      "flex-grow",
+      "height",
+      "min-height",
+      "max-height",
+      "aspect-ratio",
+      "translate",
+      "margin-left",
+      "margin-right",
+    ].map(prop => ({
+      prio: el.style.getPropertyPriority(prop),
+      prop,
+      value: el.style.getPropertyValue(prop),
+    }));
+    const kids = measureHeld(node, el);
+    const own = measureSiteShift(el, base, zoom);
+    const anchor = anchorOf(el, true);
+    const place = keepPlace(
+      el,
+      view,
+      z0,
+      anchor === "center" ? "center" : "left",
+      undefined,
+      savedSideMargin(block, path)
+    );
+    const flex = horizontal ? freeFlex(el, view, z0) : null;
+    const pctBase = percentBase(el, view);
+    const r0 = el.getBoundingClientRect();
+    const w0 = r0.width / view;
+    const h0 = r0.height / view;
+    const hk = tiltedHeight(el, h0);
+    const page = node
+      .closest<HTMLElement>(".sbe-frame")
+      ?.getBoundingClientRect();
+    const maxW = Math.max(
+      w0,
+      page ? (west ? r0.right - page.left : page.right - r0.left) / view : w0
+    );
+    const pctCap = pctBase ? Math.ceil((maxW / pctBase) * 100) : 100;
+    const MIN = 8;
+    const lines = resizeLines(node, el);
+    const minWide = horizontal && hasMinWidth(el);
+    let inPx = !pctBase || Boolean(el.closest("td,th"));
+    let w = w0;
+    let h = h0;
+    let moved = false;
+    /** A caixa ficou menor que o conteúdo (ou o template tem altura fixa): altura exata, não a mínima. */
+    let exact = false;
+    let freeHeight = false;
+    let translate = "";
+    const widthOf = (wv: number) =>
+      pctBase && !inPx
+        ? `${resizeWidth(wv - padW * z0, pctBase, pctCap)}%`
+        : `${Math.round((wv / z0 - padW) * 10) / 10}px`;
+    const heightOf = () => Math.max(0, Math.round((h * hk) / z0 - padH));
+    const set = (prop: string, value: string) =>
+      el.style.setProperty(prop, value, "important");
+    el.dataset.liveSize = "1";
+    shapeDrag.current = true;
+    const move = (ev: globalThis.PointerEvent) => {
+      moved = true;
+      const dx = ((ev.clientX - start.x) * (west ? -1 : 1)) / view;
+      const dy = ((ev.clientY - start.y) * (north ? -1 : 1)) / view;
+      let gx: number | undefined;
+      let gy: number | undefined;
+      const clampW = (v: number) => Math.min(maxW, Math.max(MIN, v));
+      if (horizontal) w = clampW(w0 + dx);
+      if (vertical) h = Math.max(MIN, h0 + dy);
+      if (mode === "corner" && ev.shiftKey) {
+        const k = Math.max(w / w0, h / h0);
+        w = clampW(w0 * k);
+        h = Math.max(MIN, h0 * (w / w0));
+      } else if (!ev.altKey) {
+        if (horizontal) {
+          const sn = snapSize(
+            w,
+            [
+              west
+                ? { base: r0.right, slope: -view }
+                : { base: r0.left, slope: view },
+            ],
+            lines.xs
+          );
+          w = clampW(sn.size);
+          gx = sn.guide;
+        }
+        if (vertical) {
+          const sn = snapSize(
+            h,
+            [
+              north
+                ? { base: r0.bottom, slope: -view }
+                : { base: r0.top, slope: view },
+            ],
+            lines.ys
+          );
+          h = Math.max(MIN, sn.size);
+          gy = sn.guide;
+        }
+      }
+      for (const { prio, prop, value } of before)
+        if (
+          ["height", "max-height", "min-height", "translate"].includes(prop)
+        ) {
+          if (value) el.style.setProperty(prop, value, prio);
+          else el.style.removeProperty(prop);
+        }
+      if (horizontal) {
+        if (minWide) set("min-width", "0");
+        set("width", widthOf(w));
+        set("max-width", "none");
+        set("flex-shrink", "0");
+        if (
+          !inPx &&
+          Math.abs(el.getBoundingClientRect().width / view - w) >
+            Math.max(1, w * 0.01)
+        ) {
+          inPx = true;
+          set("width", widthOf(w));
+        }
+      }
+      // Altura exata enquanto arrasta; ao soltar, a mínima basta se o conteúdo cabe.
+      set("min-height", `${heightOf()}px`);
+      set("height", `${heightOf()}px`);
+      set("max-height", "none");
+      if (cs.aspectRatio !== "auto") set("aspect-ratio", "auto");
+      place.hold(z0);
+      // A borda oposta à alça fica parada, venha de onde vier o empurrão (centralizada, esticada, na linha).
+      set("translate", fineTranslate(base));
+      const r = el.getBoundingClientRect();
+      const by = own(
+        (west ? r0.right - r.right : r0.left - r.left) / zoom,
+        (north ? r0.bottom - r.bottom : r0.top - r.top) / zoom
+      );
+      translate = fineTranslate({ x: base.x + by.x, y: base.y + by.y });
+      set("translate", translate);
+      holdStill(kids);
+      showGuides(gx, gy);
+      paintMedia();
+      paintSelectionBox();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      shapeDrag.current = false;
+      showGuides();
+      showBounds(null);
+      if (moved) {
+        // Só com a altura mínima a caixa ficaria deste tamanho? Então o texto que crescer depois ainda a faz crescer.
+        set("height", "auto");
+        exact = Math.abs(el.getBoundingClientRect().height / view - h) > 1;
+        // A altura fixa do template voltaria ao soltar: grava `height: auto` junto.
+        el.style.removeProperty("height");
+        freeHeight =
+          !exact && Math.abs(el.getBoundingClientRect().height / view - h) > 1;
+      }
+      const squeezed = moved && horizontal && shrinksBack(el);
+      place.restore();
+      flex?.restore();
+      const back = (x: HTMLElement, list: HeldKid["before"]) => {
+        for (const { prio, prop, value } of list)
+          if (value) x.style.setProperty(prop, value, prio);
+          else x.style.removeProperty(prop);
+      };
+      back(el, before);
+      for (const k of kids) back(k.el, k.before);
+      resume();
+      el.removeAttribute("data-live-size");
+      if (!moved) return;
+      justDragged.current = true;
+      setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      const patch: Record<string, string | number | undefined> = {
+        clipHeight: exact ? `${heightOf()}px visible` : undefined,
+        minHeight: heightOf(),
+        translate: translate === "0px 0px" ? undefined : translate,
+      };
+      const listKey = stylePathFor(path);
+      const listHeight =
+        listKey !== path ? block.elStyles?.[listKey]?.height : undefined;
+      const listFixed = listHeight !== undefined && listHeight !== "auto";
+      if (saved?.height !== undefined || listFixed)
+        patch.height =
+          saved?.height === "auto" || getStyleScope() || listFixed
+            ? "auto"
+            : undefined;
+      if (freeHeight) patch.height = "auto";
+      if (cs.aspectRatio !== "auto") patch.aspectRatio = "auto";
+      if (horizontal) {
+        patch.width = widthOf(w);
+        patch.maxWidth = "none";
+        patch.flexShrink =
+          squeezed || (pctBase && w > pctBase) ? "0" : undefined;
+        if (minWide) patch.minWidth = "0";
+      }
+      Object.assign(patch, place.patch(), flex?.patch);
+      const next = onPreviewDevice(() => {
+        let to = updateElementStyle(siteRef.current, blockId, path, patch);
+        for (const k of kids) {
+          if (!k.patch) continue;
+          const { translate: t, ...size } = k.patch;
+          const own: Record<string, string | undefined> = {
+            ...(k.path ? size : {}),
+            ...(t === undefined ? {} : { translate: t || undefined }),
+          };
+          to = k.path
+            ? updateElementStyle(to, k.block, k.path, own)
+            : updateBlockStyle(to, k.block, own);
+        }
+        return to;
+      });
+      edit(next, {
+        id: blockId,
+        key: `box-size:${blockId}:${path}`,
+        label: `Tamanho · ${labelOf(block.type)}`,
+      });
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -4990,6 +5481,10 @@ export function SiteEditor({
     // Caixa com itens dentro (e a caixa pintada que é link): só ela muda, sem escalar o que tem dentro nem mexer nos
     // vizinhos (`keepPlace`).
     const holds = holdsItems(el);
+    if (holds && showsOwnBox(getComputedStyle(el))) {
+      startPaintedResize(blockId, path, node, el, mode, corner);
+      return;
+    }
     const boxCorner = mode === "corner" && holds;
     const scale = mode === "corner" && !boxCorner;
     const horizontal = mode === "side" || mode === "corner";
@@ -5018,7 +5513,7 @@ export function SiteEditor({
       box.borderTopWidth,
       box.borderBottomWidth
     );
-    const saved = block.elStyles?.[path];
+    const saved = savedStyle(block, path);
     const base = parseTranslate(savedTranslate(block, path));
     // Valores do `style` de antes (alguns itens têm largura escrita pelo próprio bloco): voltam iguais ao soltar.
     const before = [
@@ -5069,7 +5564,14 @@ export function SiteEditor({
     // quebra em mais linhas e empurra o que vem embaixo.
     const place =
       holds || mode === "corner"
-        ? keepPlace(el, view, ownZoom(el), fixed, nextTop)
+        ? keepPlace(
+            el,
+            view,
+            ownZoom(el),
+            fixed,
+            nextTop,
+            savedSideMargin(block, path)
+          )
         : null;
     const flex = horizontal ? freeFlex(el, view, ownZoom(el)) : null;
     const pctBase = percentBase(el, view);
@@ -5348,18 +5850,12 @@ export function SiteEditor({
       }, 0);
       const patch: Record<string, string | number | undefined> = {};
       if (horizontal) {
-        const value = widthOf(w + slack, z);
+        // Grava também a largura do espaço todo (`100%`): apagar deixava aparecer a de baixo (a do estilo geral, em "Só
+        // neste aparelho", ou a do template), e o item encolhia sozinho do outro lado ao soltar.
         const pct = pctBase && !inPx ? resizeWidth(w, pctBase, pctCap) : 0;
-        patch.width =
-          pctBase && pct >= 99.5 && pct <= 100.5 && !scale ? undefined : value;
-        // Com largura gravada, o `max-width` do template (a coluna, o "12ch" de um título) não segura mais o texto;
-        // voltando ao tamanho do espaço, o "none" que as alças puseram sai.
-        patch.maxWidth =
-          patch.width === undefined
-            ? saved?.maxWidth === "none"
-              ? undefined
-              : saved?.maxWidth
-            : "none";
+        patch.width = widthOf(w + slack, z);
+        // Com largura gravada, o `max-width` do template (a coluna, o "12ch" de um título) não segura mais o texto.
+        patch.maxWidth = "none";
         patch.flexShrink = pct > 100 || squeezed ? "0" : undefined;
         if (minWide) patch.minWidth = "0";
       }
@@ -5381,7 +5877,10 @@ export function SiteEditor({
           listKey !== path ? block.elStyles?.[listKey]?.height : undefined;
         const listFixed = listHeight !== undefined && listHeight !== "auto";
         if (saved?.height !== undefined || listFixed)
-          patch.height = getStyleScope() || listFixed ? "auto" : undefined;
+          patch.height =
+            saved?.height === "auto" || getStyleScope() || listFixed
+              ? "auto"
+              : undefined;
         if (freeHeight) patch.height = "auto";
       }
       // O corte vale só em tela larga (`clipHeight`): no celular o texto ocupa mais altura e a caixa cabe tudo.
@@ -5483,7 +5982,14 @@ export function SiteEditor({
         : (visualKids(el).find(
             x => x.matches("img,video") && clipFrame(x, node) === el
           ) ?? null);
-      const place = keepPlace(el, view, z0, "left", nextTop);
+      const place = keepPlace(
+        el,
+        view,
+        z0,
+        "left",
+        nextTop,
+        savedSideMargin(block, path)
+      );
       const flex = freeFlex(el, view, z0);
       const base = percentBase(el, view);
       const now = el.getBoundingClientRect();
@@ -11146,6 +11652,12 @@ export function SiteEditor({
     const right = Math.min(frame.right, view.right);
     // Bloco inteiro selecionado: as alças de altura ficam no meio das bordas; o "+" sai para o lado.
     const aside = !elPath && Boolean(cur) && selectedId === cur?.id;
+    // Item encostado na borda do bloco: a alça de cima (ou de baixo) dele ficava atrás do "+" e não dava para puxar.
+    const handles = Array.from(
+      mediaBoxRef.current?.querySelectorAll(".n,.s") ?? []
+    )
+      .map(x => x.getBoundingClientRect())
+      .filter(r => r.width > 0);
     plusTargets.current = spots.map(s => s[1]);
     Array.from(box.children).forEach((row, i) => {
       const y = spots[i]?.[0] ?? Number.NaN;
@@ -11157,7 +11669,16 @@ export function SiteEditor({
       el.style.left = `${left}px`;
       el.style.width = `${right - left}px`;
       el.style.top = `${Math.min(Math.max(y, view.top + 16), view.bottom - 16)}px`;
-      el.classList.toggle("aside", aside && (i < 2 || cur === last));
+      const at = Math.min(Math.max(y, view.top + 16), view.bottom - 16);
+      const covers = handles.some(
+        r =>
+          Math.abs(r.top + r.height / 2 - at) < 26 &&
+          Math.abs(r.left + r.width / 2 - (left + right) / 2) < 60
+      );
+      el.classList.toggle(
+        "aside",
+        covers || (aside && (i < 2 || cur === last))
+      );
     });
   };
   const paintPlusNow = useRef(paintPlus);
@@ -14895,6 +15416,7 @@ export function SiteEditor({
           ) : null}
           <div
             className={deviceOnly ? "sbe-frame sbe-scoped" : "sbe-frame"}
+            data-device={device}
             style={
               {
                 background: site.theme.bg,

@@ -359,6 +359,23 @@ describe("lugar do item depois das alças (footprint)", () => {
     ).toBe("");
   });
 
+  test("caixa menor que o conteúdo mostra o que passa, e o item parado guarda o tamanho", () => {
+    expect(
+      elementStylesCss("b1", { "1": { clipHeight: "64px visible" } })
+    ).toBe(
+      `@media (min-width:861px){.sb:not(.sb-narrow) ${sel}{height:64px!important;max-height:none!important}}`
+    );
+    const held =
+      "width:389.5px!important;min-width:0!important;max-width:none!important;flex:0 0 auto!important";
+    expect(elementStylesCss("b1", { "1": { holdSize: "389.5px" } })).toBe(
+      `@media (min-width:861px){.sb:not(.sb-narrow) ${sel}{${held}}}`
+    );
+    expect(elementStylesCss("b1", { "1": { holdSize: "389.5px 64px" } })).toBe(
+      `@media (min-width:861px){.sb:not(.sb-narrow) ${sel}{${held};height:64px!important}}`
+    );
+    expect(elementStylesCss("b1", { "1": { holdSize: "10%;x:y" } })).toBe("");
+  });
+
   test("valor fora do formato não vira CSS", () => {
     expect(
       elementStylesCss("b1", { "1": { footprint: "10px; color:red" } })

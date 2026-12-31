@@ -466,7 +466,7 @@ button.sbf-more{cursor:pointer}
 .sbe :not(.sbe-frame *)::-webkit-scrollbar-thumb:hover{background-color:#1d1c1a4d}
 .sbe :not(.sbe-frame *)::-webkit-scrollbar-button{display:none;width:0;height:0}
 .sbe :not(.sbe-frame *)::-webkit-scrollbar-corner{background:transparent}
-.sbe .sbe-edge{position:absolute;top:50%;z-index:35;display:flex;align-items:center;justify-content:center;width:16px;height:48px;margin-top:-24px;padding:0;border:1px solid var(--line);background:var(--panel);color:var(--mute);opacity:.8;box-shadow:0 1px 4px #0000000f;transition:opacity .15s,color .15s,width .15s}
+.sbe .sbe-edge{position:absolute;top:50%;z-index:5;display:flex;align-items:center;justify-content:center;width:16px;height:48px;margin-top:-24px;padding:0;border:1px solid var(--line);background:var(--panel);color:var(--mute);opacity:.8;box-shadow:0 1px 4px #0000000f;transition:opacity .15s,color .15s,width .15s}
 .sbe .sbe-edge:hover{opacity:1;color:var(--ink);width:20px}
 .sbe .sbe-edge.left{left:0;border-left:0;border-radius:0 10px 10px 0}
 .sbe .sbe-edge.right{right:0;border-right:0;border-radius:10px 0 0 10px}
@@ -749,7 +749,7 @@ button.sbf-more{cursor:pointer}
 .sbe .sbe-carnav button{display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
 .sbe .sbe-carnav button:hover{background:var(--violet-bg);color:var(--violet)}
 .sbe-carnav span{min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
-.sbe-movebar{display:none;position:fixed;z-index:60;flex-direction:column;gap:2px;padding:3px;background:#fff;border:1px solid var(--field);border-radius:10px;box-shadow:0 6px 18px rgba(30,28,24,.18)}
+.sbe-movebar{display:none;position:fixed;z-index:6;flex-direction:column;gap:2px;padding:3px;background:#fff;border:1px solid var(--field);border-radius:10px;box-shadow:0 6px 18px rgba(30,28,24,.18)}
 .sbe .sbe-movebar button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
 .sbe .sbe-movebar button:hover{background:var(--violet-bg);color:var(--violet)}
 .sbe-slotprev{display:none;position:fixed;z-index:8;overflow:hidden;pointer-events:none;box-shadow:0 0 0 2px var(--violet),0 10px 30px #0000004d}
@@ -923,7 +923,7 @@ button.sbf-more{cursor:pointer}
 
 /* Gaveta aberta: as barras flutuantes do canvas (fixas na tela) não ficam por cima dela. */
 .sbe-drawer-open .sbq-bar,.sbe-drawer-open .sbe-carnav,.sbe-drawer-open .sbe-areabox,.sbe-drawer-open .sbe-areatag,.sbe-drawer-open .sbe-movebar,.sbe-drawer-open .sbe-selgap,.sbe-drawer-open .sbe-plus .row,.sbe-drawer-open .sbe-mediabox,.sbe-drawer-open .sbe-framebar{visibility:hidden!important}
-.sbe-overlay .sbe .sbe-edge,.sbe.sbe-overlay .sbe-edge{width:24px;height:72px;margin-top:-36px;opacity:1}
+.sbe-overlay .sbe .sbe-edge,.sbe.sbe-overlay .sbe-edge{z-index:35;width:24px;height:72px;margin-top:-36px;opacity:1}
 .sbe-scrim{position:absolute;inset:0;background:rgba(29,28,26,.28);display:flex;align-items:flex-start;justify-content:flex-end;padding:52px 12px 12px;z-index:50}
 .sbe-banner{flex-shrink:0;padding:8px 14px;background:#fdf1e0;border-bottom:1px solid #f1d3a6;color:#92550c;font-size:12px;line-height:1.45}
 .sbe-banner b{font-weight:600}

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  onPreviewDevice,
   savedTranslate,
   scopedStyle,
   setMoveDevice,
@@ -302,6 +303,31 @@ describe("largura maior que o espaço no tablet/celular", () => {
       "80%"
     );
     expect(firstBlock(narrow).elStyles?.["1"]?.width).toBeUndefined();
+  });
+
+  test("caixa mudada pelas alças no celular: tudo fica no celular, e o tamanho novo do painel vence", () => {
+    const site = base();
+    const b = firstBlock(site);
+    setMoveDevice("mobile");
+    const boxed = onPreviewDevice(() =>
+      updateElementStyle(site, b.id, "1", {
+        clipHeight: "40px visible",
+        minHeight: 40,
+        width: "100%",
+      })
+    );
+    expect(firstBlock(boxed).elStyles?.["1"]).toEqual(b.elStyles?.["1"]);
+    expect(firstBlock(boxed).byDevice?.mobile?.elStyles?.["1"]).toEqual({
+      clipHeight: "40px visible",
+      minHeight: 40,
+      width: "100%",
+    });
+    // A altura do painel vai para onde a das alças está, e o corte antigo sai junto.
+    const typed = updateElementStyle(boxed, b.id, "1", { minHeight: 90 });
+    expect(firstBlock(typed).byDevice?.mobile?.elStyles?.["1"]).toEqual({
+      minHeight: 90,
+      width: "100%",
+    });
   });
 
   test("no computador e dentro do espaço, a largura continua no estilo geral", () => {
