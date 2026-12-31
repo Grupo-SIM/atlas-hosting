@@ -13,11 +13,11 @@ docker compose -f compose.production.yaml up -d
 
 ## Imagens
 
-O CD publica `ghcr.io/<owner>/<repo>_frontend` e `ghcr.io/<owner>/<repo>_migrate`
-(`frontend/Dockerfile.migrate`, com Bun e apenas `frontend/drizzle`; o contexto é
-limitado por `frontend/Dockerfile.migrate.dockerignore`). `FRONTEND_IMAGE` e
-`MIGRATE_IMAGE` sobrescrevem as imagens e, por padrão, usam `latest`. Em deploys reais,
-fixe as duas na mesma tag `sha-<commit>`: a migration precisa ser da mesma versão do app.
+O CD publica só a imagem do app (`ghcr.io/<owner>/<repo>_frontend`), que já leva o
+runtime Bun, `frontend/scripts/migrate.ts` e `frontend/drizzle`. O serviço `migrate`
+usa a **mesma imagem** que o `frontend`: não existe imagem de migrations separada, e
+fixar `FRONTEND_IMAGE` na tag `sha-<commit>` fixa o app e as migrations juntos.
+Qualquer imagem antiga de `_migrate` no registro não é mais usada.
 
 ## Como o runner funciona
 

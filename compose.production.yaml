@@ -5,13 +5,14 @@ x-after-migrate: &after-migrate
       condition: service_completed_successfully
 services:
   migrate:
-    image: ${MIGRATE_IMAGE:-ghcr.io/grupo-sim/atlas-hosting_migrate:latest}
+    # Mesma imagem do app: a migration é sempre da versão que está subindo.
+    image: ${FRONTEND_IMAGE:-ghcr.io/grupo-sim/atlas-hosting_frontend:latest}
     env_file: .env
     init: true
     networks: [externa]
     restart: "no"
-    working_dir: /app/frontend
-    command: ["bun", "run", "migrate:deploy"]
+    working_dir: /usr/src/app/frontend
+    command: ["bun", "scripts/migrate.ts"]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
   frontend:

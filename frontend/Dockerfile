@@ -61,6 +61,13 @@ COPY --from=builder /usr/src/app/frontend/.next/standalone ./
 COPY --from=builder /usr/src/app/frontend/.next/static ./frontend/.next/static
 COPY --from=builder /usr/src/app/BUILD_TIME ./BUILD_TIME
 
+# Migrations no deploy: o mesmo Bun do build e o runner + SQL de frontend/drizzle
+# acompanham a imagem, então o serviço `migrate` do compose roda com esta imagem (a
+# migration é sempre da mesma versão do app, sem imagem separada para defasar).
+COPY --from=deps /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=builder /usr/src/app/frontend/scripts/migrate.ts ./frontend/scripts/migrate.ts
+COPY --from=builder /usr/src/app/frontend/drizzle ./frontend/drizzle
+
 EXPOSE 3000
 
 # No modo standalone, o ponto de entrada é o frontend/server.js
