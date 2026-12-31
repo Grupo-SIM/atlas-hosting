@@ -18,6 +18,14 @@ export function parseTranslate(value: unknown): Offset {
 export const formatTranslate = (o: Offset): string =>
   `${Math.round(o.x)}px ${Math.round(o.y)}px`;
 
+const fine = (v: number) => {
+  const whole = Math.round(v);
+  return Math.abs(v - whole) < 0.03 ? whole : Math.round(v * 100) / 100;
+};
+/** Com os centésimos: num item ampliado, arredondar para px inteiros o tiraria do lugar em relação aos outros. */
+export const fineTranslate = (o: Offset): string =>
+  `${fine(o.x)}px ${fine(o.y)}px`;
+
 /** Estados do ponteiro e do foco: a regra vale para o item quando o mouse passa ou ele ganha foco. */
 const DYNAMIC = /:(?:hover|focus-visible|focus-within|focus|active)\b/;
 const DYNAMIC_ALL = new RegExp(DYNAMIC.source, "g");
@@ -335,6 +343,40 @@ export function measureTranslateBasis(
     if (v) s.setProperty(p, v, pri);
     else s.removeProperty(p);
   return translateBasis(c0, cx, cy, zoom);
+}
+
+/**
+ * O mesmo que `measureTranslateBasis`, para um deslocamento em px do site. Itens que andam juntos precisam cada um da
+ * sua: o texto que cresceu pela quina tem `zoom` próprio, e nele 10 px de `translate` andam 10 × o zoom — com a conta de
+ * outro item do grupo, ele ficava para trás (ou passava na frente).
+ */
+export function measureSiteShift(
+  el: HTMLElement,
+  base: Offset,
+  zoom: number
+): ToTranslate {
+  const basis = measureTranslateBasis(el, base, zoom);
+  const z = zoom || 1;
+  const [x, y] = [basis(PROBE * z, 0), basis(0, PROBE * z)];
+  const same =
+    Math.abs(x.x - PROBE) + Math.abs(x.y) < 0.2 &&
+    Math.abs(y.y - PROBE) + Math.abs(y.x) < 0.2;
+  // Sem giro nem escala: a conta exata, sem a imprecisão da medida.
+  return same
+    ? (dx, dy) => ({ x: dx, y: dy })
+    : (dx, dy) => basis(dx * z, dy * z);
+}
+
+/**
+ * Texto em linha (a palavra em destaque no meio do título) só aceita `translate` como `inline-block`, e a troca pode
+ * mudar onde a linha quebra: a palavra pularia de lugar ao começar o arrasto. Passa o item para `inline-block` (quem
+ * chama desfaz) e devolve quanto somar, em px de tela, para ele continuar onde estava.
+ */
+export function toInlineBlock(el: HTMLElement): Offset {
+  const a = el.getBoundingClientRect();
+  el.style.setProperty("display", "inline-block", "important");
+  const b = el.getBoundingClientRect();
+  return { x: a.left - b.left, y: a.top - b.top };
 }
 
 /** Cor (como o navegador devolve em `getComputedStyle`) totalmente transparente? */

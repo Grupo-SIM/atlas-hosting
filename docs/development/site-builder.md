@@ -688,6 +688,10 @@ hover e o arrasto pegam o elemento sob o ponteiro. Seleção por área e `pressO
 - `measureTranslateBasis` / `translateBasis`: o `translate` vale no espaço do pai. Ao começar o arrasto (o de grupo mede
   no 1º item), empurra o item 100 px em x e em y, mede o centro e usa a conversão inversa — dentro de um pai girado (a
   seta do `pgSplit`, com `rotate(320deg)`) ou escalado o item segue o ponteiro 1:1. Medida degenerada cai em `÷ zoom`.
+- Itens que andam juntos (`startGroupMove`, `shiftMembers`: arrasto, setas e alinhar) usam **cada um a sua conversão**
+  (`measureSiteShift`), nunca a do primeiro: um texto que cresceu pela quina tem `zoom` próprio, e o mesmo `translate`
+  anda outra distância nele. O deslocamento sai em centésimos (`fineTranslate`) para não abrir diferença a cada passo.
+  Palavra em linha que vira `inline-block` ao mover pode quebrar a linha em outro ponto: `toInlineBlock` mede o pulo.
 - `inSelectedFrame`: com um item selecionado, apertar dentro da moldura dele num contêiner que está atrás (o canto da
   moldura de um item girado) arrasta o selecionado, e o clique ali não troca a seleção nem acende o hover. Item por
   cima continua sendo pego sozinho.

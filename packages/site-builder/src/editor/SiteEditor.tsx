@@ -168,8 +168,10 @@ import { fontName } from "./font-styles.js";
 import {
   collectSnapLines,
   contentBounds,
+  fineTranslate,
   formatTranslate,
   type MovingEdge,
+  measureSiteShift,
   measureTranslateBasis,
   type Offset,
   paintsOwnBox,
@@ -180,6 +182,7 @@ import {
   snapSize,
   type ToTranslate,
   type TranslateUse,
+  toInlineBlock,
   translateTaken,
   translateUses,
 } from "./free-move.js";
@@ -7673,13 +7676,24 @@ export function SiteEditor({
     // O que está dentro deles e não é do grupo fica no lugar.
     const els = memberEls(node, paths);
     const kids = stayingKids(node, els, els);
-    const first = els[0];
-    if (first && kids.length) {
-      const base = parseTranslate(savedTranslate(block, paths[0] ?? ""));
-      const d = screenShift(first, base, { x: base.x + dx, y: base.y + dy });
-      aimKids(kids, d.x, d.y);
+    aimKids(kids, dx * zoom, dy * zoom);
+    // Cada item com a conta dele (o texto ampliado tem escala própria): todos andam o mesmo tanto na tela.
+    const own = new Map<string, ToTranslate>();
+    for (const p of paths) {
+      const el = elementAt(node, p);
+      if (!el) continue;
+      const display = el.style.getPropertyValue("display");
+      const priority = el.style.getPropertyPriority("display");
+      const jump = inline.has(p) ? toInlineBlock(el) : { x: 0, y: 0 };
+      const to = measureSiteShift(
+        el,
+        parseTranslate(savedTranslate(block, p)),
+        zoom
+      );
+      if (inline.has(p)) el.style.setProperty("display", display, priority);
+      own.set(p, (x, y) => to(x + jump.x / zoom, y + jump.y / zoom));
     }
-    const next = shiftElements(siteRef.current, id, paths, dx, dy, inline);
+    const next = shiftElements(siteRef.current, id, paths, dx, dy, inline, own);
     edit(keepKids(next, kids), {
       id,
       key,
@@ -9147,6 +9161,8 @@ export function SiteEditor({
     const frame = node.closest<HTMLElement>(".sbe-frame");
     let started = false;
     let inline = false;
+    /** Quanto o texto em linha pulou ao virar `inline-block`. */
+    let jump = { x: 0, y: 0 };
     let rect: DOMRect | null = null;
     let lines: SnapLines | null = null;
     let off = { ...base };
@@ -9300,7 +9316,7 @@ export function SiteEditor({
       box.style.height = `${h}px`;
     };
     const follow = () => {
-      const t = toTranslate(last.dx, last.dy - lift());
+      const t = toTranslate(last.dx + jump.x, last.dy + jump.y - lift());
       off = { x: base.x + t.x, y: base.y + t.y };
       el.style.setProperty("translate", formatTranslate(off), "important");
     };
@@ -9335,8 +9351,7 @@ export function SiteEditor({
         rect = el.getBoundingClientRect();
         lines = frame ? snapLinesFor(frame, node, el) : null;
         inline = getComputedStyle(el).display === "inline";
-        if (inline)
-          el.style.setProperty("display", "inline-block", "important");
+        if (inline) jump = toInlineBlock(el);
         toTranslate = measureTranslateBasis(el, base, zoom);
         kids = stayingKids(node, [el]);
         document.body.style.cursor = "grabbing";
@@ -9442,6 +9457,9 @@ export function SiteEditor({
       base: { x: number; y: number };
       el: HTMLElement;
       inline: boolean;
+      jump: { x: number; y: number };
+      /** Quanto somar ao `translate` deste item para ele andar (dx, dy) px do site. */
+      own: ToTranslate;
       path: string;
     }[] = [];
     for (const p of paths) {
@@ -9451,6 +9469,8 @@ export function SiteEditor({
           base: parseTranslate(savedTranslate(block, p)),
           el,
           inline: false,
+          jump: { x: 0, y: 0 },
+          own: (x, y) => ({ x, y }),
           path: p,
         });
     }
@@ -9461,8 +9481,8 @@ export function SiteEditor({
     let started = false;
     let rect: ReturnType<typeof memberRect> = null;
     let lines: SnapLines | null = null;
+    /** Quanto todos andaram, em px inteiros do site. */
     let delta = { x: 0, y: 0 };
-    let toTranslate = (x: number, y: number) => ({ x: x / zoom, y: y / zoom });
     let kids: StayingKid[] = [];
     let scroll: EdgeScroll | null = null;
     let lastEv: globalThis.PointerEvent | null = null;
@@ -9486,13 +9506,15 @@ export function SiteEditor({
           : null;
         for (const i of items) {
           i.inline = getComputedStyle(i.el).display === "inline";
-          if (i.inline)
-            i.el.style.setProperty("display", "inline-block", "important");
+          if (i.inline) i.jump = toInlineBlock(i.el);
         }
-        // Os itens são do mesmo bloco (em geral irmãos): a conversão do primeiro vale para todos.
-        const first = items[0];
-        if (first)
-          toTranslate = measureTranslateBasis(first.el, first.base, zoom);
+        // Cada um com a sua conversão: um deles pode ter escala própria (o texto que cresceu pela quina) ou estar
+        // dentro de algo girado. Com a do primeiro para todos, ele não acompanhava o grupo.
+        for (const i of items) {
+          const own = measureSiteShift(i.el, i.base, zoom);
+          const { x, y } = i.jump;
+          i.own = (sx, sy) => own(sx + x / zoom, sy + y / zoom);
+        }
         const els = items.map(i => i.el);
         kids = stayingKids(node, els, els);
         document.body.style.cursor = "grabbing";
@@ -9516,14 +9538,16 @@ export function SiteEditor({
         gx = sn.gx;
         gy = sn.gy;
       }
-      delta = toTranslate(dx, dy);
-      for (const i of items)
+      delta = { x: Math.round(dx / zoom), y: Math.round(dy / zoom) };
+      for (const i of items) {
+        const by = i.own(delta.x, delta.y);
         i.el.style.setProperty(
           "translate",
-          formatTranslate({ x: i.base.x + delta.x, y: i.base.y + delta.y }),
+          fineTranslate({ x: i.base.x + by.x, y: i.base.y + by.y }),
           "important"
         );
-      holdKids(kids, dx, dy);
+      }
+      holdKids(kids, delta.x * zoom, delta.y * zoom);
       showGuides(...scrolledGuides(gx, gy, sc));
       paintSelection();
     };
@@ -9559,7 +9583,8 @@ export function SiteEditor({
             items.map(i => i.path),
             delta.x,
             delta.y,
-            new Set(items.filter(i => i.inline).map(i => i.path))
+            new Set(items.filter(i => i.inline).map(i => i.path)),
+            new Map(items.map(i => [i.path, i.own]))
           ),
           kids
         ),

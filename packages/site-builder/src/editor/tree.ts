@@ -27,7 +27,11 @@ import {
 import { ELEMENT_PATH, isStyleEntry, STYLE_PATH } from "../model/style.js";
 import { NO_CATEGORY, PAGE_CATEGORY } from "../renderer/post-source.js";
 import type { Route } from "../renderer/routes.js";
-import { formatTranslate, parseTranslate } from "./free-move.js";
+import {
+  fineTranslate,
+  parseTranslate,
+  type ToTranslate,
+} from "./free-move.js";
 import { cleanGroups } from "./groups.js";
 
 /**
@@ -839,7 +843,8 @@ export function setBlockGroups(
 
 /**
  * Mesmo deslocamento extra (dx, dy em px do site) para vários elementos do bloco, numa alteração só. Os de `inline`
- * (texto em linha) passam a `inline-block`, senão o `translate` não vale neles.
+ * (texto em linha) passam a `inline-block`, senão o `translate` não vale neles. `own`: quanto somar ao `translate` de
+ * cada um para ele andar (dx, dy) na página (`measureSiteShift`); sem ele, o próprio (dx, dy).
  */
 export function shiftElements(
   site: Site,
@@ -847,19 +852,20 @@ export function shiftElements(
   paths: string[],
   dx: number,
   dy: number,
-  inline: ReadonlySet<string> = new Set()
+  inline: ReadonlySet<string> = new Set(),
+  own?: ReadonlyMap<string, ToTranslate>
 ): Site {
   let next = site;
   for (const path of paths) {
     const block = findBlock(next, id);
     if (!block) return site;
     const base = parseTranslate(savedTranslate(block, path));
-    const x = Math.round(base.x + dx);
-    const y = Math.round(base.y + dy);
-    const zero = x === 0 && y === 0;
+    const by = own?.get(path)?.(dx, dy) ?? { x: dx, y: dy };
+    const translate = fineTranslate({ x: base.x + by.x, y: base.y + by.y });
+    const zero = translate === "0px 0px";
     next = updateElementStyle(next, id, path, {
       ...(inline.has(path) && !zero ? { display: "inline-block" } : {}),
-      translate: zero ? undefined : formatTranslate({ x, y }),
+      translate: zero ? undefined : translate,
     });
   }
   return next;

@@ -156,6 +156,19 @@ describe("ajustes por aparelho", () => {
     expect(
       firstBlock(moved).byDevice?.desktop?.elStyles?.["1"]?.translate
     ).toBe("20px 10px");
+    // Item ampliado (escala própria): soma menos ao `translate`, para andar o mesmo que os outros do grupo.
+    const scaled = shiftElements(
+      next,
+      b.id,
+      ["1"],
+      10,
+      5,
+      new Set(),
+      new Map([["1", (x: number, y: number) => ({ x: x / 1.6, y: y / 1.6 })]])
+    );
+    expect(
+      firstBlock(scaled).byDevice?.desktop?.elStyles?.["1"]?.translate
+    ).toBe("6.25px 3.13px");
     setStyleScope(null);
     const plain = updateElementStyle(next, b.id, "1", { fontSize: 30 });
     expect(firstBlock(plain).elStyles?.["1"]?.fontSize).toBe(30);
