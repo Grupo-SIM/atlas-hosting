@@ -305,6 +305,9 @@ export const editorCss = `
 .sbq-btn{display:flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px;white-space:nowrap}
 .sbq-btn.on{background:var(--chip)}
 .sbq-paste-style{border-color:var(--violet);background:var(--violet-bg);color:var(--violet)}
+.sbe-iconswap{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 16px;border-bottom:1px solid var(--line2)}
+.sbe-iconswap .main{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 9px;border:1px solid var(--violet);border-radius:8px;background:var(--violet-bg);color:var(--violet);font-size:12px;cursor:pointer}
+.sbe-iconswap .sbe-hint{flex:1 0 100%;margin:0}
 .sbe-styleclip{display:flex;flex-wrap:wrap;gap:4px;padding:10px 16px;border-bottom:1px solid var(--line2)}
 .sbe-styleclip button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 9px;border:1px solid var(--field);border-radius:8px;background:#fff;color:var(--ink);font-size:12px;cursor:pointer}
 .sbe-styleclip button.on{border-color:var(--violet);background:var(--violet-bg);color:var(--violet)}
@@ -646,19 +649,33 @@ button.sbf-more{cursor:pointer}
 .sbe-libicon{display:inline-flex;flex:none}
 .sbe-libicon svg{width:100%;height:100%}
 .sbe-iconset{display:flex;flex-direction:column;gap:8px;padding-top:4px}
-.sbe-iconlib{width:640px;height:min(640px,90vh)}
-.sbe-iconlib .body{gap:12px}
-.sbe-iconlib-bar{display:flex;flex-direction:column;gap:8px}
-.sbe-iconlib-search{display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--field);border-radius:9px;background:#fff;color:var(--mute)}
-.sbe-iconlib-search input{flex:1;height:34px;border:0;outline:0;background:transparent}
-.sbe-iconlib-groups{display:flex;flex-wrap:wrap;gap:4px}
-.sbe-iconlib-groups button{padding:5px 10px;border:1px solid var(--field);border-radius:999px;background:#fff;color:var(--mute);font-size:12px;cursor:pointer}
-.sbe-iconlib-groups button.on{border-color:var(--violet);color:var(--violet);background:#f3f1fd}
-.sbe-iconlib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
-.sbe-iconlib-grid>button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px 8px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);cursor:pointer}
-.sbe-iconlib-grid>button:hover{border-color:#b9b4a8}
-.sbe-iconlib-grid>button.on{border-color:var(--violet);color:var(--violet);background:#f3f1fd}
-.sbe-iconlib-grid small{max-width:100%;font-size:10.5px;color:var(--mute);text-align:center;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe-dialog.sbe-iconlib{width:min(980px,100%);height:min(720px,90vh)}
+.sbe-dialog.sbe-iconlib header{align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.sbe-dialog.sbe-iconlib header h3{display:flex;align-items:center;gap:9px;margin:0;font-size:16px}
+.sbe-iconlib header button{display:inline-flex;padding:6px;border:0;border-radius:8px;background:transparent;color:var(--mute);cursor:pointer}
+.sbe-iconlib header button:hover{background:var(--chip);color:var(--ink)}
+.sbe-iconlib-main{flex:1;min-height:0;display:flex}
+.sbe-iconlib-side{flex:0 0 232px;display:flex;flex-direction:column;gap:2px;padding:14px 10px;border-right:1px solid var(--line);overflow:auto}
+.sbe-iconlib-side button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:9px;background:transparent;color:var(--ink);font-size:13px;text-align:left;cursor:pointer}
+.sbe-iconlib-side button:hover{background:var(--chip)}
+.sbe-iconlib-side button.on{background:#f3f1fd;color:var(--violet)}
+.sbe-iconlib-side .own{display:flex;align-items:center;gap:6px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+.sbe-iconlib-side .own button{flex:1;min-width:0;white-space:nowrap}
+.sbe-iconlib-side .send{flex:none;padding:7px 12px;border-radius:8px;background:var(--violet);color:#fff;font-size:12px;cursor:pointer}
+.sbe-iconlib-side .send.busy{opacity:.6;cursor:default}
+.sbe-iconlib-find{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;padding:16px 18px 0}
+.sbe-iconlib-search{display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--field);border-radius:9px;background:#fff;color:var(--mute)}
+.sbe .sbe-iconlib-search input[type=text]{flex:1;min-width:0;height:38px;padding:0;border:0;outline:0;background:transparent}
+.sbe-iconlib-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:86px;gap:8px;padding:2px 6px 16px 2px}
+.sbe-iconlib-grid>p{grid-column:1/-1}
+.sbe-iconlib-grid>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-width:0;padding:8px 6px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);cursor:pointer}
+.sbe-iconlib-grid>button:hover{border-color:var(--violet);background:#f3f1fd}
+.sbe-iconlib-grid>button.on{border-color:var(--violet);background:var(--violet);color:#fff}
+.sbe-iconlib-grid small{max-width:100%;font-size:11px;color:var(--mute);text-align:center;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbe-iconlib-grid>button.on small{color:inherit}
+.sbe-dialog.sbe-iconlib footer{display:flex;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
+.sbe-iconlib footer .sbe-btn{padding:9px 20px;cursor:pointer}
+@media (max-width:760px){.sbe-iconlib-main{flex-direction:column}.sbe-iconlib-side{flex:none;flex-direction:row;align-items:center;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line)}.sbe-iconlib-side button{width:auto;white-space:nowrap}.sbe-iconlib-side .own{margin:0;padding:0;border:0}.sbe-iconlib-grid{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}}
 .sbe-tip summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:5px;padding:2px 6px 2px 2px;border-radius:6px;color:var(--soft);user-select:none;transition:color .15s,background .15s}
 .sbe-tip summary::-webkit-details-marker{display:none}
 .sbe-tip summary:hover{color:var(--ink);background:var(--chip)}

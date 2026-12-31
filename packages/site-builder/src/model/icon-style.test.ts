@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { loadIconPacks, packValue } from "../editor/icon-packs/index.js";
 import { setStyleScope, updateElementStyle } from "../editor/tree.js";
 import { elementIds, IDS_RUNTIME } from "../renderer/ids-runtime.js";
 import { getTemplate } from "../templates/index.js";
-import { ICONS, iconDataUrl } from "./icon-set.js";
-import type { Block, Site } from "./index.js";
+import { ICONS, iconDataUrl, iconValueSvg, isIconPath } from "./icon-set.js";
+import { type Block, blockSchema, type Site } from "./index.js";
 import {
   elementStylesCss,
   HEX_RING,
@@ -53,6 +54,55 @@ describe("ícone do item (Conteúdo → Ícone)", () => {
     expect(img).toContain('background:url("https://cdn.x/i.svg")');
   });
 
+  test("Font Awesome: o traço inteiro vai no valor, passa do limite dos outros estilos e só aceita um traço", () => {
+    const heart = `fa:512|${"M241 87.1l15 20.7 ".repeat(60)}z`;
+    expect(isIconPath(heart)).toBe(true);
+    expect(isStyleEntry("icon", heart)).toBe(true);
+    // O limite de tamanho continua valendo para os outros estilos.
+    expect(isStyleEntry("color", heart)).toBe(false);
+    expect(iconValueSvg(heart, "red")).toContain('viewBox="0 0 512 512"');
+    expect(iconCss(".b", { icon: heart })).toContain("mask:url(");
+    for (const bad of ['fa:512|M0 0"/><script>', "fa:512|url(x)", "fa:x|M0"]) {
+      expect(isIconPath(bad)).toBe(false);
+      expect(iconCss(".b", { icon: bad })).toBe("");
+    }
+  });
+
+  test("no lugar do ícone do template: esconde o desenho de antes, sem pseudo-elemento novo", () => {
+    const css = iconCss(".b", { icon: "i:check", iconPos: "in" });
+    expect(css).toContain(".b{background:currentColor!important");
+    expect(css).toContain(".b>*{display:none!important}");
+    expect(css).toContain(".b::before,.b::after{content:none!important}");
+    expect(css).not.toContain("1em");
+    const img = iconCss(".b", { icon: "https://cdn.x/i.svg", iconPos: "in" });
+    expect(img).toContain('background:url("https://cdn.x/i.svg")');
+    expect(img).toContain("mask:none");
+  });
+
+  test("as coleções do Font Awesome vêm inteiras, com nome em português e traço válido", async () => {
+    const packs = await loadIconPacks();
+    expect(packs.solid.length).toBe(1393);
+    expect(packs.regular.length).toBe(163);
+    expect(packs.brands.length).toBe(492);
+    for (const row of [...packs.solid, ...packs.regular, ...packs.brands]) {
+      expect(row[0].trim()).not.toBe("");
+      expect(isStyleEntry("icon", packValue(row))).toBe(true);
+    }
+  });
+
+  test("o site com o maior ícone da biblioteca passa na validação de quando salva; outro estilo longo, não", async () => {
+    const { brands } = await loadIconPacks();
+    const icon = brands
+      .map(packValue)
+      .reduce((a, b) => (a.length > b.length ? a : b));
+    expect(icon.length).toBeGreaterThan(5000);
+    const block = site().pages[0]?.blocks[0] as Block;
+    const save = (style: Record<string, string>) =>
+      blockSchema.safeParse({ ...block, elStyles: { "1.1": style } }).success;
+    expect(save({ icon, iconPos: "in" })).toBe(true);
+    expect(save({ color: "a".repeat(700) })).toBe(false);
+  });
+
   test("nome desconhecido ou endereço com aspas/parênteses não desenha nada", () => {
     expect(iconCss(".b", { icon: "i:nao-existe" })).toBe("");
     expect(iconCss(".b", { icon: 'https://x/a")' })).toBe("");
@@ -68,6 +118,25 @@ describe("ícone do item (Conteúdo → Ícone)", () => {
     );
     expect(css).not.toMatch(/[;{]icon-gap:/);
     expect(css).not.toContain("el-id");
+  });
+
+  test("trocar o ícone do template com Só neste aparelho: cor e giro vão para o geral junto com ele", () => {
+    const s = site();
+    const id = s.pages[0]?.blocks[0]?.id ?? "";
+    setStyleScope("mobile");
+    const next = updateElementStyle(s, id, "1.1", {
+      color: "#34d6e2",
+      icon: "i:check",
+      iconPos: "in",
+      rotate: "40deg",
+    });
+    const block = next.pages[0]?.blocks[0] as Block;
+    expect(block.elStyles?.["1.1"]).toMatchObject({
+      color: "#34d6e2",
+      icon: "i:check",
+      rotate: "40deg",
+    });
+    expect(block.byDevice?.mobile?.elStyles?.["1.1"]).toBeUndefined();
   });
 
   test("com Só neste aparelho, ícone e ID vão para o geral; o espaço fica no aparelho", () => {

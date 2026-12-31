@@ -1290,6 +1290,7 @@ export function QuickBar({
   media,
   onEffect,
   onClose,
+  onSwapIcon,
   onFonts,
   onLayer,
   onOpenPanel,
@@ -1327,6 +1328,8 @@ export function QuickBar({
   ) => void;
   /** Esconde a barra (a seleção continua: o item segue editável no painel da direita). */
   onClose: () => void;
+  /** O item é um ícone: abre a biblioteca para trocar o desenho. */
+  onSwapIcon?: () => void;
   /** Abre (ou fecha) o painel "Fonte". */
   onFonts: () => void;
   onLayer: (op: LayerOp) => void;
@@ -1492,6 +1495,12 @@ export function QuickBar({
       {/* Com um estilo copiado, o "Colar estilo" vem primeiro: nunca fica escondido atrás do "Mais". */}
       {arrange.styleClip?.onPaste && !social ? (
         <StyleClipButtons clip={arrange.styleClip} paste />
+      ) : null}
+      {onSwapIcon ? (
+        <button className="sbq-btn" onClick={onSwapIcon} type="button">
+          <Icon name="library-big" size={13} />
+          Trocar ícone
+        </button>
       ) : null}
       {isMedia ? (
         media ? (

@@ -638,6 +638,16 @@ chaves `background`/`color` de "Caixa" e "Tipografia"); **Voltar ao padrão** li
 - A biblioteca de ícones fica em `model/icon-set.ts`, gerada de Lucide + Simple Icons (marcas com o prefixo `marca-`). O
   estilo guarda `icon: "i:<nome>"` ou a URL da imagem, e `iconCss` desenha o ícone num `::before`/`::after`: máscara na
   `currentColor`, ou `background` para imagem enviada.
+- As coleções do Font Awesome Free 6 (`editor/icon-packs/`, geradas de `react-icons/fa6`, CC BY 4.0, 2.048 desenhos, perto de
+  1,5 MB) só são baixadas quando a biblioteca abre (`loadIconPacks`). O item guarda o traço inteiro
+  (`icon: "fa:<largura>|<traço>"`, `isIconPath`), então o site publicado não depende delas; `isStyleEntry` deixa só esse
+  valor passar do limite de 600 caracteres.
+- **Trocar o ícone do template** (`editor/icon-el.ts`): `iconPos: "in"` faz o `iconCss` desenhar no próprio item (SVG, `<img>`
+  pequena ou caixinha pintada por `mask`/`background`) e esconder o desenho antigo, sem mudar o tamanho. `iconLook` lê a
+  cor (quando o SVG tem `fill` próprio) e o giro do ícone, que são gravados junto na primeira troca. `iconToSwap` acha o
+  ícone de dentro do link ou botão selecionado. `iconNear` dá 10 px de folga ao clique (`pointed`, em `SiteEditor`, usado no
+  clique, no arrasto e no passar do mouse); em cima das letras continua sendo o texto. Um SVG nunca conta como caixa
+  invisível (`clearGroup`): a parte vazada do desenho também seleciona o ícone.
 - `hideCss` esconde o item no site publicado (`.sb:not(.sb-edit)`) e só o deixa apagado no editor, onde a raiz ganha a
   classe `sb-edit`.
 - `elId`, `hideOn`, `icon` e `iconPos` são `GLOBAL_STYLE_KEYS` (`editor/tree.ts`): vão para o estilo geral mesmo com

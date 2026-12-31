@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -27,6 +28,7 @@ import {
   type ColorMode,
   colorModeOf,
 } from "../model/color-mode.js";
+import { isIconPath } from "../model/icon-set.js";
 import {
   BLOCK_ANCHOR,
   type Block,
@@ -71,11 +73,10 @@ import { FieldFold, Fold, fieldPreview, fileName } from "./fold.js";
 import { fontName } from "./font-styles.js";
 import { formatTranslate, parseTranslate } from "./free-move.js";
 import type { AlignTo } from "./groups.js";
+import { IconLibrary, LibIcon } from "./IconLibrary.js";
 import { Icon, type IconName } from "./icons.js";
 import {
   ColorField,
-  IconLibrary,
-  LibIcon,
   PopRow,
   SidesField,
   StateTabs,
@@ -107,6 +108,7 @@ import {
   spacingOf,
 } from "./text-spacing.js";
 import { hasElementOrders } from "./tree.js";
+import type { MediaLibrary } from "./types.js";
 
 type StyleValue = string | number | undefined;
 
@@ -888,6 +890,12 @@ interface Props {
   onStyle: (patch: Record<string, StyleValue>, what: string) => void;
   onTheme: (patch: Record<string, string>, what: string) => void;
   onResolveChannel?: ResolveChannel;
+  /** Cada mudança abre a biblioteca de ícones para o item selecionado (botão "Trocar ícone" da barra). */
+  iconAsk?: number;
+  /** "Trocar ícone": abre a biblioteca para o ícone selecionado, ou para o de dentro do link ou botão. */
+  onSwapIcon?: () => void;
+  /** Biblioteca da conta: os arquivos que servem de ícone aparecem na biblioteca de ícones. */
+  library?: MediaLibrary;
   onUploadImage?: (file: File) => Promise<string>;
   /** Abre o modal dos anúncios no espaço da posição `kind` do bloco (sem bloco: o 1º espaço da página). */
   onOpenAd?: (kind: AdKey, blockId?: string) => void;
@@ -1339,6 +1347,9 @@ export function Inspector({
   stylePath,
   onTheme,
   onResolveChannel,
+  iconAsk = 0,
+  onSwapIcon,
+  library,
   onUploadImage,
   onFonts,
   onOpenAd,
@@ -1372,6 +1383,13 @@ export function Inspector({
   const [colorState, setColorState] = useState<"hover" | "normal">("normal");
   const [iconLib, setIconLib] = useState(false);
   const [iconError, setIconError] = useState("");
+  // "Trocar ícone" da barra junto do item: abre a mesma biblioteca.
+  const seenIconAsk = useRef(iconAsk);
+  useEffect(() => {
+    if (iconAsk === seenIconAsk.current) return;
+    seenIconAsk.current = iconAsk;
+    setIconLib(true);
+  }, [iconAsk]);
   // Aba escolhida para o que está selecionado; outro bloco ou item recomeça na aba padrão (`defaultTab`).
   const selKey = `${selected?.id ?? ""}:${elPath ?? ""}`;
   const [tabPick, setTabPick] = useState<{
@@ -1851,8 +1869,93 @@ export function Inspector({
   // Itens de texto podem ganhar um ícone antes ou depois do texto.
   const iconable =
     Boolean(elPath) && ["botão", "link", "texto", "título"].includes(kind);
+  // O próprio item é um ícone do template: o escolhido entra no lugar do desenho dele.
+  const swapIcon = Boolean(elPath) && !iconable && Boolean(live?.icon?.swap);
   const iconValue = typeof st.icon === "string" ? st.icon : "";
-  const libName = iconValue.startsWith("i:") ? iconValue.slice(2) : "";
+  const libIcon = iconValue.startsWith("i:") || isIconPath(iconValue);
+  const pickIcon = (value: string) => {
+    if (!swapIcon) return onStyle({ icon: value }, "Ícone");
+    // Na primeira troca o novo já entra na cor que o ícone mostrava e em pé: a seta do template podia estar girada.
+    const fresh = !iconValue;
+    const paint = st.color ? undefined : live?.icon?.paint;
+    const turn = live?.icon?.turn;
+    onStyle(
+      {
+        icon: value,
+        iconPos: "in",
+        ...(fresh && paint ? { color: paint } : {}),
+        ...(fresh && turn
+          ? { rotate: `${Math.round(num(st.rotate)) - turn}deg` }
+          : {}),
+      },
+      "Ícone"
+    );
+  };
+  /** Tirar (ou voltar ao do modelo), enviar e abrir a biblioteca. */
+  const iconTools = (
+    <div className="sbe-cf-tools">
+      <button
+        aria-label={swapIcon ? "Voltar ao ícone do modelo" : "Sem ícone"}
+        className={iconValue ? "sbe-iconbtn" : "sbe-iconbtn on"}
+        onClick={() =>
+          onStyle(
+            swapIcon
+              ? {
+                  color: undefined,
+                  icon: undefined,
+                  iconPos: undefined,
+                  rotate: undefined,
+                }
+              : { icon: undefined },
+            "Ícone"
+          )
+        }
+        title={swapIcon ? "Voltar ao ícone do modelo" : "Sem ícone"}
+        type="button"
+      >
+        <Icon name={swapIcon ? "rotate-ccw" : "ban"} size={13} />
+      </button>
+      {onUploadImage ? (
+        <label
+          aria-label="Enviar ícone"
+          className={iconValue && !libIcon ? "sbe-iconbtn on" : "sbe-iconbtn"}
+          title="Enviar um ícone (SVG, PNG ou WebP)"
+        >
+          <Icon name="upload" size={13} />
+          <input
+            accept="image/svg+xml,image/png,image/webp"
+            hidden
+            onChange={async e => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              setIconError("");
+              try {
+                const url = await onUploadImage(file);
+                pickIcon(url);
+              } catch (err) {
+                setIconError(
+                  err instanceof Error
+                    ? err.message
+                    : "Não deu para enviar o ícone."
+                );
+              }
+            }}
+            type="file"
+          />
+        </label>
+      ) : null}
+      <button
+        aria-label="Biblioteca de ícones"
+        className={libIcon ? "sbe-iconbtn on" : "sbe-iconbtn"}
+        onClick={() => setIconLib(true)}
+        title="Biblioteca de ícones"
+        type="button"
+      >
+        <Icon name="library-big" size={13} />
+      </button>
+    </div>
+  );
   const spacing = spacingOf(
     st,
     getLiveSpacing ? getLiveSpacing(selected.id, elPath ?? "") : undefined,
@@ -2063,6 +2166,33 @@ export function Inspector({
               ))}
             </div>
           )}
+          {swapIcon || onSwapIcon ? (
+            <div className="sbe-iconswap">
+              <button
+                className="main"
+                onClick={() => (onSwapIcon ? onSwapIcon() : setIconLib(true))}
+                type="button"
+              >
+                {swapIcon && iconValue ? (
+                  <LibIcon size={15} value={iconValue} />
+                ) : (
+                  <Icon name="library-big" size={14} />
+                )}
+                Trocar ícone
+              </button>
+              {swapIcon ? iconTools : null}
+              {iconError ? <p className="sbe-hint">{iconError}</p> : null}
+            </div>
+          ) : null}
+          {iconLib ? (
+            <IconLibrary
+              loadOwn={library?.list}
+              onClose={() => setIconLib(false)}
+              onPick={pickIcon}
+              onUpload={onUploadImage}
+              value={iconValue}
+            />
+          ) : null}
           {styleClip ? (
             <div className="sbe-styleclip">
               <button
@@ -2382,70 +2512,23 @@ export function Inspector({
               {iconable ? (
                 <Fold
                   label="Ícone"
-                  preview={libName || (iconValue ? "enviado" : "sem ícone")}
+                  preview={
+                    iconValue
+                      ? libIcon
+                        ? "da biblioteca"
+                        : "enviado"
+                      : "sem ícone"
+                  }
                 >
                   <div className="sbe-iconset">
                     <div className="sbe-cf">
                       <span className="sbe-cf-l">
                         Ícone
-                        {libName ? <LibIcon name={libName} size={14} /> : null}
-                      </span>
-                      <div className="sbe-cf-tools">
-                        <button
-                          aria-label="Sem ícone"
-                          className={
-                            iconValue ? "sbe-iconbtn" : "sbe-iconbtn on"
-                          }
-                          onClick={() => onStyle({ icon: undefined }, "Ícone")}
-                          title="Sem ícone"
-                          type="button"
-                        >
-                          <Icon name="ban" size={13} />
-                        </button>
-                        {onUploadImage ? (
-                          <label
-                            aria-label="Enviar ícone"
-                            className={
-                              iconValue && !libName
-                                ? "sbe-iconbtn on"
-                                : "sbe-iconbtn"
-                            }
-                            title="Enviar um ícone (SVG, PNG ou WebP)"
-                          >
-                            <Icon name="upload" size={13} />
-                            <input
-                              accept="image/svg+xml,image/png,image/webp"
-                              hidden
-                              onChange={async e => {
-                                const file = e.target.files?.[0];
-                                e.target.value = "";
-                                if (!file) return;
-                                setIconError("");
-                                try {
-                                  const url = await onUploadImage(file);
-                                  onStyle({ icon: url }, "Ícone");
-                                } catch (err) {
-                                  setIconError(
-                                    err instanceof Error
-                                      ? err.message
-                                      : "Não deu para enviar o ícone."
-                                  );
-                                }
-                              }}
-                              type="file"
-                            />
-                          </label>
+                        {iconValue ? (
+                          <LibIcon size={14} value={iconValue} />
                         ) : null}
-                        <button
-                          aria-label="Biblioteca de ícones"
-                          className={libName ? "sbe-iconbtn on" : "sbe-iconbtn"}
-                          onClick={() => setIconLib(true)}
-                          title="Biblioteca de ícones"
-                          type="button"
-                        >
-                          <Icon name="library-big" size={13} />
-                        </button>
-                      </div>
+                      </span>
+                      {iconTools}
                     </div>
                     {iconError ? <p className="sbe-hint">{iconError}</p> : null}
                     {iconValue ? (
@@ -2493,13 +2576,6 @@ export function Inspector({
                     ) : null}
                   </div>
                 </Fold>
-              ) : null}
-              {iconLib ? (
-                <IconLibrary
-                  onClose={() => setIconLib(false)}
-                  onPick={n => onStyle({ icon: `i:${n}` }, "Ícone")}
-                  value={libName}
-                />
               ) : null}
               {isButton ? (
                 <Fold

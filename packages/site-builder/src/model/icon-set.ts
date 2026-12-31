@@ -1091,9 +1091,30 @@ export function iconSvg(name: string, color = "#000"): string | undefined {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${def.vb}" ${paint}>${def.body}</svg>`;
 }
 
+/**
+ * Ícone guardado por inteiro no item (`fa:<largura>|<traço>`, altura 512): os das coleções grandes da biblioteca
+ * (`editor/icon-packs`), que não vão no pacote do site.
+ */
+const ICON_PATH = /^fa:(\d{2,4})\|([\dA-Za-z .,-]{1,14000})$/;
+
+export const isIconPath = (value: unknown): value is string =>
+  typeof value === "string" && ICON_PATH.test(value);
+
+/** `<svg>` do ícone como o item o guarda: `i:<nome>` ou o traço inteiro (`fa:…`). */
+export function iconValueSvg(value: string, color = "#000") {
+  const m = ICON_PATH.exec(value);
+  if (m)
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${m[1]} 512" fill="${color}"><path d="${m[2]}"/></svg>`;
+  return value.startsWith("i:") ? iconSvg(value.slice(2), color) : undefined;
+}
+
 /** `url("data:…")` do ícone para usar em CSS. */
 export function iconDataUrl(name: string): string | undefined {
-  const svg = iconSvg(name);
+  return iconValueUrl(`i:${name}`);
+}
+
+export function iconValueUrl(value: string): string | undefined {
+  const svg = iconValueSvg(value);
   if (!svg) return undefined;
   const data = svg
     .replace(/"/g, "'")

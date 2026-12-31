@@ -4,19 +4,16 @@ import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { ICON_GROUPS, ICONS, iconSvg } from "../model/icon-set.js";
 import { ColorPickerButton } from "./ColorPicker.js";
 import { Icon, type IconName } from "./icons.js";
-import { Modal } from "./Modal.js";
 
 /**
  * Controles compactos do painel do item, no jeito do Elementor: cor com dois ícones (cores do site e seletor), linha
  * com lápis que abre uma janelinha (tipografia, sombras), quatro lados com cadeado (preenchimento, margem, raio da
- * borda), abas Normal / Ao passar o mouse e a biblioteca de ícones.
+ * borda) e abas Normal / Ao passar o mouse.
  */
 
 /** Avisa as outras janelinhas que uma abriu (só uma fica aberta por vez). */
@@ -514,108 +511,5 @@ export function SidesField({
         </button>
       </div>
     </div>
-  );
-}
-
-/** Ícone da biblioteca desenhado no painel (na cor do texto). */
-export function LibIcon({ name, size = 18 }: { name: string; size?: number }) {
-  const svg = useMemo(() => iconSvg(name, "currentColor"), [name]);
-  if (!svg) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className="sbe-libicon"
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: SVG da biblioteca fixa do editor (model/icon-set.ts)
-      dangerouslySetInnerHTML={{ __html: svg }}
-      style={{ height: size, width: size }}
-    />
-  );
-}
-
-/** Biblioteca de ícones: busca pelo nome e grupos (setas, contato, loja, mídia, marcas). */
-export function IconLibrary({
-  onClose,
-  onPick,
-  value,
-}: {
-  onClose: () => void;
-  onPick: (name: string) => void;
-  value?: string;
-}) {
-  const [q, setQ] = useState("");
-  const [group, setGroup] = useState<string>("");
-  const norm = (s: string) =>
-    s
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
-  const list = Object.entries(ICONS).filter(
-    ([name, def]) =>
-      (!group || def.group === group) &&
-      (!q.trim() || norm(`${def.label} ${name}`).includes(norm(q.trim())))
-  );
-  return (
-    <Modal
-      className="sbe-iconlib"
-      label="Biblioteca de ícones"
-      onClose={onClose}
-    >
-      {({ leave }) => (
-        <>
-          <header>
-            <div>
-              <h3>Biblioteca de ícones</h3>
-            </div>
-          </header>
-          <div className="body">
-            <div className="sbe-iconlib-bar">
-              <label className="sbe-iconlib-search">
-                <Icon name="search" size={13} />
-                <input
-                  // biome-ignore lint/a11y/noAutofocus: a busca é o que se usa primeiro ao abrir a biblioteca
-                  autoFocus
-                  onChange={e => setQ(e.target.value)}
-                  placeholder="Buscar ícone"
-                  type="text"
-                  value={q}
-                />
-              </label>
-              <div className="sbe-iconlib-groups">
-                {["", ...ICON_GROUPS].map(g => (
-                  <button
-                    className={group === g ? "on" : ""}
-                    key={g || "todos"}
-                    onClick={() => setGroup(g)}
-                    type="button"
-                  >
-                    {g || "Todos"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="sbe-iconlib-grid">
-              {list.map(([name, def]) => (
-                <button
-                  className={value === name ? "on" : ""}
-                  key={name}
-                  onClick={() => {
-                    onPick(name);
-                    leave(() => undefined);
-                  }}
-                  title={def.label}
-                  type="button"
-                >
-                  <LibIcon name={name} size={22} />
-                  <small>{def.label}</small>
-                </button>
-              ))}
-              {list.length ? null : (
-                <p className="sbe-hint">Nenhum ícone com esse nome.</p>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-    </Modal>
   );
 }

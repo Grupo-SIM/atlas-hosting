@@ -1,3 +1,5 @@
+import { type IconLook, iconLook } from "./icon-el.js";
+
 /**
  * Cores que o elemento mostra de verdade no canvas (fundo e texto), lidas do DOM. O painel usa para mostrar de cara
  * a cor que já está lá (a do modelo, vinda do CSS do template), e não só o que o usuário definiu à mão.
@@ -21,6 +23,8 @@ export interface LiveColors {
   color?: string;
   /** Tamanho que o item tem no canvas (px do site, sem o zoom da tela). */
   height?: number;
+  /** O item é um ícone: a cor e o giro dele, para trocar pelo da biblioteca. */
+  icon?: IconLook;
   /** Preenchimento dos 4 lados (`"12px 24px 12px 24px"`); só quando algum não é zero. */
   padding?: string;
   width?: number;
@@ -151,6 +155,7 @@ export function readLiveColors(el: Element, root: Element): LiveColors {
     backgroundCss: image && GRADIENT.test(image) ? image : undefined,
     backgroundImage: image !== "none" && image !== "" ? true : undefined,
     color: text?.hex,
+    icon: iconLook(el),
   };
 
   const own = solidBackground(el);

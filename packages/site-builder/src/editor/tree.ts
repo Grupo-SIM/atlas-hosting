@@ -391,6 +391,8 @@ function splitGlobal(patch: Record<string, string | number | undefined>): {
   rest: Record<string, string | number | undefined>;
 } | null {
   if (!styleScope) return null;
+  // Troca do ícone do template: a cor e o giro que vão com o desenho novo valem onde ele vale, em todas as telas.
+  if ("icon" in patch && "iconPos" in patch) return { global: patch, rest: {} };
   const global: Record<string, string | number | undefined> = {};
   const rest: Record<string, string | number | undefined> = {};
   for (const [k, v] of Object.entries(patch))

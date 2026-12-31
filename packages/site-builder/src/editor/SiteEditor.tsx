@@ -204,6 +204,7 @@ import {
   type IdleSync,
 } from "./IdleDialog.js";
 import { type FocusHint, Inspector, matchItem } from "./Inspector.js";
+import { iconNear, iconToSwap, isDrawnIcon } from "./icon-el.js";
 import { Icon } from "./icons.js";
 import {
   editedParts,
@@ -647,7 +648,7 @@ const itemName = (el: HTMLElement) =>
     : el.hasAttribute("data-sb-lottie")
       ? "animação"
       : (ITEM_NAMES[el.tagName.toUpperCase()] ??
-        (wrappedVideo(el) ? "vídeo" : "área"));
+        (wrappedVideo(el) ? "vídeo" : isDrawnIcon(el) ? "ícone" : "área"));
 
 /** Imagem, vídeo ou player dentro da moldura da mídia de um post. */
 const MEDIA_IN_FRAME = "img,video,iframe";
@@ -1408,7 +1409,8 @@ function keepPlace(
  */
 function clearGroup(el: HTMLElement, block: HTMLElement): boolean {
   if (el === block || !block.contains(el) || ownText(el)) return false;
-  if (el.matches("a,button,.sb-free,[data-block-id]")) return false;
+  // Um desenho (SVG) não é caixa: o clique na parte vazada dele subia para a área em volta, e o ícone não era pego.
+  if (el.matches("a,button,svg,svg *,.sb-free,[data-block-id]")) return false;
   if (visualKids(el).length < 1) return false;
   return !showsOwnBox(getComputedStyle(el));
 }
@@ -1687,6 +1689,10 @@ function frameAt(root: HTMLElement, x: number, y: number): HTMLElement | null {
   }
   return null;
 }
+
+/** O que o clique, o arrasto e o passar do mouse pegam no ponto: o vídeo, o ícone a poucos pixels ou o próprio alvo. */
+const pointed = (target: HTMLElement, x: number, y: number): HTMLElement =>
+  frameAt(target, x, y) ?? iconNear(target, x, y) ?? target;
 
 /**
  * Imagem sob o ponteiro, mesmo quando ela não recebe o mouse (anúncios têm `pointer-events:none`) ou
@@ -9103,6 +9109,9 @@ export function SiteEditor({
     };
   };
 
+  /** Conta os cliques em "Trocar ícone" da barra: o painel abre a biblioteca. */
+  const [iconAsk, setIconAsk] = useState(0);
+
   /** Item selecionado no canvas (não o bloco): com um card selecionado, o próximo clique entra nele (`pickElement`). */
   const selectedItemEl = (): HTMLElement | null => {
     const node = selectedId ? blockEl(selectedId) : null;
@@ -9167,6 +9176,13 @@ export function SiteEditor({
     }
     // Alças da mídia: o clique nelas não troca a seleção.
     if ((e.target as HTMLElement).closest(".sbe-mediabox")) return;
+    // A lupa do cabeçalho é a etiqueta de um campo escondido, e o navegador repete o clique nele: vale o da lupa.
+    if (
+      e.target instanceof HTMLInputElement &&
+      /^(checkbox|radio)$/.test(e.target.type) &&
+      document.elementFromPoint(e.clientX, e.clientY) !== e.target
+    )
+      return;
     lastPoint.current = { x: e.clientX, y: e.clientY };
     if (justDragged.current) {
       justDragged.current = false;
@@ -9263,7 +9279,7 @@ export function SiteEditor({
         return;
       }
     }
-    const start = frameAt(target, e.clientX, e.clientY) ?? target;
+    const start = pointed(target, e.clientX, e.clientY);
     const picked = block ? pickElement(start, selectedItemEl()) : null;
     const el =
       block && picked
@@ -9612,7 +9628,7 @@ export function SiteEditor({
     }
     // Na moldura do selecionado, mas no fundo atrás dele (o canto da moldura de uma seta girada): leva o selecionado.
     const framed = inSelectedFrame(target, e.clientX, e.clientY);
-    const start = frameAt(target, e.clientX, e.clientY) ?? target;
+    const start = pointed(target, e.clientX, e.clientY);
     const picked = framed ?? pickElement(start, selectedItemEl());
     const pickedBlock = picked?.closest<HTMLElement>("[data-block-id]");
     if (!(picked && pickedBlock)) return;
@@ -10118,7 +10134,7 @@ export function SiteEditor({
     if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
     const target = e.target as HTMLElement;
     if (target.closest(".sb-header .sb-logo, .sb-header .sb-logo-img")) return;
-    const start = frameAt(target, e.clientX, e.clientY) ?? target;
+    const start = pointed(target, e.clientX, e.clientY);
     const picked = pickElement(start, selectedItemEl());
     const pickedBlock = picked?.closest<HTMLElement>("[data-block-id]");
     if (!(picked && pickedBlock)) return;
@@ -11758,11 +11774,7 @@ export function SiteEditor({
       inlineEdit.current ||
       inSelectedFrame(t, e.clientX, e.clientY)
         ? null
-        : hoverPick(
-            frameAt(t, e.clientX, e.clientY) ?? t,
-            e.clientX,
-            e.clientY
-          );
+        : hoverPick(pointed(t, e.clientX, e.clientY), e.clientX, e.clientY);
     if (el === hoverRef.current) return;
     hoverRef.current = el;
     paintHover();
@@ -14255,6 +14267,12 @@ export function SiteEditor({
         },
       };
     }
+    const swapEl = iconToSwap(el);
+    const iconBlock = swapEl?.closest<HTMLElement>("[data-block-id]");
+    const iconPath =
+      swapEl && iconBlock?.dataset.blockId === selected.id
+        ? pathWithin(swapEl as HTMLElement, iconBlock)
+        : "";
     // Fileira de itens (caixa flex em linha, como os ícones das redes sociais): a barra alinha os itens.
     const rowKids = Array.from(el.children).filter(
       c => c instanceof HTMLElement && hasSize(c)
@@ -14285,6 +14303,14 @@ export function SiteEditor({
       row,
       social,
       style,
+      // Com um link ou botão selecionado, o ícone de dentro dele é que muda.
+      swapIcon: iconPath
+        ? () => {
+            if (iconPath !== elPath)
+              selectElement(selected.id, iconPath, "ícone");
+            setIconAsk(n => n + 1);
+          }
+        : undefined,
     };
   })();
 
@@ -15689,6 +15715,8 @@ export function SiteEditor({
             }}
             onRefit={paintQuick}
             onStyle={applyStyle}
+            // Rede social já tem a lista de redes na barra; a biblioteca fica no painel.
+            onSwapIcon={quick.social ? undefined : quick.swapIcon}
             posts={(() => {
               const src = postSourceOf(selected);
               return src ? { ...src, site } : undefined;
@@ -16034,8 +16062,10 @@ export function SiteEditor({
               focusHint={focusHint}
               getLiveColors={readColors}
               getLiveSpacing={readSpacing}
+              iconAsk={iconAsk}
               itemLink={quick?.link}
               itemMedia={quick?.media}
+              library={library}
               mediaIdeal={quick?.mediaIdeal}
               onAction={blockAction}
               onAlign={
@@ -16183,6 +16213,7 @@ export function SiteEditor({
                 )
               }
               onStyle={applyStyle}
+              onSwapIcon={quick?.swapIcon}
               onTheme={(patch, what) => {
                 if (patch.ads !== undefined) {
                   setAds(patch.ads === "on");

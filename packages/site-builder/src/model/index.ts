@@ -3,18 +3,14 @@ import type { ByDevice } from "./device.js";
 import { type Fx, fxMapSchema } from "./fx.js";
 import { type Place, placeSchema } from "./place.js";
 import { type Seats, seatsSchema } from "./seat.js";
-import {
-  ELEMENT_PATH,
-  isValidStyle,
-  STYLE_PATH,
-  STYLE_VALUE_MAX,
-} from "./style.js";
+import { ELEMENT_PATH, isValidStyle, STYLE_PATH } from "./style.js";
 
 /** Âncora de bloco (`id` no HTML, alvo de links `#nome`): letra inicial, depois letras, números, `-` e `_`. */
 export const BLOCK_ANCHOR = /^[A-Za-z][\w-]{0,59}$/;
 
+// O tamanho de cada valor é conferido em `isValidStyle`: só o ícone da biblioteca, que leva o traço, pode ser longo.
 const styleSchema = z
-  .record(z.union([z.string().max(STYLE_VALUE_MAX), z.number()]))
+  .record(z.union([z.string(), z.number()]))
   .refine(isValidStyle, "Estilo inválido");
 const elStylesSchema = z
   .record(styleSchema)

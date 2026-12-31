@@ -1,5 +1,5 @@
 import { type ByDevice, DEVICE_IDS, DEVICE_MEDIA } from "./device.js";
-import { iconDataUrl } from "./icon-set.js";
+import { iconValueUrl, isIconPath } from "./icon-set.js";
 
 /** Estilo por bloco, editado no painel de propriedades. Só estas propriedades CSS são aceitas. */
 export const BLOCK_STYLE_KEYS = [
@@ -112,7 +112,8 @@ const safeValue = (v: unknown) =>
 /** Esta propriedade, com este valor, pode ser gravada? (chave da lista e valor sem nada suspeito) */
 export const isStyleEntry = (key: string, value: unknown): boolean =>
   allowed.has(key) &&
-  safeValue(value);
+  // O ícone das coleções grandes vem com o traço inteiro, maior que qualquer outro valor de estilo.
+  (safeValue(value) || (key === "icon" && isIconPath(value)));
 
 /** Descarta chaves fora da lista e valores suspeitos — vale para dado salvo antes da validação também. */
 export function cleanStyle(
@@ -704,9 +705,17 @@ export function iconCss(
       ? `${selector}{--sb-icon-gap:${Math.max(0, Math.min(200, gap))}px}`
       : "";
   const icon = typeof style.icon === "string" ? style.icon.trim() : "";
-  const lib = icon.startsWith("i:") ? iconDataUrl(icon.slice(2)) : undefined;
+  const lib = iconValueUrl(icon);
   const img = !lib && ICON_URL.test(icon) ? `url("${icon}")` : undefined;
   if (!(lib || img)) return css;
+  // O próprio item é um ícone (SVG, imagem ou desenho do CSS do template): o da biblioteca entra no lugar dele, no
+  // mesmo tamanho e na cor dele.
+  if (style.iconPos === "in")
+    return `${css}${selector}{${
+      lib
+        ? `background:currentColor!important;-webkit-mask:${lib} center/contain no-repeat!important;mask:${lib} center/contain no-repeat!important`
+        : `background:${img} center/contain no-repeat!important;-webkit-mask:none!important;mask:none!important`
+    };object-position:-99999px 0!important}${selector}>*{display:none!important}${selector}::before,${selector}::after{content:none!important}`;
   const after = style.iconPos === "after";
   const paint = lib
     ? `background:currentColor!important;-webkit-mask:${lib} center/contain no-repeat!important;mask:${lib} center/contain no-repeat!important`

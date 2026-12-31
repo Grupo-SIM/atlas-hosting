@@ -1,4 +1,5 @@
 import { showsOwnBox } from "./free-move.js";
+import { isDrawnIcon } from "./icon-el.js";
 
 export interface ElementNode {
   children: ElementNode[];
@@ -89,7 +90,7 @@ export const elementName = (el: Element) =>
   el.hasAttribute("data-sb-lottie")
     ? "animação"
     : (NAMES[el.tagName.toUpperCase()] ??
-      (wrappedVideo(el) ? "vídeo" : "área"));
+      (wrappedVideo(el) ? "vídeo" : isDrawnIcon(el) ? "ícone" : "área"));
 
 export function elementLabel(el: Element): string {
   const text = (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
