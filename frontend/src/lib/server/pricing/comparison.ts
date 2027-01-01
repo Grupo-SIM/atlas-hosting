@@ -9,7 +9,6 @@ import { liveTermCosts } from "@/lib/pricing/live-costs";
 import { resolveMargin } from "@/lib/pricing/margins";
 import currencyConversion from "@/lib/server/apis/currency";
 import { namecheapApi } from "@/lib/server/apis/namecheap";
-import { getDomainPricingRules } from "@/lib/server/domains/pricing";
 import {
   getStorageVpsMonthlyEuro,
   STORAGE_VPS_PLANS,
@@ -150,9 +149,9 @@ export async function loadFinanceData(): Promise<FinanceData> {
     supplier: "contabo",
   };
 
-  // Domínios: o preço do Atlas é custo × (1 + margem) (mesma conta de `quoteDomainList`).
-  const domainRules = await getDomainPricingRules();
-  const domainPercent = domainRules.marginPercent;
+  // Domínios: o preço do Atlas é custo × (1 + margem) (mesma conta de `quoteDomainList`). Sem margem salva não é vendido:
+  // a tela mostra isso em vez de cair, pois é nela que a margem se define.
+  const domainMargin = marginOf("namecheap", "domains");
   const domains: CategoryComparison = {
     baseMarginPercent: null,
     key: "domains",
@@ -164,7 +163,8 @@ export async function loadFinanceData(): Promise<FinanceData> {
       .map(([tld, p]) => {
         const costBrl = p.register * usdToBrl;
         return {
-          atlasBrl: costBrl * (1 + domainPercent / 100),
+          atlasBrl:
+            domainMargin === null ? null : costBrl * (1 + domainMargin / 100),
           costBrl,
           costLabel: usd(p.register),
           fixedBrl: 0,
