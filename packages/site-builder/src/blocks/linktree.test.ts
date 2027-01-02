@@ -127,8 +127,10 @@ describe("Página de links (Linktree)", () => {
     expect(com).not.toHaveProperty("bgImage");
   });
 
-  test("fundo (cor, degradê ou foto) fica fixo no topo do painel em qualquer modelo", () => {
-    const pinned = (def?.fields ?? []).filter(f => f.pin).map(f => f.key);
+  test("modelo e fundo (cor, degradê ou foto) ficam na aba Estilo, e não em Conteúdo", () => {
+    const pinned = (def?.fields ?? [])
+      .filter(f => f.pin === "style")
+      .map(f => f.key);
     expect(pinned).toEqual([
       "look",
       "bgType",
@@ -139,6 +141,7 @@ describe("Página de links (Linktree)", () => {
       "bgOverlay",
       "glow",
     ]);
+    expect(def?.fields.some(f => f.pin === true)).toBe(false);
     const html = draw({
       bgImage: "https://exemplo.com/fundo.jpg",
       bgType: "image",

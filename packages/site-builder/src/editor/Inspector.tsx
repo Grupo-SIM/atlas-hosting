@@ -79,6 +79,7 @@ import {
   ColorField,
   PopRow,
   SidesField,
+  Slider,
   StateTabs,
 } from "./inspector-controls.js";
 import { type ItemLink, LinkField } from "./LinkField.js";
@@ -92,6 +93,7 @@ import {
   FrameControls,
   type QuickMedia,
 } from "./QuickBar.js";
+import { StyleFields } from "./StyleFields.js";
 import {
   resetSections,
   setSection,
@@ -226,48 +228,6 @@ function Seg<T extends string | number>({
           {o.icon ? <Icon name={o.icon} size={14} /> : o.label}
         </button>
       ))}
-    </div>
-  );
-}
-
-function Slider({
-  label,
-  max,
-  min = 0,
-  onChange,
-  suffix,
-  value,
-}: {
-  label: string;
-  max: number;
-  min?: number;
-  onChange: (v: number) => void;
-  suffix?: string;
-  value: number;
-}) {
-  return (
-    <div className="sbe-line">
-      <span>{label}</span>
-      <input
-        max={max}
-        min={min}
-        onChange={e => onChange(Number(e.target.value))}
-        type="range"
-        value={value}
-      />
-      {suffix ? (
-        <span style={{ flex: "none", textAlign: "right", width: 36 }}>
-          {value}
-          {suffix}
-        </span>
-      ) : (
-        <input
-          className="sbe-num"
-          onChange={e => onChange(Number(e.target.value) || 0)}
-          type="text"
-          value={value}
-        />
-      )}
     </div>
   );
 }
@@ -1829,8 +1789,10 @@ export function Inspector({
   // Controles principais do bloco (`pin`): no topo do painel, com o bloco ou um item dele selecionado.
   const blockValues = def ? { ...def.defaults, ...selected.props } : {};
   const pinned = (def?.fields ?? []).filter(
-    f => f.pin && fieldVisible(f, blockValues)
+    f => f.pin === true && fieldVisible(f, blockValues)
   );
+  // Os de visual (`pin: "style"`) ficam na aba Estilo, com os controles dela.
+  const styleFields = (def?.fields ?? []).filter(f => f.pin === "style");
   // Item de lista repetida: o estilo da lista inteira (`stylePath` com `*`) e o próprio por cima.
   const st =
     (elPath
@@ -2717,6 +2679,17 @@ export function Inspector({
               <div className="sbe-itemlink">
                 <LinkField link={itemLink} />
               </div>
+            </Section>
+          ) : null}
+
+          {styleFields.length ? (
+            <Section tab="style" title={label}>
+              <StyleFields
+                fields={styleFields}
+                onProp={onProp}
+                onUpload={onUploadImage}
+                values={blockValues}
+              />
             </Section>
           ) : null}
 

@@ -162,6 +162,49 @@ export function PopRow({
   );
 }
 
+/** Linha com barra: o nome, a barra e o valor (com `suffix`, só mostra; sem, dá para digitar). */
+export function Slider({
+  label,
+  max,
+  min = 0,
+  onChange,
+  suffix,
+  value,
+}: {
+  label: string;
+  max: number;
+  min?: number;
+  onChange: (v: number) => void;
+  suffix?: string;
+  value: number;
+}) {
+  return (
+    <div className="sbe-line">
+      <span>{label}</span>
+      <input
+        max={max}
+        min={min}
+        onChange={e => onChange(Number(e.target.value))}
+        type="range"
+        value={value}
+      />
+      {suffix ? (
+        <span style={{ flex: "none", textAlign: "right", width: 36 }}>
+          {value}
+          {suffix}
+        </span>
+      ) : (
+        <input
+          className="sbe-num"
+          onChange={e => onChange(Number(e.target.value) || 0)}
+          type="text"
+          value={value}
+        />
+      )}
+    </div>
+  );
+}
+
 /** Cores do tema (o valor gravado é a variável: muda junto quando o tema muda). */
 export const SITE_COLORS: { label: string; value: string }[] = [
   { label: "Cor principal", value: "var(--sb-accent)" },

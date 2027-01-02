@@ -647,6 +647,8 @@ button.sbf-more{cursor:pointer}
 .sbe-cf-tools .sbp-square{width:26px;height:26px}
 .sbe-cf .sbe-seg.mini button{width:auto;padding:0 8px;font-size:11.5px}
 .sbe-cf-select{max-width:150px;font-size:12px}
+.sbe-stylerange .sbe-line{min-height:28px}
+.sbe-stylerange .sbe-line>span:first-child{color:var(--ink);font-size:12.5px}
 /* Posição (Estilo): grupo de ícones colados, como no Elementor — não os botões altos da barra. */
 .sbe .sbe-cf .sbe-aligns{flex:none;gap:0;border:1px solid var(--field);border-radius:8px;overflow:hidden;background:#fff}
 .sbe .sbe-cf .sbe-aligns button{flex:none;width:27px;height:26px;border:0;border-left:1px solid var(--line2);border-radius:0;background:transparent;color:var(--mute)}

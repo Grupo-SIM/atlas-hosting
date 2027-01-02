@@ -64,8 +64,11 @@ export interface FieldDef {
   /**
    * Fixo no topo do painel da direita sempre que o bloco, ou um item dele, está selecionado (fora das seções, que
    * começam fechadas): o controle principal do bloco, como o "Automático" do "Vídeos em alta".
+   * `"style"`: o campo é de visual e fica na aba Estilo, com os controles dela (`editor/StyleFields.tsx`).
    */
-  pin?: boolean;
+  pin?: boolean | "style";
+  /** Número na aba Estilo (`pin: "style"`): vira uma barra com estes limites. */
+  range?: { max: number; min: number; unit?: string };
   /** Clicar no elemento deste campo também abre estes campos no painel (ex.: a foto do hover junto da foto). */
   related?: string[];
   /** Só mostra o campo quando o campo `key` (do item da lista, ou do bloco) vale `equals` (ou um dos valores da lista). */

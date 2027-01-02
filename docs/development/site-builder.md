@@ -223,10 +223,12 @@ não for hex/rgb/hsl vira vazio (não entra no `style`). Hover (`hoverFx` + `hov
 link com `image` como banner (`aspect-ratio` por `bannerRatio`, texto por cima com `bannerText`); sem imagem, botão.
 `font`/`nameFont` guardam a pilha CSS de uma das `LINKTREE_FONTS` (`'Anton', Impact, sans-serif`…): o nome entre aspas
 nas props faz o `fontStylesheet` baixar a fonte; fora da lista vira vazio. No `name`, `**palavra**` sai em
-`markColor`. `bgPattern` (grade/pontinhos) e `glow` ("Cor do gradiente no topo", fixo no topo do painel com os campos do fundo;
+`markColor`. `bgPattern` (grade/pontinhos) e `glow` ("Gradiente no topo";
 vale por cima da cor, do degradê ou da foto) são pseudo-elementos do `.lt`. `LINKTREE_MODELS`
 são os sete modelos
-(`style` = visual, `content` = exemplo); o campo `look` fica fixo no topo e o `derive` dele grava o visual do 1º
+(`style` = visual, `content` = exemplo); os campos `look`, do fundo (`bg*`) e `glow` têm `pin: "style"`: saem da aba Conteúdo e
+ficam numa seção própria da aba Estilo, com os controles dela (`editor/StyleFields.tsx`; número com `range` vira barra).
+O `derive` do `look` grava o visual do 1º
 modelo com o `style` do escolhido por cima (o que só um modelo tinha, como os banners, volta ao padrão)
 (a ferramenta `editar_bloco` da IA também aplica o `derive` dos campos que recebe, com o que ela mandou por cima). No
 painel Elementos, a categoria "Linktree" (`kitLinktree`) mostra os modelos (`LINKTREE_PRESETS`, miniatura
