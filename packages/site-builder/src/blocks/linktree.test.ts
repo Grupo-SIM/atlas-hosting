@@ -137,6 +137,7 @@ describe("Página de links (Linktree)", () => {
       "bgAngle",
       "bgImage",
       "bgOverlay",
+      "glow",
     ]);
     const html = draw({
       bgImage: "https://exemplo.com/fundo.jpg",
@@ -146,6 +147,23 @@ describe("Página de links (Linktree)", () => {
     expect(
       draw({ bg: "#111111", bg2: "#ff0000", bgType: "gradient" })
     ).toContain("linear-gradient(180deg, #111111, #ff0000)");
+  });
+
+  test("foto de fundo e cor do gradiente no topo valem juntas; a cor aparece em qualquer fundo", () => {
+    const glow = def?.fields.find(f => f.key === "glow");
+    expect(glow?.showWhen).toBeUndefined();
+    const props = {
+      ...linktreeModelProps("banners"),
+      bgImage: "https://exemplo.com/fundo.jpg",
+      bgType: "image",
+      glow: "#00aaff",
+    };
+    const html = draw(props);
+    expect(html).toContain("lt-bgmedia");
+    expect(html).toContain("https://exemplo.com/fundo.jpg");
+    expect(html).toContain("lt-glow");
+    expect(html).toContain("--lt-glow:#00aaff");
+    expect(draw({ ...props, glow: "" })).not.toContain("lt-glow");
   });
 
   test("botão: ícone da galeria, automático pelo link ou nenhum; destaque, subtítulo e nova aba", () => {

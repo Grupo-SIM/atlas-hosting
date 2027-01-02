@@ -565,7 +565,7 @@ const fields: FieldDef[] = [
     pin: true,
   },
   {
-    help: "Vale para qualquer modelo: cor lisa, degradê de duas cores ou uma foto (ou vídeo) atrás de tudo.",
+    help: "Vale para qualquer modelo: cor lisa, degradê de duas cores ou uma foto (ou vídeo) atrás de tudo. Para enviar a sua foto, escolha “Foto ou vídeo”.",
     key: "bgType",
     kind: "select",
     label: "Fundo da página",
@@ -610,6 +610,13 @@ const fields: FieldDef[] = [
     label: "Escurecer a foto (%, 0 a 90)",
     pin: true,
     showWhen: { equals: "image", key: "bgType" },
+  },
+  {
+    help: "A cor que desce do alto da página e some no fundo. Vale por cima da cor, do degradê ou da foto.",
+    key: "glow",
+    kind: "color",
+    label: "Cor do gradiente no topo (vazio = sem gradiente)",
+    pin: true,
   },
   // Conteúdo
   {
@@ -763,7 +770,6 @@ const fields: FieldDef[] = [
       { label: "Pontinhos", value: "dots" },
     ],
   },
-  { key: "glow", kind: "color", label: "Brilho no topo (vazio = sem brilho)" },
   { key: "width", kind: "number", label: "Largura da coluna (px, 300 a 720)" },
   // Botões
   {
